@@ -171,6 +171,12 @@ template std::optional<PropertyExpression<std::vector<Color>>> convertFunctionTo
     const Convertible&, Error&, bool);
 template std::optional<PropertyExpression<HillshadeMethodType>> convertFunctionToExpression<HillshadeMethodType>(
     const Convertible&, Error&, bool);
+template std::optional<PropertyExpression<SymbolHeightAnchorType>> convertFunctionToExpression<SymbolHeightAnchorType>(
+    const Convertible&, Error&, bool);
+template std::optional<PropertyExpression<SymbolAnchorOffsetAlignmentType>>
+convertFunctionToExpression<SymbolAnchorOffsetAlignmentType>(const Convertible&, Error&, bool);
+template std::optional<PropertyExpression<FillExtrusionGroundType>>
+convertFunctionToExpression<FillExtrusionGroundType>(const Convertible&, Error&, bool);
 template std::optional<PropertyExpression<Formatted>> convertFunctionToExpression<Formatted>(const Convertible&,
                                                                                              Error&,
                                                                                              bool);

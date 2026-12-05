@@ -1,4 +1,5 @@
 import referenceSpec from './style-spec-reference/v8.json' with { type: "json" };
+import { addParchmentProperties } from "./style-spec-parchment.mjs";
 
 /** @type {any} */
 let modifiedReferenceSpec = referenceSpec;
@@ -197,5 +198,7 @@ modifiedReferenceSpec["layout_symbol"]["symbol-screen-space"] = {
     "property-type": "data-constant",
     "doc": "Internal use only"
 };
+
+addParchmentProperties(modifiedReferenceSpec);
 
 export default modifiedReferenceSpec;

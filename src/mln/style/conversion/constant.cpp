@@ -95,6 +95,12 @@ template std::optional<TextTransformType> Converter<TextTransformType>::operator
 template std::optional<TranslateAnchorType> Converter<TranslateAnchorType>::operator()(const Convertible&,
                                                                                        Error&) const;
 template std::optional<VisibilityType> Converter<VisibilityType>::operator()(const Convertible&, Error&) const;
+template std::optional<SymbolHeightAnchorType> Converter<SymbolHeightAnchorType>::operator()(const Convertible&,
+                                                                                             Error&) const;
+template std::optional<SymbolAnchorOffsetAlignmentType> Converter<SymbolAnchorOffsetAlignmentType>::operator()(
+    const Convertible&, Error&) const;
+template std::optional<FillExtrusionGroundType> Converter<FillExtrusionGroundType>::operator()(const Convertible&,
+                                                                                               Error&) const;
 template std::optional<std::vector<TextVariableAnchorType>> Converter<std::vector<TextVariableAnchorType>>::operator()(
     const Convertible&, Error&) const;
 template std::optional<std::vector<TextWritingModeType>> Converter<std::vector<TextWritingModeType>>::operator()(

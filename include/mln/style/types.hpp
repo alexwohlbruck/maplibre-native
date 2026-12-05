@@ -134,5 +134,20 @@ enum class LightAnchorType : bool {
     Viewport
 };
 
+enum class SymbolHeightAnchorType : bool {
+    Ground,
+    Absolute
+};
+
+enum class SymbolAnchorOffsetAlignmentType : bool {
+    Map,
+    Viewport
+};
+
+enum class FillExtrusionGroundType : bool {
+    Footprint,
+    Center
+};
+
 } // namespace style
 } // namespace mln

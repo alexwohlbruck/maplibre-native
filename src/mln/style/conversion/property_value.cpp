@@ -131,6 +131,21 @@ template std::optional<PropertyValue<TextTransformType>> Converter<PropertyValue
     conversion::Convertible const&, conversion::Error&, bool, bool) const;
 template std::optional<PropertyValue<TranslateAnchorType>> Converter<PropertyValue<TranslateAnchorType>>::operator()(
     conversion::Convertible const&, conversion::Error&, bool, bool) const;
+template std::optional<PropertyValue<SymbolHeightAnchorType>>
+Converter<PropertyValue<SymbolHeightAnchorType>>::operator()(conversion::Convertible const&,
+                                                             conversion::Error&,
+                                                             bool,
+                                                             bool) const;
+template std::optional<PropertyValue<SymbolAnchorOffsetAlignmentType>>
+Converter<PropertyValue<SymbolAnchorOffsetAlignmentType>>::operator()(conversion::Convertible const&,
+                                                                      conversion::Error&,
+                                                                      bool,
+                                                                      bool) const;
+template std::optional<PropertyValue<FillExtrusionGroundType>>
+Converter<PropertyValue<FillExtrusionGroundType>>::operator()(conversion::Convertible const&,
+                                                              conversion::Error&,
+                                                              bool,
+                                                              bool) const;
 template std::optional<PropertyValue<mln::style::expression::Formatted>>
 Converter<PropertyValue<mln::style::expression::Formatted>>::operator()(conversion::Convertible const&,
                                                                         conversion::Error&,

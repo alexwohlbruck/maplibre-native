@@ -63,6 +63,9 @@ MBGL_DEFINE_ATTRIBUTE(float, 1, stroke_width);
 MBGL_DEFINE_ATTRIBUTE(float, 1, halo_width);
 MBGL_DEFINE_ATTRIBUTE(float, 1, halo_blur);
 MBGL_DEFINE_ATTRIBUTE(float, 1, weight);
+MBGL_DEFINE_ATTRIBUTE(float, 2, roof_color);
+MBGL_DEFINE_ATTRIBUTE(float, 1, facade_style);
+MBGL_DEFINE_ATTRIBUTE(float, 1, facade_seed);
 MBGL_DEFINE_ATTRIBUTE(uint16_t, 4, pattern_to);
 MBGL_DEFINE_ATTRIBUTE(uint16_t, 4, pattern_from);
 

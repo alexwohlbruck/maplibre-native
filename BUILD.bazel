@@ -322,7 +322,10 @@ js_binary(
 
 js_library(
     name = "style-spec",
-    srcs = ["scripts/style-spec.mjs"],
+    srcs = [
+        "scripts/style-spec.mjs",
+        "scripts/style-spec-parchment.mjs",
+    ],
     data = glob([
         "scripts/style-spec-reference/*.json",
     ]),

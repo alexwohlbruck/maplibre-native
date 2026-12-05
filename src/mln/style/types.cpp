@@ -124,4 +124,14 @@ MBGL_DEFINE_ENUM(IconTextFitType,
 
 MBGL_DEFINE_ENUM(LightAnchorType, {{LightAnchorType::Map, "map"}, {LightAnchorType::Viewport, "viewport"}});
 
+MBGL_DEFINE_ENUM(SymbolHeightAnchorType,
+                 {{SymbolHeightAnchorType::Ground, "ground"}, {SymbolHeightAnchorType::Absolute, "absolute"}});
+
+MBGL_DEFINE_ENUM(SymbolAnchorOffsetAlignmentType,
+                 {{SymbolAnchorOffsetAlignmentType::Map, "map"},
+                  {SymbolAnchorOffsetAlignmentType::Viewport, "viewport"}});
+
+MBGL_DEFINE_ENUM(FillExtrusionGroundType,
+                 {{FillExtrusionGroundType::Footprint, "footprint"}, {FillExtrusionGroundType::Center, "center"}});
+
 } // namespace mln
