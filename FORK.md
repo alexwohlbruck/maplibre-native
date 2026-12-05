@@ -42,13 +42,15 @@ keep their caches between runs, so a rebuild recompiles only what changed.
 ```sh
 scripts/parchment/build-ios.sh             # arm64 device + arm64 simulator, Metal, optimized
 scripts/parchment/build-ios.sh --release   # all slices, thin LTO, stripped, dSYMs
-scripts/parchment/build-android.sh         # OpenGL ES, Release, arm64-v8a, local Maven repo
-scripts/parchment/build-android.sh --abis all --renderer opengl
+scripts/parchment/build-android.sh             # OpenGL ES, Release, arm64-v8a, no LTO, local Maven repo
+scripts/parchment/build-android.sh --release   # all ABIs, LTO
 ```
 
-Requirements: Xcode and `bazelisk` (`brew install bazelisk`) for iOS; the Android SDK with NDK `28.2.13676358` and
-Android Studio's JDK for Android. Fork-only build changes: the `MapLibre.dynamic.arm64` target in
-`platform/ios/BUILD.bazel`, and `-Pmaplibre.versionName` in the Android artifact settings.
+Requirements: Xcode and `bazelisk` (`brew install bazelisk`) for iOS; for Android, the SDK (Gradle fetches NDK
+`28.2.13676358` itself), Android Studio's JDK, and `brew install ninja ccache` (the SDK has no CMake, so the PATH one is
+used). Fork-only build changes: the `MapLibre.dynamic.arm64` target in `platform/ios/BUILD.bazel`; on Android,
+`-Pmaplibre.versionName` (artifact settings) and `-Pmaplibre.lto=false` (`MLN_ANDROID_LTO` in `android.cmake`), since
+full LTO relinks the whole library on every change.
 
 ## Spec additions
 

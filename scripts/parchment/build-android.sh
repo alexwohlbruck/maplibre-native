@@ -1,7 +1,8 @@
 #!/usr/bin/env bash
 # Builds the MapLibre Android AAR and publishes it to a local Maven repo in dist-parchment/android.
-#   build-android.sh                    OpenGL ES, Release, arm64-v8a only (fast iteration)
-#   build-android.sh --abis all         every ABI (what a release ships)
+#   build-android.sh                    OpenGL ES, Release, arm64-v8a only, no LTO (fast iteration)
+#   build-android.sh --release          every ABI, LTO (what a release ships)
+#   build-android.sh --abis "arm64-v8a x86_64"
 #   build-android.sh --renderer vulkan  vulkan | opengl | multiBackend
 #   build-android.sh --debug            Debug build type (unoptimized native code)
 # Env: VERSION_NAME overrides the published version (default <platform/android/VERSION>-parchment.dev).
@@ -12,13 +13,15 @@ out="$root/dist-parchment/android"
 renderer=opengl
 buildtype=Release
 abis=arm64-v8a
+lto=false
 
 while [[ $# -gt 0 ]]; do
   case "$1" in
     --renderer) renderer="$2"; shift 2 ;;
+    --release) abis=all; lto=true; shift ;;
     --abis) abis="$2"; shift 2 ;;
     --debug) buildtype=Debug; shift ;;
-    *) echo "usage: $0 [--renderer opengl|vulkan|multiBackend] [--abis arm64-v8a|all|...] [--debug]" >&2; exit 1 ;;
+    *) echo "usage: $0 [--release] [--renderer opengl|vulkan|multiBackend] [--abis arm64-v8a|all|...] [--debug]" >&2; exit 1 ;;
   esac
 done
 
@@ -38,7 +41,7 @@ variant="$(tr '[:lower:]' '[:upper:]' <<< "${renderer:0:1}")${renderer:1}$buildt
 
 start=$SECONDS
 ./gradlew --parallel \
-  -Pmapbox.buildtype="$buildtype_lower" -Pmaplibre.abis="$abis" -Pmaplibre.versionName="$version" \
+  -Pmapbox.buildtype="$buildtype_lower" -Pmaplibre.abis="$abis" -Pmaplibre.lto="$lto" -Pmaplibre.versionName="$version" \
   -PpublicationRepositoryUrl="file://$out/maven" \
   ":MapLibreAndroid:publish${variant}Publications"
 
