@@ -10,7 +10,8 @@ extra["mapLibreArtifactLicenseName"] = "BSD"
 extra["mapLibreArtifactLicenseUrl"] = "https://opensource.org/licenses/BSD-2-Clause"
 
 val versionFilePath = rootDir.resolve("VERSION")
-val versionName = if (versionFilePath.exists()) {
+// Parchment: -Pmaplibre.versionName overrides VERSION, so fork builds carry the fork's tag.
+val versionName = providers.gradleProperty("maplibre.versionName").orNull ?: if (versionFilePath.exists()) {
     versionFilePath.readText().trim()
 } else {
     throw GradleException("VERSION file not found at ${versionFilePath.absolutePath}")

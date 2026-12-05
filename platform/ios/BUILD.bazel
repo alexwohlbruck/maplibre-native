@@ -193,6 +193,14 @@ apple_bundle_version(
                 "device": ["arm64"],
             },
         ),
+        # Parchment: Apple Silicon only (no x86_64 simulator) for faster dev builds.
+        (
+            "MapLibre.dynamic.arm64",
+            {
+                "simulator": ["arm64"],
+                "device": ["arm64"],
+            },
+        ),
         # The device slice on its own, for the size test in ios-ci.
         (
             "MapLibre.dynamic.device",
