@@ -79,6 +79,21 @@ void LineLayer::setLineCap(const PropertyValue<LineCapType>& value) {
     baseImpl = std::move(impl_);
     observer->onLayerChanged(*this);
 }
+PropertyValue<std::string> LineLayer::getDefaultLineElevationProfile() {
+    return LineElevationProfile::defaultValue();
+}
+
+const PropertyValue<std::string>& LineLayer::getLineElevationProfile() const {
+    return impl().layout.get<LineElevationProfile>();
+}
+
+void LineLayer::setLineElevationProfile(const PropertyValue<std::string>& value) {
+    if (value == getLineElevationProfile()) return;
+    auto impl_ = mutableImpl();
+    impl_->layout.get<LineElevationProfile>() = value;
+    baseImpl = std::move(impl_);
+    observer->onLayerChanged(*this);
+}
 PropertyValue<LineJoinType> LineLayer::getDefaultLineJoin() {
     return LineJoin::defaultValue();
 }
@@ -121,6 +136,21 @@ void LineLayer::setLineRoundLimit(const PropertyValue<float>& value) {
     if (value == getLineRoundLimit()) return;
     auto impl_ = mutableImpl();
     impl_->layout.get<LineRoundLimit>() = value;
+    baseImpl = std::move(impl_);
+    observer->onLayerChanged(*this);
+}
+PropertyValue<float> LineLayer::getDefaultLineRoundedCornerDistance() {
+    return LineRoundedCornerDistance::defaultValue();
+}
+
+const PropertyValue<float>& LineLayer::getLineRoundedCornerDistance() const {
+    return impl().layout.get<LineRoundedCornerDistance>();
+}
+
+void LineLayer::setLineRoundedCornerDistance(const PropertyValue<float>& value) {
+    if (value == getLineRoundedCornerDistance()) return;
+    auto impl_ = mutableImpl();
+    impl_->layout.get<LineRoundedCornerDistance>() = value;
     baseImpl = std::move(impl_);
     observer->onLayerChanged(*this);
 }
@@ -224,6 +254,34 @@ void LineLayer::setLineDasharrayTransition(const TransitionOptions& options) {
 
 TransitionOptions LineLayer::getLineDasharrayTransition() const {
     return impl().paint.template get<LineDasharray>().options;
+}
+
+PropertyValue<float> LineLayer::getDefaultLineDepthOcclusionFactor() {
+    return {1.f};
+}
+
+const PropertyValue<float>& LineLayer::getLineDepthOcclusionFactor() const {
+    return impl().paint.template get<LineDepthOcclusionFactor>().value;
+}
+
+void LineLayer::setLineDepthOcclusionFactor(const PropertyValue<float>& value) {
+    if (value == getLineDepthOcclusionFactor())
+        return;
+    auto impl_ = mutableImpl();
+    impl_->paint.template get<LineDepthOcclusionFactor>().value = value;
+    baseImpl = std::move(impl_);
+    observer->onLayerChanged(*this);
+}
+
+void LineLayer::setLineDepthOcclusionFactorTransition(const TransitionOptions& options) {
+    auto impl_ = mutableImpl();
+    impl_->paint.template get<LineDepthOcclusionFactor>().options = options;
+    baseImpl = std::move(impl_);
+    observer->onLayerChanged(*this);
+}
+
+TransitionOptions LineLayer::getLineDepthOcclusionFactorTransition() const {
+    return impl().paint.template get<LineDepthOcclusionFactor>().options;
 }
 
 PropertyValue<float> LineLayer::getDefaultLineGapWidth() {
@@ -366,6 +424,34 @@ TransitionOptions LineLayer::getLinePatternTransition() const {
     return impl().paint.template get<LinePattern>().options;
 }
 
+PropertyValue<AlignmentType> LineLayer::getDefaultLinePitchAlignment() {
+    return {AlignmentType::Map};
+}
+
+const PropertyValue<AlignmentType>& LineLayer::getLinePitchAlignment() const {
+    return impl().paint.template get<LinePitchAlignment>().value;
+}
+
+void LineLayer::setLinePitchAlignment(const PropertyValue<AlignmentType>& value) {
+    if (value == getLinePitchAlignment())
+        return;
+    auto impl_ = mutableImpl();
+    impl_->paint.template get<LinePitchAlignment>().value = value;
+    baseImpl = std::move(impl_);
+    observer->onLayerChanged(*this);
+}
+
+void LineLayer::setLinePitchAlignmentTransition(const TransitionOptions& options) {
+    auto impl_ = mutableImpl();
+    impl_->paint.template get<LinePitchAlignment>().options = options;
+    baseImpl = std::move(impl_);
+    observer->onLayerChanged(*this);
+}
+
+TransitionOptions LineLayer::getLinePitchAlignmentTransition() const {
+    return impl().paint.template get<LinePitchAlignment>().options;
+}
+
 PropertyValue<std::array<float, 2>> LineLayer::getDefaultLineTranslate() {
     return {{{0.f, 0.f}}};
 }
@@ -455,35 +541,41 @@ using namespace conversion;
 
 namespace {
 
-constexpr uint8_t kPaintPropertyCount = 22u;
+constexpr uint8_t kPaintPropertyCount = 26u;
 
 enum class Property : uint8_t {
     LineBlur,
     LineColor,
     LineDasharray,
+    LineDepthOcclusionFactor,
     LineGapWidth,
     LineGradient,
     LineOffset,
     LineOpacity,
     LinePattern,
+    LinePitchAlignment,
     LineTranslate,
     LineTranslateAnchor,
     LineWidth,
     LineBlurTransition,
     LineColorTransition,
     LineDasharrayTransition,
+    LineDepthOcclusionFactorTransition,
     LineGapWidthTransition,
     LineGradientTransition,
     LineOffsetTransition,
     LineOpacityTransition,
     LinePatternTransition,
+    LinePitchAlignmentTransition,
     LineTranslateTransition,
     LineTranslateAnchorTransition,
     LineWidthTransition,
     LineCap = kPaintPropertyCount,
+    LineElevationProfile,
     LineJoin,
     LineMiterLimit,
     LineRoundLimit,
+    LineRoundedCornerDistance,
     LineSortKey,
 };
 
@@ -496,29 +588,35 @@ constexpr const auto layerProperties = mapbox::eternal::hash_map<mapbox::eternal
     {{"line-blur", toUint8(Property::LineBlur)},
      {"line-color", toUint8(Property::LineColor)},
      {"line-dasharray", toUint8(Property::LineDasharray)},
+     {"line-depth-occlusion-factor", toUint8(Property::LineDepthOcclusionFactor)},
      {"line-gap-width", toUint8(Property::LineGapWidth)},
      {"line-gradient", toUint8(Property::LineGradient)},
      {"line-offset", toUint8(Property::LineOffset)},
      {"line-opacity", toUint8(Property::LineOpacity)},
      {"line-pattern", toUint8(Property::LinePattern)},
+     {"line-pitch-alignment", toUint8(Property::LinePitchAlignment)},
      {"line-translate", toUint8(Property::LineTranslate)},
      {"line-translate-anchor", toUint8(Property::LineTranslateAnchor)},
      {"line-width", toUint8(Property::LineWidth)},
      {"line-blur-transition", toUint8(Property::LineBlurTransition)},
      {"line-color-transition", toUint8(Property::LineColorTransition)},
      {"line-dasharray-transition", toUint8(Property::LineDasharrayTransition)},
+     {"line-depth-occlusion-factor-transition", toUint8(Property::LineDepthOcclusionFactorTransition)},
      {"line-gap-width-transition", toUint8(Property::LineGapWidthTransition)},
      {"line-gradient-transition", toUint8(Property::LineGradientTransition)},
      {"line-offset-transition", toUint8(Property::LineOffsetTransition)},
      {"line-opacity-transition", toUint8(Property::LineOpacityTransition)},
      {"line-pattern-transition", toUint8(Property::LinePatternTransition)},
+     {"line-pitch-alignment-transition", toUint8(Property::LinePitchAlignmentTransition)},
      {"line-translate-transition", toUint8(Property::LineTranslateTransition)},
      {"line-translate-anchor-transition", toUint8(Property::LineTranslateAnchorTransition)},
      {"line-width-transition", toUint8(Property::LineWidthTransition)},
      {"line-cap", toUint8(Property::LineCap)},
+     {"line-elevation-profile", toUint8(Property::LineElevationProfile)},
      {"line-join", toUint8(Property::LineJoin)},
      {"line-miter-limit", toUint8(Property::LineMiterLimit)},
      {"line-round-limit", toUint8(Property::LineRoundLimit)},
+     {"line-rounded-corner-distance", toUint8(Property::LineRoundedCornerDistance)},
      {"line-sort-key", toUint8(Property::LineSortKey)}});
 
 StyleProperty getLayerProperty(const LineLayer& layer, Property property) {
@@ -529,6 +627,8 @@ StyleProperty getLayerProperty(const LineLayer& layer, Property property) {
             return makeStyleProperty(layer.getLineColor());
         case Property::LineDasharray:
             return makeStyleProperty(layer.getLineDasharray());
+        case Property::LineDepthOcclusionFactor:
+            return makeStyleProperty(layer.getLineDepthOcclusionFactor());
         case Property::LineGapWidth:
             return makeStyleProperty(layer.getLineGapWidth());
         case Property::LineGradient:
@@ -539,6 +639,8 @@ StyleProperty getLayerProperty(const LineLayer& layer, Property property) {
             return makeStyleProperty(layer.getLineOpacity());
         case Property::LinePattern:
             return makeStyleProperty(layer.getLinePattern());
+        case Property::LinePitchAlignment:
+            return makeStyleProperty(layer.getLinePitchAlignment());
         case Property::LineTranslate:
             return makeStyleProperty(layer.getLineTranslate());
         case Property::LineTranslateAnchor:
@@ -551,6 +653,8 @@ StyleProperty getLayerProperty(const LineLayer& layer, Property property) {
             return makeStyleProperty(layer.getLineColorTransition());
         case Property::LineDasharrayTransition:
             return makeStyleProperty(layer.getLineDasharrayTransition());
+        case Property::LineDepthOcclusionFactorTransition:
+            return makeStyleProperty(layer.getLineDepthOcclusionFactorTransition());
         case Property::LineGapWidthTransition:
             return makeStyleProperty(layer.getLineGapWidthTransition());
         case Property::LineGradientTransition:
@@ -561,6 +665,8 @@ StyleProperty getLayerProperty(const LineLayer& layer, Property property) {
             return makeStyleProperty(layer.getLineOpacityTransition());
         case Property::LinePatternTransition:
             return makeStyleProperty(layer.getLinePatternTransition());
+        case Property::LinePitchAlignmentTransition:
+            return makeStyleProperty(layer.getLinePitchAlignmentTransition());
         case Property::LineTranslateTransition:
             return makeStyleProperty(layer.getLineTranslateTransition());
         case Property::LineTranslateAnchorTransition:
@@ -569,12 +675,16 @@ StyleProperty getLayerProperty(const LineLayer& layer, Property property) {
             return makeStyleProperty(layer.getLineWidthTransition());
         case Property::LineCap:
             return makeStyleProperty(layer.getLineCap());
+        case Property::LineElevationProfile:
+            return makeStyleProperty(layer.getLineElevationProfile());
         case Property::LineJoin:
             return makeStyleProperty(layer.getLineJoin());
         case Property::LineMiterLimit:
             return makeStyleProperty(layer.getLineMiterLimit());
         case Property::LineRoundLimit:
             return makeStyleProperty(layer.getLineRoundLimit());
+        case Property::LineRoundedCornerDistance:
+            return makeStyleProperty(layer.getLineRoundedCornerDistance());
         case Property::LineSortKey:
             return makeStyleProperty(layer.getLineSortKey());
     }
@@ -666,6 +776,34 @@ std::optional<Error> LineLayer::setPropertyInternal(const std::string& name, con
         setLineDasharray(*typedValue);
         return std::nullopt;
     }
+    if (property == Property::LineDepthOcclusionFactor || property == Property::LineMiterLimit ||
+        property == Property::LineRoundLimit || property == Property::LineRoundedCornerDistance) {
+        Error error;
+        const auto& typedValue = convert<PropertyValue<float>>(value, error, false, false);
+        if (!typedValue) {
+            return error;
+        }
+
+        if (property == Property::LineDepthOcclusionFactor) {
+            setLineDepthOcclusionFactor(*typedValue);
+            return std::nullopt;
+        }
+
+        if (property == Property::LineMiterLimit) {
+            setLineMiterLimit(*typedValue);
+            return std::nullopt;
+        }
+
+        if (property == Property::LineRoundLimit) {
+            setLineRoundLimit(*typedValue);
+            return std::nullopt;
+        }
+
+        if (property == Property::LineRoundedCornerDistance) {
+            setLineRoundedCornerDistance(*typedValue);
+            return std::nullopt;
+        }
+    }
     if (property == Property::LineGradient) {
         Error error;
         const auto& typedValue = convert<ColorRampPropertyValue>(value, error, false, false);
@@ -684,6 +822,16 @@ std::optional<Error> LineLayer::setPropertyInternal(const std::string& name, con
         }
 
         setLinePattern(*typedValue);
+        return std::nullopt;
+    }
+    if (property == Property::LinePitchAlignment) {
+        Error error;
+        const auto& typedValue = convert<PropertyValue<AlignmentType>>(value, error, false, false);
+        if (!typedValue) {
+            return error;
+        }
+
+        setLinePitchAlignment(*typedValue);
         return std::nullopt;
     }
     if (property == Property::LineTranslate) {
@@ -716,6 +864,16 @@ std::optional<Error> LineLayer::setPropertyInternal(const std::string& name, con
         setLineCap(*typedValue);
         return std::nullopt;
     }
+    if (property == Property::LineElevationProfile) {
+        Error error;
+        const auto& typedValue = convert<PropertyValue<std::string>>(value, error, true, false);
+        if (!typedValue) {
+            return error;
+        }
+
+        setLineElevationProfile(*typedValue);
+        return std::nullopt;
+    }
     if (property == Property::LineJoin) {
         Error error;
         const auto& typedValue = convert<PropertyValue<LineJoinType>>(value, error, true, false);
@@ -725,23 +883,6 @@ std::optional<Error> LineLayer::setPropertyInternal(const std::string& name, con
 
         setLineJoin(*typedValue);
         return std::nullopt;
-    }
-    if (property == Property::LineMiterLimit || property == Property::LineRoundLimit) {
-        Error error;
-        const auto& typedValue = convert<PropertyValue<float>>(value, error, false, false);
-        if (!typedValue) {
-            return error;
-        }
-
-        if (property == Property::LineMiterLimit) {
-            setLineMiterLimit(*typedValue);
-            return std::nullopt;
-        }
-
-        if (property == Property::LineRoundLimit) {
-            setLineRoundLimit(*typedValue);
-            return std::nullopt;
-        }
     }
 
     Error error;
@@ -762,6 +903,11 @@ std::optional<Error> LineLayer::setPropertyInternal(const std::string& name, con
 
     if (property == Property::LineDasharrayTransition) {
         setLineDasharrayTransition(*transition);
+        return std::nullopt;
+    }
+
+    if (property == Property::LineDepthOcclusionFactorTransition) {
+        setLineDepthOcclusionFactorTransition(*transition);
         return std::nullopt;
     }
 
@@ -787,6 +933,11 @@ std::optional<Error> LineLayer::setPropertyInternal(const std::string& name, con
 
     if (property == Property::LinePatternTransition) {
         setLinePatternTransition(*transition);
+        return std::nullopt;
+    }
+
+    if (property == Property::LinePitchAlignmentTransition) {
+        setLinePitchAlignmentTransition(*transition);
         return std::nullopt;
     }
 

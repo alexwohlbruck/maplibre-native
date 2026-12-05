@@ -81,9 +81,29 @@ public:
     const PropertyValue<std::array<float, 4>>& getIconTextFitPadding() const;
     void setIconTextFitPadding(const PropertyValue<std::array<float, 4>>&);
 
+    static PropertyValue<std::array<float, 2>> getDefaultSymbolAnchorOffset();
+    const PropertyValue<std::array<float, 2>>& getSymbolAnchorOffset() const;
+    void setSymbolAnchorOffset(const PropertyValue<std::array<float, 2>>&);
+
+    static PropertyValue<SymbolAnchorOffsetAlignmentType> getDefaultSymbolAnchorOffsetAlignment();
+    const PropertyValue<SymbolAnchorOffsetAlignmentType>& getSymbolAnchorOffsetAlignment() const;
+    void setSymbolAnchorOffsetAlignment(const PropertyValue<SymbolAnchorOffsetAlignmentType>&);
+
     static PropertyValue<bool> getDefaultSymbolAvoidEdges();
     const PropertyValue<bool>& getSymbolAvoidEdges() const;
     void setSymbolAvoidEdges(const PropertyValue<bool>&);
+
+    static PropertyValue<std::string> getDefaultSymbolElevationProfile();
+    const PropertyValue<std::string>& getSymbolElevationProfile() const;
+    void setSymbolElevationProfile(const PropertyValue<std::string>&);
+
+    static PropertyValue<SymbolHeightAnchorType> getDefaultSymbolHeightAnchor();
+    const PropertyValue<SymbolHeightAnchorType>& getSymbolHeightAnchor() const;
+    void setSymbolHeightAnchor(const PropertyValue<SymbolHeightAnchorType>&);
+
+    static PropertyValue<float> getDefaultSymbolHeightOffset();
+    const PropertyValue<float>& getSymbolHeightOffset() const;
+    void setSymbolHeightOffset(const PropertyValue<float>&);
 
     static PropertyValue<SymbolPlacementType> getDefaultSymbolPlacement();
     const PropertyValue<SymbolPlacementType>& getSymbolPlacement() const;

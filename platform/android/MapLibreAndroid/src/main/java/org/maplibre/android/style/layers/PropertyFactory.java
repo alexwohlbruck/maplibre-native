@@ -461,6 +461,46 @@ public class PropertyFactory {
   }
 
   /**
+   * How a line drawn with {@link PropertyFactory#lineElevationProfile} is widened under a tilted camera.
+   *
+   * @param value a String value
+   * @return property wrapper around String
+   */
+  public static PropertyValue<String> linePitchAlignment(@Property.LINE_PITCH_ALIGNMENT String value) {
+    return new PaintPropertyValue<>("line-pitch-alignment", value);
+  }
+
+  /**
+   * How a line drawn with {@link PropertyFactory#lineElevationProfile} is widened under a tilted camera.
+   *
+   * @param expression an expression statement
+   * @return property wrapper around an expression statement
+   */
+  public static PropertyValue<Expression> linePitchAlignment(Expression expression) {
+    return new PaintPropertyValue<>("line-pitch-alignment", expression);
+  }
+
+  /**
+   * Whether a line drawn with {@link PropertyFactory#lineElevationProfile} is hidden behind 3D features nearer the camera: 0 draws it over them, any larger value hides it.
+   *
+   * @param value a Float value
+   * @return property wrapper around Float
+   */
+  public static PropertyValue<Float> lineDepthOcclusionFactor(Float value) {
+    return new PaintPropertyValue<>("line-depth-occlusion-factor", value);
+  }
+
+  /**
+   * Whether a line drawn with {@link PropertyFactory#lineElevationProfile} is hidden behind 3D features nearer the camera: 0 draws it over them, any larger value hides it.
+   *
+   * @param expression an expression statement
+   * @return property wrapper around an expression statement
+   */
+  public static PropertyValue<Expression> lineDepthOcclusionFactor(Expression expression) {
+    return new PaintPropertyValue<>("line-depth-occlusion-factor", expression);
+  }
+
+  /**
    * The opacity at which the icon will be drawn.
    *
    * @param value a Float value
@@ -1305,6 +1345,96 @@ The unit is in density-independent pixels only for SDF sprites that were created
   }
 
   /**
+   * Whether the layer takes part in the map's shading: its extrusions cast shadows and ground occlusion, and are shaded by them. Has no effect until shading is enabled on the map.
+   *
+   * @param value a Boolean value
+   * @return property wrapper around Boolean
+   */
+  public static PropertyValue<Boolean> fillExtrusionCastShadows(Boolean value) {
+    return new PaintPropertyValue<>("fill-extrusion-cast-shadows", value);
+  }
+
+  /**
+   * Whether the layer takes part in the map's shading: its extrusions cast shadows and ground occlusion, and are shaded by them. Has no effect until shading is enabled on the map.
+   *
+   * @param expression an expression statement
+   * @return property wrapper around an expression statement
+   */
+  public static PropertyValue<Expression> fillExtrusionCastShadows(Expression expression) {
+    return new PaintPropertyValue<>("fill-extrusion-cast-shadows", expression);
+  }
+
+  /**
+   * The color of an extrusion's top face under the map's shading. A fully transparent color, the default, leaves the top the color of the walls.
+   *
+   * @param value a int color value
+   * @return property wrapper around String color
+   */
+  public static PropertyValue<String> fillExtrusionRoofColor(@ColorInt int value) {
+    return new PaintPropertyValue<>("fill-extrusion-roof-color", colorToRgbaString(value));
+  }
+
+  /**
+   * The color of an extrusion's top face under the map's shading. A fully transparent color, the default, leaves the top the color of the walls.
+   *
+   * @param value a String value
+   * @return property wrapper around String
+   */
+  public static PropertyValue<String> fillExtrusionRoofColor(String value) {
+    return new PaintPropertyValue<>("fill-extrusion-roof-color", value);
+  }
+
+  /**
+   * The color of an extrusion's top face under the map's shading. A fully transparent color, the default, leaves the top the color of the walls.
+   *
+   * @param expression an expression statement
+   * @return property wrapper around an expression statement
+   */
+  public static PropertyValue<Expression> fillExtrusionRoofColor(Expression expression) {
+    return new PaintPropertyValue<>("fill-extrusion-roof-color", expression);
+  }
+
+  /**
+   * A number handed to the shading's wall shader for each extrusion, to choose how its walls are drawn.
+   *
+   * @param value a Float value
+   * @return property wrapper around Float
+   */
+  public static PropertyValue<Float> fillExtrusionFacadeStyle(Float value) {
+    return new PaintPropertyValue<>("fill-extrusion-facade-style", value);
+  }
+
+  /**
+   * A number handed to the shading's wall shader for each extrusion, to choose how its walls are drawn.
+   *
+   * @param expression an expression statement
+   * @return property wrapper around an expression statement
+   */
+  public static PropertyValue<Expression> fillExtrusionFacadeStyle(Expression expression) {
+    return new PaintPropertyValue<>("fill-extrusion-facade-style", expression);
+  }
+
+  /**
+   * A whole number from 0 to 65535 handed to the shading's wall shader for each extrusion, hashed to vary one building from the next.
+   *
+   * @param value a Float value
+   * @return property wrapper around Float
+   */
+  public static PropertyValue<Float> fillExtrusionFacadeSeed(Float value) {
+    return new PaintPropertyValue<>("fill-extrusion-facade-seed", value);
+  }
+
+  /**
+   * A whole number from 0 to 65535 handed to the shading's wall shader for each extrusion, hashed to vary one building from the next.
+   *
+   * @param expression an expression statement
+   * @return property wrapper around an expression statement
+   */
+  public static PropertyValue<Expression> fillExtrusionFacadeSeed(Expression expression) {
+    return new PaintPropertyValue<>("fill-extrusion-facade-seed", expression);
+  }
+
+  /**
    * The opacity at which the image will be drawn.
    *
    * @param value a Float value
@@ -1872,6 +2002,46 @@ The unit is in density-independent pixels only for SDF sprites that were created
    */
   public static PropertyValue<Expression> lineSortKey(Expression value) {
     return new LayoutPropertyValue<>("line-sort-key", value);
+  }
+
+  /**
+   * Rounds the corners of polygon outlines by this distance, matching {@link PropertyFactory#fillExtrusionRoundedCornerDistance}. Has no effect on line geometry.
+   *
+   * @param value a Float value
+   * @return property wrapper around Float
+   */
+  public static PropertyValue<Float> lineRoundedCornerDistance(Float value) {
+    return new LayoutPropertyValue<>("line-rounded-corner-distance", value);
+  }
+
+  /**
+   * Rounds the corners of polygon outlines by this distance, matching {@link PropertyFactory#fillExtrusionRoundedCornerDistance}. Has no effect on line geometry.
+   *
+   * @param value a Float value
+   * @return property wrapper around Float
+   */
+  public static PropertyValue<Expression> lineRoundedCornerDistance(Expression value) {
+    return new LayoutPropertyValue<>("line-rounded-corner-distance", value);
+  }
+
+  /**
+   * Heights along the line, as runs separated by `;` of comma-separated integer triples (longitude and latitude in 1e-7 degrees, height in decimetres; later points are deltas). A run prefixed with `~` is measured from the terrain. A layer with a profile is drawn in 3D while terrain is enabled.
+   *
+   * @param value a String value
+   * @return property wrapper around String
+   */
+  public static PropertyValue<String> lineElevationProfile(String value) {
+    return new LayoutPropertyValue<>("line-elevation-profile", value);
+  }
+
+  /**
+   * Heights along the line, as runs separated by `;` of comma-separated integer triples (longitude and latitude in 1e-7 degrees, height in decimetres; later points are deltas). A run prefixed with `~` is measured from the terrain. A layer with a profile is drawn in 3D while terrain is enabled.
+   *
+   * @param value a String value
+   * @return property wrapper around String
+   */
+  public static PropertyValue<Expression> lineElevationProfile(Expression value) {
+    return new LayoutPropertyValue<>("line-elevation-profile", value);
   }
 
   /**
@@ -2783,6 +2953,106 @@ The unit is in density-independent pixels only for SDF sprites that were created
   }
 
   /**
+   * The height above the anchor, in meters, at which the symbol is placed. Use {@link Property.SYMBOL_HEIGHT_ANCHOR} to control what this height is measured from.
+   *
+   * @param value a Float value
+   * @return property wrapper around Float
+   */
+  public static PropertyValue<Float> symbolHeightOffset(Float value) {
+    return new LayoutPropertyValue<>("symbol-height-offset", value);
+  }
+
+  /**
+   * The height above the anchor, in meters, at which the symbol is placed. Use {@link Property.SYMBOL_HEIGHT_ANCHOR} to control what this height is measured from.
+   *
+   * @param value a Float value
+   * @return property wrapper around Float
+   */
+  public static PropertyValue<Expression> symbolHeightOffset(Expression value) {
+    return new LayoutPropertyValue<>("symbol-height-offset", value);
+  }
+
+  /**
+   * Defines what {@link PropertyFactory#symbolHeightOffset} is measured from.
+   *
+   * @param value a String value
+   * @return property wrapper around String
+   */
+  public static PropertyValue<String> symbolHeightAnchor(@Property.SYMBOL_HEIGHT_ANCHOR String value) {
+    return new LayoutPropertyValue<>("symbol-height-anchor", value);
+  }
+
+  /**
+   * Defines what {@link PropertyFactory#symbolHeightOffset} is measured from.
+   *
+   * @param value a String value
+   * @return property wrapper around String
+   */
+  public static PropertyValue<Expression> symbolHeightAnchor(Expression value) {
+    return new LayoutPropertyValue<>("symbol-height-anchor", value);
+  }
+
+  /**
+   * Heights along the feature, in the format of {@link PropertyFactory#lineElevationProfile}. A symbol placed within reach of a run takes the run's height under its anchor in place of {@link PropertyFactory#symbolHeightOffset} and {@link Property.SYMBOL_HEIGHT_ANCHOR}.
+   *
+   * @param value a String value
+   * @return property wrapper around String
+   */
+  public static PropertyValue<String> symbolElevationProfile(String value) {
+    return new LayoutPropertyValue<>("symbol-elevation-profile", value);
+  }
+
+  /**
+   * Heights along the feature, in the format of {@link PropertyFactory#lineElevationProfile}. A symbol placed within reach of a run takes the run's height under its anchor in place of {@link PropertyFactory#symbolHeightOffset} and {@link Property.SYMBOL_HEIGHT_ANCHOR}.
+   *
+   * @param value a String value
+   * @return property wrapper around String
+   */
+  public static PropertyValue<Expression> symbolElevationProfile(Expression value) {
+    return new LayoutPropertyValue<>("symbol-elevation-profile", value);
+  }
+
+  /**
+   * Offset distance of the symbol anchor from its geometry, in density-independent pixels. The offset shifts icon and text together and is not affected by {@link PropertyFactory#iconRotate} or scaled by {@link PropertyFactory#iconSize}. Interpretation of the vector depends on {@link Property.SYMBOL_ANCHOR_OFFSET_ALIGNMENT}.
+   *
+   * @param value a Float[] value
+   * @return property wrapper around Float[]
+   */
+  public static PropertyValue<Float[]> symbolAnchorOffset(Float[] value) {
+    return new LayoutPropertyValue<>("symbol-anchor-offset", value);
+  }
+
+  /**
+   * Offset distance of the symbol anchor from its geometry, in density-independent pixels. The offset shifts icon and text together and is not affected by {@link PropertyFactory#iconRotate} or scaled by {@link PropertyFactory#iconSize}. Interpretation of the vector depends on {@link Property.SYMBOL_ANCHOR_OFFSET_ALIGNMENT}.
+   *
+   * @param value a Float[] value
+   * @return property wrapper around Float[]
+   */
+  public static PropertyValue<Expression> symbolAnchorOffset(Expression value) {
+    return new LayoutPropertyValue<>("symbol-anchor-offset", value);
+  }
+
+  /**
+   * Controls the frame of reference of {@link PropertyFactory#symbolAnchorOffset}.
+   *
+   * @param value a String value
+   * @return property wrapper around String
+   */
+  public static PropertyValue<String> symbolAnchorOffsetAlignment(@Property.SYMBOL_ANCHOR_OFFSET_ALIGNMENT String value) {
+    return new LayoutPropertyValue<>("symbol-anchor-offset-alignment", value);
+  }
+
+  /**
+   * Controls the frame of reference of {@link PropertyFactory#symbolAnchorOffset}.
+   *
+   * @param value a String value
+   * @return property wrapper around String
+   */
+  public static PropertyValue<Expression> symbolAnchorOffsetAlignment(Expression value) {
+    return new LayoutPropertyValue<>("symbol-anchor-offset-alignment", value);
+  }
+
+  /**
    * Sorts features in ascending order based on this value. Features with a higher sort key will appear above features with a lower sort key.
    *
    * @param value a Float value
@@ -2820,6 +3090,26 @@ The unit is in density-independent pixels only for SDF sprites that were created
    */
   public static PropertyValue<Expression> fillExtrusionRoundedCornerDistance(Expression value) {
     return new LayoutPropertyValue<>("fill-extrusion-rounded-corner-distance", value);
+  }
+
+  /**
+   * Where under 3D terrain an extrusion reads the ground it stands on. Has no effect without terrain.
+   *
+   * @param value a String value
+   * @return property wrapper around String
+   */
+  public static PropertyValue<String> fillExtrusionGround(@Property.FILL_EXTRUSION_GROUND String value) {
+    return new LayoutPropertyValue<>("fill-extrusion-ground", value);
+  }
+
+  /**
+   * Where under 3D terrain an extrusion reads the ground it stands on. Has no effect without terrain.
+   *
+   * @param value a String value
+   * @return property wrapper around String
+   */
+  public static PropertyValue<Expression> fillExtrusionGround(Expression value) {
+    return new LayoutPropertyValue<>("fill-extrusion-ground", value);
   }
 
 }

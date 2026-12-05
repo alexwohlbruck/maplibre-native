@@ -429,6 +429,53 @@ jni::Local<jni::Object<>> SymbolLayer::getSymbolScreenSpace(jni::JNIEnv& env) {
     return std::move(*convert<jni::Local<jni::Object<>>>(env, toSymbolLayer(*layer).getSymbolScreenSpace()));
 }
 
+jni::Local<jni::Object<>> SymbolLayer::getSymbolHeightOffset(jni::JNIEnv& env) {
+    using namespace mln::android::conversion;
+    auto layer = layerPtr.get();
+    if (!layer) {
+        return std::move(*convert<jni::Local<jni::Object<>>>(env, style::SymbolLayer::getDefaultSymbolHeightOffset()));
+    }
+    return std::move(*convert<jni::Local<jni::Object<>>>(env, toSymbolLayer(*layer).getSymbolHeightOffset()));
+}
+
+jni::Local<jni::Object<>> SymbolLayer::getSymbolHeightAnchor(jni::JNIEnv& env) {
+    using namespace mln::android::conversion;
+    auto layer = layerPtr.get();
+    if (!layer) {
+        return std::move(*convert<jni::Local<jni::Object<>>>(env, style::SymbolLayer::getDefaultSymbolHeightAnchor()));
+    }
+    return std::move(*convert<jni::Local<jni::Object<>>>(env, toSymbolLayer(*layer).getSymbolHeightAnchor()));
+}
+
+jni::Local<jni::Object<>> SymbolLayer::getSymbolElevationProfile(jni::JNIEnv& env) {
+    using namespace mln::android::conversion;
+    auto layer = layerPtr.get();
+    if (!layer) {
+        return std::move(
+            *convert<jni::Local<jni::Object<>>>(env, style::SymbolLayer::getDefaultSymbolElevationProfile()));
+    }
+    return std::move(*convert<jni::Local<jni::Object<>>>(env, toSymbolLayer(*layer).getSymbolElevationProfile()));
+}
+
+jni::Local<jni::Object<>> SymbolLayer::getSymbolAnchorOffset(jni::JNIEnv& env) {
+    using namespace mln::android::conversion;
+    auto layer = layerPtr.get();
+    if (!layer) {
+        return std::move(*convert<jni::Local<jni::Object<>>>(env, style::SymbolLayer::getDefaultSymbolAnchorOffset()));
+    }
+    return std::move(*convert<jni::Local<jni::Object<>>>(env, toSymbolLayer(*layer).getSymbolAnchorOffset()));
+}
+
+jni::Local<jni::Object<>> SymbolLayer::getSymbolAnchorOffsetAlignment(jni::JNIEnv& env) {
+    using namespace mln::android::conversion;
+    auto layer = layerPtr.get();
+    if (!layer) {
+        return std::move(
+            *convert<jni::Local<jni::Object<>>>(env, style::SymbolLayer::getDefaultSymbolAnchorOffsetAlignment()));
+    }
+    return std::move(*convert<jni::Local<jni::Object<>>>(env, toSymbolLayer(*layer).getSymbolAnchorOffsetAlignment()));
+}
+
 jni::Local<jni::Object<>> SymbolLayer::getIconOpacity(jni::JNIEnv& env) {
     using namespace mln::android::conversion;
     auto layer = layerPtr.get();
@@ -890,6 +937,11 @@ void SymbolJavaLayerPeerFactory::registerNative(jni::JNIEnv& env) {
         METHOD(&SymbolLayer::getTextIgnorePlacement, "nativeGetTextIgnorePlacement"),
         METHOD(&SymbolLayer::getTextOptional, "nativeGetTextOptional"),
         METHOD(&SymbolLayer::getSymbolScreenSpace, "nativeGetSymbolScreenSpace"),
+        METHOD(&SymbolLayer::getSymbolHeightOffset, "nativeGetSymbolHeightOffset"),
+        METHOD(&SymbolLayer::getSymbolHeightAnchor, "nativeGetSymbolHeightAnchor"),
+        METHOD(&SymbolLayer::getSymbolElevationProfile, "nativeGetSymbolElevationProfile"),
+        METHOD(&SymbolLayer::getSymbolAnchorOffset, "nativeGetSymbolAnchorOffset"),
+        METHOD(&SymbolLayer::getSymbolAnchorOffsetAlignment, "nativeGetSymbolAnchorOffsetAlignment"),
         METHOD(&SymbolLayer::getIconOpacityTransition, "nativeGetIconOpacityTransition"),
         METHOD(&SymbolLayer::setIconOpacityTransition, "nativeSetIconOpacityTransition"),
         METHOD(&SymbolLayer::getIconOpacity, "nativeGetIconOpacity"),

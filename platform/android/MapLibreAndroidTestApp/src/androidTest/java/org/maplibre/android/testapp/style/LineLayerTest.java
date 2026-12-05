@@ -268,6 +268,45 @@ public class LineLayerTest extends BaseLayerTest {
 
   @Test
   @UiThreadTest
+  public void testLineRoundedCornerDistanceAsConstant() {
+    Timber.i("line-rounded-corner-distance");
+    assertNotNull(layer);
+    assertNull(layer.getLineRoundedCornerDistance().getValue());
+
+    // Set and Get
+    Float propertyValue = 0.3f;
+    layer.setProperties(lineRoundedCornerDistance(propertyValue));
+    assertEquals(layer.getLineRoundedCornerDistance().getValue(), propertyValue);
+  }
+
+  @Test
+  @UiThreadTest
+  public void testLineElevationProfileAsConstant() {
+    Timber.i("line-elevation-profile");
+    assertNotNull(layer);
+    assertNull(layer.getLineElevationProfile().getValue());
+
+    // Set and Get
+    String propertyValue = "";
+    layer.setProperties(lineElevationProfile(propertyValue));
+    assertEquals(layer.getLineElevationProfile().getValue(), propertyValue);
+  }
+
+  @Test
+  @UiThreadTest
+  public void testLineElevationProfileAsExpression() {
+    Timber.i("line-elevation-profile-expression");
+    assertNotNull(layer);
+    assertNull(layer.getLineElevationProfile().getExpression());
+
+    // Set and Get
+    Expression expression = string(Expression.get("undefined"));
+    layer.setProperties(lineElevationProfile(expression));
+    assertEquals(layer.getLineElevationProfile().getExpression(), expression);
+  }
+
+  @Test
+  @UiThreadTest
   public void testLineOpacityTransition() {
     Timber.i("line-opacityTransitionOptions");
     assertNotNull(layer);
@@ -591,5 +630,31 @@ public class LineLayerTest extends BaseLayerTest {
     Expression expression = image(string(Expression.get("undefined")));
     layer.setProperties(linePattern(expression));
     assertEquals(layer.getLinePattern().getExpression(), expression);
+  }
+
+  @Test
+  @UiThreadTest
+  public void testLinePitchAlignmentAsConstant() {
+    Timber.i("line-pitch-alignment");
+    assertNotNull(layer);
+    assertNull(layer.getLinePitchAlignment().getValue());
+
+    // Set and Get
+    String propertyValue = LINE_PITCH_ALIGNMENT_MAP;
+    layer.setProperties(linePitchAlignment(propertyValue));
+    assertEquals(layer.getLinePitchAlignment().getValue(), propertyValue);
+  }
+
+  @Test
+  @UiThreadTest
+  public void testLineDepthOcclusionFactorAsConstant() {
+    Timber.i("line-depth-occlusion-factor");
+    assertNotNull(layer);
+    assertNull(layer.getLineDepthOcclusionFactor().getValue());
+
+    // Set and Get
+    Float propertyValue = 0.3f;
+    layer.setProperties(lineDepthOcclusionFactor(propertyValue));
+    assertEquals(layer.getLineDepthOcclusionFactor().getValue(), propertyValue);
   }
 }

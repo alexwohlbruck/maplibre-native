@@ -64,6 +64,21 @@ void FillExtrusionLayer::Impl::stringifyLayout(rapidjson::Writer<rapidjson::Stri
 
 // Layout properties
 
+PropertyValue<FillExtrusionGroundType> FillExtrusionLayer::getDefaultFillExtrusionGround() {
+    return FillExtrusionGround::defaultValue();
+}
+
+const PropertyValue<FillExtrusionGroundType>& FillExtrusionLayer::getFillExtrusionGround() const {
+    return impl().layout.get<FillExtrusionGround>();
+}
+
+void FillExtrusionLayer::setFillExtrusionGround(const PropertyValue<FillExtrusionGroundType>& value) {
+    if (value == getFillExtrusionGround()) return;
+    auto impl_ = mutableImpl();
+    impl_->layout.get<FillExtrusionGround>() = value;
+    baseImpl = std::move(impl_);
+    observer->onLayerChanged(*this);
+}
 PropertyValue<float> FillExtrusionLayer::getDefaultFillExtrusionRoundedCornerDistance() {
     return FillExtrusionRoundedCornerDistance::defaultValue();
 }
@@ -110,6 +125,34 @@ TransitionOptions FillExtrusionLayer::getFillExtrusionBaseTransition() const {
     return impl().paint.template get<FillExtrusionBase>().options;
 }
 
+PropertyValue<bool> FillExtrusionLayer::getDefaultFillExtrusionCastShadows() {
+    return {false};
+}
+
+const PropertyValue<bool>& FillExtrusionLayer::getFillExtrusionCastShadows() const {
+    return impl().paint.template get<FillExtrusionCastShadows>().value;
+}
+
+void FillExtrusionLayer::setFillExtrusionCastShadows(const PropertyValue<bool>& value) {
+    if (value == getFillExtrusionCastShadows())
+        return;
+    auto impl_ = mutableImpl();
+    impl_->paint.template get<FillExtrusionCastShadows>().value = value;
+    baseImpl = std::move(impl_);
+    observer->onLayerChanged(*this);
+}
+
+void FillExtrusionLayer::setFillExtrusionCastShadowsTransition(const TransitionOptions& options) {
+    auto impl_ = mutableImpl();
+    impl_->paint.template get<FillExtrusionCastShadows>().options = options;
+    baseImpl = std::move(impl_);
+    observer->onLayerChanged(*this);
+}
+
+TransitionOptions FillExtrusionLayer::getFillExtrusionCastShadowsTransition() const {
+    return impl().paint.template get<FillExtrusionCastShadows>().options;
+}
+
 PropertyValue<Color> FillExtrusionLayer::getDefaultFillExtrusionColor() {
     return {Color::black()};
 }
@@ -136,6 +179,62 @@ void FillExtrusionLayer::setFillExtrusionColorTransition(const TransitionOptions
 
 TransitionOptions FillExtrusionLayer::getFillExtrusionColorTransition() const {
     return impl().paint.template get<FillExtrusionColor>().options;
+}
+
+PropertyValue<float> FillExtrusionLayer::getDefaultFillExtrusionFacadeSeed() {
+    return {0.f};
+}
+
+const PropertyValue<float>& FillExtrusionLayer::getFillExtrusionFacadeSeed() const {
+    return impl().paint.template get<FillExtrusionFacadeSeed>().value;
+}
+
+void FillExtrusionLayer::setFillExtrusionFacadeSeed(const PropertyValue<float>& value) {
+    if (value == getFillExtrusionFacadeSeed())
+        return;
+    auto impl_ = mutableImpl();
+    impl_->paint.template get<FillExtrusionFacadeSeed>().value = value;
+    baseImpl = std::move(impl_);
+    observer->onLayerChanged(*this);
+}
+
+void FillExtrusionLayer::setFillExtrusionFacadeSeedTransition(const TransitionOptions& options) {
+    auto impl_ = mutableImpl();
+    impl_->paint.template get<FillExtrusionFacadeSeed>().options = options;
+    baseImpl = std::move(impl_);
+    observer->onLayerChanged(*this);
+}
+
+TransitionOptions FillExtrusionLayer::getFillExtrusionFacadeSeedTransition() const {
+    return impl().paint.template get<FillExtrusionFacadeSeed>().options;
+}
+
+PropertyValue<float> FillExtrusionLayer::getDefaultFillExtrusionFacadeStyle() {
+    return {0.f};
+}
+
+const PropertyValue<float>& FillExtrusionLayer::getFillExtrusionFacadeStyle() const {
+    return impl().paint.template get<FillExtrusionFacadeStyle>().value;
+}
+
+void FillExtrusionLayer::setFillExtrusionFacadeStyle(const PropertyValue<float>& value) {
+    if (value == getFillExtrusionFacadeStyle())
+        return;
+    auto impl_ = mutableImpl();
+    impl_->paint.template get<FillExtrusionFacadeStyle>().value = value;
+    baseImpl = std::move(impl_);
+    observer->onLayerChanged(*this);
+}
+
+void FillExtrusionLayer::setFillExtrusionFacadeStyleTransition(const TransitionOptions& options) {
+    auto impl_ = mutableImpl();
+    impl_->paint.template get<FillExtrusionFacadeStyle>().options = options;
+    baseImpl = std::move(impl_);
+    observer->onLayerChanged(*this);
+}
+
+TransitionOptions FillExtrusionLayer::getFillExtrusionFacadeStyleTransition() const {
+    return impl().paint.template get<FillExtrusionFacadeStyle>().options;
 }
 
 PropertyValue<float> FillExtrusionLayer::getDefaultFillExtrusionHeight() {
@@ -220,6 +319,34 @@ void FillExtrusionLayer::setFillExtrusionPatternTransition(const TransitionOptio
 
 TransitionOptions FillExtrusionLayer::getFillExtrusionPatternTransition() const {
     return impl().paint.template get<FillExtrusionPattern>().options;
+}
+
+PropertyValue<Color> FillExtrusionLayer::getDefaultFillExtrusionRoofColor() {
+    return {{}};
+}
+
+const PropertyValue<Color>& FillExtrusionLayer::getFillExtrusionRoofColor() const {
+    return impl().paint.template get<FillExtrusionRoofColor>().value;
+}
+
+void FillExtrusionLayer::setFillExtrusionRoofColor(const PropertyValue<Color>& value) {
+    if (value == getFillExtrusionRoofColor())
+        return;
+    auto impl_ = mutableImpl();
+    impl_->paint.template get<FillExtrusionRoofColor>().value = value;
+    baseImpl = std::move(impl_);
+    observer->onLayerChanged(*this);
+}
+
+void FillExtrusionLayer::setFillExtrusionRoofColorTransition(const TransitionOptions& options) {
+    auto impl_ = mutableImpl();
+    impl_->paint.template get<FillExtrusionRoofColor>().options = options;
+    baseImpl = std::move(impl_);
+    observer->onLayerChanged(*this);
+}
+
+TransitionOptions FillExtrusionLayer::getFillExtrusionRoofColorTransition() const {
+    return impl().paint.template get<FillExtrusionRoofColor>().options;
 }
 
 PropertyValue<std::array<float, 2>> FillExtrusionLayer::getDefaultFillExtrusionTranslate() {
@@ -310,26 +437,35 @@ using namespace conversion;
 
 namespace {
 
-constexpr uint8_t kPaintPropertyCount = 16u;
+constexpr uint8_t kPaintPropertyCount = 24u;
 
 enum class Property : uint8_t {
     FillExtrusionBase,
+    FillExtrusionCastShadows,
     FillExtrusionColor,
+    FillExtrusionFacadeSeed,
+    FillExtrusionFacadeStyle,
     FillExtrusionHeight,
     FillExtrusionOpacity,
     FillExtrusionPattern,
+    FillExtrusionRoofColor,
     FillExtrusionTranslate,
     FillExtrusionTranslateAnchor,
     FillExtrusionVerticalGradient,
     FillExtrusionBaseTransition,
+    FillExtrusionCastShadowsTransition,
     FillExtrusionColorTransition,
+    FillExtrusionFacadeSeedTransition,
+    FillExtrusionFacadeStyleTransition,
     FillExtrusionHeightTransition,
     FillExtrusionOpacityTransition,
     FillExtrusionPatternTransition,
+    FillExtrusionRoofColorTransition,
     FillExtrusionTranslateTransition,
     FillExtrusionTranslateAnchorTransition,
     FillExtrusionVerticalGradientTransition,
-    FillExtrusionRoundedCornerDistance = kPaintPropertyCount,
+    FillExtrusionGround = kPaintPropertyCount,
+    FillExtrusionRoundedCornerDistance,
 };
 
 template <typename T>
@@ -339,35 +475,52 @@ constexpr uint8_t toUint8(T t) noexcept {
 
 constexpr const auto layerProperties = mapbox::eternal::hash_map<mapbox::eternal::string, uint8_t>(
     {{"fill-extrusion-base", toUint8(Property::FillExtrusionBase)},
+     {"fill-extrusion-cast-shadows", toUint8(Property::FillExtrusionCastShadows)},
      {"fill-extrusion-color", toUint8(Property::FillExtrusionColor)},
+     {"fill-extrusion-facade-seed", toUint8(Property::FillExtrusionFacadeSeed)},
+     {"fill-extrusion-facade-style", toUint8(Property::FillExtrusionFacadeStyle)},
      {"fill-extrusion-height", toUint8(Property::FillExtrusionHeight)},
      {"fill-extrusion-opacity", toUint8(Property::FillExtrusionOpacity)},
      {"fill-extrusion-pattern", toUint8(Property::FillExtrusionPattern)},
+     {"fill-extrusion-roof-color", toUint8(Property::FillExtrusionRoofColor)},
      {"fill-extrusion-translate", toUint8(Property::FillExtrusionTranslate)},
      {"fill-extrusion-translate-anchor", toUint8(Property::FillExtrusionTranslateAnchor)},
      {"fill-extrusion-vertical-gradient", toUint8(Property::FillExtrusionVerticalGradient)},
      {"fill-extrusion-base-transition", toUint8(Property::FillExtrusionBaseTransition)},
+     {"fill-extrusion-cast-shadows-transition", toUint8(Property::FillExtrusionCastShadowsTransition)},
      {"fill-extrusion-color-transition", toUint8(Property::FillExtrusionColorTransition)},
+     {"fill-extrusion-facade-seed-transition", toUint8(Property::FillExtrusionFacadeSeedTransition)},
+     {"fill-extrusion-facade-style-transition", toUint8(Property::FillExtrusionFacadeStyleTransition)},
      {"fill-extrusion-height-transition", toUint8(Property::FillExtrusionHeightTransition)},
      {"fill-extrusion-opacity-transition", toUint8(Property::FillExtrusionOpacityTransition)},
      {"fill-extrusion-pattern-transition", toUint8(Property::FillExtrusionPatternTransition)},
+     {"fill-extrusion-roof-color-transition", toUint8(Property::FillExtrusionRoofColorTransition)},
      {"fill-extrusion-translate-transition", toUint8(Property::FillExtrusionTranslateTransition)},
      {"fill-extrusion-translate-anchor-transition", toUint8(Property::FillExtrusionTranslateAnchorTransition)},
      {"fill-extrusion-vertical-gradient-transition", toUint8(Property::FillExtrusionVerticalGradientTransition)},
+     {"fill-extrusion-ground", toUint8(Property::FillExtrusionGround)},
      {"fill-extrusion-rounded-corner-distance", toUint8(Property::FillExtrusionRoundedCornerDistance)}});
 
 StyleProperty getLayerProperty(const FillExtrusionLayer& layer, Property property) {
     switch (property) {
         case Property::FillExtrusionBase:
             return makeStyleProperty(layer.getFillExtrusionBase());
+        case Property::FillExtrusionCastShadows:
+            return makeStyleProperty(layer.getFillExtrusionCastShadows());
         case Property::FillExtrusionColor:
             return makeStyleProperty(layer.getFillExtrusionColor());
+        case Property::FillExtrusionFacadeSeed:
+            return makeStyleProperty(layer.getFillExtrusionFacadeSeed());
+        case Property::FillExtrusionFacadeStyle:
+            return makeStyleProperty(layer.getFillExtrusionFacadeStyle());
         case Property::FillExtrusionHeight:
             return makeStyleProperty(layer.getFillExtrusionHeight());
         case Property::FillExtrusionOpacity:
             return makeStyleProperty(layer.getFillExtrusionOpacity());
         case Property::FillExtrusionPattern:
             return makeStyleProperty(layer.getFillExtrusionPattern());
+        case Property::FillExtrusionRoofColor:
+            return makeStyleProperty(layer.getFillExtrusionRoofColor());
         case Property::FillExtrusionTranslate:
             return makeStyleProperty(layer.getFillExtrusionTranslate());
         case Property::FillExtrusionTranslateAnchor:
@@ -376,20 +529,30 @@ StyleProperty getLayerProperty(const FillExtrusionLayer& layer, Property propert
             return makeStyleProperty(layer.getFillExtrusionVerticalGradient());
         case Property::FillExtrusionBaseTransition:
             return makeStyleProperty(layer.getFillExtrusionBaseTransition());
+        case Property::FillExtrusionCastShadowsTransition:
+            return makeStyleProperty(layer.getFillExtrusionCastShadowsTransition());
         case Property::FillExtrusionColorTransition:
             return makeStyleProperty(layer.getFillExtrusionColorTransition());
+        case Property::FillExtrusionFacadeSeedTransition:
+            return makeStyleProperty(layer.getFillExtrusionFacadeSeedTransition());
+        case Property::FillExtrusionFacadeStyleTransition:
+            return makeStyleProperty(layer.getFillExtrusionFacadeStyleTransition());
         case Property::FillExtrusionHeightTransition:
             return makeStyleProperty(layer.getFillExtrusionHeightTransition());
         case Property::FillExtrusionOpacityTransition:
             return makeStyleProperty(layer.getFillExtrusionOpacityTransition());
         case Property::FillExtrusionPatternTransition:
             return makeStyleProperty(layer.getFillExtrusionPatternTransition());
+        case Property::FillExtrusionRoofColorTransition:
+            return makeStyleProperty(layer.getFillExtrusionRoofColorTransition());
         case Property::FillExtrusionTranslateTransition:
             return makeStyleProperty(layer.getFillExtrusionTranslateTransition());
         case Property::FillExtrusionTranslateAnchorTransition:
             return makeStyleProperty(layer.getFillExtrusionTranslateAnchorTransition());
         case Property::FillExtrusionVerticalGradientTransition:
             return makeStyleProperty(layer.getFillExtrusionVerticalGradientTransition());
+        case Property::FillExtrusionGround:
+            return makeStyleProperty(layer.getFillExtrusionGround());
         case Property::FillExtrusionRoundedCornerDistance:
             return makeStyleProperty(layer.getFillExtrusionRoundedCornerDistance());
     }
@@ -423,7 +586,8 @@ std::optional<Error> FillExtrusionLayer::setPropertyInternal(const std::string& 
 
     auto property = static_cast<Property>(it->second);
 
-    if (property == Property::FillExtrusionBase || property == Property::FillExtrusionHeight) {
+    if (property == Property::FillExtrusionBase || property == Property::FillExtrusionFacadeSeed ||
+        property == Property::FillExtrusionFacadeStyle || property == Property::FillExtrusionHeight) {
         Error error;
         const auto& typedValue = convert<PropertyValue<float>>(value, error, true, false);
         if (!typedValue) {
@@ -435,20 +599,54 @@ std::optional<Error> FillExtrusionLayer::setPropertyInternal(const std::string& 
             return std::nullopt;
         }
 
+        if (property == Property::FillExtrusionFacadeSeed) {
+            setFillExtrusionFacadeSeed(*typedValue);
+            return std::nullopt;
+        }
+
+        if (property == Property::FillExtrusionFacadeStyle) {
+            setFillExtrusionFacadeStyle(*typedValue);
+            return std::nullopt;
+        }
+
         if (property == Property::FillExtrusionHeight) {
             setFillExtrusionHeight(*typedValue);
             return std::nullopt;
         }
     }
-    if (property == Property::FillExtrusionColor) {
+    if (property == Property::FillExtrusionCastShadows || property == Property::FillExtrusionVerticalGradient) {
+        Error error;
+        const auto& typedValue = convert<PropertyValue<bool>>(value, error, false, false);
+        if (!typedValue) {
+            return error;
+        }
+
+        if (property == Property::FillExtrusionCastShadows) {
+            setFillExtrusionCastShadows(*typedValue);
+            return std::nullopt;
+        }
+
+        if (property == Property::FillExtrusionVerticalGradient) {
+            setFillExtrusionVerticalGradient(*typedValue);
+            return std::nullopt;
+        }
+    }
+    if (property == Property::FillExtrusionColor || property == Property::FillExtrusionRoofColor) {
         Error error;
         const auto& typedValue = convert<PropertyValue<Color>>(value, error, true, false);
         if (!typedValue) {
             return error;
         }
 
-        setFillExtrusionColor(*typedValue);
-        return std::nullopt;
+        if (property == Property::FillExtrusionColor) {
+            setFillExtrusionColor(*typedValue);
+            return std::nullopt;
+        }
+
+        if (property == Property::FillExtrusionRoofColor) {
+            setFillExtrusionRoofColor(*typedValue);
+            return std::nullopt;
+        }
     }
     if (property == Property::FillExtrusionOpacity || property == Property::FillExtrusionRoundedCornerDistance) {
         Error error;
@@ -497,14 +695,14 @@ std::optional<Error> FillExtrusionLayer::setPropertyInternal(const std::string& 
         setFillExtrusionTranslateAnchor(*typedValue);
         return std::nullopt;
     }
-    if (property == Property::FillExtrusionVerticalGradient) {
+    if (property == Property::FillExtrusionGround) {
         Error error;
-        const auto& typedValue = convert<PropertyValue<bool>>(value, error, false, false);
+        const auto& typedValue = convert<PropertyValue<FillExtrusionGroundType>>(value, error, false, false);
         if (!typedValue) {
             return error;
         }
 
-        setFillExtrusionVerticalGradient(*typedValue);
+        setFillExtrusionGround(*typedValue);
         return std::nullopt;
     }
 
@@ -519,8 +717,23 @@ std::optional<Error> FillExtrusionLayer::setPropertyInternal(const std::string& 
         return std::nullopt;
     }
 
+    if (property == Property::FillExtrusionCastShadowsTransition) {
+        setFillExtrusionCastShadowsTransition(*transition);
+        return std::nullopt;
+    }
+
     if (property == Property::FillExtrusionColorTransition) {
         setFillExtrusionColorTransition(*transition);
+        return std::nullopt;
+    }
+
+    if (property == Property::FillExtrusionFacadeSeedTransition) {
+        setFillExtrusionFacadeSeedTransition(*transition);
+        return std::nullopt;
+    }
+
+    if (property == Property::FillExtrusionFacadeStyleTransition) {
+        setFillExtrusionFacadeStyleTransition(*transition);
         return std::nullopt;
     }
 
@@ -536,6 +749,11 @@ std::optional<Error> FillExtrusionLayer::setPropertyInternal(const std::string& 
 
     if (property == Property::FillExtrusionPatternTransition) {
         setFillExtrusionPatternTransition(*transition);
+        return std::nullopt;
+    }
+
+    if (property == Property::FillExtrusionRoofColorTransition) {
+        setFillExtrusionRoofColorTransition(*transition);
         return std::nullopt;
     }
 

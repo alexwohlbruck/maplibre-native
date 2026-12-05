@@ -86,9 +86,34 @@ struct IconTextFitPadding : LayoutProperty<std::array<float, 4>> {
     static std::array<float, 4> defaultValue() { return {{0.f, 0.f, 0.f, 0.f}}; }
 };
 
+struct SymbolAnchorOffset : DataDrivenLayoutProperty<std::array<float, 2>> {
+    static constexpr const char *name() { return "symbol-anchor-offset"; }
+    static std::array<float, 2> defaultValue() { return {{0.f, 0.f}}; }
+};
+
+struct SymbolAnchorOffsetAlignment : LayoutProperty<SymbolAnchorOffsetAlignmentType> {
+    static constexpr const char *name() { return "symbol-anchor-offset-alignment"; }
+    static SymbolAnchorOffsetAlignmentType defaultValue() { return SymbolAnchorOffsetAlignmentType::Viewport; }
+};
+
 struct SymbolAvoidEdges : LayoutProperty<bool> {
     static constexpr const char *name() { return "symbol-avoid-edges"; }
     static bool defaultValue() { return false; }
+};
+
+struct SymbolElevationProfile : DataDrivenLayoutProperty<std::string> {
+    static constexpr const char *name() { return "symbol-elevation-profile"; }
+    static std::string defaultValue() { return {}; }
+};
+
+struct SymbolHeightAnchor : DataDrivenLayoutProperty<SymbolHeightAnchorType> {
+    static constexpr const char *name() { return "symbol-height-anchor"; }
+    static SymbolHeightAnchorType defaultValue() { return SymbolHeightAnchorType::Ground; }
+};
+
+struct SymbolHeightOffset : DataDrivenLayoutProperty<float> {
+    static constexpr const char *name() { return "symbol-height-offset"; }
+    static float defaultValue() { return 0.f; }
 };
 
 struct SymbolPlacement : LayoutProperty<SymbolPlacementType> {
@@ -305,7 +330,12 @@ class SymbolLayoutProperties : public Properties<
     IconSize,
     IconTextFit,
     IconTextFitPadding,
+    SymbolAnchorOffset,
+    SymbolAnchorOffsetAlignment,
     SymbolAvoidEdges,
+    SymbolElevationProfile,
+    SymbolHeightAnchor,
+    SymbolHeightOffset,
     SymbolPlacement,
     SymbolScreenSpace,
     SymbolSortKey,

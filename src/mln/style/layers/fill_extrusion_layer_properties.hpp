@@ -16,6 +16,11 @@
 namespace mln {
 namespace style {
 
+struct FillExtrusionGround : LayoutProperty<FillExtrusionGroundType> {
+    static constexpr const char *name() { return "fill-extrusion-ground"; }
+    static FillExtrusionGroundType defaultValue() { return FillExtrusionGroundType::Footprint; }
+};
+
 struct FillExtrusionRoundedCornerDistance : LayoutProperty<float> {
     static constexpr const char *name() { return "fill-extrusion-rounded-corner-distance"; }
     static float defaultValue() { return 0.f; }
@@ -25,8 +30,20 @@ struct FillExtrusionBase : DataDrivenPaintProperty<float, attributes::base, unif
     static float defaultValue() { return 0.f; }
 };
 
+struct FillExtrusionCastShadows : PaintProperty<bool> {
+    static bool defaultValue() { return false; }
+};
+
 struct FillExtrusionColor : DataDrivenPaintProperty<Color, attributes::color, uniforms::color> {
     static Color defaultValue() { return Color::black(); }
+};
+
+struct FillExtrusionFacadeSeed : DataDrivenPaintProperty<float, attributes::facade_seed, uniforms::facade_seed> {
+    static float defaultValue() { return 0.f; }
+};
+
+struct FillExtrusionFacadeStyle : DataDrivenPaintProperty<float, attributes::facade_style, uniforms::facade_style> {
+    static float defaultValue() { return 0.f; }
 };
 
 struct FillExtrusionHeight : DataDrivenPaintProperty<float, attributes::height, uniforms::height> {
@@ -39,6 +56,10 @@ struct FillExtrusionOpacity : PaintProperty<float> {
 
 struct FillExtrusionPattern : CrossFadedDataDrivenPaintProperty<expression::Image, attributes::pattern_to, uniforms::pattern_to, attributes::pattern_from, uniforms::pattern_from> {
     static expression::Image defaultValue() { return {}; }
+};
+
+struct FillExtrusionRoofColor : DataDrivenPaintProperty<Color, attributes::roof_color, uniforms::roof_color> {
+    static Color defaultValue() { return {}; }
 };
 
 struct FillExtrusionTranslate : PaintProperty<std::array<float, 2>> {
@@ -54,15 +75,20 @@ struct FillExtrusionVerticalGradient : PaintProperty<bool> {
 };
 
 class FillExtrusionLayoutProperties : public Properties<
+    FillExtrusionGround,
     FillExtrusionRoundedCornerDistance
 > {};
 
 class FillExtrusionPaintProperties : public Properties<
     FillExtrusionBase,
+    FillExtrusionCastShadows,
     FillExtrusionColor,
+    FillExtrusionFacadeSeed,
+    FillExtrusionFacadeStyle,
     FillExtrusionHeight,
     FillExtrusionOpacity,
     FillExtrusionPattern,
+    FillExtrusionRoofColor,
     FillExtrusionTranslate,
     FillExtrusionTranslateAnchor,
     FillExtrusionVerticalGradient

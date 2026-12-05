@@ -50,6 +50,16 @@ jni::Local<jni::Object<>> FillExtrusionLayer::getFillExtrusionRoundedCornerDista
         *convert<jni::Local<jni::Object<>>>(env, toFillExtrusionLayer(*layer).getFillExtrusionRoundedCornerDistance()));
 }
 
+jni::Local<jni::Object<>> FillExtrusionLayer::getFillExtrusionGround(jni::JNIEnv& env) {
+    using namespace mln::android::conversion;
+    auto layer = layerPtr.get();
+    if (!layer) {
+        return std::move(
+            *convert<jni::Local<jni::Object<>>>(env, style::FillExtrusionLayer::getDefaultFillExtrusionGround()));
+    }
+    return std::move(*convert<jni::Local<jni::Object<>>>(env, toFillExtrusionLayer(*layer).getFillExtrusionGround()));
+}
+
 jni::Local<jni::Object<>> FillExtrusionLayer::getFillExtrusionOpacity(jni::JNIEnv& env) {
     using namespace mln::android::conversion;
     auto layer = layerPtr.get();
@@ -259,6 +269,71 @@ jni::Local<jni::Object<>> FillExtrusionLayer::getFillExtrusionVerticalGradient(j
         *convert<jni::Local<jni::Object<>>>(env, toFillExtrusionLayer(*layer).getFillExtrusionVerticalGradient()));
 }
 
+jni::Local<jni::Object<>> FillExtrusionLayer::getFillExtrusionCastShadows(jni::JNIEnv& env) {
+    using namespace mln::android::conversion;
+    auto layer = layerPtr.get();
+    if (!layer) {
+        return std::move(
+            *convert<jni::Local<jni::Object<>>>(env, style::FillExtrusionLayer::getDefaultFillExtrusionCastShadows()));
+    }
+    return std::move(
+        *convert<jni::Local<jni::Object<>>>(env, toFillExtrusionLayer(*layer).getFillExtrusionCastShadows()));
+}
+
+jni::Local<jni::Object<>> FillExtrusionLayer::getFillExtrusionRoofColor(jni::JNIEnv& env) {
+    using namespace mln::android::conversion;
+    auto layer = layerPtr.get();
+    if (!layer) {
+        return std::move(
+            *convert<jni::Local<jni::Object<>>>(env, style::FillExtrusionLayer::getDefaultFillExtrusionRoofColor()));
+    }
+    return std::move(
+        *convert<jni::Local<jni::Object<>>>(env, toFillExtrusionLayer(*layer).getFillExtrusionRoofColor()));
+}
+
+jni::Local<jni::Object<TransitionOptions>> FillExtrusionLayer::getFillExtrusionRoofColorTransition(jni::JNIEnv& env) {
+    using namespace mln::android::conversion;
+    auto layer = layerPtr.get();
+    if (!layer) {
+        return std::move(*convert<jni::Local<jni::Object<TransitionOptions>>>(env, mln::style::TransitionOptions()));
+    }
+    mln::style::TransitionOptions options = toFillExtrusionLayer(*layer).getFillExtrusionRoofColorTransition();
+    return std::move(*convert<jni::Local<jni::Object<TransitionOptions>>>(env, options));
+}
+
+void FillExtrusionLayer::setFillExtrusionRoofColorTransition(jni::JNIEnv&, jlong duration, jlong delay) {
+    auto layer = layerPtr.get();
+    if (!layer) {
+        return;
+    }
+    mln::style::TransitionOptions options;
+    options.duration.emplace(mln::Milliseconds(duration));
+    options.delay.emplace(mln::Milliseconds(delay));
+    toFillExtrusionLayer(*layer).setFillExtrusionRoofColorTransition(options);
+}
+
+jni::Local<jni::Object<>> FillExtrusionLayer::getFillExtrusionFacadeStyle(jni::JNIEnv& env) {
+    using namespace mln::android::conversion;
+    auto layer = layerPtr.get();
+    if (!layer) {
+        return std::move(
+            *convert<jni::Local<jni::Object<>>>(env, style::FillExtrusionLayer::getDefaultFillExtrusionFacadeStyle()));
+    }
+    return std::move(
+        *convert<jni::Local<jni::Object<>>>(env, toFillExtrusionLayer(*layer).getFillExtrusionFacadeStyle()));
+}
+
+jni::Local<jni::Object<>> FillExtrusionLayer::getFillExtrusionFacadeSeed(jni::JNIEnv& env) {
+    using namespace mln::android::conversion;
+    auto layer = layerPtr.get();
+    if (!layer) {
+        return std::move(
+            *convert<jni::Local<jni::Object<>>>(env, style::FillExtrusionLayer::getDefaultFillExtrusionFacadeSeed()));
+    }
+    return std::move(
+        *convert<jni::Local<jni::Object<>>>(env, toFillExtrusionLayer(*layer).getFillExtrusionFacadeSeed()));
+}
+
 // FillExtrusionJavaLayerPeerFactory
 
 FillExtrusionJavaLayerPeerFactory::~FillExtrusionJavaLayerPeerFactory() = default;
@@ -301,6 +376,7 @@ void FillExtrusionJavaLayerPeerFactory::registerNative(jni::JNIEnv& env) {
         "finalize",
         METHOD(&FillExtrusionLayer::getFillExtrusionRoundedCornerDistance,
                "nativeGetFillExtrusionRoundedCornerDistance"),
+        METHOD(&FillExtrusionLayer::getFillExtrusionGround, "nativeGetFillExtrusionGround"),
         METHOD(&FillExtrusionLayer::getFillExtrusionOpacityTransition, "nativeGetFillExtrusionOpacityTransition"),
         METHOD(&FillExtrusionLayer::setFillExtrusionOpacityTransition, "nativeSetFillExtrusionOpacityTransition"),
         METHOD(&FillExtrusionLayer::getFillExtrusionOpacity, "nativeGetFillExtrusionOpacity"),
@@ -320,7 +396,13 @@ void FillExtrusionJavaLayerPeerFactory::registerNative(jni::JNIEnv& env) {
         METHOD(&FillExtrusionLayer::getFillExtrusionBaseTransition, "nativeGetFillExtrusionBaseTransition"),
         METHOD(&FillExtrusionLayer::setFillExtrusionBaseTransition, "nativeSetFillExtrusionBaseTransition"),
         METHOD(&FillExtrusionLayer::getFillExtrusionBase, "nativeGetFillExtrusionBase"),
-        METHOD(&FillExtrusionLayer::getFillExtrusionVerticalGradient, "nativeGetFillExtrusionVerticalGradient"));
+        METHOD(&FillExtrusionLayer::getFillExtrusionVerticalGradient, "nativeGetFillExtrusionVerticalGradient"),
+        METHOD(&FillExtrusionLayer::getFillExtrusionCastShadows, "nativeGetFillExtrusionCastShadows"),
+        METHOD(&FillExtrusionLayer::getFillExtrusionRoofColorTransition, "nativeGetFillExtrusionRoofColorTransition"),
+        METHOD(&FillExtrusionLayer::setFillExtrusionRoofColorTransition, "nativeSetFillExtrusionRoofColorTransition"),
+        METHOD(&FillExtrusionLayer::getFillExtrusionRoofColor, "nativeGetFillExtrusionRoofColor"),
+        METHOD(&FillExtrusionLayer::getFillExtrusionFacadeStyle, "nativeGetFillExtrusionFacadeStyle"),
+        METHOD(&FillExtrusionLayer::getFillExtrusionFacadeSeed, "nativeGetFillExtrusionFacadeSeed"));
 }
 
 } // namespace android

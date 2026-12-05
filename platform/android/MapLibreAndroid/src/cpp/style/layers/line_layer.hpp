@@ -36,6 +36,10 @@ public:
 
     jni::Local<jni::Object<jni::ObjectTag>> getLineSortKey(jni::JNIEnv&);
 
+    jni::Local<jni::Object<jni::ObjectTag>> getLineRoundedCornerDistance(jni::JNIEnv&);
+
+    jni::Local<jni::Object<jni::ObjectTag>> getLineElevationProfile(jni::JNIEnv&);
+
     jni::Local<jni::Object<jni::ObjectTag>> getLineOpacity(jni::JNIEnv&);
     void setLineOpacityTransition(jni::JNIEnv&, jlong duration, jlong delay);
     jni::Local<jni::Object<TransitionOptions>> getLineOpacityTransition(jni::JNIEnv&);
@@ -75,6 +79,10 @@ public:
     jni::Local<jni::Object<TransitionOptions>> getLinePatternTransition(jni::JNIEnv&);
 
     jni::Local<jni::Object<jni::ObjectTag>> getLineGradient(jni::JNIEnv&);
+
+    jni::Local<jni::Object<jni::ObjectTag>> getLinePitchAlignment(jni::JNIEnv&);
+
+    jni::Local<jni::Object<jni::ObjectTag>> getLineDepthOcclusionFactor(jni::JNIEnv&);
 
 }; // class LineLayer
 

@@ -274,6 +274,36 @@ void SymbolLayer::setIconTextFitPadding(const PropertyValue<std::array<float, 4>
     baseImpl = std::move(impl_);
     observer->onLayerChanged(*this);
 }
+PropertyValue<std::array<float, 2>> SymbolLayer::getDefaultSymbolAnchorOffset() {
+    return SymbolAnchorOffset::defaultValue();
+}
+
+const PropertyValue<std::array<float, 2>>& SymbolLayer::getSymbolAnchorOffset() const {
+    return impl().layout.get<SymbolAnchorOffset>();
+}
+
+void SymbolLayer::setSymbolAnchorOffset(const PropertyValue<std::array<float, 2>>& value) {
+    if (value == getSymbolAnchorOffset()) return;
+    auto impl_ = mutableImpl();
+    impl_->layout.get<SymbolAnchorOffset>() = value;
+    baseImpl = std::move(impl_);
+    observer->onLayerChanged(*this);
+}
+PropertyValue<SymbolAnchorOffsetAlignmentType> SymbolLayer::getDefaultSymbolAnchorOffsetAlignment() {
+    return SymbolAnchorOffsetAlignment::defaultValue();
+}
+
+const PropertyValue<SymbolAnchorOffsetAlignmentType>& SymbolLayer::getSymbolAnchorOffsetAlignment() const {
+    return impl().layout.get<SymbolAnchorOffsetAlignment>();
+}
+
+void SymbolLayer::setSymbolAnchorOffsetAlignment(const PropertyValue<SymbolAnchorOffsetAlignmentType>& value) {
+    if (value == getSymbolAnchorOffsetAlignment()) return;
+    auto impl_ = mutableImpl();
+    impl_->layout.get<SymbolAnchorOffsetAlignment>() = value;
+    baseImpl = std::move(impl_);
+    observer->onLayerChanged(*this);
+}
 PropertyValue<bool> SymbolLayer::getDefaultSymbolAvoidEdges() {
     return SymbolAvoidEdges::defaultValue();
 }
@@ -286,6 +316,51 @@ void SymbolLayer::setSymbolAvoidEdges(const PropertyValue<bool>& value) {
     if (value == getSymbolAvoidEdges()) return;
     auto impl_ = mutableImpl();
     impl_->layout.get<SymbolAvoidEdges>() = value;
+    baseImpl = std::move(impl_);
+    observer->onLayerChanged(*this);
+}
+PropertyValue<std::string> SymbolLayer::getDefaultSymbolElevationProfile() {
+    return SymbolElevationProfile::defaultValue();
+}
+
+const PropertyValue<std::string>& SymbolLayer::getSymbolElevationProfile() const {
+    return impl().layout.get<SymbolElevationProfile>();
+}
+
+void SymbolLayer::setSymbolElevationProfile(const PropertyValue<std::string>& value) {
+    if (value == getSymbolElevationProfile()) return;
+    auto impl_ = mutableImpl();
+    impl_->layout.get<SymbolElevationProfile>() = value;
+    baseImpl = std::move(impl_);
+    observer->onLayerChanged(*this);
+}
+PropertyValue<SymbolHeightAnchorType> SymbolLayer::getDefaultSymbolHeightAnchor() {
+    return SymbolHeightAnchor::defaultValue();
+}
+
+const PropertyValue<SymbolHeightAnchorType>& SymbolLayer::getSymbolHeightAnchor() const {
+    return impl().layout.get<SymbolHeightAnchor>();
+}
+
+void SymbolLayer::setSymbolHeightAnchor(const PropertyValue<SymbolHeightAnchorType>& value) {
+    if (value == getSymbolHeightAnchor()) return;
+    auto impl_ = mutableImpl();
+    impl_->layout.get<SymbolHeightAnchor>() = value;
+    baseImpl = std::move(impl_);
+    observer->onLayerChanged(*this);
+}
+PropertyValue<float> SymbolLayer::getDefaultSymbolHeightOffset() {
+    return SymbolHeightOffset::defaultValue();
+}
+
+const PropertyValue<float>& SymbolLayer::getSymbolHeightOffset() const {
+    return impl().layout.get<SymbolHeightOffset>();
+}
+
+void SymbolLayer::setSymbolHeightOffset(const PropertyValue<float>& value) {
+    if (value == getSymbolHeightOffset()) return;
+    auto impl_ = mutableImpl();
+    impl_->layout.get<SymbolHeightOffset>() = value;
     baseImpl = std::move(impl_);
     observer->onLayerChanged(*this);
 }
@@ -1153,7 +1228,12 @@ enum class Property : uint8_t {
     IconSize,
     IconTextFit,
     IconTextFitPadding,
+    SymbolAnchorOffset,
+    SymbolAnchorOffsetAlignment,
     SymbolAvoidEdges,
+    SymbolElevationProfile,
+    SymbolHeightAnchor,
+    SymbolHeightOffset,
     SymbolPlacement,
     SymbolScreenSpace,
     SymbolSortKey,
@@ -1232,7 +1312,12 @@ constexpr const auto layerProperties = mapbox::eternal::hash_map<mapbox::eternal
      {"icon-size", toUint8(Property::IconSize)},
      {"icon-text-fit", toUint8(Property::IconTextFit)},
      {"icon-text-fit-padding", toUint8(Property::IconTextFitPadding)},
+     {"symbol-anchor-offset", toUint8(Property::SymbolAnchorOffset)},
+     {"symbol-anchor-offset-alignment", toUint8(Property::SymbolAnchorOffsetAlignment)},
      {"symbol-avoid-edges", toUint8(Property::SymbolAvoidEdges)},
+     {"symbol-elevation-profile", toUint8(Property::SymbolElevationProfile)},
+     {"symbol-height-anchor", toUint8(Property::SymbolHeightAnchor)},
+     {"symbol-height-offset", toUint8(Property::SymbolHeightOffset)},
      {"symbol-placement", toUint8(Property::SymbolPlacement)},
      {"symbol-screen-space", toUint8(Property::SymbolScreenSpace)},
      {"symbol-sort-key", toUint8(Property::SymbolSortKey)},
@@ -1348,8 +1433,18 @@ StyleProperty getLayerProperty(const SymbolLayer& layer, Property property) {
             return makeStyleProperty(layer.getIconTextFit());
         case Property::IconTextFitPadding:
             return makeStyleProperty(layer.getIconTextFitPadding());
+        case Property::SymbolAnchorOffset:
+            return makeStyleProperty(layer.getSymbolAnchorOffset());
+        case Property::SymbolAnchorOffsetAlignment:
+            return makeStyleProperty(layer.getSymbolAnchorOffsetAlignment());
         case Property::SymbolAvoidEdges:
             return makeStyleProperty(layer.getSymbolAvoidEdges());
+        case Property::SymbolElevationProfile:
+            return makeStyleProperty(layer.getSymbolElevationProfile());
+        case Property::SymbolHeightAnchor:
+            return makeStyleProperty(layer.getSymbolHeightAnchor());
+        case Property::SymbolHeightOffset:
+            return makeStyleProperty(layer.getSymbolHeightOffset());
         case Property::SymbolPlacement:
             return makeStyleProperty(layer.getSymbolPlacement());
         case Property::SymbolScreenSpace:
@@ -1468,9 +1563,10 @@ std::optional<Error> SymbolLayer::setPropertyInternal(const std::string& name, c
     if (property == Property::IconHaloBlur || property == Property::IconHaloWidth ||
         property == Property::IconOpacity || property == Property::TextHaloBlur ||
         property == Property::TextHaloWidth || property == Property::TextOpacity || property == Property::IconRotate ||
-        property == Property::IconSize || property == Property::SymbolSortKey ||
-        property == Property::TextLetterSpacing || property == Property::TextMaxWidth ||
-        property == Property::TextRadialOffset || property == Property::TextRotate || property == Property::TextSize) {
+        property == Property::IconSize || property == Property::SymbolHeightOffset ||
+        property == Property::SymbolSortKey || property == Property::TextLetterSpacing ||
+        property == Property::TextMaxWidth || property == Property::TextRadialOffset ||
+        property == Property::TextRotate || property == Property::TextSize) {
         Error error;
         const auto& typedValue = convert<PropertyValue<float>>(value, error, true, false);
         if (!typedValue) {
@@ -1514,6 +1610,11 @@ std::optional<Error> SymbolLayer::setPropertyInternal(const std::string& name, c
 
         if (property == Property::IconSize) {
             setIconSize(*typedValue);
+            return std::nullopt;
+        }
+
+        if (property == Property::SymbolHeightOffset) {
+            setSymbolHeightOffset(*typedValue);
             return std::nullopt;
         }
 
@@ -1669,7 +1770,8 @@ std::optional<Error> SymbolLayer::setPropertyInternal(const std::string& name, c
         setIconImage(*typedValue);
         return std::nullopt;
     }
-    if (property == Property::IconOffset || property == Property::TextOffset) {
+    if (property == Property::IconOffset || property == Property::SymbolAnchorOffset ||
+        property == Property::TextOffset) {
         Error error;
         const auto& typedValue = convert<PropertyValue<std::array<float, 2>>>(value, error, true, false);
         if (!typedValue) {
@@ -1678,6 +1780,11 @@ std::optional<Error> SymbolLayer::setPropertyInternal(const std::string& name, c
 
         if (property == Property::IconOffset) {
             setIconOffset(*typedValue);
+            return std::nullopt;
+        }
+
+        if (property == Property::SymbolAnchorOffset) {
+            setSymbolAnchorOffset(*typedValue);
             return std::nullopt;
         }
 
@@ -1742,6 +1849,36 @@ std::optional<Error> SymbolLayer::setPropertyInternal(const std::string& name, c
         }
 
         setIconTextFitPadding(*typedValue);
+        return std::nullopt;
+    }
+    if (property == Property::SymbolAnchorOffsetAlignment) {
+        Error error;
+        const auto& typedValue = convert<PropertyValue<SymbolAnchorOffsetAlignmentType>>(value, error, false, false);
+        if (!typedValue) {
+            return error;
+        }
+
+        setSymbolAnchorOffsetAlignment(*typedValue);
+        return std::nullopt;
+    }
+    if (property == Property::SymbolElevationProfile) {
+        Error error;
+        const auto& typedValue = convert<PropertyValue<std::string>>(value, error, true, false);
+        if (!typedValue) {
+            return error;
+        }
+
+        setSymbolElevationProfile(*typedValue);
+        return std::nullopt;
+    }
+    if (property == Property::SymbolHeightAnchor) {
+        Error error;
+        const auto& typedValue = convert<PropertyValue<SymbolHeightAnchorType>>(value, error, true, false);
+        if (!typedValue) {
+            return error;
+        }
+
+        setSymbolHeightAnchor(*typedValue);
         return std::nullopt;
     }
     if (property == Property::SymbolPlacement) {

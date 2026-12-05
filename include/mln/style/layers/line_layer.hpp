@@ -28,6 +28,10 @@ public:
     const PropertyValue<LineCapType>& getLineCap() const;
     void setLineCap(const PropertyValue<LineCapType>&);
 
+    static PropertyValue<std::string> getDefaultLineElevationProfile();
+    const PropertyValue<std::string>& getLineElevationProfile() const;
+    void setLineElevationProfile(const PropertyValue<std::string>&);
+
     static PropertyValue<LineJoinType> getDefaultLineJoin();
     const PropertyValue<LineJoinType>& getLineJoin() const;
     void setLineJoin(const PropertyValue<LineJoinType>&);
@@ -39,6 +43,10 @@ public:
     static PropertyValue<float> getDefaultLineRoundLimit();
     const PropertyValue<float>& getLineRoundLimit() const;
     void setLineRoundLimit(const PropertyValue<float>&);
+
+    static PropertyValue<float> getDefaultLineRoundedCornerDistance();
+    const PropertyValue<float>& getLineRoundedCornerDistance() const;
+    void setLineRoundedCornerDistance(const PropertyValue<float>&);
 
     static PropertyValue<float> getDefaultLineSortKey();
     const PropertyValue<float>& getLineSortKey() const;
@@ -63,6 +71,12 @@ public:
     void setLineDasharray(const PropertyValue<std::vector<float>>&);
     void setLineDasharrayTransition(const TransitionOptions&);
     TransitionOptions getLineDasharrayTransition() const;
+
+    static PropertyValue<float> getDefaultLineDepthOcclusionFactor();
+    const PropertyValue<float>& getLineDepthOcclusionFactor() const;
+    void setLineDepthOcclusionFactor(const PropertyValue<float>&);
+    void setLineDepthOcclusionFactorTransition(const TransitionOptions&);
+    TransitionOptions getLineDepthOcclusionFactorTransition() const;
 
     static PropertyValue<float> getDefaultLineGapWidth();
     const PropertyValue<float>& getLineGapWidth() const;
@@ -93,6 +107,12 @@ public:
     void setLinePattern(const PropertyValue<expression::Image>&);
     void setLinePatternTransition(const TransitionOptions&);
     TransitionOptions getLinePatternTransition() const;
+
+    static PropertyValue<AlignmentType> getDefaultLinePitchAlignment();
+    const PropertyValue<AlignmentType>& getLinePitchAlignment() const;
+    void setLinePitchAlignment(const PropertyValue<AlignmentType>&);
+    void setLinePitchAlignmentTransition(const TransitionOptions&);
+    TransitionOptions getLinePitchAlignmentTransition() const;
 
     static PropertyValue<std::array<float, 2>> getDefaultLineTranslate();
     const PropertyValue<std::array<float, 2>>& getLineTranslate() const;

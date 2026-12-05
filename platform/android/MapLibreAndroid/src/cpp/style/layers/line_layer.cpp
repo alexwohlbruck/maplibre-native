@@ -84,6 +84,25 @@ jni::Local<jni::Object<>> LineLayer::getLineSortKey(jni::JNIEnv& env) {
     return std::move(*convert<jni::Local<jni::Object<>>>(env, toLineLayer(*layer).getLineSortKey()));
 }
 
+jni::Local<jni::Object<>> LineLayer::getLineRoundedCornerDistance(jni::JNIEnv& env) {
+    using namespace mln::android::conversion;
+    auto layer = layerPtr.get();
+    if (!layer) {
+        return std::move(
+            *convert<jni::Local<jni::Object<>>>(env, style::LineLayer::getDefaultLineRoundedCornerDistance()));
+    }
+    return std::move(*convert<jni::Local<jni::Object<>>>(env, toLineLayer(*layer).getLineRoundedCornerDistance()));
+}
+
+jni::Local<jni::Object<>> LineLayer::getLineElevationProfile(jni::JNIEnv& env) {
+    using namespace mln::android::conversion;
+    auto layer = layerPtr.get();
+    if (!layer) {
+        return std::move(*convert<jni::Local<jni::Object<>>>(env, style::LineLayer::getDefaultLineElevationProfile()));
+    }
+    return std::move(*convert<jni::Local<jni::Object<>>>(env, toLineLayer(*layer).getLineElevationProfile()));
+}
+
 jni::Local<jni::Object<>> LineLayer::getLineOpacity(jni::JNIEnv& env) {
     using namespace mln::android::conversion;
     auto layer = layerPtr.get();
@@ -372,6 +391,25 @@ jni::Local<jni::Object<>> LineLayer::getLineGradient(jni::JNIEnv& env) {
     return std::move(*convert<jni::Local<jni::Object<>>>(env, toLineLayer(*layer).getLineGradient()));
 }
 
+jni::Local<jni::Object<>> LineLayer::getLinePitchAlignment(jni::JNIEnv& env) {
+    using namespace mln::android::conversion;
+    auto layer = layerPtr.get();
+    if (!layer) {
+        return std::move(*convert<jni::Local<jni::Object<>>>(env, style::LineLayer::getDefaultLinePitchAlignment()));
+    }
+    return std::move(*convert<jni::Local<jni::Object<>>>(env, toLineLayer(*layer).getLinePitchAlignment()));
+}
+
+jni::Local<jni::Object<>> LineLayer::getLineDepthOcclusionFactor(jni::JNIEnv& env) {
+    using namespace mln::android::conversion;
+    auto layer = layerPtr.get();
+    if (!layer) {
+        return std::move(
+            *convert<jni::Local<jni::Object<>>>(env, style::LineLayer::getDefaultLineDepthOcclusionFactor()));
+    }
+    return std::move(*convert<jni::Local<jni::Object<>>>(env, toLineLayer(*layer).getLineDepthOcclusionFactor()));
+}
+
 // LineJavaLayerPeerFactory
 
 LineJavaLayerPeerFactory::~LineJavaLayerPeerFactory() = default;
@@ -417,6 +455,8 @@ void LineJavaLayerPeerFactory::registerNative(jni::JNIEnv& env) {
         METHOD(&LineLayer::getLineMiterLimit, "nativeGetLineMiterLimit"),
         METHOD(&LineLayer::getLineRoundLimit, "nativeGetLineRoundLimit"),
         METHOD(&LineLayer::getLineSortKey, "nativeGetLineSortKey"),
+        METHOD(&LineLayer::getLineRoundedCornerDistance, "nativeGetLineRoundedCornerDistance"),
+        METHOD(&LineLayer::getLineElevationProfile, "nativeGetLineElevationProfile"),
         METHOD(&LineLayer::getLineOpacityTransition, "nativeGetLineOpacityTransition"),
         METHOD(&LineLayer::setLineOpacityTransition, "nativeSetLineOpacityTransition"),
         METHOD(&LineLayer::getLineOpacity, "nativeGetLineOpacity"),
@@ -445,7 +485,9 @@ void LineJavaLayerPeerFactory::registerNative(jni::JNIEnv& env) {
         METHOD(&LineLayer::getLinePatternTransition, "nativeGetLinePatternTransition"),
         METHOD(&LineLayer::setLinePatternTransition, "nativeSetLinePatternTransition"),
         METHOD(&LineLayer::getLinePattern, "nativeGetLinePattern"),
-        METHOD(&LineLayer::getLineGradient, "nativeGetLineGradient"));
+        METHOD(&LineLayer::getLineGradient, "nativeGetLineGradient"),
+        METHOD(&LineLayer::getLinePitchAlignment, "nativeGetLinePitchAlignment"),
+        METHOD(&LineLayer::getLineDepthOcclusionFactor, "nativeGetLineDepthOcclusionFactor"));
 }
 
 } // namespace android

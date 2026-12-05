@@ -28,6 +28,8 @@ public:
 
     jni::Local<jni::Object<jni::ObjectTag>> getFillExtrusionRoundedCornerDistance(jni::JNIEnv&);
 
+    jni::Local<jni::Object<jni::ObjectTag>> getFillExtrusionGround(jni::JNIEnv&);
+
     jni::Local<jni::Object<jni::ObjectTag>> getFillExtrusionOpacity(jni::JNIEnv&);
     void setFillExtrusionOpacityTransition(jni::JNIEnv&, jlong duration, jlong delay);
     jni::Local<jni::Object<TransitionOptions>> getFillExtrusionOpacityTransition(jni::JNIEnv&);
@@ -55,6 +57,16 @@ public:
     jni::Local<jni::Object<TransitionOptions>> getFillExtrusionBaseTransition(jni::JNIEnv&);
 
     jni::Local<jni::Object<jni::ObjectTag>> getFillExtrusionVerticalGradient(jni::JNIEnv&);
+
+    jni::Local<jni::Object<jni::ObjectTag>> getFillExtrusionCastShadows(jni::JNIEnv&);
+
+    jni::Local<jni::Object<jni::ObjectTag>> getFillExtrusionRoofColor(jni::JNIEnv&);
+    void setFillExtrusionRoofColorTransition(jni::JNIEnv&, jlong duration, jlong delay);
+    jni::Local<jni::Object<TransitionOptions>> getFillExtrusionRoofColorTransition(jni::JNIEnv&);
+
+    jni::Local<jni::Object<jni::ObjectTag>> getFillExtrusionFacadeStyle(jni::JNIEnv&);
+
+    jni::Local<jni::Object<jni::ObjectTag>> getFillExtrusionFacadeSeed(jni::JNIEnv&);
 
 }; // class FillExtrusionLayer
 

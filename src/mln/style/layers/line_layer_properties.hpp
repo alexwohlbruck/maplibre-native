@@ -21,6 +21,11 @@ struct LineCap : LayoutProperty<LineCapType> {
     static LineCapType defaultValue() { return LineCapType::Butt; }
 };
 
+struct LineElevationProfile : DataDrivenLayoutProperty<std::string> {
+    static constexpr const char *name() { return "line-elevation-profile"; }
+    static std::string defaultValue() { return {}; }
+};
+
 struct LineJoin : DataDrivenLayoutProperty<LineJoinType> {
     static constexpr const char *name() { return "line-join"; }
     static LineJoinType defaultValue() { return LineJoinType::Miter; }
@@ -34,6 +39,11 @@ struct LineMiterLimit : LayoutProperty<float> {
 struct LineRoundLimit : LayoutProperty<float> {
     static constexpr const char *name() { return "line-round-limit"; }
     static float defaultValue() { return 1; }
+};
+
+struct LineRoundedCornerDistance : LayoutProperty<float> {
+    static constexpr const char *name() { return "line-rounded-corner-distance"; }
+    static float defaultValue() { return 0.f; }
 };
 
 struct LineSortKey : DataDrivenLayoutProperty<float> {
@@ -51,6 +61,10 @@ struct LineColor : DataDrivenPaintProperty<Color, attributes::color, uniforms::c
 
 struct LineDasharray : CrossFadedPaintProperty<std::vector<float>> {
     static std::vector<float> defaultValue() { return {}; }
+};
+
+struct LineDepthOcclusionFactor : PaintProperty<float> {
+    static float defaultValue() { return 1.f; }
 };
 
 struct LineFloorWidth : DataDrivenPaintProperty<float, attributes::floorwidth, uniforms::floorwidth> {
@@ -77,6 +91,10 @@ struct LinePattern : CrossFadedDataDrivenPaintProperty<expression::Image, attrib
     static expression::Image defaultValue() { return {}; }
 };
 
+struct LinePitchAlignment : PaintProperty<AlignmentType> {
+    static AlignmentType defaultValue() { return AlignmentType::Map; }
+};
+
 struct LineTranslate : PaintProperty<std::array<float, 2>> {
     static std::array<float, 2> defaultValue() { return {{0.f, 0.f}}; }
 };
@@ -91,9 +109,11 @@ struct LineWidth : DataDrivenPaintProperty<float, attributes::width, uniforms::w
 
 class LineLayoutProperties : public Properties<
     LineCap,
+    LineElevationProfile,
     LineJoin,
     LineMiterLimit,
     LineRoundLimit,
+    LineRoundedCornerDistance,
     LineSortKey
 > {};
 
@@ -101,12 +121,14 @@ class LinePaintProperties : public Properties<
     LineBlur,
     LineColor,
     LineDasharray,
+    LineDepthOcclusionFactor,
     LineFloorWidth,
     LineGapWidth,
     LineGradient,
     LineOffset,
     LineOpacity,
     LinePattern,
+    LinePitchAlignment,
     LineTranslate,
     LineTranslateAnchor,
     LineWidth

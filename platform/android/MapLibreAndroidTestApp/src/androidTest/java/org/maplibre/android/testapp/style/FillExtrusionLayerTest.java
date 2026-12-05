@@ -190,6 +190,19 @@ public class FillExtrusionLayerTest extends BaseLayerTest {
 
   @Test
   @UiThreadTest
+  public void testFillExtrusionGroundAsConstant() {
+    Timber.i("fill-extrusion-ground");
+    assertNotNull(layer);
+    assertNull(layer.getFillExtrusionGround().getValue());
+
+    // Set and Get
+    String propertyValue = FILL_EXTRUSION_GROUND_FOOTPRINT;
+    layer.setProperties(fillExtrusionGround(propertyValue));
+    assertEquals(layer.getFillExtrusionGround().getValue(), propertyValue);
+  }
+
+  @Test
+  @UiThreadTest
   public void testFillExtrusionOpacityTransition() {
     Timber.i("fill-extrusion-opacityTransitionOptions");
     assertNotNull(layer);
@@ -425,5 +438,119 @@ public class FillExtrusionLayerTest extends BaseLayerTest {
     Boolean propertyValue = true;
     layer.setProperties(fillExtrusionVerticalGradient(propertyValue));
     assertEquals(layer.getFillExtrusionVerticalGradient().getValue(), propertyValue);
+  }
+
+  @Test
+  @UiThreadTest
+  public void testFillExtrusionCastShadowsAsConstant() {
+    Timber.i("fill-extrusion-cast-shadows");
+    assertNotNull(layer);
+    assertNull(layer.getFillExtrusionCastShadows().getValue());
+
+    // Set and Get
+    Boolean propertyValue = true;
+    layer.setProperties(fillExtrusionCastShadows(propertyValue));
+    assertEquals(layer.getFillExtrusionCastShadows().getValue(), propertyValue);
+  }
+
+  @Test
+  @UiThreadTest
+  public void testFillExtrusionRoofColorTransition() {
+    Timber.i("fill-extrusion-roof-colorTransitionOptions");
+    assertNotNull(layer);
+
+    // Set and Get
+    TransitionOptions options = new TransitionOptions(300, 100);
+    layer.setFillExtrusionRoofColorTransition(options);
+    assertEquals(layer.getFillExtrusionRoofColorTransition(), options);
+  }
+
+  @Test
+  @UiThreadTest
+  public void testFillExtrusionRoofColorAsConstant() {
+    Timber.i("fill-extrusion-roof-color");
+    assertNotNull(layer);
+    assertNull(layer.getFillExtrusionRoofColor().getValue());
+
+    // Set and Get
+    String propertyValue = "rgba(255,128,0,0.7)";
+    layer.setProperties(fillExtrusionRoofColor(propertyValue));
+    assertEquals(layer.getFillExtrusionRoofColor().getValue(), propertyValue);
+  }
+
+  @Test
+  @UiThreadTest
+  public void testFillExtrusionRoofColorAsExpression() {
+    Timber.i("fill-extrusion-roof-color-expression");
+    assertNotNull(layer);
+    assertNull(layer.getFillExtrusionRoofColor().getExpression());
+
+    // Set and Get
+    Expression expression = toColor(Expression.get("undefined"));
+    layer.setProperties(fillExtrusionRoofColor(expression));
+    assertEquals(layer.getFillExtrusionRoofColor().getExpression(), expression);
+  }
+
+  @Test
+  @UiThreadTest
+  public void testFillExtrusionRoofColorAsIntConstant() {
+    Timber.i("fill-extrusion-roof-color");
+    assertNotNull(layer);
+
+    // Set and Get
+    layer.setProperties(fillExtrusionRoofColor(Color.argb(127, 255, 127, 0)));
+    assertEquals(layer.getFillExtrusionRoofColorAsInt(), Color.argb(127, 255, 127, 0));
+  }
+
+  @Test
+  @UiThreadTest
+  public void testFillExtrusionFacadeStyleAsConstant() {
+    Timber.i("fill-extrusion-facade-style");
+    assertNotNull(layer);
+    assertNull(layer.getFillExtrusionFacadeStyle().getValue());
+
+    // Set and Get
+    Float propertyValue = 0.3f;
+    layer.setProperties(fillExtrusionFacadeStyle(propertyValue));
+    assertEquals(layer.getFillExtrusionFacadeStyle().getValue(), propertyValue);
+  }
+
+  @Test
+  @UiThreadTest
+  public void testFillExtrusionFacadeStyleAsExpression() {
+    Timber.i("fill-extrusion-facade-style-expression");
+    assertNotNull(layer);
+    assertNull(layer.getFillExtrusionFacadeStyle().getExpression());
+
+    // Set and Get
+    Expression expression = number(Expression.get("undefined"));
+    layer.setProperties(fillExtrusionFacadeStyle(expression));
+    assertEquals(layer.getFillExtrusionFacadeStyle().getExpression(), expression);
+  }
+
+  @Test
+  @UiThreadTest
+  public void testFillExtrusionFacadeSeedAsConstant() {
+    Timber.i("fill-extrusion-facade-seed");
+    assertNotNull(layer);
+    assertNull(layer.getFillExtrusionFacadeSeed().getValue());
+
+    // Set and Get
+    Float propertyValue = 0.3f;
+    layer.setProperties(fillExtrusionFacadeSeed(propertyValue));
+    assertEquals(layer.getFillExtrusionFacadeSeed().getValue(), propertyValue);
+  }
+
+  @Test
+  @UiThreadTest
+  public void testFillExtrusionFacadeSeedAsExpression() {
+    Timber.i("fill-extrusion-facade-seed-expression");
+    assertNotNull(layer);
+    assertNull(layer.getFillExtrusionFacadeSeed().getExpression());
+
+    // Set and Get
+    Expression expression = number(Expression.get("undefined"));
+    layer.setProperties(fillExtrusionFacadeSeed(expression));
+    assertEquals(layer.getFillExtrusionFacadeSeed().getExpression(), expression);
   }
 }

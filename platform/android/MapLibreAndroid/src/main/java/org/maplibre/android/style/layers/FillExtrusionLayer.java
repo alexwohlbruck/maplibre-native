@@ -156,6 +156,18 @@ public class FillExtrusionLayer extends Layer {
   }
 
   /**
+   * Get the FillExtrusionGround property
+   *
+   * @return property wrapper value around String
+   */
+  @NonNull
+  @SuppressWarnings("unchecked")
+  public PropertyValue<String> getFillExtrusionGround() {
+    checkThread();
+    return (PropertyValue<String>) new PropertyValue("fill-extrusion-ground", nativeGetFillExtrusionGround());
+  }
+
+  /**
    * Get the FillExtrusionOpacity property
    *
    * @return property wrapper value around Float
@@ -394,9 +406,99 @@ public class FillExtrusionLayer extends Layer {
     return (PropertyValue<Boolean>) new PropertyValue("fill-extrusion-vertical-gradient", nativeGetFillExtrusionVerticalGradient());
   }
 
+  /**
+   * Get the FillExtrusionCastShadows property
+   *
+   * @return property wrapper value around Boolean
+   */
+  @NonNull
+  @SuppressWarnings("unchecked")
+  public PropertyValue<Boolean> getFillExtrusionCastShadows() {
+    checkThread();
+    return (PropertyValue<Boolean>) new PropertyValue("fill-extrusion-cast-shadows", nativeGetFillExtrusionCastShadows());
+  }
+
+  /**
+   * Get the FillExtrusionRoofColor property
+   *
+   * @return property wrapper value around String
+   */
+  @NonNull
+  @SuppressWarnings("unchecked")
+  public PropertyValue<String> getFillExtrusionRoofColor() {
+    checkThread();
+    return (PropertyValue<String>) new PropertyValue("fill-extrusion-roof-color", nativeGetFillExtrusionRoofColor());
+  }
+
+  /**
+   * The color of an extrusion's top face under the map's shading. A fully transparent color, the default, leaves the top the color of the walls.
+   *
+   * @return int representation of a rgba string color
+   * @throws RuntimeException thrown if property isn't a value
+   */
+  @ColorInt
+  public int getFillExtrusionRoofColorAsInt() {
+    checkThread();
+    PropertyValue<String> value = getFillExtrusionRoofColor();
+    if (value.isValue()) {
+      return rgbaToColor(value.getValue());
+    } else {
+      throw new RuntimeException("fill-extrusion-roof-color was set as a Function");
+    }
+  }
+
+  /**
+   * Get the FillExtrusionRoofColor property transition options
+   *
+   * @return transition options for String
+   */
+  @NonNull
+  public TransitionOptions getFillExtrusionRoofColorTransition() {
+    checkThread();
+    return nativeGetFillExtrusionRoofColorTransition();
+  }
+
+  /**
+   * Set the FillExtrusionRoofColor property transition options
+   *
+   * @param options transition options for String
+   */
+  public void setFillExtrusionRoofColorTransition(@NonNull TransitionOptions options) {
+    checkThread();
+    nativeSetFillExtrusionRoofColorTransition(options.getDuration(), options.getDelay());
+  }
+
+  /**
+   * Get the FillExtrusionFacadeStyle property
+   *
+   * @return property wrapper value around Float
+   */
+  @NonNull
+  @SuppressWarnings("unchecked")
+  public PropertyValue<Float> getFillExtrusionFacadeStyle() {
+    checkThread();
+    return (PropertyValue<Float>) new PropertyValue("fill-extrusion-facade-style", nativeGetFillExtrusionFacadeStyle());
+  }
+
+  /**
+   * Get the FillExtrusionFacadeSeed property
+   *
+   * @return property wrapper value around Float
+   */
+  @NonNull
+  @SuppressWarnings("unchecked")
+  public PropertyValue<Float> getFillExtrusionFacadeSeed() {
+    checkThread();
+    return (PropertyValue<Float>) new PropertyValue("fill-extrusion-facade-seed", nativeGetFillExtrusionFacadeSeed());
+  }
+
   @NonNull
   @Keep
   private native Object nativeGetFillExtrusionRoundedCornerDistance();
+
+  @NonNull
+  @Keep
+  private native Object nativeGetFillExtrusionGround();
 
   @NonNull
   @Keep
@@ -471,6 +573,29 @@ public class FillExtrusionLayer extends Layer {
   @NonNull
   @Keep
   private native Object nativeGetFillExtrusionVerticalGradient();
+
+  @NonNull
+  @Keep
+  private native Object nativeGetFillExtrusionCastShadows();
+
+  @NonNull
+  @Keep
+  private native Object nativeGetFillExtrusionRoofColor();
+
+  @NonNull
+  @Keep
+  private native TransitionOptions nativeGetFillExtrusionRoofColorTransition();
+
+  @Keep
+  private native void nativeSetFillExtrusionRoofColorTransition(long duration, long delay);
+
+  @NonNull
+  @Keep
+  private native Object nativeGetFillExtrusionFacadeStyle();
+
+  @NonNull
+  @Keep
+  private native Object nativeGetFillExtrusionFacadeSeed();
 
   @Override
   @Keep

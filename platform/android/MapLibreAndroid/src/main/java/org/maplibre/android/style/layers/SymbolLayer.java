@@ -662,6 +662,66 @@ public class SymbolLayer extends Layer {
   }
 
   /**
+   * Get the SymbolHeightOffset property
+   *
+   * @return property wrapper value around Float
+   */
+  @NonNull
+  @SuppressWarnings("unchecked")
+  public PropertyValue<Float> getSymbolHeightOffset() {
+    checkThread();
+    return (PropertyValue<Float>) new PropertyValue("symbol-height-offset", nativeGetSymbolHeightOffset());
+  }
+
+  /**
+   * Get the SymbolHeightAnchor property
+   *
+   * @return property wrapper value around String
+   */
+  @NonNull
+  @SuppressWarnings("unchecked")
+  public PropertyValue<String> getSymbolHeightAnchor() {
+    checkThread();
+    return (PropertyValue<String>) new PropertyValue("symbol-height-anchor", nativeGetSymbolHeightAnchor());
+  }
+
+  /**
+   * Get the SymbolElevationProfile property
+   *
+   * @return property wrapper value around String
+   */
+  @NonNull
+  @SuppressWarnings("unchecked")
+  public PropertyValue<String> getSymbolElevationProfile() {
+    checkThread();
+    return (PropertyValue<String>) new PropertyValue("symbol-elevation-profile", nativeGetSymbolElevationProfile());
+  }
+
+  /**
+   * Get the SymbolAnchorOffset property
+   *
+   * @return property wrapper value around Float[]
+   */
+  @NonNull
+  @SuppressWarnings("unchecked")
+  public PropertyValue<Float[]> getSymbolAnchorOffset() {
+    checkThread();
+    return (PropertyValue<Float[]>) new PropertyValue("symbol-anchor-offset", nativeGetSymbolAnchorOffset());
+  }
+
+  /**
+   * Get the SymbolAnchorOffsetAlignment property
+   *
+   * @return property wrapper value around String
+   */
+  @NonNull
+  @SuppressWarnings("unchecked")
+  public PropertyValue<String> getSymbolAnchorOffsetAlignment() {
+    checkThread();
+    return (PropertyValue<String>) new PropertyValue("symbol-anchor-offset-alignment", nativeGetSymbolAnchorOffsetAlignment());
+  }
+
+  /**
    * Get the IconOpacity property
    *
    * @return property wrapper value around Float
@@ -1320,6 +1380,26 @@ public class SymbolLayer extends Layer {
   @NonNull
   @Keep
   private native Object nativeGetSymbolScreenSpace();
+
+  @NonNull
+  @Keep
+  private native Object nativeGetSymbolHeightOffset();
+
+  @NonNull
+  @Keep
+  private native Object nativeGetSymbolHeightAnchor();
+
+  @NonNull
+  @Keep
+  private native Object nativeGetSymbolElevationProfile();
+
+  @NonNull
+  @Keep
+  private native Object nativeGetSymbolAnchorOffset();
+
+  @NonNull
+  @Keep
+  private native Object nativeGetSymbolAnchorOffsetAlignment();
 
   @NonNull
   @Keep

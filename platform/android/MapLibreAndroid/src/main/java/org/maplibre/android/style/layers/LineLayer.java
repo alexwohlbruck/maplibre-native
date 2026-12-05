@@ -204,6 +204,30 @@ public class LineLayer extends Layer {
   }
 
   /**
+   * Get the LineRoundedCornerDistance property
+   *
+   * @return property wrapper value around Float
+   */
+  @NonNull
+  @SuppressWarnings("unchecked")
+  public PropertyValue<Float> getLineRoundedCornerDistance() {
+    checkThread();
+    return (PropertyValue<Float>) new PropertyValue("line-rounded-corner-distance", nativeGetLineRoundedCornerDistance());
+  }
+
+  /**
+   * Get the LineElevationProfile property
+   *
+   * @return property wrapper value around String
+   */
+  @NonNull
+  @SuppressWarnings("unchecked")
+  public PropertyValue<String> getLineElevationProfile() {
+    checkThread();
+    return (PropertyValue<String>) new PropertyValue("line-elevation-profile", nativeGetLineElevationProfile());
+  }
+
+  /**
    * Get the LineOpacity property
    *
    * @return property wrapper value around Float
@@ -558,6 +582,30 @@ public class LineLayer extends Layer {
     }
   }
 
+  /**
+   * Get the LinePitchAlignment property
+   *
+   * @return property wrapper value around String
+   */
+  @NonNull
+  @SuppressWarnings("unchecked")
+  public PropertyValue<String> getLinePitchAlignment() {
+    checkThread();
+    return (PropertyValue<String>) new PropertyValue("line-pitch-alignment", nativeGetLinePitchAlignment());
+  }
+
+  /**
+   * Get the LineDepthOcclusionFactor property
+   *
+   * @return property wrapper value around Float
+   */
+  @NonNull
+  @SuppressWarnings("unchecked")
+  public PropertyValue<Float> getLineDepthOcclusionFactor() {
+    checkThread();
+    return (PropertyValue<Float>) new PropertyValue("line-depth-occlusion-factor", nativeGetLineDepthOcclusionFactor());
+  }
+
   @NonNull
   @Keep
   private native Object nativeGetLineCap();
@@ -577,6 +625,14 @@ public class LineLayer extends Layer {
   @NonNull
   @Keep
   private native Object nativeGetLineSortKey();
+
+  @NonNull
+  @Keep
+  private native Object nativeGetLineRoundedCornerDistance();
+
+  @NonNull
+  @Keep
+  private native Object nativeGetLineElevationProfile();
 
   @NonNull
   @Keep
@@ -684,6 +740,14 @@ public class LineLayer extends Layer {
   @NonNull
   @Keep
   private native Object nativeGetLineGradient();
+
+  @NonNull
+  @Keep
+  private native Object nativeGetLinePitchAlignment();
+
+  @NonNull
+  @Keep
+  private native Object nativeGetLineDepthOcclusionFactor();
 
   @Override
   @Keep

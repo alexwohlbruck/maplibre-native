@@ -21,6 +21,10 @@ public:
 
     // Layout properties
 
+    static PropertyValue<FillExtrusionGroundType> getDefaultFillExtrusionGround();
+    const PropertyValue<FillExtrusionGroundType>& getFillExtrusionGround() const;
+    void setFillExtrusionGround(const PropertyValue<FillExtrusionGroundType>&);
+
     static PropertyValue<float> getDefaultFillExtrusionRoundedCornerDistance();
     const PropertyValue<float>& getFillExtrusionRoundedCornerDistance() const;
     void setFillExtrusionRoundedCornerDistance(const PropertyValue<float>&);
@@ -33,11 +37,29 @@ public:
     void setFillExtrusionBaseTransition(const TransitionOptions&);
     TransitionOptions getFillExtrusionBaseTransition() const;
 
+    static PropertyValue<bool> getDefaultFillExtrusionCastShadows();
+    const PropertyValue<bool>& getFillExtrusionCastShadows() const;
+    void setFillExtrusionCastShadows(const PropertyValue<bool>&);
+    void setFillExtrusionCastShadowsTransition(const TransitionOptions&);
+    TransitionOptions getFillExtrusionCastShadowsTransition() const;
+
     static PropertyValue<Color> getDefaultFillExtrusionColor();
     const PropertyValue<Color>& getFillExtrusionColor() const;
     void setFillExtrusionColor(const PropertyValue<Color>&);
     void setFillExtrusionColorTransition(const TransitionOptions&);
     TransitionOptions getFillExtrusionColorTransition() const;
+
+    static PropertyValue<float> getDefaultFillExtrusionFacadeSeed();
+    const PropertyValue<float>& getFillExtrusionFacadeSeed() const;
+    void setFillExtrusionFacadeSeed(const PropertyValue<float>&);
+    void setFillExtrusionFacadeSeedTransition(const TransitionOptions&);
+    TransitionOptions getFillExtrusionFacadeSeedTransition() const;
+
+    static PropertyValue<float> getDefaultFillExtrusionFacadeStyle();
+    const PropertyValue<float>& getFillExtrusionFacadeStyle() const;
+    void setFillExtrusionFacadeStyle(const PropertyValue<float>&);
+    void setFillExtrusionFacadeStyleTransition(const TransitionOptions&);
+    TransitionOptions getFillExtrusionFacadeStyleTransition() const;
 
     static PropertyValue<float> getDefaultFillExtrusionHeight();
     const PropertyValue<float>& getFillExtrusionHeight() const;
@@ -56,6 +78,12 @@ public:
     void setFillExtrusionPattern(const PropertyValue<expression::Image>&);
     void setFillExtrusionPatternTransition(const TransitionOptions&);
     TransitionOptions getFillExtrusionPatternTransition() const;
+
+    static PropertyValue<Color> getDefaultFillExtrusionRoofColor();
+    const PropertyValue<Color>& getFillExtrusionRoofColor() const;
+    void setFillExtrusionRoofColor(const PropertyValue<Color>&);
+    void setFillExtrusionRoofColorTransition(const TransitionOptions&);
+    TransitionOptions getFillExtrusionRoofColorTransition() const;
 
     static PropertyValue<std::array<float, 2>> getDefaultFillExtrusionTranslate();
     const PropertyValue<std::array<float, 2>>& getFillExtrusionTranslate() const;

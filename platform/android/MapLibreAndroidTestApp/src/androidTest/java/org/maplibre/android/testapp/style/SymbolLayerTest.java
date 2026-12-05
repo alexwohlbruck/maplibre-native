@@ -932,6 +932,97 @@ public class SymbolLayerTest extends BaseLayerTest {
 
   @Test
   @UiThreadTest
+  public void testSymbolHeightOffsetAsConstant() {
+    Timber.i("symbol-height-offset");
+    assertNotNull(layer);
+    assertNull(layer.getSymbolHeightOffset().getValue());
+
+    // Set and Get
+    Float propertyValue = 0.3f;
+    layer.setProperties(symbolHeightOffset(propertyValue));
+    assertEquals(layer.getSymbolHeightOffset().getValue(), propertyValue);
+  }
+
+  @Test
+  @UiThreadTest
+  public void testSymbolHeightAnchorAsConstant() {
+    Timber.i("symbol-height-anchor");
+    assertNotNull(layer);
+    assertNull(layer.getSymbolHeightAnchor().getValue());
+
+    // Set and Get
+    String propertyValue = SYMBOL_HEIGHT_ANCHOR_GROUND;
+    layer.setProperties(symbolHeightAnchor(propertyValue));
+    assertEquals(layer.getSymbolHeightAnchor().getValue(), propertyValue);
+  }
+
+  @Test
+  @UiThreadTest
+  public void testSymbolHeightAnchorAsExpression() {
+    Timber.i("symbol-height-anchor-expression");
+    assertNotNull(layer);
+    assertNull(layer.getSymbolHeightAnchor().getExpression());
+
+    // Set and Get
+    Expression expression = string(Expression.get("undefined"));
+    layer.setProperties(symbolHeightAnchor(expression));
+    assertEquals(layer.getSymbolHeightAnchor().getExpression(), expression);
+  }
+
+  @Test
+  @UiThreadTest
+  public void testSymbolElevationProfileAsConstant() {
+    Timber.i("symbol-elevation-profile");
+    assertNotNull(layer);
+    assertNull(layer.getSymbolElevationProfile().getValue());
+
+    // Set and Get
+    String propertyValue = "";
+    layer.setProperties(symbolElevationProfile(propertyValue));
+    assertEquals(layer.getSymbolElevationProfile().getValue(), propertyValue);
+  }
+
+  @Test
+  @UiThreadTest
+  public void testSymbolElevationProfileAsExpression() {
+    Timber.i("symbol-elevation-profile-expression");
+    assertNotNull(layer);
+    assertNull(layer.getSymbolElevationProfile().getExpression());
+
+    // Set and Get
+    Expression expression = string(Expression.get("undefined"));
+    layer.setProperties(symbolElevationProfile(expression));
+    assertEquals(layer.getSymbolElevationProfile().getExpression(), expression);
+  }
+
+  @Test
+  @UiThreadTest
+  public void testSymbolAnchorOffsetAsConstant() {
+    Timber.i("symbol-anchor-offset");
+    assertNotNull(layer);
+    assertNull(layer.getSymbolAnchorOffset().getValue());
+
+    // Set and Get
+    Float[] propertyValue = new Float[] {0f, 0f};
+    layer.setProperties(symbolAnchorOffset(propertyValue));
+    assertArrayEquals(layer.getSymbolAnchorOffset().getValue(), propertyValue);
+  }
+
+  @Test
+  @UiThreadTest
+  public void testSymbolAnchorOffsetAlignmentAsConstant() {
+    Timber.i("symbol-anchor-offset-alignment");
+    assertNotNull(layer);
+    assertNull(layer.getSymbolAnchorOffsetAlignment().getValue());
+
+    // Set and Get
+    String propertyValue = SYMBOL_ANCHOR_OFFSET_ALIGNMENT_MAP;
+    layer.setProperties(symbolAnchorOffsetAlignment(propertyValue));
+    assertEquals(layer.getSymbolAnchorOffsetAlignment().getValue(), propertyValue);
+  }
+
+  @Test
+  @UiThreadTest
   public void testIconOpacityTransition() {
     Timber.i("icon-opacityTransitionOptions");
     assertNotNull(layer);

@@ -438,6 +438,69 @@ public final class Property {
   @Retention(RetentionPolicy.SOURCE)
   public @interface TEXT_TRANSFORM {}
 
+  // SYMBOL_HEIGHT_ANCHOR: Defines what `symbol-height-offset` is measured from.
+
+  /**
+   * {@link SYMBOL_HEIGHT_OFFSET} is measured from the ground below the symbol, or zero without terrain.
+   */
+  public static final String SYMBOL_HEIGHT_ANCHOR_GROUND = "ground";
+  /**
+   * {@link SYMBOL_HEIGHT_OFFSET} is measured from sea level, ignoring the terrain under the symbol.
+   */
+  public static final String SYMBOL_HEIGHT_ANCHOR_ABSOLUTE = "absolute";
+
+  /**
+   * Defines what `symbol-height-offset` is measured from.
+   */
+  @StringDef({
+      SYMBOL_HEIGHT_ANCHOR_GROUND,
+      SYMBOL_HEIGHT_ANCHOR_ABSOLUTE,
+    })
+  @Retention(RetentionPolicy.SOURCE)
+  public @interface SYMBOL_HEIGHT_ANCHOR {}
+
+  // SYMBOL_ANCHOR_OFFSET_ALIGNMENT: Controls the frame of reference of `symbol-anchor-offset`.
+
+  /**
+   * The offset vector is aligned to the map: positive x points east, positive y points south.
+   */
+  public static final String SYMBOL_ANCHOR_OFFSET_ALIGNMENT_MAP = "map";
+  /**
+   * The offset vector is aligned to the viewport: positive x points right, positive y points down.
+   */
+  public static final String SYMBOL_ANCHOR_OFFSET_ALIGNMENT_VIEWPORT = "viewport";
+
+  /**
+   * Controls the frame of reference of `symbol-anchor-offset`.
+   */
+  @StringDef({
+      SYMBOL_ANCHOR_OFFSET_ALIGNMENT_MAP,
+      SYMBOL_ANCHOR_OFFSET_ALIGNMENT_VIEWPORT,
+    })
+  @Retention(RetentionPolicy.SOURCE)
+  public @interface SYMBOL_ANCHOR_OFFSET_ALIGNMENT {}
+
+  // FILL_EXTRUSION_GROUND: Where under 3D terrain an extrusion reads the ground it stands on. Has no effect without terrain.
+
+  /**
+   * Each extrusion stands on the lowest ground under its footprint, and its top clears the highest.
+   */
+  public static final String FILL_EXTRUSION_GROUND_FOOTPRINT = "footprint";
+  /**
+   * Each extrusion stands on the ground at one point in the middle of its footprint, which every tile holding a piece of it agrees on.
+   */
+  public static final String FILL_EXTRUSION_GROUND_CENTER = "center";
+
+  /**
+   * Where under 3D terrain an extrusion reads the ground it stands on. Has no effect without terrain.
+   */
+  @StringDef({
+      FILL_EXTRUSION_GROUND_FOOTPRINT,
+      FILL_EXTRUSION_GROUND_CENTER,
+    })
+  @Retention(RetentionPolicy.SOURCE)
+  public @interface FILL_EXTRUSION_GROUND {}
+
   // FILL_TRANSLATE_ANCHOR: Controls the frame of reference for `fill-translate`.
 
   /**
@@ -479,6 +542,27 @@ public final class Property {
     })
   @Retention(RetentionPolicy.SOURCE)
   public @interface LINE_TRANSLATE_ANCHOR {}
+
+  // LINE_PITCH_ALIGNMENT: How a line drawn with `line-elevation-profile` is widened under a tilted camera.
+
+  /**
+   * The line lies in the plane of the map, so it narrows as the map tilts away.
+   */
+  public static final String LINE_PITCH_ALIGNMENT_MAP = "map";
+  /**
+   * The line keeps its width and offset in pixels however the map is tilted.
+   */
+  public static final String LINE_PITCH_ALIGNMENT_VIEWPORT = "viewport";
+
+  /**
+   * How a line drawn with `line-elevation-profile` is widened under a tilted camera.
+   */
+  @StringDef({
+      LINE_PITCH_ALIGNMENT_MAP,
+      LINE_PITCH_ALIGNMENT_VIEWPORT,
+    })
+  @Retention(RetentionPolicy.SOURCE)
+  public @interface LINE_PITCH_ALIGNMENT {}
 
   // ICON_TRANSLATE_ANCHOR: Controls the frame of reference for `icon-translate`.
 
