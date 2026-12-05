@@ -65,7 +65,8 @@ fun Project.nativeBuild(nativeTargets: List<String>) =
                                         "-DANDROID_TOOLCHAIN=clang",
                                         "-DANDROID_STL=$stl",
                                         "-DANDROID_CPP_FEATURES=exceptions",
-                                        "-DANDROID_SUPPORT_FLEXIBLE_PAGE_SIZES=ON"
+                                        "-DANDROID_SUPPORT_FLEXIBLE_PAGE_SIZES=ON",
+                                        "-DMLN_ANDROID_LTO=${project.findProperty("maplibre.lto") != "false"}"
                                     )
                                 )
 
@@ -115,7 +116,8 @@ fun Project.nativeBuild(nativeTargets: List<String>) =
                                         "-DANDROID_TOOLCHAIN=clang",
                                         "-DANDROID_STL=$stl",
                                         "-DANDROID_CPP_FEATURES=exceptions",
-                                        "-DANDROID_SUPPORT_FLEXIBLE_PAGE_SIZES=ON"
+                                        "-DANDROID_SUPPORT_FLEXIBLE_PAGE_SIZES=ON",
+                                        "-DMLN_ANDROID_LTO=${project.findProperty("maplibre.lto") != "false"}"
                                     )
                                 )
 
