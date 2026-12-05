@@ -3,6 +3,9 @@
 
 #include <mln/style/expression/dsl.hpp>
 #include <mln/style/parser.hpp>
+#include <mln/style/layers/fill_extrusion_layer.hpp>
+#include <mln/style/layers/line_layer.hpp>
+#include <mln/style/layers/symbol_layer.hpp>
 #include <mln/util/io.hpp>
 #include <mln/util/enum.hpp>
 #include <mln/util/string.hpp>
@@ -313,4 +316,73 @@ TEST(StyleParser, ZoomCurve) {
     auto expr2 = interpolate(linear(), zoom(), 0.0, literal(0.0), 0.0, zoomInterp());
     ASSERT_TRUE(expr2);
     ASSERT_TRUE(findZoomCurveChecked(*expr2).is<std::nullptr_t>());
+}
+
+TEST(StyleParser, ParchmentForkProperties) {
+    using namespace mln::style;
+    FixtureLog log;
+
+    Parser parser;
+    auto error = parser.parse(R"JSON({
+        "version": 8,
+        "projection": {"type": ["interpolate", ["linear"], ["zoom"], 10, "vertical-perspective", 12, "mercator"]},
+        "sky": {"sky-color": "#199EF3", "fog-color": "#ffffff", "atmosphere-blend": ["interpolate", ["linear"], ["zoom"], 0, 1, 12, 0]},
+        "terrain": {"source": "dem", "exaggeration": 1, "shading": 1.5},
+        "sources": {
+            "dem": {"type": "raster-dem", "tiles": ["http://example.com/{z}/{x}/{y}.png"]},
+            "tiles": {"type": "vector", "tiles": ["http://example.com/{z}/{x}/{y}.pbf"]}
+        },
+        "layers": [{
+            "id": "bridges", "type": "line", "source": "tiles", "source-layer": "roads",
+            "layout": {
+                "line-rounded-corner-distance": 2,
+                "line-elevation-profile": ["coalesce", ["get", "profile"], ""]
+            },
+            "paint": {"line-pitch-alignment": "viewport", "line-depth-occlusion-factor": 0}
+        }, {
+            "id": "stations", "type": "symbol", "source": "tiles", "source-layer": "stations",
+            "layout": {
+                "symbol-height-offset": ["get", "height"],
+                "symbol-height-anchor": ["case", ["get", "elevated"], "absolute", "ground"],
+                "symbol-elevation-profile": ["get", "profile"],
+                "symbol-anchor-offset": ["interpolate", ["linear"], ["zoom"], 10, ["literal", [0, 0]], 16, ["literal", [4, -2]]],
+                "symbol-anchor-offset-alignment": "map"
+            }
+        }, {
+            "id": "buildings", "type": "fill-extrusion", "source": "tiles", "source-layer": "buildings",
+            "layout": {"fill-extrusion-ground": "center"},
+            "paint": {
+                "fill-extrusion-cast-shadows": true,
+                "fill-extrusion-roof-color": ["case", ["boolean", ["feature-state", "hover"], false], "#f00", "#ccc"],
+                "fill-extrusion-roof-color-transition": {"duration": 300},
+                "fill-extrusion-facade-style": ["get", "facade"],
+                "fill-extrusion-facade-seed": ["%", ["to-number", ["id"]], 65536]
+            }
+        }]
+    })JSON");
+
+    ASSERT_FALSE(error) << util::toString(error);
+    EXPECT_EQ(0u, log.uncheckedCount()) << log.unchecked();
+    ASSERT_EQ(3u, parser.layers.size());
+
+    const auto& line = static_cast<const LineLayer&>(*parser.layers[0]);
+    EXPECT_EQ(2.f, line.getLineRoundedCornerDistance().asConstant());
+    EXPECT_TRUE(line.getLineElevationProfile().isDataDriven());
+    EXPECT_EQ(AlignmentType::Viewport, line.getLinePitchAlignment().asConstant());
+    EXPECT_EQ(0.f, line.getLineDepthOcclusionFactor().asConstant());
+
+    const auto& symbol = static_cast<const SymbolLayer&>(*parser.layers[1]);
+    EXPECT_TRUE(symbol.getSymbolHeightOffset().isDataDriven());
+    EXPECT_TRUE(symbol.getSymbolHeightAnchor().isDataDriven());
+    EXPECT_TRUE(symbol.getSymbolElevationProfile().isDataDriven());
+    EXPECT_TRUE(symbol.getSymbolAnchorOffset().isExpression());
+    EXPECT_EQ(SymbolAnchorOffsetAlignmentType::Map, symbol.getSymbolAnchorOffsetAlignment().asConstant());
+
+    const auto& extrusion = static_cast<const FillExtrusionLayer&>(*parser.layers[2]);
+    EXPECT_EQ(FillExtrusionGroundType::Center, extrusion.getFillExtrusionGround().asConstant());
+    EXPECT_TRUE(extrusion.getFillExtrusionCastShadows().asConstant());
+    EXPECT_TRUE(extrusion.getFillExtrusionRoofColor().isDataDriven());
+    EXPECT_EQ(std::chrono::milliseconds(300), *extrusion.getFillExtrusionRoofColorTransition().duration);
+    EXPECT_TRUE(extrusion.getFillExtrusionFacadeStyle().isDataDriven());
+    EXPECT_TRUE(extrusion.getFillExtrusionFacadeSeed().isDataDriven());
 }
