@@ -15,6 +15,8 @@ MBGL_DEFINE_ATTRIBUTE(int16_t, 2, pos_normal);
 MBGL_DEFINE_ATTRIBUTE(int8_t, 2, offset_normal);
 MBGL_DEFINE_ATTRIBUTE(float, 1, line_offset);
 MBGL_DEFINE_ATTRIBUTE(float, 1, offset_distance);
+// Elevated line vertex: height in metres, share of the terrain under it, and the line's unit direction
+MBGL_DEFINE_ATTRIBUTE(float, 4, elevation);
 MBGL_DEFINE_ATTRIBUTE(float, 3, projected_pos);
 MBGL_DEFINE_ATTRIBUTE(int16_t, 4, pixeloffset);
 MBGL_DEFINE_ATTRIBUTE(int16_t, 2, label_pos);

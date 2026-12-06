@@ -112,6 +112,13 @@ public:
     virtual gfx::UniformBufferArray& mutableUniformBuffers() = 0;
 
     bool shouldRenderToTerrain() const { return renderToTerrain; }
+    /// A line raised off the terrain is drawn in 3D rather than draped
+    void setRenderToTerrain(bool value) { renderToTerrain = value; }
+
+    /// Whether the group holds drawables of `RenderPass::Overground`, which the translucent pass draws after the
+    /// last 3D layer
+    bool drawsOverground() const { return overground; }
+    void setDrawsOverground(bool value) { overground = value; }
 
     /// Set observer
     void setObserver(gfx::ContextObserver*);
@@ -123,6 +130,7 @@ protected:
     std::vector<LayerTweakerWeakPtr> layerTweakers;
     std::string name;
     bool renderToTerrain;
+    bool overground = false;
     gfx::ContextObserver* observer;
 };
 

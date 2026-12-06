@@ -17,6 +17,18 @@ enum {
     lineUBOCount
 };
 
+/// The terrain under an elevated line's tile, and its pass: 0 whole, 1 underground, 2 overground
+struct alignas(16) LineElevationUBO {
+    /*  0 */ float4 dem_coords;
+    /* 16 */ float4 dem_unpack;
+    /* 32 */ float dem_dim;
+    /* 36 */ float dem_exaggeration;
+    /* 40 */ float dem_enabled;
+    /* 44 */ float pass;
+    /* 48 */
+};
+static_assert(sizeof(LineElevationUBO) == 3 * 16, "wrong size");
+
 //
 // Line
 
@@ -32,9 +44,10 @@ struct alignas(16) LineDrawableUBO {
     /* 84 */ float offset_t;
     /* 88 */ float width_t;
     /* 92 */ float pad1; // Reused padding slot to flag terrain render-to-texture tiles
-    /* 96 */
+    /* 96 */ LineElevationUBO elevation;
+    /* 144 */
 };
-static_assert(sizeof(LineDrawableUBO) == 6 * 16, "wrong size");
+static_assert(sizeof(LineDrawableUBO) == 9 * 16, "wrong size");
 
 //
 // Line gradient
@@ -51,9 +64,10 @@ struct alignas(16) LineGradientDrawableUBO {
     /* 84 */ float width_t;
     /* 88 */ float pad1; // Reused padding slot to flag terrain render-to-texture tiles
     /* 92 */ float pad2;
-    /* 96 */
+    /* 96 */ LineElevationUBO elevation;
+    /* 144 */
 };
-static_assert(sizeof(LineGradientDrawableUBO) == 6 * 16, "wrong size");
+static_assert(sizeof(LineGradientDrawableUBO) == 9 * 16, "wrong size");
 
 //
 // Line pattern
@@ -74,9 +88,10 @@ struct alignas(16) LinePatternDrawableUBO {
     /* 100 */ float pad1; // Reused padding slot to flag terrain render-to-texture tiles
     /* 104 */ float pad2;
     /* 108 */ float pad3;
-    /* 112 */
+    /* 112 */ LineElevationUBO elevation;
+    /* 160 */
 };
-static_assert(sizeof(LinePatternDrawableUBO) == 7 * 16, "wrong size");
+static_assert(sizeof(LinePatternDrawableUBO) == 10 * 16, "wrong size");
 
 struct alignas(16) LinePatternTilePropsUBO {
     /*  0 */ float4 pattern_from;
@@ -110,9 +125,10 @@ struct alignas(16) LineSDFDrawableUBO {
     /* 116 */ float floorwidth_t;
     /* 120 */ float pad1; // Reused padding slot to flag terrain render-to-texture tiles
     /* 124 */ float pad2;
-    /* 128 */
+    /* 128 */ LineElevationUBO elevation;
+    /* 176 */
 };
-static_assert(sizeof(LineSDFDrawableUBO) == 8 * 16, "wrong size");
+static_assert(sizeof(LineSDFDrawableUBO) == 11 * 16, "wrong size");
 
 struct alignas(16) LineSDFTilePropsUBO {
     /* 0 */ float sdfgamma;
@@ -157,10 +173,67 @@ struct alignas(16) LineEvaluatedPropsUBO {
     /* 32 */ float width;
     /* 36 */ float floorwidth;
     /* 40 */ LineExpressionMask expressionMask;
-    /* 44 */ float pad1;
+    /* 44 */ float viewport_aligned; // `line-pitch-alignment: viewport`, read by elevated lines
     /* 48 */
 };
 static_assert(sizeof(LineEvaluatedPropsUBO) == 3 * 16, "wrong size");
+
+// A vertex of a line raised or sunk by `line-elevation-profile`: `elevation` is [metres, share of the terrain,
+// direction]; `ground` is the terrain under the line's centre.
+struct ElevatedLineVertex {
+    float4 position;
+    float4 no_extrude;
+    float2 tile_pos;
+    float lift;
+};
+
+// Metres the depth is pulled towards the camera, so the terrain or deck under the line does not cover it
+constant constexpr float LINE_ELEVATION_DEPTH_BIAS = 2.0;
+
+// The extrusion `v`, in pixels across and along the line, laid across the line as it runs on screen.
+float4 line_viewport_extrusion(float4x4 matrix, float2 centre, float elevation, float2 tangent, float2 v,
+                               float4 projected, float2 units_to_pixels) {
+    const float2 normal = float2(-tangent.y, tangent.x);
+    const float4 ahead = matrix * float4(centre + tangent * 8.0, elevation, 1.0);
+    const float4 beside = matrix * float4(centre + normal * 8.0, elevation, 1.0);
+    const float2 at = projected.xy / projected.w;
+    const float2 along = normalize((ahead.xy / ahead.w - at) * units_to_pixels);
+    float2 across = float2(-along.y, along.x);
+    across *= sign(dot(across, (beside.xy / beside.w - at) * units_to_pixels));
+    const float2 pixels = dot(v, normal) * across + dot(v, tangent) * along;
+    return float4(pixels / units_to_pixels * projected.w, 0.0, 0.0);
+}
+
+ElevatedLineVertex elevated_line_vertex(float4x4 matrix, float2 pos, float2 line_pos, float2 edge_pos, float2 extrusion,
+                                        float4 elevation_data, float ground, float exaggeration, bool viewport,
+                                        float2 units_to_pixels) {
+    const float elevation = elevation_data.x * exaggeration + elevation_data.y * ground;
+    ElevatedLineVertex v;
+    float4 depth_at;
+    if (viewport) {
+        v.no_extrude = matrix * float4(pos, elevation, 1.0);
+        v.position = v.no_extrude + line_viewport_extrusion(matrix, pos, elevation, elevation_data.zw, extrusion,
+                                                            v.no_extrude, units_to_pixels);
+        depth_at = matrix * float4(pos, elevation + LINE_ELEVATION_DEPTH_BIAS, 1.0);
+        v.tile_pos = pos;
+    } else {
+        v.no_extrude = matrix * float4(line_pos, elevation, 1.0);
+        v.position = matrix * float4(edge_pos, elevation, 1.0);
+        depth_at = matrix * float4(edge_pos, elevation + LINE_ELEVATION_DEPTH_BIAS, 1.0);
+        v.tile_pos = edge_pos;
+    }
+    v.position.z = depth_at.z / depth_at.w * v.position.w;
+    v.lift = elevation - ground;
+    return v;
+}
+
+// Whether an elevated line's fragment falls outside its own tile, whose neighbours draw the rest of the line, or on
+// the side of the terrain its pass does not draw: 1 underground, 2 overground, 0 both.
+bool elevated_line_discards(float2 tile_pos, float lift, float pass) {
+    if (tile_pos.x < 0.0 || tile_pos.y < 0.0 || tile_pos.x > 8192.0 || tile_pos.y > 8192.0) return true;
+    if (pass > 0.5 && pass < 1.5 && lift >= 0.0) return true;
+    return pass > 1.5 && lift < 0.0;
+}
 
 union LineDrawableUnionUBO {
     LineDrawableUBO lineDrawableUBO;
@@ -182,9 +255,9 @@ struct ShaderSource<BuiltIn::LineShader, gfx::Backend::Type::Metal> {
     static constexpr auto vertexMainFunction = "vertexMain";
     static constexpr auto fragmentMainFunction = "fragmentMain";
 
-    static const std::array<AttributeInfo, 10> attributes;
+    static const std::array<AttributeInfo, 11> attributes;
     static constexpr std::array<AttributeInfo, 0> instanceAttributes{};
-    static const std::array<TextureInfo, 0> textures;
+    static const std::array<TextureInfo, 1> textures;
 
     static constexpr auto prelude = lineShadePrelude;
     static constexpr auto source = R"(
@@ -215,6 +288,9 @@ struct VertexStage {
 #if !defined(HAS_UNIFORM_u_width)
     float2 width [[attribute(7)]];
 #endif
+#if !defined(HAS_UNIFORM_u_elevation)
+    float4 elevation [[attribute(10)]];
+#endif
 };
 
 struct FragmentStage {
@@ -232,6 +308,11 @@ struct FragmentStage {
 #if !defined(HAS_UNIFORM_u_opacity)
     float opacity;
 #endif
+#if !defined(HAS_UNIFORM_u_elevation)
+    float2 tile_pos;
+    float lift;
+    float elevation_pass;
+#endif
 };
 
 FragmentStage vertex vertexMain(thread const VertexStage vertx [[stage_in]],
@@ -239,7 +320,12 @@ FragmentStage vertex vertexMain(thread const VertexStage vertx [[stage_in]],
                                 device const uint32_t& uboIndex [[buffer(idGlobalUBOIndex)]],
                                 device const LineDrawableUnionUBO* drawableVector [[buffer(idLineDrawableUBO)]],
                                 device const LineEvaluatedPropsUBO& props [[buffer(idLineEvaluatedPropsUBO)]],
-                                device const LineExpressionUBO& expr [[buffer(idLineExpressionUBO)]]) {
+                                device const LineExpressionUBO& expr [[buffer(idLineExpressionUBO)]]
+#if !defined(HAS_UNIFORM_u_elevation)
+                                , texture2d<float, access::sample> demTexture [[texture(0)]]
+                                , sampler demSampler [[sampler(0)]]
+#endif
+                                ) {
 
     device const LineDrawableUBO& drawable = drawableVector[uboIndex].lineDrawableUBO;
 
@@ -291,6 +377,21 @@ FragmentStage vertex vertexMain(thread const VertexStage vertx [[stage_in]],
     // the miter vector of the join for every vertex of a join.
     const float2 offset2 = offset * float2(vertx.offset_normal) * LINE_NORMAL_SCALE * v_normal.y;
 
+#if !defined(HAS_UNIFORM_u_elevation)
+    const float2 line_pos = pos + offset2 / drawable.ratio;
+    const float ground = get_elevation(pos, demTexture, demSampler, drawable.elevation.dem_coords,
+                                       drawable.elevation.dem_unpack, drawable.elevation.dem_dim,
+                                       drawable.elevation.dem_exaggeration, drawable.elevation.dem_enabled);
+    const ElevatedLineVertex elevated = elevated_line_vertex(drawable.matrix, pos, line_pos,
+                                                             line_pos + dist / drawable.ratio, offset2 + dist,
+                                                             vertx.elevation, ground, drawable.elevation.dem_exaggeration,
+                                                             props.viewport_aligned != 0.0, paintParams.units_to_pixels);
+    const float4 position = elevated.position;
+    const half gammaScale = props.viewport_aligned != 0.0
+        ? half(1.0)
+        : half(length(dist) / length((elevated.position.xy - elevated.no_extrude.xy) / elevated.position.w *
+                                     paintParams.units_to_pixels));
+#else
     const float4 projected_extrude = drawable.matrix * float4(dist / drawable.ratio, 0.0, 0.0);
     float4 rawPosition = drawable.matrix * float4(pos + offset2 / drawable.ratio, 0.0, 1.0) + projected_extrude;
     const float4 position = apply_drape_transform(rawPosition, drawable.matrix, paintParams.drape_tile);
@@ -301,13 +402,15 @@ FragmentStage vertex vertexMain(thread const VertexStage vertx [[stage_in]],
     const float extrude_length_without_perspective = length(dist);
     const float extrude_length_with_perspective = length(projected_extrude.xy / position.w * paintParams.units_to_pixels);
 
+    const half gammaScale = drawable.pad1 != 0.0
+        ? half(1.0)
+        : half(extrude_length_without_perspective / extrude_length_with_perspective);
+#endif
     return {
         .position    = position,
         .width2      = float2(outset, inset),
         .normal      = v_normal,
-        .gamma_scale = drawable.pad1 != 0.0
-                           ? half(1.0)
-                           : half(extrude_length_without_perspective / extrude_length_with_perspective),
+        .gamma_scale = gammaScale,
 
 #if !defined(HAS_UNIFORM_u_color)
         .color       = unpack_mix_color(vertx.color,   drawable.color_t),
@@ -318,6 +421,11 @@ FragmentStage vertex vertexMain(thread const VertexStage vertx [[stage_in]],
 #if !defined(HAS_UNIFORM_u_opacity)
         .opacity     = unpack_mix_float(vertx.opacity, drawable.opacity_t),
 #endif
+#if !defined(HAS_UNIFORM_u_elevation)
+        .tile_pos = elevated.tile_pos,
+        .lift = elevated.lift,
+        .elevation_pass = drawable.elevation.pass,
+#endif
     };
 }
 
@@ -325,6 +433,11 @@ half4 fragment fragmentMain(FragmentStage in [[stage_in]],
                             device const GlobalPaintParamsUBO& paintParams [[buffer(idGlobalPaintParamsUBO)]],
                             device const LineEvaluatedPropsUBO& props [[buffer(idLineEvaluatedPropsUBO)]],
                             device const LineExpressionUBO& expr [[buffer(idLineExpressionUBO)]]) {
+#if !defined(HAS_UNIFORM_u_elevation)
+    if (elevated_line_discards(in.tile_pos, in.lift, in.elevation_pass)) {
+        discard_fragment();
+    }
+#endif
 #if defined(OVERDRAW_INSPECTOR)
     return half4(1.0);
 #endif
@@ -369,9 +482,9 @@ struct ShaderSource<BuiltIn::LineGradientShader, gfx::Backend::Type::Metal> {
     static constexpr auto vertexMainFunction = "vertexMain";
     static constexpr auto fragmentMainFunction = "fragmentMain";
 
-    static const std::array<AttributeInfo, 8> attributes;
+    static const std::array<AttributeInfo, 9> attributes;
     static constexpr std::array<AttributeInfo, 0> instanceAttributes{};
-    static const std::array<TextureInfo, 1> textures;
+    static const std::array<TextureInfo, 2> textures;
 
     static constexpr auto prelude = lineShadePrelude;
     static constexpr auto source = R"(
@@ -395,6 +508,9 @@ struct VertexStage {
 #if !defined(HAS_UNIFORM_u_width)
     float2 width [[attribute(6)]];
 #endif
+#if !defined(HAS_UNIFORM_u_elevation)
+    float4 elevation [[attribute(8)]];
+#endif
 };
 
 struct FragmentStage {
@@ -410,13 +526,23 @@ struct FragmentStage {
 #if !defined(HAS_UNIFORM_u_opacity)
     half opacity;
 #endif
+#if !defined(HAS_UNIFORM_u_elevation)
+    float2 tile_pos;
+    float lift;
+    float elevation_pass;
+#endif
 };
 
 FragmentStage vertex vertexMain(thread const VertexStage vertx [[stage_in]],
                                 device const GlobalPaintParamsUBO& paintParams [[buffer(idGlobalPaintParamsUBO)]],
                                 device const uint32_t& uboIndex [[buffer(idGlobalUBOIndex)]],
                                 device const LineDrawableUnionUBO* drawableVector [[buffer(idLineDrawableUBO)]],
-                                device const LineEvaluatedPropsUBO& props [[buffer(idLineEvaluatedPropsUBO)]]) {
+                                device const LineEvaluatedPropsUBO& props [[buffer(idLineEvaluatedPropsUBO)]]
+#if !defined(HAS_UNIFORM_u_elevation)
+                                , texture2d<float, access::sample> demTexture [[texture(1)]]
+                                , sampler demSampler [[sampler(1)]]
+#endif
+                                ) {
 
     device const LineGradientDrawableUBO& drawable = drawableVector[uboIndex].lineGradientDrawableUBO;
 
@@ -468,6 +594,21 @@ FragmentStage vertex vertexMain(thread const VertexStage vertx [[stage_in]],
     // the miter vector of the join for every vertex of a join.
     const float2 offset2 = offset * float2(vertx.offset_normal) * LINE_NORMAL_SCALE * v_normal.y;
 
+#if !defined(HAS_UNIFORM_u_elevation)
+    const float2 line_pos = pos + offset2 / drawable.ratio;
+    const float ground = get_elevation(pos, demTexture, demSampler, drawable.elevation.dem_coords,
+                                       drawable.elevation.dem_unpack, drawable.elevation.dem_dim,
+                                       drawable.elevation.dem_exaggeration, drawable.elevation.dem_enabled);
+    const ElevatedLineVertex elevated = elevated_line_vertex(drawable.matrix, pos, line_pos,
+                                                             line_pos + dist / drawable.ratio, offset2 + dist,
+                                                             vertx.elevation, ground, drawable.elevation.dem_exaggeration,
+                                                             props.viewport_aligned != 0.0, paintParams.units_to_pixels);
+    const float4 position = elevated.position;
+    const half gammaScale = props.viewport_aligned != 0.0
+        ? half(1.0)
+        : half(length(dist) / length((elevated.position.xy - elevated.no_extrude.xy) / elevated.position.w *
+                                     paintParams.units_to_pixels));
+#else
     const float4 projected_extrude = drawable.matrix * float4(dist / drawable.ratio, 0.0, 0.0);
     float4 rawPosition = drawable.matrix * float4(pos + offset2 / drawable.ratio, 0.0, 1.0) + projected_extrude;
     const float4 position = apply_drape_transform(rawPosition, drawable.matrix, paintParams.drape_tile);
@@ -476,14 +617,16 @@ FragmentStage vertex vertexMain(thread const VertexStage vertx [[stage_in]],
     const float extrude_length_without_perspective = length(dist);
     const float extrude_length_with_perspective = length(projected_extrude.xy / position.w * paintParams.units_to_pixels);
 
+    const half gammaScale = drawable.pad1 != 0.0
+        ? half(1.0)
+        : half(extrude_length_without_perspective / extrude_length_with_perspective);
+#endif
     return {
         .position     = position,
         .width2       = float2(outset, inset),
         .normal       = half2(v_normal),
         // 1.0 when drawn into a terrain render-to-texture tile (see LineShader)
-        .gamma_scale  = drawable.pad1 != 0.0
-                            ? half(1.0)
-                            : half(extrude_length_without_perspective / extrude_length_with_perspective),
+        .gamma_scale = gammaScale,
         .lineprogress = v_lineprogress,
 
 #if !defined(HAS_UNIFORM_u_blur)
@@ -492,12 +635,22 @@ FragmentStage vertex vertexMain(thread const VertexStage vertx [[stage_in]],
 #if !defined(HAS_UNIFORM_u_opacity)
         .opacity      = half(opacity),
 #endif
+#if !defined(HAS_UNIFORM_u_elevation)
+        .tile_pos = elevated.tile_pos,
+        .lift = elevated.lift,
+        .elevation_pass = drawable.elevation.pass,
+#endif
     };
 }
 
 half4 fragment fragmentMain(FragmentStage in [[stage_in]],
                             device const LineEvaluatedPropsUBO& props [[buffer(idLineEvaluatedPropsUBO)]],
                             texture2d<float, access::sample> gradientTexture [[texture(0)]]) {
+#if !defined(HAS_UNIFORM_u_elevation)
+    if (elevated_line_discards(in.tile_pos, in.lift, in.elevation_pass)) {
+        discard_fragment();
+    }
+#endif
 #if defined(OVERDRAW_INSPECTOR)
     return half4(1.0);
 #endif
@@ -537,9 +690,9 @@ struct ShaderSource<BuiltIn::LinePatternShader, gfx::Backend::Type::Metal> {
     static constexpr auto vertexMainFunction = "vertexMain";
     static constexpr auto fragmentMainFunction = "fragmentMain";
 
-    static const std::array<AttributeInfo, 10> attributes;
+    static const std::array<AttributeInfo, 11> attributes;
     static constexpr std::array<AttributeInfo, 0> instanceAttributes{};
-    static const std::array<TextureInfo, 1> textures;
+    static const std::array<TextureInfo, 2> textures;
 
     static constexpr auto prelude = lineShadePrelude;
     static constexpr auto source = R"(
@@ -570,6 +723,9 @@ struct VertexStage {
 #if !defined(HAS_UNIFORM_u_pattern_to)
     ushort4 pattern_to [[attribute(8)]];
 #endif
+#if !defined(HAS_UNIFORM_u_elevation)
+    float4 elevation [[attribute(10)]];
+#endif
 };
 
 struct FragmentStage {
@@ -592,6 +748,11 @@ struct FragmentStage {
     half4 pattern_to;
 #endif
     float floorwidth;
+#if !defined(HAS_UNIFORM_u_elevation)
+    float2 tile_pos;
+    float lift;
+    float elevation_pass;
+#endif
 };
 
 FragmentStage vertex vertexMain(thread const VertexStage vertx [[stage_in]],
@@ -599,7 +760,12 @@ FragmentStage vertex vertexMain(thread const VertexStage vertx [[stage_in]],
                                 device const uint32_t& uboIndex [[buffer(idGlobalUBOIndex)]],
                                 device const LineDrawableUnionUBO* drawableVector [[buffer(idLineDrawableUBO)]],
                                 device const LineEvaluatedPropsUBO& props [[buffer(idLineEvaluatedPropsUBO)]],
-                                device const LineExpressionUBO& expr [[buffer(idLineExpressionUBO)]]) {
+                                device const LineExpressionUBO& expr [[buffer(idLineExpressionUBO)]]
+#if !defined(HAS_UNIFORM_u_elevation)
+                                , texture2d<float, access::sample> demTexture [[texture(1)]]
+                                , sampler demSampler [[sampler(1)]]
+#endif
+                                ) {
 
     device const LinePatternDrawableUBO& drawable = drawableVector[uboIndex].linePatternDrawableUBO;
 
@@ -658,6 +824,21 @@ FragmentStage vertex vertexMain(thread const VertexStage vertx [[stage_in]],
     // the miter vector of the join for every vertex of a join.
     const float2 offset2 = offset * float2(vertx.offset_normal) * LINE_NORMAL_SCALE * v_normal.y;
 
+#if !defined(HAS_UNIFORM_u_elevation)
+    const float2 line_pos = pos + offset2 / drawable.ratio;
+    const float ground = get_elevation(pos, demTexture, demSampler, drawable.elevation.dem_coords,
+                                       drawable.elevation.dem_unpack, drawable.elevation.dem_dim,
+                                       drawable.elevation.dem_exaggeration, drawable.elevation.dem_enabled);
+    const ElevatedLineVertex elevated = elevated_line_vertex(drawable.matrix, pos, line_pos,
+                                                             line_pos + dist / drawable.ratio, offset2 + dist,
+                                                             vertx.elevation, ground, drawable.elevation.dem_exaggeration,
+                                                             props.viewport_aligned != 0.0, paintParams.units_to_pixels);
+    const float4 position = elevated.position;
+    const half gammaScale = props.viewport_aligned != 0.0
+        ? half(1.0)
+        : half(length(dist) / length((elevated.position.xy - elevated.no_extrude.xy) / elevated.position.w *
+                                     paintParams.units_to_pixels));
+#else
     const float4 projected_extrude = drawable.matrix * float4(dist / drawable.ratio, 0.0, 0.0);
     float4 rawPosition = drawable.matrix * float4(pos + offset2 / drawable.ratio, 0.0, 1.0) + projected_extrude;
     const float4 position = apply_drape_transform(rawPosition, drawable.matrix, paintParams.drape_tile);
@@ -666,14 +847,16 @@ FragmentStage vertex vertexMain(thread const VertexStage vertx [[stage_in]],
     const float extrude_length_without_perspective = length(dist);
     const float extrude_length_with_perspective = length(projected_extrude.xy / position.w * paintParams.units_to_pixels);
 
+    const half gammaScale = drawable.pad1 != 0.0
+        ? half(1.0)
+        : half(extrude_length_without_perspective / extrude_length_with_perspective);
+#endif
     return {
         .position     = position,
         .width2       = float2(outset, inset),
         .normal       = half2(v_normal),
         // 1.0 when drawn into a terrain render-to-texture tile (see LineShader)
-        .gamma_scale  = drawable.pad1 != 0.0
-                            ? half(1.0)
-                            : half(extrude_length_without_perspective / extrude_length_with_perspective),
+        .gamma_scale = gammaScale,
         .linesofar    = linesofar,
 
 #if !defined(HAS_UNIFORM_u_blur)
@@ -689,6 +872,11 @@ FragmentStage vertex vertexMain(thread const VertexStage vertx [[stage_in]],
         .pattern_to   = half4(vertx.pattern_to),
 #endif
         .floorwidth   = floorwidth,
+#if !defined(HAS_UNIFORM_u_elevation)
+        .tile_pos = elevated.tile_pos,
+        .lift = elevated.lift,
+        .elevation_pass = drawable.elevation.pass,
+#endif
     };
 }
 
@@ -700,6 +888,11 @@ half4 fragment fragmentMain(FragmentStage in [[stage_in]],
                             device const LineExpressionUBO& expr [[buffer(idLineExpressionUBO)]],
                             texture2d<float, access::sample> image0 [[texture(0)]],
                             sampler image0_sampler [[sampler(0)]]) {
+#if !defined(HAS_UNIFORM_u_elevation)
+    if (elevated_line_discards(in.tile_pos, in.lift, in.elevation_pass)) {
+        discard_fragment();
+    }
+#endif
 
 #if defined(OVERDRAW_INSPECTOR)
     return half4(1.0);
@@ -786,9 +979,9 @@ struct ShaderSource<BuiltIn::LineSDFShader, gfx::Backend::Type::Metal> {
     static constexpr auto vertexMainFunction = "vertexMain";
     static constexpr auto fragmentMainFunction = "fragmentMain";
 
-    static const std::array<AttributeInfo, 11> attributes;
+    static const std::array<AttributeInfo, 12> attributes;
     static constexpr std::array<AttributeInfo, 0> instanceAttributes{};
-    static const std::array<TextureInfo, 1> textures;
+    static const std::array<TextureInfo, 2> textures;
 
     static constexpr auto prelude = lineShadePrelude;
     static constexpr auto source = R"(
@@ -822,6 +1015,9 @@ struct VertexStage {
 #if !defined(HAS_UNIFORM_u_floorwidth)
     float2 floorwidth [[attribute(8)]];
 #endif
+#if !defined(HAS_UNIFORM_u_elevation)
+    float4 elevation [[attribute(11)]];
+#endif
 };
 
 struct FragmentStage {
@@ -844,6 +1040,11 @@ struct FragmentStage {
 #if !defined(HAS_UNIFORM_u_floorwidth)
     float floorwidth;
 #endif
+#if !defined(HAS_UNIFORM_u_elevation)
+    float2 tile_pos;
+    float lift;
+    float elevation_pass;
+#endif
 };
 
 FragmentStage vertex vertexMain(thread const VertexStage vertx [[stage_in]],
@@ -851,7 +1052,12 @@ FragmentStage vertex vertexMain(thread const VertexStage vertx [[stage_in]],
                                 device const uint32_t& uboIndex [[buffer(idGlobalUBOIndex)]],
                                 device const LineDrawableUnionUBO* drawableVector [[buffer(idLineDrawableUBO)]],
                                 device const LineEvaluatedPropsUBO& props [[buffer(idLineEvaluatedPropsUBO)]],
-                                device const LineExpressionUBO& expr [[buffer(idLineExpressionUBO)]]) {
+                                device const LineExpressionUBO& expr [[buffer(idLineExpressionUBO)]]
+#if !defined(HAS_UNIFORM_u_elevation)
+                                , texture2d<float, access::sample> demTexture [[texture(1)]]
+                                , sampler demSampler [[sampler(1)]]
+#endif
+                                ) {
 
     device const LineSDFDrawableUBO& drawable = drawableVector[uboIndex].lineSDFDrawableUBO;
 
@@ -915,6 +1121,21 @@ FragmentStage vertex vertexMain(thread const VertexStage vertx [[stage_in]],
     linesofar -= offset / drawable.ratio * vertx.offset_distance;
 #endif
 
+#if !defined(HAS_UNIFORM_u_elevation)
+    const float2 line_pos = pos + offset2 / drawable.ratio;
+    const float ground = get_elevation(pos, demTexture, demSampler, drawable.elevation.dem_coords,
+                                       drawable.elevation.dem_unpack, drawable.elevation.dem_dim,
+                                       drawable.elevation.dem_exaggeration, drawable.elevation.dem_enabled);
+    const ElevatedLineVertex elevated = elevated_line_vertex(drawable.matrix, pos, line_pos,
+                                                             line_pos + dist / drawable.ratio, offset2 + dist,
+                                                             vertx.elevation, ground, drawable.elevation.dem_exaggeration,
+                                                             props.viewport_aligned != 0.0, paintParams.units_to_pixels);
+    const float4 position = elevated.position;
+    const half gammaScale = props.viewport_aligned != 0.0
+        ? half(1.0)
+        : half(length(dist) / length((elevated.position.xy - elevated.no_extrude.xy) / elevated.position.w *
+                                     paintParams.units_to_pixels));
+#else
     const float4 projected_extrude = drawable.matrix * float4(dist / drawable.ratio, 0.0, 0.0);
     float4 rawPosition = drawable.matrix * float4(pos + offset2 / drawable.ratio, 0.0, 1.0) + projected_extrude;
     const float4 position = apply_drape_transform(rawPosition, drawable.matrix, paintParams.drape_tile);
@@ -923,14 +1144,16 @@ FragmentStage vertex vertexMain(thread const VertexStage vertx [[stage_in]],
     const float extrude_length_without_perspective = length(dist);
     const float extrude_length_with_perspective = length(projected_extrude.xy / position.w * paintParams.units_to_pixels);
 
+    const half gammaScale = drawable.pad1 != 0.0
+        ? half(1.0)
+        : half(extrude_length_without_perspective / extrude_length_with_perspective);
+#endif
     return {
         .position     = position,
         .width2       = float2(outset, inset),
         .normal       = v_normal,
         // 1.0 when drawn into a terrain render-to-texture tile (see LineShader)
-        .gamma_scale  = drawable.pad1 != 0.0
-                            ? half(1.0)
-                            : half(extrude_length_without_perspective / extrude_length_with_perspective),
+        .gamma_scale = gammaScale,
         .tex_a        = float2(linesofar * drawable.patternscale_a.x / floorwidth, v_normal.y * drawable.patternscale_a.y + drawable.tex_y_a),
         .tex_b        = float2(linesofar * drawable.patternscale_b.x / floorwidth, v_normal.y * drawable.patternscale_b.y + drawable.tex_y_b),
 
@@ -946,6 +1169,11 @@ FragmentStage vertex vertexMain(thread const VertexStage vertx [[stage_in]],
 #if !defined(HAS_UNIFORM_u_floorwidth)
         .floorwidth   = floorwidth,
 #endif
+#if !defined(HAS_UNIFORM_u_elevation)
+        .tile_pos = elevated.tile_pos,
+        .lift = elevated.lift,
+        .elevation_pass = drawable.elevation.pass,
+#endif
     };
 }
 
@@ -957,6 +1185,11 @@ half4 fragment fragmentMain(FragmentStage in [[stage_in]],
                             device const LineExpressionUBO& expr [[buffer(idLineExpressionUBO)]],
                             texture2d<float, access::sample> image0 [[texture(0)]],
                             sampler image0_sampler [[sampler(0)]]) {
+#if !defined(HAS_UNIFORM_u_elevation)
+    if (elevated_line_discards(in.tile_pos, in.lift, in.elevation_pass)) {
+        discard_fragment();
+    }
+#endif
 
 #if defined(OVERDRAW_INSPECTOR)
     return half4(1.0);
@@ -1016,9 +1249,9 @@ struct ShaderSource<BuiltIn::LineGradientSDFShader, gfx::Backend::Type::Metal> {
     static constexpr auto vertexMainFunction = "vertexMain";
     static constexpr auto fragmentMainFunction = "fragmentMain";
 
-    static const std::array<AttributeInfo, 10> attributes;
+    static const std::array<AttributeInfo, 11> attributes;
     static constexpr std::array<AttributeInfo, 0> instanceAttributes{};
-    static const std::array<TextureInfo, 2> textures;
+    static const std::array<TextureInfo, 3> textures;
 
     static constexpr auto prelude = lineShadePrelude;
     static constexpr auto source = R"(
@@ -1049,6 +1282,9 @@ struct VertexStage {
 #if !defined(HAS_UNIFORM_u_floorwidth)
     float2 floorwidth [[attribute(7)]];
 #endif
+#if !defined(HAS_UNIFORM_u_elevation)
+    float4 elevation [[attribute(10)]];
+#endif
 };
 
 struct FragmentStage {
@@ -1069,6 +1305,11 @@ struct FragmentStage {
 #if !defined(HAS_UNIFORM_u_floorwidth)
     float floorwidth;
 #endif
+#if !defined(HAS_UNIFORM_u_elevation)
+    float2 tile_pos;
+    float lift;
+    float elevation_pass;
+#endif
 };
 
 FragmentStage vertex vertexMain(thread const VertexStage vertx [[stage_in]],
@@ -1076,7 +1317,12 @@ FragmentStage vertex vertexMain(thread const VertexStage vertx [[stage_in]],
                                 device const uint32_t& uboIndex [[buffer(idGlobalUBOIndex)]],
                                 device const LineDrawableUnionUBO* drawableVector [[buffer(idLineDrawableUBO)]],
                                 device const LineEvaluatedPropsUBO& props [[buffer(idLineEvaluatedPropsUBO)]],
-                                device const LineExpressionUBO& expr [[buffer(idLineExpressionUBO)]]) {
+                                device const LineExpressionUBO& expr [[buffer(idLineExpressionUBO)]]
+#if !defined(HAS_UNIFORM_u_elevation)
+                                , texture2d<float, access::sample> demTexture [[texture(2)]]
+                                , sampler demSampler [[sampler(2)]]
+#endif
+                                ) {
 
     device const LineSDFDrawableUBO& drawable = drawableVector[uboIndex].lineSDFDrawableUBO;
 
@@ -1141,6 +1387,21 @@ FragmentStage vertex vertexMain(thread const VertexStage vertx [[stage_in]],
     linesofar -= offset / drawable.ratio * vertx.offset_distance;
 #endif
 
+#if !defined(HAS_UNIFORM_u_elevation)
+    const float2 line_pos = pos + offset2 / drawable.ratio;
+    const float ground = get_elevation(pos, demTexture, demSampler, drawable.elevation.dem_coords,
+                                       drawable.elevation.dem_unpack, drawable.elevation.dem_dim,
+                                       drawable.elevation.dem_exaggeration, drawable.elevation.dem_enabled);
+    const ElevatedLineVertex elevated = elevated_line_vertex(drawable.matrix, pos, line_pos,
+                                                             line_pos + dist / drawable.ratio, offset2 + dist,
+                                                             vertx.elevation, ground, drawable.elevation.dem_exaggeration,
+                                                             props.viewport_aligned != 0.0, paintParams.units_to_pixels);
+    const float4 position = elevated.position;
+    const half gammaScale = props.viewport_aligned != 0.0
+        ? half(1.0)
+        : half(length(dist) / length((elevated.position.xy - elevated.no_extrude.xy) / elevated.position.w *
+                                     paintParams.units_to_pixels));
+#else
     const float4 projected_extrude = drawable.matrix * float4(dist / drawable.ratio, 0.0, 0.0);
     const float4 rawPosition = drawable.matrix * float4(pos + offset2 / drawable.ratio, 0.0, 1.0) + projected_extrude;
     const float4 position = apply_drape_transform(rawPosition, drawable.matrix, paintParams.drape_tile);
@@ -1149,6 +1410,10 @@ FragmentStage vertex vertexMain(thread const VertexStage vertx [[stage_in]],
     const float extrude_length_without_perspective = length(dist);
     const float extrude_length_with_perspective = length(projected_extrude.xy / position.w * paintParams.units_to_pixels);
 
+    const half gammaScale = drawable.pad1 != 0.0
+        ? half(1.0)
+        : half(extrude_length_without_perspective / extrude_length_with_perspective);
+#endif
     return {
         .position     = position,
         .width2       = float2(outset, inset),
@@ -1156,9 +1421,7 @@ FragmentStage vertex vertexMain(thread const VertexStage vertx [[stage_in]],
         .tex_a        = float2(linesofar * drawable.patternscale_a.x / floorwidth, v_normal.y * drawable.patternscale_a.y + drawable.tex_y_a),
         .tex_b        = float2(linesofar * drawable.patternscale_b.x / floorwidth, v_normal.y * drawable.patternscale_b.y + drawable.tex_y_b),
         // 1.0 when drawn into a terrain render-to-texture tile (see LineShader)
-        .gamma_scale  = drawable.pad1 != 0.0
-                            ? half(1.0)
-                            : half(extrude_length_without_perspective / extrude_length_with_perspective),
+        .gamma_scale = gammaScale,
         .lineprogress = v_lineprogress,
 
 #if !defined(HAS_UNIFORM_u_blur)
@@ -1169,6 +1432,11 @@ FragmentStage vertex vertexMain(thread const VertexStage vertx [[stage_in]],
 #endif
 #if !defined(HAS_UNIFORM_u_floorwidth)
         .floorwidth   = floorwidth,
+#endif
+#if !defined(HAS_UNIFORM_u_elevation)
+        .tile_pos = elevated.tile_pos,
+        .lift = elevated.lift,
+        .elevation_pass = drawable.elevation.pass,
 #endif
     };
 }
@@ -1183,6 +1451,11 @@ half4 fragment fragmentMain(FragmentStage in [[stage_in]],
                             texture2d<float, access::sample> dashTexture [[texture(1)]],
                             sampler gradientSampler [[sampler(0)]],
                             sampler dashSampler [[sampler(1)]]) {
+#if !defined(HAS_UNIFORM_u_elevation)
+    if (elevated_line_discards(in.tile_pos, in.lift, in.elevation_pass)) {
+        discard_fragment();
+    }
+#endif
 
 #if defined(OVERDRAW_INSPECTOR)
     return half4(1.0);

@@ -340,6 +340,7 @@ const std::vector<AttributeInfo> LineShaderInfo::attributes = {
     AttributeInfo{"a_data", idLineDataVertexAttribute},
     AttributeInfo{"a_offset_normal", idLineOffsetNormalVertexAttribute},
     AttributeInfo{"a_line_offset", idLineVariableOffsetVertexAttribute},
+    AttributeInfo{"a_elevation", idLineElevationVertexAttribute},
     AttributeInfo{"a_color", idLineColorVertexAttribute},
     AttributeInfo{"a_blur", idLineBlurVertexAttribute},
     AttributeInfo{"a_opacity", idLineOpacityVertexAttribute},
@@ -347,7 +348,9 @@ const std::vector<AttributeInfo> LineShaderInfo::attributes = {
     AttributeInfo{"a_offset", idLineOffsetVertexAttribute},
     AttributeInfo{"a_width", idLineWidthVertexAttribute},
 };
-const std::vector<TextureInfo> LineShaderInfo::textures = {};
+const std::vector<TextureInfo> LineShaderInfo::textures = {
+    TextureInfo{"u_dem", idLineDEMTexture},
+};
 
 // Location Indicator
 using LocationIndicatorInfo = ShaderInfo<BuiltIn::LocationIndicatorShader, gfx::Backend::Type::OpenGL>;
@@ -385,6 +388,7 @@ const std::vector<AttributeInfo> LineGradientShaderInfo::attributes = {
     AttributeInfo{"a_pos_normal", idLinePosNormalVertexAttribute},
     AttributeInfo{"a_data", idLineDataVertexAttribute},
     AttributeInfo{"a_offset_normal", idLineOffsetNormalVertexAttribute},
+    AttributeInfo{"a_elevation", idLineElevationVertexAttribute},
     AttributeInfo{"a_blur", idLineBlurVertexAttribute},
     AttributeInfo{"a_opacity", idLineOpacityVertexAttribute},
     AttributeInfo{"a_gapwidth", idLineGapWidthVertexAttribute},
@@ -393,6 +397,7 @@ const std::vector<AttributeInfo> LineGradientShaderInfo::attributes = {
 };
 const std::vector<TextureInfo> LineGradientShaderInfo::textures = {
     TextureInfo{"u_image", idLineImageTexture},
+    TextureInfo{"u_dem", idLineDEMTexture},
 };
 
 // Line Pattern
@@ -408,6 +413,7 @@ const std::vector<AttributeInfo> LinePatternShaderInfo::attributes = {
     AttributeInfo{"a_pos_normal", idLinePosNormalVertexAttribute},
     AttributeInfo{"a_data", idLineDataVertexAttribute},
     AttributeInfo{"a_offset_normal", idLineOffsetNormalVertexAttribute},
+    AttributeInfo{"a_elevation", idLineElevationVertexAttribute},
     AttributeInfo{"a_blur", idLineBlurVertexAttribute},
     AttributeInfo{"a_opacity", idLineOpacityVertexAttribute},
     AttributeInfo{"a_offset", idLineOffsetVertexAttribute},
@@ -418,6 +424,7 @@ const std::vector<AttributeInfo> LinePatternShaderInfo::attributes = {
 };
 const std::vector<TextureInfo> LinePatternShaderInfo::textures = {
     TextureInfo{"u_image", idLineImageTexture},
+    TextureInfo{"u_dem", idLineDEMTexture},
 };
 
 // Line SDF
@@ -434,6 +441,7 @@ const std::vector<AttributeInfo> LineSDFShaderInfo::attributes = {
     AttributeInfo{"a_data", idLineDataVertexAttribute},
     AttributeInfo{"a_offset_normal", idLineOffsetNormalVertexAttribute},
     AttributeInfo{"a_offset_distance", idLineOffsetDistanceVertexAttribute},
+    AttributeInfo{"a_elevation", idLineElevationVertexAttribute},
     AttributeInfo{"a_color", idLineColorVertexAttribute},
     AttributeInfo{"a_blur", idLineBlurVertexAttribute},
     AttributeInfo{"a_opacity", idLineOpacityVertexAttribute},
@@ -444,6 +452,7 @@ const std::vector<AttributeInfo> LineSDFShaderInfo::attributes = {
 };
 const std::vector<TextureInfo> LineSDFShaderInfo::textures = {
     TextureInfo{"u_image", idLineImageTexture},
+    TextureInfo{"u_dem", idLineDEMTexture},
 };
 
 // Line gradient SDF
@@ -460,6 +469,7 @@ const std::vector<AttributeInfo> LineGradientSDFShaderInfo::attributes = {
     AttributeInfo{"a_data", idLineDataVertexAttribute},
     AttributeInfo{"a_offset_normal", idLineOffsetNormalVertexAttribute},
     AttributeInfo{"a_offset_distance", idLineOffsetDistanceVertexAttribute},
+    AttributeInfo{"a_elevation", idLineElevationVertexAttribute},
     AttributeInfo{"a_blur", idLineBlurVertexAttribute},
     AttributeInfo{"a_opacity", idLineOpacityVertexAttribute},
     AttributeInfo{"a_gapwidth", idLineGapWidthVertexAttribute},
@@ -470,6 +480,7 @@ const std::vector<AttributeInfo> LineGradientSDFShaderInfo::attributes = {
 const std::vector<TextureInfo> LineGradientSDFShaderInfo::textures = {
     TextureInfo{"u_image", idLineImageTexture},
     TextureInfo{"u_image_dash", idLineDashTexture},
+    TextureInfo{"u_dem", idLineDEMTexture},
 };
 
 // Raster

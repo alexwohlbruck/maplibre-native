@@ -199,6 +199,7 @@ void PolylineGenerator<PLV, PS>::generate(const GeometryCoordinates& coordinates
         }
 
         currentCoordinate = coordinates[i];
+        sourceIndex = i;
 
         // Calculate the normal towards the next vertex in this line. In case
         // there is no next vertex, pretend that the line is continuing
@@ -375,6 +376,7 @@ void PolylineGenerator<PLV, PS>::generate(const GeometryCoordinates& coordinates
                 // Pick the number of triangles for approximating round join by
                 // based on the angle between normals.
                 const auto n = static_cast<unsigned>(::round((approxAngle * 180 / pi) / DEG_PER_TRIANGLE));
+                sourceNormal = joinNormal;
 
                 for (unsigned m = 1; m < n; ++m) {
                     double t = static_cast<double>(m) / n;
@@ -514,6 +516,7 @@ void PolylineGenerator<PLV, PS>::addCurrentVertex(const GeometryCoordinate& curr
     Point<double> extrude = normal;
     const double scaledDistance = lineDistances ? lineDistances->scaleToMaxLineDistance(distance) : distance;
     const Point<double> offset = offsetNormal + (normal - offsetNormal) * offsetFallback;
+    sourceNormal = normal;
 
     if (endLeft) extrude = extrude - (util::perp(normal) * endLeft);
     vertices.emplace_back(layoutVertex(currentCoordinate,
@@ -523,7 +526,7 @@ void PolylineGenerator<PLV, PS>::addCurrentVertex(const GeometryCoordinate& curr
                                        false,
                                        static_cast<int8_t>(endLeft),
                                        static_cast<int32_t>(scaledDistance * LINE_DISTANCE_SCALE)));
-    reportProgress(distance, options);
+    reportVertex(distance, options);
     e3 = vertices.elements() - 1 - startVertex;
     if (e1 >= 0 && e2 >= 0) {
         triangleStore.emplace_back(static_cast<uint16_t>(e1), static_cast<uint16_t>(e2), static_cast<uint16_t>(e3));
@@ -540,7 +543,7 @@ void PolylineGenerator<PLV, PS>::addCurrentVertex(const GeometryCoordinate& curr
                                        true,
                                        static_cast<int8_t>(-endRight),
                                        static_cast<int32_t>(scaledDistance * LINE_DISTANCE_SCALE)));
-    reportProgress(distance, options);
+    reportVertex(distance, options);
     e3 = vertices.elements() - 1 - startVertex;
     if (e1 >= 0 && e2 >= 0) {
         triangleStore.emplace_back(static_cast<uint16_t>(e1), static_cast<uint16_t>(e2), static_cast<uint16_t>(e3));
@@ -588,7 +591,7 @@ void PolylineGenerator<PLV, PS>::addPieSliceVertex(const GeometryCoordinate& cur
                                        lineTurnsLeft,
                                        0,
                                        static_cast<int32_t>(scaledDistance * LINE_DISTANCE_SCALE)));
-    reportProgress(distance, options);
+    reportVertex(distance, options);
     e3 = vertices.elements() - 1 - startVertex;
     if (e1 >= 0 && e2 >= 0) {
         triangleStore.emplace_back(static_cast<uint16_t>(e1), static_cast<uint16_t>(e2), static_cast<uint16_t>(e3));
@@ -602,9 +605,11 @@ void PolylineGenerator<PLV, PS>::addPieSliceVertex(const GeometryCoordinate& cur
 }
 
 template <class PLV, class PS>
-void PolylineGenerator<PLV, PS>::reportProgress(double distance, const PolylineGeneratorOptions& options) const {
-    if (options.vertexProgress) {
-        options.vertexProgress(options.clipDistances ? options.clipDistances->progress(distance) : 0.0);
+void PolylineGenerator<PLV, PS>::reportVertex(double distance, const PolylineGeneratorOptions& options) const {
+    if (options.vertexSource) {
+        options.vertexSource({.progress = options.clipDistances ? options.clipDistances->progress(distance) : 0.0,
+                              .index = sourceIndex,
+                              .normal = sourceNormal});
     }
 }
 

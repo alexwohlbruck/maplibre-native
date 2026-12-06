@@ -36,6 +36,16 @@ private:
     double total;
 };
 
+/// Where a generated vertex comes from, reported once per vertex in order.
+struct PolylineVertexSource {
+    /// Progress along the whole line when `clipDistances` is set, or 0.
+    double progress;
+    /// Index into the coordinates of the line vertex it belongs to.
+    std::size_t index;
+    /// The normal the line is extruded along there, from which its direction follows.
+    Point<double> normal;
+};
+
 struct PolylineGeneratorOptions {
     FeatureType type{FeatureType::LineString};
     style::LineJoinType joinType{style::LineJoinType::Miter};
@@ -45,8 +55,7 @@ struct PolylineGeneratorOptions {
     float roundLimit{1.f};
     uint32_t overscaling{1};
     std::optional<PolylineGeneratorDistances> clipDistances;
-    // Called once per vertex, in order, with its progress along the line when clipDistances is set, or 0.
-    std::function<void(double progress)> vertexProgress;
+    std::function<void(const PolylineVertexSource&)> vertexSource;
 };
 
 template <class PolylineLayoutVertex, class PolylineSegment>
@@ -94,7 +103,7 @@ private:
                            std::size_t startVertex,
                            std::vector<TriangleElement>& triangleStore,
                            const PolylineGeneratorOptions& options);
-    void reportProgress(double distance, const PolylineGeneratorOptions& options) const;
+    void reportVertex(double distance, const PolylineGeneratorOptions& options) const;
 
 private:
     Vertices& vertices;
@@ -107,6 +116,9 @@ private:
     std::ptrdiff_t e1;
     std::ptrdiff_t e2;
     std::ptrdiff_t e3;
+
+    std::size_t sourceIndex = 0;
+    Point<double> sourceNormal;
 };
 
 } // namespace gfx

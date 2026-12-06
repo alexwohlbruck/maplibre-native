@@ -13,6 +13,9 @@
 layout (location = 0) in vec2 a_pos_normal;
 layout (location = 1) in vec4 a_data;
 layout (location = 2) in vec2 a_offset_normal;
+#ifndef HAS_UNIFORM_u_elevation
+layout (location = 3) in highp vec4 a_elevation;
+#endif
 
 layout (std140) uniform GlobalPaintParamsUBO {
     highp vec2 u_pattern_atlas_texsize;
@@ -41,6 +44,13 @@ layout (std140) uniform LinePatternDrawableUBO {
     lowp float drawable_pad1;
     lowp float drawable_pad2;
     lowp float drawable_pad3;
+    // Elevated lines
+    highp vec4 u_dem_coords;
+    highp vec4 u_dem_unpack;
+    highp float u_dem_dim;
+    highp float u_dem_exaggeration;
+    lowp float u_dem_enabled;
+    lowp float u_elevation_pass;
 };
 
 layout (std140) uniform LinePatternTilePropsUBO {
@@ -61,9 +71,15 @@ layout (std140) uniform LineEvaluatedPropsUBO {
     mediump float u_width;
     lowp float u_floorwidth;
     lowp float props_pad1;
-    lowp float props_pad2;
+    lowp float u_viewport_aligned;
 };
 
+#ifndef HAS_UNIFORM_u_elevation
+uniform sampler2D u_dem;
+out highp vec2 v_tile_pos;
+out highp float v_lift;
+out float v_elevation_pass;
+#endif
 out vec2 v_normal;
 out vec2 v_width2;
 out float v_linesofar;
@@ -127,6 +143,22 @@ void main() {
     // the miter vector of the join for every vertex of a join.
     mediump vec2 offset2 = offset * a_offset_normal * scale * normal.y;
 
+#ifndef HAS_UNIFORM_u_elevation
+    highp vec2 line_pos = pos + offset2 / u_ratio;
+    highp float ground = get_elevation(pos, u_dem, u_dem_coords, u_dem_unpack, u_dem_dim, u_dem_exaggeration, u_dem_enabled);
+    ElevatedLineVertex elevated = elevated_line_vertex(u_matrix, pos, line_pos, line_pos + dist / u_ratio, offset2 + dist,
+                                                       a_elevation, ground, u_dem_exaggeration,
+                                                       u_viewport_aligned != 0.0, u_units_to_pixels);
+    gl_Position = elevated.position;
+    v_tile_pos = elevated.tile_pos;
+    v_lift = elevated.lift;
+    v_elevation_pass = u_elevation_pass;
+    if (u_viewport_aligned != 0.0) {
+        v_gamma_scale = 1.0;
+    } else {
+        v_gamma_scale = length(dist) / length((elevated.position.xy - elevated.no_extrude.xy) / elevated.position.w * u_units_to_pixels);
+    }
+#else
     vec4 projected_extrude = u_matrix * vec4(dist / u_ratio, 0.0, 0.0);
     gl_Position = u_matrix * vec4(pos + offset2 / u_ratio, 0.0, 1.0) + projected_extrude;
     gl_Position = apply_drape_transform(gl_Position, u_matrix, u_drape_tile);
@@ -141,6 +173,7 @@ void main() {
         float extrude_length_with_perspective = length(projected_extrude.xy / gl_Position.w * u_units_to_pixels);
         v_gamma_scale = extrude_length_without_perspective / extrude_length_with_perspective;
     }
+#endif
 
     v_linesofar = a_linesofar;
     v_width2 = vec2(outset, inset);

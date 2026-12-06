@@ -2,8 +2,10 @@
 
 #include <mln/gfx/drawable_data.hpp>
 #include <mln/geometry/line_atlas.hpp>
+#include <mln/shaders/line_layer_ubo.hpp>
 
 #include <memory>
+#include <optional>
 
 namespace mln {
 
@@ -15,6 +17,8 @@ public:
         : linePatternCap(linePatternCap_) {}
 
     LinePatternCap linePatternCap;
+    /// Set for a line drawn off the terrain: which of its passes this drawable is
+    std::optional<shaders::LineElevationPass> elevationPass;
 };
 
 using UniqueLineDrawableData = std::unique_ptr<LineDrawableData>;

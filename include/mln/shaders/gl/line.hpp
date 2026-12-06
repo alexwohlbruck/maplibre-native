@@ -22,6 +22,9 @@ layout (location = 2) in vec2 a_offset_normal;
 #ifndef HAS_UNIFORM_u_line_offset
 layout (location = 3) in float a_line_offset;
 #endif
+#ifndef HAS_UNIFORM_u_elevation
+layout (location = 4) in highp vec4 a_elevation;
+#endif
 
 layout (std140) uniform GlobalPaintParamsUBO {
     highp vec2 u_pattern_atlas_texsize;
@@ -47,6 +50,13 @@ layout (std140) uniform LineDrawableUBO {
     lowp float u_offset_t;
     lowp float u_width_t;
     lowp float drawable_pad1;
+    // Elevated lines
+    highp vec4 u_dem_coords;
+    highp vec4 u_dem_unpack;
+    highp float u_dem_dim;
+    highp float u_dem_exaggeration;
+    lowp float u_dem_enabled;
+    lowp float u_elevation_pass;
 };
 
 layout (std140) uniform LineEvaluatedPropsUBO {
@@ -58,34 +68,40 @@ layout (std140) uniform LineEvaluatedPropsUBO {
     mediump float u_width;
     lowp float u_floorwidth;
     lowp float props_pad1;
-    lowp float props_pad2;
+    lowp float u_viewport_aligned;
 };
 
+#ifndef HAS_UNIFORM_u_elevation
+uniform sampler2D u_dem;
+out highp vec2 v_tile_pos;
+out highp float v_lift;
+out float v_elevation_pass;
+#endif
 out vec2 v_normal;
 out vec2 v_width2;
 out float v_gamma_scale;
 out highp float v_linesofar;
 
 #ifndef HAS_UNIFORM_u_color
-layout (location = 4) in highp vec4 a_color;
+layout (location = 5) in highp vec4 a_color;
 out highp vec4 color;
 #endif
 #ifndef HAS_UNIFORM_u_blur
-layout (location = 5) in lowp vec2 a_blur;
+layout (location = 6) in lowp vec2 a_blur;
 out lowp float blur;
 #endif
 #ifndef HAS_UNIFORM_u_opacity
-layout (location = 6) in lowp vec2 a_opacity;
+layout (location = 7) in lowp vec2 a_opacity;
 out lowp float opacity;
 #endif
 #ifndef HAS_UNIFORM_u_gapwidth
-layout (location = 7) in mediump vec2 a_gapwidth;
+layout (location = 8) in mediump vec2 a_gapwidth;
 #endif
 #ifndef HAS_UNIFORM_u_offset
-layout (location = 8) in lowp vec2 a_offset;
+layout (location = 9) in lowp vec2 a_offset;
 #endif
 #ifndef HAS_UNIFORM_u_width
-layout (location = 9) in mediump vec2 a_width;
+layout (location = 10) in mediump vec2 a_width;
 #endif
 
 void main() {
@@ -158,6 +174,22 @@ mediump float width = u_width;
     // the miter vector of the join for every vertex of a join.
     mediump vec2 offset2 = offset * a_offset_normal * scale * normal.y;
 
+#ifndef HAS_UNIFORM_u_elevation
+    highp vec2 line_pos = pos + offset2 / u_ratio;
+    highp float ground = get_elevation(pos, u_dem, u_dem_coords, u_dem_unpack, u_dem_dim, u_dem_exaggeration, u_dem_enabled);
+    ElevatedLineVertex elevated = elevated_line_vertex(u_matrix, pos, line_pos, line_pos + dist / u_ratio, offset2 + dist,
+                                                       a_elevation, ground, u_dem_exaggeration,
+                                                       u_viewport_aligned != 0.0, u_units_to_pixels);
+    gl_Position = elevated.position;
+    v_tile_pos = elevated.tile_pos;
+    v_lift = elevated.lift;
+    v_elevation_pass = u_elevation_pass;
+    if (u_viewport_aligned != 0.0) {
+        v_gamma_scale = 1.0;
+    } else {
+        v_gamma_scale = length(dist) / length((elevated.position.xy - elevated.no_extrude.xy) / elevated.position.w * u_units_to_pixels);
+    }
+#else
     vec4 projected_extrude = u_matrix * vec4(dist / u_ratio, 0.0, 0.0);
     gl_Position = u_matrix * vec4(pos + offset2 / u_ratio, 0.0, 1.0) + projected_extrude;
     gl_Position = apply_drape_transform(gl_Position, u_matrix, u_drape_tile);
@@ -172,6 +204,7 @@ mediump float width = u_width;
         float extrude_length_with_perspective = length(projected_extrude.xy / gl_Position.w * u_units_to_pixels);
         v_gamma_scale = extrude_length_without_perspective / extrude_length_with_perspective;
     }
+#endif
 
     v_width2 = vec2(outset, inset);
 }
@@ -185,9 +218,14 @@ mediump float width = u_width;
     mediump float u_width;
     lowp float u_floorwidth;
     lowp float props_pad1;
-    lowp float props_pad2;
+    lowp float u_viewport_aligned;
 };
 
+#ifndef HAS_UNIFORM_u_elevation
+in highp vec2 v_tile_pos;
+in highp float v_lift;
+in float v_elevation_pass;
+#endif
 in vec2 v_width2;
 in vec2 v_normal;
 in float v_gamma_scale;
@@ -203,6 +241,9 @@ in lowp float opacity;
 #endif
 
 void main() {
+#ifndef HAS_UNIFORM_u_elevation
+    elevated_line_fragment(v_tile_pos, v_lift, v_elevation_pass);
+#endif
     #ifdef HAS_UNIFORM_u_color
 highp vec4 color = u_color;
 #endif

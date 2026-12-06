@@ -1,0 +1,138 @@
+{
+  "version": 8,
+  "metadata": {
+    "test": {
+      "width": 512,
+      "height": 384,
+      "centerClampedToGround": true,
+      "description": "A line raised 40 m over the terrain by a run whose points all lie in tiles out of view: the pieces of the line in the tiles shown take the heights of the run's path. The grey line is the same line draped."
+    }
+  },
+  "center": [
+    35.4095,
+    31.5232
+  ],
+  "zoom": 16.6,
+  "pitch": 50,
+  "bearing": 0,
+  "sources": {
+    "lines": {
+      "type": "geojson",
+      "data": {
+        "type": "FeatureCollection",
+        "features": [
+          {
+            "type": "Feature",
+            "properties": {
+              "kind": "raised",
+              "elevation": "~353995000,315242000,0,5000,0,400,190000,0,400,5000,0,0"
+            },
+            "geometry": {
+              "type": "LineString",
+              "coordinates": [
+                [
+                  35.399,
+                  31.5242
+                ],
+                [
+                  35.4199,
+                  31.5242
+                ]
+              ]
+            }
+          },
+          {
+            "type": "Feature",
+            "properties": {
+              "kind": "ground"
+            },
+            "geometry": {
+              "type": "LineString",
+              "coordinates": [
+                [
+                  35.399,
+                  31.5242
+                ],
+                [
+                  35.4199,
+                  31.5242
+                ]
+              ]
+            }
+          }
+        ]
+      }
+    },
+    "terrain": {
+      "type": "raster-dem",
+      "tiles": [
+        "local://tiles/terrain/{z}-{x}-{y}.terrain.png"
+      ],
+      "minzoom": 7,
+      "maxzoom": 12,
+      "tileSize": 256
+    }
+  },
+  "layers": [
+    {
+      "id": "background",
+      "type": "background",
+      "paint": {
+        "background-color": "#e8ecdf"
+      }
+    },
+    {
+      "id": "ground",
+      "type": "line",
+      "source": "lines",
+      "filter": [
+        "==",
+        [
+          "get",
+          "kind"
+        ],
+        "ground"
+      ],
+      "layout": {
+        "line-cap": "round"
+      },
+      "paint": {
+        "line-color": "#7a8b99",
+        "line-width": 3
+      }
+    },
+    {
+      "id": "raised",
+      "type": "line",
+      "source": "lines",
+      "layout": {
+        "line-elevation-profile": [
+          "coalesce",
+          [
+            "get",
+            "elevation"
+          ],
+          ""
+        ],
+        "line-cap": "round",
+        "line-join": "round"
+      },
+      "paint": {
+        "line-color": "#d04020",
+        "line-width": 5
+      },
+      "filter": [
+        "==",
+        [
+          "get",
+          "kind"
+        ],
+        "raised"
+      ]
+    }
+  ],
+  "terrain": {
+    "source": "terrain",
+    "exaggeration": 1
+  }
+}

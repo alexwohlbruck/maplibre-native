@@ -10,6 +10,7 @@
 #include <mln/style/layers/line_layer_properties.hpp>
 
 #include <algorithm>
+#include <set>
 
 using namespace mln;
 using namespace mln::style;
@@ -130,4 +131,37 @@ TEST(LineBucket, RoundsPolygonOutlines) {
 
     EXPECT_GT(vertexCount(1.5f, FeatureType::Polygon), vertexCount(0, FeatureType::Polygon));
     EXPECT_EQ(vertexCount(1.5f, FeatureType::LineString), vertexCount(0, FeatureType::LineString));
+}
+
+TEST(LineBucket, ElevationProfilePacksHeightsAndDirection) {
+    LineLayer layer("line", "source");
+    conversion::Error error;
+    const auto profile = conversion::convertJSON<PropertyValue<std::string>>(R"(["get", "z"])", error, true, false);
+    ASSERT_TRUE(profile) << error.message;
+    layer.setLineElevationProfile(*profile);
+    auto bucket = makeBucket(layer);
+    ASSERT_TRUE(bucket->isElevated());
+    ASSERT_TRUE(bucket->sharedExtVertices);
+
+    // A 3 m deck over the east half of tile 10/0/0, whose centre is at -179.8242188, 85.0359415
+    addLine(*bucket, {{0, 4096}, {8192, 4096}}, {{"z", std::string("-1798242188,850359415,30,1757812,0,30")}});
+    ASSERT_EQ(bucket->sharedExtVertices->elements(), bucket->vertices.elements());
+    // Cut every 128 tile units, so the line follows the terrain off the drape
+    EXPECT_GE(bucket->vertices.elements(), 2u * 64);
+    std::set<float> heights;
+    for (std::size_t i = 0; i < bucket->sharedExtVertices->elements(); ++i) {
+        const auto& elevation = bucket->sharedExtVertices->at(i).a2;
+        heights.insert(elevation[0]);
+        EXPECT_EQ(elevation[1], elevation[0] == 0 ? 1.0f : 0.0f);
+        EXPECT_FLOAT_EQ(elevation[2], 1);
+        EXPECT_NEAR(elevation[3], 0, 1e-6);
+    }
+    EXPECT_EQ(heights, (std::set<float>{0, 3}));
+}
+
+TEST(LineBucket, FlatLineHasNoExtBuffer) {
+    LineLayer layer("line", "source");
+    auto bucket = makeBucket(layer);
+    EXPECT_FALSE(bucket->isElevated());
+    EXPECT_FALSE(bucket->sharedExtVertices);
 }

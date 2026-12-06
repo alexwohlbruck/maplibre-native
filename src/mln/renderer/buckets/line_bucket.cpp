@@ -34,7 +34,10 @@ LineBucket::LineBucket(LineBucket::PossiblyEvaluatedLayoutProperties layout_,
                             !(offset.isConstant() && offset.asConstant() == 0);
     }
 
-    if (variableOffset) {
+    const auto& profile = layout.get<LineElevationProfile>();
+    elevated = !profile.isConstant() || !profile.constantOr(std::string{}).empty();
+
+    if (variableOffset || elevated) {
         sharedExtVertices = std::make_shared<gfx::VertexVector<LineExtLayoutVertex>>();
     }
     if (dashesOffsetLine) {
@@ -63,8 +66,11 @@ void LineBucket::addFeature(const GeometryTileFeature& feature,
     }
     const GeometryCollection& lines = rounded ? *rounded : geometryCollection;
 
+    const auto runs = elevated ? util::parseElevationProfile(
+                                     layout.evaluate<LineElevationProfile>(zoom, feature, canonical), canonical)
+                               : std::vector<util::ElevationRun>{};
     for (auto& line : lines) {
-        addGeometry(line, feature, canonical);
+        addGeometry(line, feature, canonical, runs);
     }
 
     if (retainFeaturesById) {
@@ -84,10 +90,53 @@ void LineBucket::addFeature(const GeometryTileFeature& feature,
     }
 }
 
-void LineBucket::addGeometry(const GeometryCoordinates& coordinates,
+namespace {
+
+// Cells per tile side an elevated line is cut at, so that off the draped texture it still follows the terrain.
+constexpr uint32_t elevatedGranularity = 64;
+// How far from its path a vertex takes the height of a run none of whose points the piece holds.
+constexpr double elevationReachMeters = 4;
+
+struct ElevatedCoordinates {
+    GeometryCoordinates coordinates;
+    std::vector<double> heights;
+    std::vector<float> ground;
+};
+
+ElevatedCoordinates elevate(const GeometryCoordinates& line,
+                            const std::vector<util::ElevationRun>& runs,
+                            const CanonicalTileID& canonical) {
+    std::vector<Point<double>> points;
+    points.reserve(line.size());
+    for (const auto& p : line) {
+        points.emplace_back(p.x, p.y);
+    }
+    auto elevatedLine = util::elevateLine(util::subdivideLine(points, elevatedGranularity),
+                                          runs,
+                                          elevationReachMeters * tileUnitsForMeters(1, canonical));
+    ElevatedCoordinates out{
+        .coordinates = {}, .heights = std::move(elevatedLine.heights), .ground = std::move(elevatedLine.ground)};
+    out.coordinates.reserve(elevatedLine.vertices.size());
+    for (const auto& p : elevatedLine.vertices) {
+        // Truncated, as GL JS packs a vertex (`x << 1`)
+        out.coordinates.emplace_back(static_cast<int16_t>(p.x), static_cast<int16_t>(p.y));
+    }
+    return out;
+}
+
+} // namespace
+
+void LineBucket::addGeometry(const GeometryCoordinates& line,
                              const GeometryTileFeature& feature,
-                             const CanonicalTileID& canonical) {
+                             const CanonicalTileID& canonical,
+                             const std::vector<util::ElevationRun>& runs) {
     // Ignore empty coordinates.
+    if (line.empty()) {
+        return;
+    }
+    const auto elevatedLine = elevated ? std::optional<ElevatedCoordinates>(elevate(line, runs, canonical))
+                                       : std::nullopt;
+    const GeometryCoordinates& coordinates = elevatedLine ? elevatedLine->coordinates : line;
     if (coordinates.empty()) {
         return;
     }
@@ -166,8 +215,16 @@ void LineBucket::addGeometry(const GeometryCoordinates& coordinates,
     }
 
     if (sharedExtVertices) {
-        options.vertexProgress = [&](double progress) {
-            sharedExtVertices->emplace_back(LineExtLayoutVertex{{{variableOffsetAt(feature, canonical, progress)}}});
+        Point<double> tangent{1, 0};
+        options.vertexSource = [&](const gfx::PolylineVertexSource& source) {
+            const float offset = variableOffset ? variableOffsetAt(feature, canonical, source.progress) : 0.0f;
+            if (const double length = util::mag(source.normal); length > 0) {
+                tangent = {source.normal.y / length, -source.normal.x / length};
+            }
+            const float height = elevatedLine ? static_cast<float>(elevatedLine->heights[source.index]) : 0.0f;
+            const float ground = elevatedLine ? elevatedLine->ground[source.index] : 1.0f;
+            sharedExtVertices->emplace_back(LineExtLayoutVertex{
+                {{offset}}, {{height, ground, static_cast<float>(tangent.x), static_cast<float>(tangent.y)}}});
         };
     }
 

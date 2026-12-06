@@ -130,7 +130,8 @@ public:
                 .gapwidth_t = 0.f,
                 .offset_t = 0.f,
                 .width_t = 0.f,
-                .pad1 = 0.f
+                .pad1 = 0.f,
+                .elevation = {}
             };
 
 #if MLN_UBO_CONSOLIDATION
@@ -201,14 +202,15 @@ void TileSourceRenderItem::updateDebugDrawables(DebugLayerGroupMap& debugLayerGr
     const auto createPolylineShader = [&]() -> gfx::ShaderPtr {
         gfx::ShaderGroupPtr shaderGroup = shaders.getShaderGroup("LineShader");
         const StringIDSetsPair propertiesAsUniforms{
-            {"a_color", "a_blur", "a_opacity", "a_gapwidth", "a_offset", "a_width", "a_line_offset"},
+            {"a_color", "a_blur", "a_opacity", "a_gapwidth", "a_offset", "a_width", "a_line_offset", "a_elevation"},
             {idLineColorVertexAttribute,
              idLineBlurVertexAttribute,
              idLineOpacityVertexAttribute,
              idLineGapWidthVertexAttribute,
              idLineOffsetVertexAttribute,
              idLineWidthVertexAttribute,
-             idLineVariableOffsetVertexAttribute}};
+             idLineVariableOffsetVertexAttribute,
+             idLineElevationVertexAttribute}};
         return shaderGroup->getOrCreateShader(context, propertiesAsUniforms);
     };
 
@@ -310,7 +312,7 @@ void TileSourceRenderItem::updateDebugDrawables(DebugLayerGroupMap& debugLayerGr
                                                               .width = 4.f,
                                                               .floorwidth = 0,
                                                               .expressionMask = LineExpressionMask::None,
-                                                              .pad1 = 0};
+                                                              .viewport_aligned = 0};
 
     // function to add polylines drawable
     const auto addPolylineDrawable = [&](TileLayerGroup* tileLayerGroup, const RenderTile& tile) {

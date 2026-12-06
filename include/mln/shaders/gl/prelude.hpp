@@ -145,6 +145,55 @@ float get_elevation_array(vec2 pos, highp sampler2DArray dem, float layer, vec4 
     return elevation * dem_exaggeration;
 }
 
+// A vertex of a line raised or sunk by `line-elevation-profile`: `a_elevation` is [metres, share of the terrain,
+// direction]; `ground` is the terrain under the line's centre.
+struct ElevatedLineVertex {
+    highp vec4 position;
+    highp vec4 no_extrude;
+    highp vec2 tile_pos;
+    highp float lift;
+};
+
+// Metres the depth is pulled towards the camera, so the terrain or deck under the line does not cover it
+#define LINE_ELEVATION_DEPTH_BIAS 2.0
+
+// The extrusion `v`, in pixels across and along the line, laid across the line as it runs on screen.
+highp vec4 line_viewport_extrusion(highp mat4 matrix, highp vec2 centre, highp float elevation, vec2 tangent, vec2 v,
+                                   highp vec4 projected, highp vec2 units_to_pixels) {
+    vec2 normal = vec2(-tangent.y, tangent.x);
+    highp vec4 ahead = matrix * vec4(centre + tangent * 8.0, elevation, 1.0);
+    highp vec4 beside = matrix * vec4(centre + normal * 8.0, elevation, 1.0);
+    highp vec2 at = projected.xy / projected.w;
+    vec2 along = normalize((ahead.xy / ahead.w - at) * units_to_pixels);
+    vec2 across = vec2(-along.y, along.x);
+    across *= sign(dot(across, (beside.xy / beside.w - at) * units_to_pixels));
+    vec2 pixels = dot(v, normal) * across + dot(v, tangent) * along;
+    return vec4(pixels / units_to_pixels * projected.w, 0.0, 0.0);
+}
+
+ElevatedLineVertex elevated_line_vertex(highp mat4 matrix, highp vec2 pos, highp vec2 line_pos, highp vec2 edge_pos,
+                                        vec2 extrusion, highp vec4 elevation_data, highp float ground,
+                                        highp float exaggeration, bool viewport, highp vec2 units_to_pixels) {
+    highp float elevation = elevation_data.x * exaggeration + elevation_data.y * ground;
+    ElevatedLineVertex v;
+    highp vec4 depth_at;
+    if (viewport) {
+        v.no_extrude = matrix * vec4(pos, elevation, 1.0);
+        v.position = v.no_extrude + line_viewport_extrusion(matrix, pos, elevation, elevation_data.zw, extrusion,
+                                                            v.no_extrude, units_to_pixels);
+        depth_at = matrix * vec4(pos, elevation + LINE_ELEVATION_DEPTH_BIAS, 1.0);
+        v.tile_pos = pos;
+    } else {
+        v.no_extrude = matrix * vec4(line_pos, elevation, 1.0);
+        v.position = matrix * vec4(edge_pos, elevation, 1.0);
+        depth_at = matrix * vec4(edge_pos, elevation + LINE_ELEVATION_DEPTH_BIAS, 1.0);
+        v.tile_pos = edge_pos;
+    }
+    v.position.z = depth_at.z / depth_at.w * v.position.w;
+    v.lift = elevation - ground;
+    return v;
+}
+
 // Place a clip-space position computed with a tile-local drape matrix into the
 // current terrain drape render target. `matrix` is the drawable's tile-local
 // orthographic matrix with the drawable's tile (z, x, y) stored in its unused
@@ -236,6 +285,14 @@ precision mediump float;
 #endif
 
 out highp vec4 fragColor;
+
+// Keeps an elevated line's fragment to its own tile, whose neighbours draw the rest of the line, and to the side of
+// the terrain its pass draws: 1 underground, 2 overground, 0 both.
+void elevated_line_fragment(highp vec2 tile_pos, highp float lift, float pass) {
+    if (tile_pos.x < 0.0 || tile_pos.y < 0.0 || tile_pos.x > 8192.0 || tile_pos.y > 8192.0) discard;
+    if (pass > 0.5 && pass < 1.5 && lift >= 0.0) discard;
+    if (pass > 1.5 && lift < 0.0) discard;
+}
 )";
 };
 
