@@ -1,0 +1,103 @@
+{
+  "version": 8,
+  "metadata": {
+    "test": {
+      "width": 512,
+      "height": 384,
+      "centerClampedToGround": true,
+      "allowed": 0.001,
+      "nativeAllowedReason": "Native rasterizes the deck's thin parapet edges a pixel differently from Chromium's ANGLE: 0.05% of pixels, scattered one by one along the parapets.",
+      "description": "The web's arched-bridge.brm fixture in a z16 detail tile's field 20, drawn as a 3D deck over a 15 m valley; the decks cover, so the flat bridge line under it is muted.",
+      "operations": [
+        [
+          "setDecks",
+          {
+            "detailSourceID": "detail"
+          }
+        ],
+        [
+          "wait"
+        ],
+        [
+          "wait"
+        ]
+      ]
+    }
+  },
+  "center": [
+    -73.999,
+    40.7
+  ],
+  "zoom": 17.2,
+  "pitch": 58,
+  "bearing": -35,
+  "sources": {
+    "terrain": {
+      "type": "raster-dem",
+      "tiles": [
+        "local://tiles/parchment-decks/{z}-{x}-{y}.terrarium.png"
+      ],
+      "encoding": "terrarium",
+      "tileSize": 256,
+      "minzoom": 10,
+      "maxzoom": 14
+    },
+    "detail": {
+      "type": "vector",
+      "tiles": [
+        "local://tiles/parchment-decks/{z}-{x}-{y}.mvt?decks=1"
+      ],
+      "minzoom": 16,
+      "maxzoom": 16
+    }
+  },
+  "layers": [
+    {
+      "id": "background",
+      "type": "background",
+      "paint": {
+        "background-color": "#e9e5dc"
+      }
+    },
+    {
+      "id": "Major road",
+      "type": "line",
+      "source": "detail",
+      "source-layer": "transportation",
+      "filter": [
+        "!=",
+        [
+          "get",
+          "brunnel"
+        ],
+        "bridge"
+      ],
+      "paint": {
+        "line-color": "#ffffff",
+        "line-width": 8
+      }
+    },
+    {
+      "id": "Major road bridge",
+      "type": "line",
+      "source": "detail",
+      "source-layer": "transportation",
+      "filter": [
+        "==",
+        [
+          "get",
+          "brunnel"
+        ],
+        "bridge"
+      ],
+      "paint": {
+        "line-color": "#c8584f",
+        "line-width": 12
+      }
+    }
+  ],
+  "terrain": {
+    "source": "terrain",
+    "exaggeration": 1
+  }
+}
