@@ -393,6 +393,20 @@ const MLNExceptionName MLNRedundantSourceIdentifierException =
   return mbglLayer ? [self layerFromMBGLLayer:mbglLayer] : nil;
 }
 
+- (void)setLayerMuted:(BOOL)muted forLayerWithIdentifier:(NSString *)identifier {
+  MLNLogDebug(@"Setting layer %@ muted: %d", identifier, muted);
+  if (auto *layer = self.rawStyle->getLayer(identifier.UTF8String)) {
+    layer->setMuted(muted);
+  } else {
+    MLNLogError(@"Cannot mute non-existing layer \"%@\".", identifier);
+  }
+}
+
+- (BOOL)isLayerMutedWithIdentifier:(NSString *)identifier {
+  auto *layer = self.rawStyle->getLayer(identifier.UTF8String);
+  return layer && layer->isMuted();
+}
+
 - (void)removeLayer:(MLNStyleLayer *)layer {
   MLNLogDebug(@"Removing layer: %@", layer);
   if (!layer.rawLayer) {
