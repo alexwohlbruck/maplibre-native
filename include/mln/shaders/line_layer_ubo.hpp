@@ -171,9 +171,13 @@ struct alignas(16) LineEvaluatedPropsUBO {
     /* 36 */ float floorwidth;
     /* 40 */ LineExpressionMask expressionMask;
     /* 44 */ float viewport_aligned; // `line-pitch-alignment: viewport`, read by elevated lines
-    /* 48 */
+    /* 48 */ float horizon_fade;     // 1 to fade toward the horizon (`parchment:horizon-fade`)
+    /* 52 */ float pad1;
+    /* 56 */ float pad2;
+    /* 60 */ float pad3;
+    /* 64 */
 };
-static_assert(sizeof(LineEvaluatedPropsUBO) == 3 * 16);
+static_assert(sizeof(LineEvaluatedPropsUBO) == 4 * 16);
 
 #if MLN_UBO_CONSOLIDATION
 

@@ -76,7 +76,7 @@ struct alignas(16) SymbolEvaluatedPropsUBO {
     /* 80 */ float icon_opacity;
     /* 84 */ float icon_halo_width;
     /* 88 */ float icon_halo_blur;
-    /* 92 */ float pad2;
+    /* 92 */ /*bool*/ int horizon_fade; // fade toward the horizon (`parchment:horizon-fade`)
     /* 96 */
 };
 static_assert(sizeof(SymbolEvaluatedPropsUBO) == 6 * 16, "wrong size");
@@ -268,14 +268,28 @@ FragmentStage vertex vertexMain(thread const VertexStage vertx [[stage_in]],
     // and symbols over ground the distance haze has taken (see haze_visibility)
     const half vis = half(calculate_visibility(ele < ground_ele ? drawable.matrix * float4(a_pos, ground_ele, 1) : projectedPoint, depthTexture, depthSampler, drawable.depth_enabled, paintParams.units_to_pixels.y) *
                           haze_visibility(projectedPoint.w, drawable.haze_alpha, drawable.haze_ramp));
+    // Toward the horizon the symbol fades out; faded under 0.1 opacity it is dropped, as in GL JS
+    const float horizon = props.horizon_fade ? horizon_fade(projectedPoint.w / paintParams.camera_to_center_distance) : 1.0;
+#if defined(HAS_UNIFORM_u_opacity)
+    const float paint_opacity = drawable.is_text_prop ? props.text_opacity : props.icon_opacity;
+#else
+    const float paint_opacity = 1.0; // already in fo
+#endif
+    if (props.horizon_fade && paint_opacity * float(fo * vis) * horizon < 0.1) {
+        return {
+            .position = float4(c_offscreen_degenerate_triangle_location,
+                               c_offscreen_degenerate_triangle_location,
+                               c_offscreen_degenerate_triangle_location, 1.0),
+        };
+    }
 
     return {
         .position     = position,
         .tex          = half2(a_tex / drawable.texsize),
 #if defined(HAS_UNIFORM_u_opacity)
-        .fade_opacity = fo * vis,
+        .fade_opacity = fo * vis * half(horizon),
 #else
-        .opacity      = fo * vis,
+        .opacity      = fo * vis * half(horizon),
 #endif
     };
 }
@@ -510,6 +524,20 @@ FragmentStage vertex vertexMain(thread const VertexStage vertx [[stage_in]],
     // and symbols over ground the distance haze has taken (see haze_visibility)
     const half vis = half(calculate_visibility(ele < ground_ele ? drawable.matrix * float4(a_pos, ground_ele, 1) : projectedPoint, depthTexture, depthSampler, drawable.depth_enabled, paintParams.units_to_pixels.y) *
                           haze_visibility(projectedPoint.w, drawable.haze_alpha, drawable.haze_ramp));
+    // Toward the horizon the symbol fades out; faded under 0.1 opacity it is dropped, as in GL JS
+    const float horizon = props.horizon_fade ? horizon_fade(projectedPoint.w / paintParams.camera_to_center_distance) : 1.0;
+#if defined(HAS_UNIFORM_u_opacity)
+    const float paint_opacity = drawable.is_text_prop ? props.text_opacity : props.icon_opacity;
+#else
+    const float paint_opacity = unpack_mix_float(data.opacity, drawable.opacity_t);
+#endif
+    if (props.horizon_fade && paint_opacity * float(fo * vis) * horizon < 0.1) {
+        return {
+            .position = float4(c_offscreen_degenerate_triangle_location,
+                               c_offscreen_degenerate_triangle_location,
+                               c_offscreen_degenerate_triangle_location, 1.0),
+        };
+    }
 
     return {
         .position     = position,
@@ -531,7 +559,7 @@ FragmentStage vertex vertexMain(thread const VertexStage vertx [[stage_in]],
         .tex          = half2(a_tex / drawable.texsize),
         .gamma_scale  = position.w,
         .fontScale    = half(fontScale),
-        .fade_opacity = fo * vis,
+        .fade_opacity = fo * vis * half(horizon),
     };
 }
 
@@ -813,13 +841,27 @@ FragmentStage vertex vertexMain(thread const VertexStage vertx [[stage_in]],
     // and symbols over ground the distance haze has taken (see haze_visibility)
     const half vis = half(calculate_visibility(ele < ground_ele ? drawable.matrix * float4(a_pos, ground_ele, 1) : projectedPoint, depthTexture, depthSampler, drawable.depth_enabled, paintParams.units_to_pixels.y) *
                           haze_visibility(projectedPoint.w, drawable.haze_alpha, drawable.haze_ramp));
+    // Toward the horizon the symbol fades out; faded under 0.1 opacity it is dropped, as in GL JS
+    const float horizon = props.horizon_fade ? horizon_fade(projectedPoint.w / paintParams.camera_to_center_distance) : 1.0;
+#if defined(HAS_UNIFORM_u_opacity)
+    const float paint_opacity = drawable.is_text_prop ? props.text_opacity : props.icon_opacity;
+#else
+    const float paint_opacity = unpack_mix_float(data.opacity, drawable.opacity_t);
+#endif
+    if (props.horizon_fade && paint_opacity * float(fo * vis) * horizon < 0.1) {
+        return {
+            .position = float4(c_offscreen_degenerate_triangle_location,
+                               c_offscreen_degenerate_triangle_location,
+                               c_offscreen_degenerate_triangle_location, 1.0),
+        };
+    }
 
     return {
         .position     = position,
         .tex          = half2(a_tex / (is_icon ? drawable.texsize_icon : drawable.texsize)),
         .gamma_scale  = gamma_scale,
         .fontScale    = half(fontScale),
-        .fade_opacity = fo * vis,
+        .fade_opacity = fo * vis * half(horizon),
         .is_icon      = is_icon,
 
 #if !defined(HAS_UNIFORM_u_fill_color)

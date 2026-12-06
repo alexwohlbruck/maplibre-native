@@ -94,7 +94,7 @@ void SymbolLayerTweaker::execute(LayerGroupBase& layerGroup, const PaintParamete
                                                   .icon_opacity = constOrDefault<IconOpacity>(evaluated),
                                                   .icon_halo_width = constOrDefault<IconHaloWidth>(evaluated),
                                                   .icon_halo_blur = constOrDefault<IconHaloBlur>(evaluated),
-                                                  .pad2 = 0};
+                                                  .horizon_fade = symbolLayerProperties.baseImpl->metadata.horizonFade};
         context.emplaceOrUpdateUniformBuffer(evaluatedPropsUniformBuffer, &propsUBO);
         propertiesUpdated = false;
     }

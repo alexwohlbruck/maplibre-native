@@ -71,7 +71,7 @@ struct alignas(16) SymbolEvaluatedPropsUBO {
     /* 80 */ float icon_opacity;
     /* 84 */ float icon_halo_width;
     /* 88 */ float icon_halo_blur;
-    /* 92 */ float pad2;
+    /* 92 */ /*bool*/ int horizon_fade; // fade toward the horizon (`parchment:horizon-fade`)
     /* 96 */
 };
 static_assert(sizeof(SymbolEvaluatedPropsUBO) == 6 * 16);

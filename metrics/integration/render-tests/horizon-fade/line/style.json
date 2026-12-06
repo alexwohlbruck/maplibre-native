@@ -1,0 +1,158 @@
+{
+  "version": 8,
+  "metadata": {
+    "test": {
+      "width": 512,
+      "height": 384,
+      "maxPitch": 68,
+      "description": "Parallel lines at 68 degrees of pitch. The blue lines on the left fade out between 2.5 and 5 times the camera-to-centre distance; the red ones on the right set parchment:horizon-fade false and do not."
+    }
+  },
+  "center": [
+    0,
+    0
+  ],
+  "zoom": 14,
+  "pitch": 68,
+  "bearing": 0,
+  "sources": {
+    "lines": {
+      "type": "geojson",
+      "data": {
+        "type": "FeatureCollection",
+        "features": [
+          {"type": "Feature", "properties": {"side": "west"}, "geometry": {"type": "LineString", "coordinates": [[-0.3, -0.012077], [-0.001, -0.012077]]}},
+          {"type": "Feature", "properties": {"side": "west"}, "geometry": {"type": "LineString", "coordinates": [[-0.3, -0.01121], [-0.001, -0.01121]]}},
+          {"type": "Feature", "properties": {"side": "west"}, "geometry": {"type": "LineString", "coordinates": [[-0.3, -0.010273], [-0.001, -0.010273]]}},
+          {"type": "Feature", "properties": {"side": "west"}, "geometry": {"type": "LineString", "coordinates": [[-0.3, -0.009261], [-0.001, -0.009261]]}},
+          {"type": "Feature", "properties": {"side": "west"}, "geometry": {"type": "LineString", "coordinates": [[-0.3, -0.008169], [-0.001, -0.008169]]}},
+          {"type": "Feature", "properties": {"side": "west"}, "geometry": {"type": "LineString", "coordinates": [[-0.3, -0.006989], [-0.001, -0.006989]]}},
+          {"type": "Feature", "properties": {"side": "west"}, "geometry": {"type": "LineString", "coordinates": [[-0.3, -0.005714], [-0.001, -0.005714]]}},
+          {"type": "Feature", "properties": {"side": "west"}, "geometry": {"type": "LineString", "coordinates": [[-0.3, -0.004338], [-0.001, -0.004338]]}},
+          {"type": "Feature", "properties": {"side": "west"}, "geometry": {"type": "LineString", "coordinates": [[-0.3, -0.002851], [-0.001, -0.002851]]}},
+          {"type": "Feature", "properties": {"side": "west"}, "geometry": {"type": "LineString", "coordinates": [[-0.3, -0.001246], [-0.001, -0.001246]]}},
+          {"type": "Feature", "properties": {"side": "west"}, "geometry": {"type": "LineString", "coordinates": [[-0.3, 0.000488], [-0.001, 0.000488]]}},
+          {"type": "Feature", "properties": {"side": "west"}, "geometry": {"type": "LineString", "coordinates": [[-0.3, 0.00236], [-0.001, 0.00236]]}},
+          {"type": "Feature", "properties": {"side": "west"}, "geometry": {"type": "LineString", "coordinates": [[-0.3, 0.004383], [-0.001, 0.004383]]}},
+          {"type": "Feature", "properties": {"side": "west"}, "geometry": {"type": "LineString", "coordinates": [[-0.3, 0.006567], [-0.001, 0.006567]]}},
+          {"type": "Feature", "properties": {"side": "west"}, "geometry": {"type": "LineString", "coordinates": [[-0.3, 0.008926], [-0.001, 0.008926]]}},
+          {"type": "Feature", "properties": {"side": "west"}, "geometry": {"type": "LineString", "coordinates": [[-0.3, 0.011474], [-0.001, 0.011474]]}},
+          {"type": "Feature", "properties": {"side": "west"}, "geometry": {"type": "LineString", "coordinates": [[-0.3, 0.014225], [-0.001, 0.014225]]}},
+          {"type": "Feature", "properties": {"side": "west"}, "geometry": {"type": "LineString", "coordinates": [[-0.3, 0.017197], [-0.001, 0.017197]]}},
+          {"type": "Feature", "properties": {"side": "west"}, "geometry": {"type": "LineString", "coordinates": [[-0.3, 0.020406], [-0.001, 0.020406]]}},
+          {"type": "Feature", "properties": {"side": "west"}, "geometry": {"type": "LineString", "coordinates": [[-0.3, 0.023872], [-0.001, 0.023872]]}},
+          {"type": "Feature", "properties": {"side": "west"}, "geometry": {"type": "LineString", "coordinates": [[-0.3, 0.027615], [-0.001, 0.027615]]}},
+          {"type": "Feature", "properties": {"side": "west"}, "geometry": {"type": "LineString", "coordinates": [[-0.3, 0.031658], [-0.001, 0.031658]]}},
+          {"type": "Feature", "properties": {"side": "west"}, "geometry": {"type": "LineString", "coordinates": [[-0.3, 0.036024], [-0.001, 0.036024]]}},
+          {"type": "Feature", "properties": {"side": "west"}, "geometry": {"type": "LineString", "coordinates": [[-0.3, 0.040739], [-0.001, 0.040739]]}},
+          {"type": "Feature", "properties": {"side": "west"}, "geometry": {"type": "LineString", "coordinates": [[-0.3, 0.045832], [-0.001, 0.045832]]}},
+          {"type": "Feature", "properties": {"side": "west"}, "geometry": {"type": "LineString", "coordinates": [[-0.3, 0.051332], [-0.001, 0.051332]]}},
+          {"type": "Feature", "properties": {"side": "west"}, "geometry": {"type": "LineString", "coordinates": [[-0.3, 0.057272], [-0.001, 0.057272]]}},
+          {"type": "Feature", "properties": {"side": "west"}, "geometry": {"type": "LineString", "coordinates": [[-0.3, 0.063688], [-0.001, 0.063688]]}},
+          {"type": "Feature", "properties": {"side": "west"}, "geometry": {"type": "LineString", "coordinates": [[-0.3, 0.070616], [-0.001, 0.070616]]}},
+          {"type": "Feature", "properties": {"side": "west"}, "geometry": {"type": "LineString", "coordinates": [[-0.3, 0.078099], [-0.001, 0.078099]]}},
+          {"type": "Feature", "properties": {"side": "west"}, "geometry": {"type": "LineString", "coordinates": [[-0.3, 0.086181], [-0.001, 0.086181]]}},
+          {"type": "Feature", "properties": {"side": "west"}, "geometry": {"type": "LineString", "coordinates": [[-0.3, 0.094909], [-0.001, 0.094909]]}},
+          {"type": "Feature", "properties": {"side": "west"}, "geometry": {"type": "LineString", "coordinates": [[-0.3, 0.104335], [-0.001, 0.104335]]}},
+          {"type": "Feature", "properties": {"side": "west"}, "geometry": {"type": "LineString", "coordinates": [[-0.3, 0.114515], [-0.001, 0.114515]]}},
+          {"type": "Feature", "properties": {"side": "west"}, "geometry": {"type": "LineString", "coordinates": [[-0.3, 0.12551], [-0.001, 0.12551]]}},
+          {"type": "Feature", "properties": {"side": "west"}, "geometry": {"type": "LineString", "coordinates": [[-0.3, 0.137384], [-0.001, 0.137384]]}},
+          {"type": "Feature", "properties": {"side": "west"}, "geometry": {"type": "LineString", "coordinates": [[-0.3, 0.150209], [-0.001, 0.150209]]}},
+          {"type": "Feature", "properties": {"side": "west"}, "geometry": {"type": "LineString", "coordinates": [[-0.3, 0.164059], [-0.001, 0.164059]]}},
+          {"type": "Feature", "properties": {"side": "west"}, "geometry": {"type": "LineString", "coordinates": [[-0.3, 0.179017], [-0.001, 0.179017]]}},
+          {"type": "Feature", "properties": {"side": "west"}, "geometry": {"type": "LineString", "coordinates": [[-0.3, 0.195172], [-0.001, 0.195172]]}},
+          {"type": "Feature", "properties": {"side": "west"}, "geometry": {"type": "LineString", "coordinates": [[-0.3, 0.212619], [-0.001, 0.212619]]}},
+          {"type": "Feature", "properties": {"side": "west"}, "geometry": {"type": "LineString", "coordinates": [[-0.3, 0.231462], [-0.001, 0.231462]]}},
+          {"type": "Feature", "properties": {"side": "east"}, "geometry": {"type": "LineString", "coordinates": [[0.001, -0.012077], [0.3, -0.012077]]}},
+          {"type": "Feature", "properties": {"side": "east"}, "geometry": {"type": "LineString", "coordinates": [[0.001, -0.01121], [0.3, -0.01121]]}},
+          {"type": "Feature", "properties": {"side": "east"}, "geometry": {"type": "LineString", "coordinates": [[0.001, -0.010273], [0.3, -0.010273]]}},
+          {"type": "Feature", "properties": {"side": "east"}, "geometry": {"type": "LineString", "coordinates": [[0.001, -0.009261], [0.3, -0.009261]]}},
+          {"type": "Feature", "properties": {"side": "east"}, "geometry": {"type": "LineString", "coordinates": [[0.001, -0.008169], [0.3, -0.008169]]}},
+          {"type": "Feature", "properties": {"side": "east"}, "geometry": {"type": "LineString", "coordinates": [[0.001, -0.006989], [0.3, -0.006989]]}},
+          {"type": "Feature", "properties": {"side": "east"}, "geometry": {"type": "LineString", "coordinates": [[0.001, -0.005714], [0.3, -0.005714]]}},
+          {"type": "Feature", "properties": {"side": "east"}, "geometry": {"type": "LineString", "coordinates": [[0.001, -0.004338], [0.3, -0.004338]]}},
+          {"type": "Feature", "properties": {"side": "east"}, "geometry": {"type": "LineString", "coordinates": [[0.001, -0.002851], [0.3, -0.002851]]}},
+          {"type": "Feature", "properties": {"side": "east"}, "geometry": {"type": "LineString", "coordinates": [[0.001, -0.001246], [0.3, -0.001246]]}},
+          {"type": "Feature", "properties": {"side": "east"}, "geometry": {"type": "LineString", "coordinates": [[0.001, 0.000488], [0.3, 0.000488]]}},
+          {"type": "Feature", "properties": {"side": "east"}, "geometry": {"type": "LineString", "coordinates": [[0.001, 0.00236], [0.3, 0.00236]]}},
+          {"type": "Feature", "properties": {"side": "east"}, "geometry": {"type": "LineString", "coordinates": [[0.001, 0.004383], [0.3, 0.004383]]}},
+          {"type": "Feature", "properties": {"side": "east"}, "geometry": {"type": "LineString", "coordinates": [[0.001, 0.006567], [0.3, 0.006567]]}},
+          {"type": "Feature", "properties": {"side": "east"}, "geometry": {"type": "LineString", "coordinates": [[0.001, 0.008926], [0.3, 0.008926]]}},
+          {"type": "Feature", "properties": {"side": "east"}, "geometry": {"type": "LineString", "coordinates": [[0.001, 0.011474], [0.3, 0.011474]]}},
+          {"type": "Feature", "properties": {"side": "east"}, "geometry": {"type": "LineString", "coordinates": [[0.001, 0.014225], [0.3, 0.014225]]}},
+          {"type": "Feature", "properties": {"side": "east"}, "geometry": {"type": "LineString", "coordinates": [[0.001, 0.017197], [0.3, 0.017197]]}},
+          {"type": "Feature", "properties": {"side": "east"}, "geometry": {"type": "LineString", "coordinates": [[0.001, 0.020406], [0.3, 0.020406]]}},
+          {"type": "Feature", "properties": {"side": "east"}, "geometry": {"type": "LineString", "coordinates": [[0.001, 0.023872], [0.3, 0.023872]]}},
+          {"type": "Feature", "properties": {"side": "east"}, "geometry": {"type": "LineString", "coordinates": [[0.001, 0.027615], [0.3, 0.027615]]}},
+          {"type": "Feature", "properties": {"side": "east"}, "geometry": {"type": "LineString", "coordinates": [[0.001, 0.031658], [0.3, 0.031658]]}},
+          {"type": "Feature", "properties": {"side": "east"}, "geometry": {"type": "LineString", "coordinates": [[0.001, 0.036024], [0.3, 0.036024]]}},
+          {"type": "Feature", "properties": {"side": "east"}, "geometry": {"type": "LineString", "coordinates": [[0.001, 0.040739], [0.3, 0.040739]]}},
+          {"type": "Feature", "properties": {"side": "east"}, "geometry": {"type": "LineString", "coordinates": [[0.001, 0.045832], [0.3, 0.045832]]}},
+          {"type": "Feature", "properties": {"side": "east"}, "geometry": {"type": "LineString", "coordinates": [[0.001, 0.051332], [0.3, 0.051332]]}},
+          {"type": "Feature", "properties": {"side": "east"}, "geometry": {"type": "LineString", "coordinates": [[0.001, 0.057272], [0.3, 0.057272]]}},
+          {"type": "Feature", "properties": {"side": "east"}, "geometry": {"type": "LineString", "coordinates": [[0.001, 0.063688], [0.3, 0.063688]]}},
+          {"type": "Feature", "properties": {"side": "east"}, "geometry": {"type": "LineString", "coordinates": [[0.001, 0.070616], [0.3, 0.070616]]}},
+          {"type": "Feature", "properties": {"side": "east"}, "geometry": {"type": "LineString", "coordinates": [[0.001, 0.078099], [0.3, 0.078099]]}},
+          {"type": "Feature", "properties": {"side": "east"}, "geometry": {"type": "LineString", "coordinates": [[0.001, 0.086181], [0.3, 0.086181]]}},
+          {"type": "Feature", "properties": {"side": "east"}, "geometry": {"type": "LineString", "coordinates": [[0.001, 0.094909], [0.3, 0.094909]]}},
+          {"type": "Feature", "properties": {"side": "east"}, "geometry": {"type": "LineString", "coordinates": [[0.001, 0.104335], [0.3, 0.104335]]}},
+          {"type": "Feature", "properties": {"side": "east"}, "geometry": {"type": "LineString", "coordinates": [[0.001, 0.114515], [0.3, 0.114515]]}},
+          {"type": "Feature", "properties": {"side": "east"}, "geometry": {"type": "LineString", "coordinates": [[0.001, 0.12551], [0.3, 0.12551]]}},
+          {"type": "Feature", "properties": {"side": "east"}, "geometry": {"type": "LineString", "coordinates": [[0.001, 0.137384], [0.3, 0.137384]]}},
+          {"type": "Feature", "properties": {"side": "east"}, "geometry": {"type": "LineString", "coordinates": [[0.001, 0.150209], [0.3, 0.150209]]}},
+          {"type": "Feature", "properties": {"side": "east"}, "geometry": {"type": "LineString", "coordinates": [[0.001, 0.164059], [0.3, 0.164059]]}},
+          {"type": "Feature", "properties": {"side": "east"}, "geometry": {"type": "LineString", "coordinates": [[0.001, 0.179017], [0.3, 0.179017]]}},
+          {"type": "Feature", "properties": {"side": "east"}, "geometry": {"type": "LineString", "coordinates": [[0.001, 0.195172], [0.3, 0.195172]]}},
+          {"type": "Feature", "properties": {"side": "east"}, "geometry": {"type": "LineString", "coordinates": [[0.001, 0.212619], [0.3, 0.212619]]}},
+          {"type": "Feature", "properties": {"side": "east"}, "geometry": {"type": "LineString", "coordinates": [[0.001, 0.231462], [0.3, 0.231462]]}}
+        ]
+      }
+    }
+  },
+  "layers": [
+    {
+      "id": "background",
+      "type": "background",
+      "paint": {
+        "background-color": "#f4f1ea"
+      }
+    },
+    {
+      "id": "west",
+      "type": "line",
+      "source": "lines",
+      "filter": [
+        "==",
+        [
+          "get",
+          "side"
+        ],
+        "west"
+      ],
+      "paint": {
+        "line-color": "#1f4e9c",
+        "line-width": 12
+      }
+    },
+    {
+      "id": "east",
+      "type": "line",
+      "source": "lines",
+      "filter": [
+        "==",
+        [
+          "get",
+          "side"
+        ],
+        "east"
+      ],
+      "metadata": {
+        "parchment:horizon-fade": false
+      },
+      "paint": {
+        "line-color": "#b0302a",
+        "line-width": 12
+      }
+    }
+  ]
+}

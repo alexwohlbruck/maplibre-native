@@ -72,6 +72,10 @@ layout (std140) uniform LineEvaluatedPropsUBO {
     lowp float u_floorwidth;
     lowp float props_pad1;
     lowp float u_viewport_aligned;
+    lowp float u_horizon_fade;
+    lowp float props_pad2;
+    lowp float props_pad3;
+    lowp float props_pad4;
 };
 
 #ifndef HAS_UNIFORM_u_elevation
@@ -84,6 +88,7 @@ out vec2 v_normal;
 out vec2 v_width2;
 out float v_linesofar;
 out float v_gamma_scale;
+out highp float v_horizon_distance;
 out float v_floorwidth;
 
 #pragma mapbox: define lowp float blur
@@ -177,4 +182,6 @@ void main() {
 
     v_linesofar = a_linesofar;
     v_width2 = vec2(outset, inset);
+
+    v_horizon_distance = u_horizon_fade != 0.0 ? gl_Position.w / u_camera_to_center_distance : 0.0;
 }

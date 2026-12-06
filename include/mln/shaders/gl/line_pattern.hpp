@@ -82,6 +82,10 @@ layout (std140) uniform LineEvaluatedPropsUBO {
     lowp float u_floorwidth;
     lowp float props_pad1;
     lowp float u_viewport_aligned;
+    lowp float u_horizon_fade;
+    lowp float props_pad2;
+    lowp float props_pad3;
+    lowp float props_pad4;
 };
 
 #ifndef HAS_UNIFORM_u_elevation
@@ -94,6 +98,7 @@ out vec2 v_normal;
 out vec2 v_width2;
 out float v_linesofar;
 out float v_gamma_scale;
+out highp float v_horizon_distance;
 out float v_floorwidth;
 
 #ifndef HAS_UNIFORM_u_blur
@@ -233,6 +238,8 @@ mediump vec4 pattern_to = u_pattern_to;
 
     v_linesofar = a_linesofar;
     v_width2 = vec2(outset, inset);
+
+    v_horizon_distance = u_horizon_fade != 0.0 ? gl_Position.w / u_camera_to_center_distance : 0.0;
 }
 )";
     static constexpr const char* fragment = R"(layout (std140) uniform LinePatternTilePropsUBO {
@@ -254,6 +261,10 @@ layout (std140) uniform LineEvaluatedPropsUBO {
     lowp float u_floorwidth;
     lowp float props_pad1;
     lowp float u_viewport_aligned;
+    lowp float u_horizon_fade;
+    lowp float props_pad2;
+    lowp float props_pad3;
+    lowp float props_pad4;
 };
 
 uniform sampler2D u_image;
@@ -267,6 +278,7 @@ in vec2 v_normal;
 in vec2 v_width2;
 in float v_linesofar;
 in float v_gamma_scale;
+in highp float v_horizon_distance;
 in float v_floorwidth;
 
 #ifndef HAS_UNIFORM_u_pattern_from
@@ -343,6 +355,8 @@ lowp float opacity = u_opacity;
     vec4 color = mix(texture(u_image, pos_a), texture(u_image, pos_b), u_fade);
 
     fragColor = color * alpha * opacity;
+
+    fragColor *= horizon_fade(v_horizon_distance);
 
 #ifdef OVERDRAW_INSPECTOR
     fragColor = vec4(1.0);

@@ -121,6 +121,7 @@ void LineLayerTweaker::execute(LayerGroupBase& layerGroup, const PaintParameters
 
     if (!evaluatedPropsUniformBuffer || propertiesUpdated) {
         const float viewportAligned = evaluated.get<LinePitchAlignment>() == AlignmentType::Viewport ? 1.0f : 0.0f;
+        const float horizonFade = evaluatedProperties->baseImpl->metadata.horizonFade ? 1.0f : 0.0f;
 #if MLN_RENDER_BACKEND_METAL
         expressionMask =
             !gfx::Backend::getEnableGPUExpressionEval()
@@ -158,7 +159,8 @@ void LineLayerTweaker::execute(LayerGroupBase& layerGroup, const PaintParameters
             .floorwidth = (expressionMask & LineExpressionMask::FloorWidth) ? LineFloorWidth::defaultValue()
                                                                             : evaluate<LineFloorWidth>(parameters),
             .expressionMask = expressionMask,
-            .viewport_aligned = viewportAligned};
+            .viewport_aligned = viewportAligned,
+            .horizon_fade = horizonFade};
 #elif MLN_RENDER_BACKEND_WEBGPU
         expressionMask = LineExpressionMask::None;
         if (evaluated.get<LineColor>().isConstant()) {
@@ -192,7 +194,8 @@ void LineLayerTweaker::execute(LayerGroupBase& layerGroup, const PaintParameters
             .width = evaluated.get<LineWidth>().constantOr(LineWidth::defaultValue()),
             .floorwidth = evaluated.get<LineFloorWidth>().constantOr(LineFloorWidth::defaultValue()),
             .expressionMask = expressionMask,
-            .viewport_aligned = viewportAligned};
+            .viewport_aligned = viewportAligned,
+            .horizon_fade = horizonFade};
 #else
         const LineEvaluatedPropsUBO propsUBO{.color = evaluate<LineColor>(parameters),
                                              .blur = evaluate<LineBlur>(parameters),
@@ -202,7 +205,8 @@ void LineLayerTweaker::execute(LayerGroupBase& layerGroup, const PaintParameters
                                              .width = evaluate<LineWidth>(parameters),
                                              .floorwidth = evaluate<LineFloorWidth>(parameters),
                                              .expressionMask = LineExpressionMask::None,
-                                             .viewport_aligned = viewportAligned};
+                                             .viewport_aligned = viewportAligned,
+                                             .horizon_fade = horizonFade};
 #endif // MLN_RENDER_BACKEND_METAL
 
         context.emplaceOrUpdateUniformBuffer(evaluatedPropsUniformBuffer, &propsUBO);

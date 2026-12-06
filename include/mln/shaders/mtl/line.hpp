@@ -174,9 +174,13 @@ struct alignas(16) LineEvaluatedPropsUBO {
     /* 36 */ float floorwidth;
     /* 40 */ LineExpressionMask expressionMask;
     /* 44 */ float viewport_aligned; // `line-pitch-alignment: viewport`, read by elevated lines
-    /* 48 */
+    /* 48 */ float horizon_fade;     // 1 to fade toward the horizon (`parchment:horizon-fade`)
+    /* 52 */ float pad1;
+    /* 56 */ float pad2;
+    /* 60 */ float pad3;
+    /* 64 */
 };
-static_assert(sizeof(LineEvaluatedPropsUBO) == 3 * 16, "wrong size");
+static_assert(sizeof(LineEvaluatedPropsUBO) == 4 * 16, "wrong size");
 
 // A vertex of a line raised or sunk by `line-elevation-profile`: `elevation` is [metres, share of the terrain,
 // direction]; `ground` is the terrain under the line's centre.
@@ -295,6 +299,7 @@ struct VertexStage {
 
 struct FragmentStage {
     float4 position [[position, invariant]];
+    float horizon_distance; // over the camera-to-centre distance; 0 for a layer that does not fade
     float2 width2;
     float2 normal;
     half gamma_scale;
@@ -408,6 +413,7 @@ FragmentStage vertex vertexMain(thread const VertexStage vertx [[stage_in]],
 #endif
     return {
         .position    = position,
+        .horizon_distance = props.horizon_fade != 0.0 ? position.w / paintParams.camera_to_center_distance : 0.0,
         .width2      = float2(outset, inset),
         .normal      = v_normal,
         .gamma_scale = gammaScale,
@@ -471,7 +477,7 @@ half4 fragment fragmentMain(FragmentStage in [[stage_in]],
     const float blur2 = (blur + 1.0 / DEVICE_PIXEL_RATIO) * in.gamma_scale;
     const float alpha = clamp(min(dist - (in.width2.y - blur2), in.width2.x - dist) / blur2, 0.0, 1.0);
 
-    return half4(color * (alpha * opacity));
+    return half4(color * (alpha * opacity) * horizon_fade(in.horizon_distance));
 }
 )";
 };
@@ -515,6 +521,7 @@ struct VertexStage {
 
 struct FragmentStage {
     float4 position [[position, invariant]];
+    float horizon_distance; // over the camera-to-centre distance; 0 for a layer that does not fade
     float2 width2;
     half2 normal;
     half gamma_scale;
@@ -623,6 +630,7 @@ FragmentStage vertex vertexMain(thread const VertexStage vertx [[stage_in]],
 #endif
     return {
         .position     = position,
+        .horizon_distance = props.horizon_fade != 0.0 ? position.w / paintParams.camera_to_center_distance : 0.0,
         .width2       = float2(outset, inset),
         .normal       = half2(v_normal),
         // 1.0 when drawn into a terrain render-to-texture tile (see LineShader)
@@ -679,7 +687,7 @@ half4 fragment fragmentMain(FragmentStage in [[stage_in]],
     constexpr sampler sampler2d(coord::normalized, filter::linear);
     const float4 color = gradientTexture.sample(sampler2d, float2(in.lineprogress, 0.5));
 
-    return half4(color * (alpha * opacity));
+    return half4(color * (alpha * opacity) * horizon_fade(in.horizon_distance));
 }
 )";
 };
@@ -730,6 +738,7 @@ struct VertexStage {
 
 struct FragmentStage {
     float4 position [[position, invariant]];
+    float horizon_distance; // over the camera-to-centre distance; 0 for a layer that does not fade
     float2 width2;
     float linesofar;
     half2 normal;
@@ -853,6 +862,7 @@ FragmentStage vertex vertexMain(thread const VertexStage vertx [[stage_in]],
 #endif
     return {
         .position     = position,
+        .horizon_distance = props.horizon_fade != 0.0 ? position.w / paintParams.camera_to_center_distance : 0.0,
         .width2       = float2(outset, inset),
         .normal       = half2(v_normal),
         // 1.0 when drawn into a terrain render-to-texture tile (see LineShader)
@@ -968,7 +978,7 @@ half4 fragment fragmentMain(FragmentStage in [[stage_in]],
 
     const float4 color = mix(image0.sample(image0_sampler, pos_a), image0.sample(image0_sampler, pos_b), tileProps.fade);
 
-    return half4(color * alpha * opacity);
+    return half4(color * alpha * opacity * horizon_fade(in.horizon_distance));
 }
 )";
 };
@@ -1022,6 +1032,7 @@ struct VertexStage {
 
 struct FragmentStage {
     float4 position [[position, invariant]];
+    float horizon_distance; // over the camera-to-centre distance; 0 for a layer that does not fade
     float2 width2;
     float2 normal;
     float2 tex_a;
@@ -1150,6 +1161,7 @@ FragmentStage vertex vertexMain(thread const VertexStage vertx [[stage_in]],
 #endif
     return {
         .position     = position,
+        .horizon_distance = props.horizon_fade != 0.0 ? position.w / paintParams.camera_to_center_distance : 0.0,
         .width2       = float2(outset, inset),
         .normal       = v_normal,
         // 1.0 when drawn into a terrain render-to-texture tile (see LineShader)
@@ -1238,7 +1250,7 @@ half4 fragment fragmentMain(FragmentStage in [[stage_in]],
     const float alpha = clamp(min(dist - (in.width2.y - blur2), in.width2.x - dist) / blur2, 0.0, 1.0) *
                         smoothstep(0.5 - tileProps.sdfgamma / floorwidth, 0.5 + tileProps.sdfgamma / floorwidth, sdfdist);
 
-    return half4(color * (alpha * opacity));
+    return half4(color * (alpha * opacity) * horizon_fade(in.horizon_distance));
 }
 )";
 };
@@ -1289,6 +1301,7 @@ struct VertexStage {
 
 struct FragmentStage {
     float4 position [[position, invariant]];
+    float horizon_distance; // over the camera-to-centre distance; 0 for a layer that does not fade
     float2 width2;
     float2 normal;
     float2 tex_a;
@@ -1416,6 +1429,7 @@ FragmentStage vertex vertexMain(thread const VertexStage vertx [[stage_in]],
 #endif
     return {
         .position     = position,
+        .horizon_distance = props.horizon_fade != 0.0 ? position.w / paintParams.camera_to_center_distance : 0.0,
         .width2       = float2(outset, inset),
         .normal       = v_normal,
         .tex_a        = float2(linesofar * drawable.patternscale_a.x / floorwidth, v_normal.y * drawable.patternscale_a.y + drawable.tex_y_a),
@@ -1500,7 +1514,7 @@ half4 fragment fragmentMain(FragmentStage in [[stage_in]],
     // The gradient ramp is stored in a texture indexed by the ratio along the entire line.
     const float4 color = gradientTexture.sample(gradientSampler, float2(in.lineprogress, 0.5));
 
-    return half4(color * (alpha * opacity));
+    return half4(color * (alpha * opacity) * horizon_fade(in.horizon_distance));
 }
 )";
 };

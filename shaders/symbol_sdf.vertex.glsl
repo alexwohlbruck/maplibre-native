@@ -76,7 +76,7 @@ layout (std140) uniform SymbolEvaluatedPropsUBO {
     highp float u_icon_opacity;
     highp float u_icon_halo_width;
     highp float u_icon_halo_blur;
-    lowp float props_pad2;
+    bool u_horizon_fade;
 };
 
 out vec2 v_data0;
@@ -188,6 +188,14 @@ void main() {
     // Over ground the distance haze has taken, the symbol goes with the ground (terrain.fragment.glsl)
     highp float haze = clamp(u_haze_ramp.x - u_haze_ramp.y / max(projectedPoint.w, 1e-6), 0.0, 1.0);
     interpolated_fade_opacity *= 1.0 - u_haze_alpha * haze * haze;
+
+    if (u_horizon_fade) {
+        // Toward the horizon the symbol fades out; faded under 0.1 opacity it is dropped, as in GL JS
+        interpolated_fade_opacity *= horizon_fade(projectedPoint.w / u_camera_to_center_distance);
+        if (opacity * interpolated_fade_opacity < 0.1) {
+            gl_Position = vec4(-2.0, -2.0, -2.0, 1.0);
+        }
+    }
 
     v_data0 = a_tex / u_texsize;
     v_data1 = vec3(gamma_scale, size, interpolated_fade_opacity);
