@@ -70,7 +70,6 @@ protected:
     DrawableGL(std::unique_ptr<Impl>);
 
 private:
-    gfx::ColorMode makeColorMode(PaintParameters&) const;
     gfx::StencilMode makeStencilMode(PaintParameters&) const;
 
     void uploadTextures() const;

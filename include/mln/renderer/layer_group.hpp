@@ -120,10 +120,18 @@ public:
     bool drawsOverground() const { return overground; }
     void setDrawsOverground(bool value) { overground = value; }
 
+    /// Whether the stencil buffer is cleared before and after the group draws in a pass, for drawables that mark and
+    /// test it themselves (`gfx::Drawable::setStencilModeOverride`)
+    bool getClearsStencil() const { return clearsStencil; }
+    void setClearsStencil(bool value) { clearsStencil = value; }
+
     /// Set observer
     void setObserver(gfx::ContextObserver*);
 
 protected:
+    /// Clears the stencil, and with it the tile clipping masks, if the group asks for it and draws in this pass
+    void clearStencilIfAsked(PaintParameters&);
+
     const Type type;
     bool enabled = true;
     int32_t layerIndex;
@@ -131,6 +139,7 @@ protected:
     std::string name;
     bool renderToTerrain;
     bool overground = false;
+    bool clearsStencil = false;
     gfx::ContextObserver* observer;
 };
 

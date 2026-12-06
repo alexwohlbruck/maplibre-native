@@ -13,6 +13,7 @@
 #include <mln/util/logging.hpp>
 #include <mln/util/mat4.hpp>
 
+#include <algorithm>
 #include <cmath>
 
 #if MLN_RENDER_BACKEND_OPENGL
@@ -214,8 +215,13 @@ gfx::DepthMode PaintParameters::depthModeForSublayer([[maybe_unused]] uint8_t n,
         return gfx::DepthMode::disabled();
     }
 
-    float depth = depthRangeSize + ((1 + currentLayer) * numSublayers + n) * depthEpsilon;
+    // Under terrain the 3D range takes all of it, and the slices fall on the far plane
+    const float depth = std::min(1.0f, depthRangeSize + ((1 + currentLayer) * numSublayers + n) * depthEpsilon);
     return gfx::DepthMode{.func = gfx::DepthFunctionType::LessEqual, .mask = mask, .range = {depth, depth}};
+}
+
+float PaintParameters::depthRangeSizeFor(std::size_t layerGroupCount, bool terrain) {
+    return terrain ? 1.0f : 1 - (layerGroupCount + 2) * numSublayers * depthEpsilon;
 }
 
 gfx::DepthMode PaintParameters::depthModeFor3D() const {
@@ -248,13 +254,18 @@ void PaintParameters::clearStencil() {
 #if MLN_RENDER_BACKEND_METAL
     auto& mtlContext = static_cast<mtl::Context&>(context);
 
-    // Metal doesn't have an equivalent of `glClear`, so we clear the buffer by drawing zero to (0:0,0)
+    // Metal doesn't have an equivalent of `glClear`, so we clear the buffer by drawing zero over the whole target: the
+    // tile quad, stretched from [0, EXTENT] to the clip space edges.
 #if !defined(NDEBUG)
     const auto debugGroup = renderPass->createDebugGroup("tile-clip-mask-clear");
 #endif
 
-    const std::vector<shaders::ClipUBO> tileUBO = {shaders::ClipUBO{
-        .matrix = util::cast<float>(matrixForTile({0, 0, 0})), .stencil_ref = 0, .pad1 = 0, .pad2 = 0, .pad3 = 0}};
+    mat4 wholeTarget;
+    matrix::identity(wholeTarget);
+    wholeTarget[0] = wholeTarget[5] = 2.0 / util::EXTENT;
+    wholeTarget[12] = wholeTarget[13] = -1.0;
+    const std::vector<shaders::ClipUBO> tileUBO = {
+        shaders::ClipUBO{.matrix = util::cast<float>(wholeTarget), .stencil_ref = 0, .pad1 = 0, .pad2 = 0, .pad3 = 0}};
     mtlContext.renderTileClippingMasks(*renderPass, staticData, tileUBO);
     context.renderingStats().stencilClears++;
 #elif MLN_RENDER_BACKEND_VULKAN

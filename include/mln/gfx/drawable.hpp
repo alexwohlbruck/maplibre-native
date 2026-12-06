@@ -1,6 +1,8 @@
 #pragma once
 
+#include <mln/gfx/depth_mode.hpp>
 #include <mln/gfx/drawable_data.hpp>
+#include <mln/gfx/stencil_mode.hpp>
 #include <mln/gfx/texture2d.hpp>
 #include <mln/gfx/uniform_buffer.hpp>
 #include <mln/tile/tile_id.hpp>
@@ -125,11 +127,14 @@ public:
     /// Sets whether the drawble should be drawn
     void setEnabled(bool value) { enabled = value; }
 
-    /// Whether to render to the color target
+    /// Whether to render to the color target. Off, the drawable writes only depth and stencil, whatever its color mode.
     bool getEnableColor() const { return enableColor; }
 
     /// Set whether to render to the color target
     virtual void setEnableColor(bool value) { enableColor = value; }
+
+    /// The color mode the drawable is drawn with: its own, or no color writes with color off
+    gfx::ColorMode resolveColorMode() const;
 
     /// Whether to do stenciling (based on the Tile ID or 3D)
     bool getEnableStencil() const { return enableStencil; }
@@ -154,6 +159,18 @@ public:
     /// Depth writability for 3D drawables, in place of that of the 3D depth mode
     std::optional<DepthMaskType> getDepthMaskFor3D() const { return depthMaskFor3D; }
     void setDepthMaskFor3D(DepthMaskType value) { depthMaskFor3D = value; }
+
+    /// Stencil test and operations in place of the tile clipping mask or the layer group's 3D stencil mode
+    const std::optional<StencilMode>& getStencilModeOverride() const { return stencilModeOverride; }
+    virtual void setStencilModeOverride(std::optional<StencilMode> value) { stencilModeOverride = std::move(value); }
+
+    /// Depth test and write in place of the drawable's own, whether or not depth is enabled. Its range is a fraction
+    /// of the drawable's own (the 3D range, or its sublayer's slice): `{1, 1}` draws at the far end of it.
+    const std::optional<DepthMode>& getDepthModeOverride() const { return depthModeOverride; }
+    virtual void setDepthModeOverride(std::optional<DepthMode> value) { depthModeOverride = std::move(value); }
+
+    /// The depth mode the drawable is drawn with: its own, or the override
+    DepthMode resolveDepthMode(const PaintParameters&) const;
 
     /// Depth writability for 2D drawables
     DepthMaskType getDepthType() const { return depthType; }
@@ -299,6 +316,8 @@ protected:
     int32_t subLayerIndex = 0;
     std::optional<DepthMaskType> depthMaskFor3D;
     DepthMaskType depthType; // = DepthMaskType::ReadOnly;
+    std::optional<StencilMode> stencilModeOverride;
+    std::optional<DepthMode> depthModeOverride;
     UniqueDrawableData drawableData{};
     gfx::VertexAttributeArrayPtr vertexAttributes;
     gfx::VertexAttributeArrayPtr instanceAttributes;

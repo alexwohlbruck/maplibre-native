@@ -271,6 +271,12 @@ float calculate_visibility(vec4 pos, sampler2D depth_texture, float depth_enable
 float horizon_fade(highp float distance) {
     return 1.0 - smoothstep(2.5, 5.0, distance);
 }
+
+// A clip-space position moved toward the camera by `bias` of the depth range, in place of a polygon offset: what lies
+// on a surface stays in front of it at any distance. GL's clip z spans [-1, 1], twice the depth range.
+vec4 clip_z_bias(vec4 position, float bias) {
+    return vec4(position.xy, position.z - 2.0 * bias * position.w, position.w);
+}
 )";
     static constexpr const char* fragment = R"(#ifdef GL_ES
 precision mediump float;

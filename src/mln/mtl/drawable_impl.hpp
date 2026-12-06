@@ -63,6 +63,9 @@ public:
 
     MTLDepthStencilStatePtr depthStencilState;
     gfx::StencilMode previousStencilMode;
+
+    MTLDepthStencilStatePtr overrideState;
+    std::size_t overrideStateHash = 0;
 };
 
 struct Drawable::DrawSegment final : public gfx::Drawable::DrawSegment {

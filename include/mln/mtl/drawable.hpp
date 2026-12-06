@@ -49,6 +49,9 @@ public:
     void upload(gfx::UploadPass&);
 
     void setColorMode(const gfx::ColorMode&) override;
+    void setEnableColor(bool) override;
+    void setStencilModeOverride(std::optional<gfx::StencilMode>) override;
+    void setDepthModeOverride(std::optional<gfx::DepthMode>) override;
 
     void setShader(gfx::ShaderProgramBasePtr) override;
 

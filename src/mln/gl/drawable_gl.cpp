@@ -51,24 +51,19 @@ void DrawableGL::draw(PaintParameters& parameters) const {
         return;
     }
 
-    if (enableDepth) {
-        auto depth = getIs3D() ? parameters.depthModeFor3D()
-                               : parameters.depthModeForSublayer(getSubLayerIndex(), getDepthType());
-        if (getIs3D() && getDepthMaskFor3D()) depth.mask = *getDepthMaskFor3D();
-        context.setDepthMode(depth);
-    } else {
-        context.setDepthMode(gfx::DepthMode::disabled());
-    }
+    context.setDepthMode(resolveDepthMode(parameters));
 
     // force disable depth test for debugging
     // context.setDepthMode({gfx::DepthFunctionType::Always, gfx::DepthMaskType::ReadOnly, {0,1}});
 
     // For 3D mode, stenciling is handled by the layer group
-    if (!is3D) {
+    if (stencilModeOverride) {
+        context.setStencilMode(*stencilModeOverride);
+    } else if (!is3D) {
         context.setStencilMode(makeStencilMode(parameters));
     }
 
-    context.setColorMode(getColorMode());
+    context.setColorMode(resolveColorMode());
     context.setCullFaceMode(getCullFaceMode());
 
     context.setScissorTest(parameters.scissorRect);
@@ -335,10 +330,6 @@ void DrawableGL::upload(gfx::UploadPass& uploadPass) {
     }
 
     attributeUpdateTime = util::MonotonicTimer::now();
-}
-
-gfx::ColorMode DrawableGL::makeColorMode(PaintParameters& parameters) const {
-    return enableColor ? parameters.colorModeForRenderPass() : gfx::ColorMode::disabled();
 }
 
 gfx::StencilMode DrawableGL::makeStencilMode(PaintParameters& parameters) const {

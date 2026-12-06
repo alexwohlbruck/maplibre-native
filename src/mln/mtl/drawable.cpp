@@ -135,6 +135,36 @@ void Drawable::setColorMode(const gfx::ColorMode& value) {
     gfx::Drawable::setColorMode(value);
 }
 
+namespace {
+std::size_t depthStencilHash(const gfx::DepthMode& depth, const gfx::StencilMode& stencil) {
+    const auto testMask = apply_visitor([](const auto& test) { return test.mask; }, stencil.test);
+    return util::hash(depth.func,
+                      depth.mask,
+                      stencil.test.which(),
+                      testMask,
+                      stencil.ref,
+                      stencil.mask,
+                      stencil.fail,
+                      stencil.depthFail,
+                      stencil.pass);
+}
+} // namespace
+
+void Drawable::setEnableColor(bool value) {
+    impl->pipelineState.reset();
+    gfx::Drawable::setEnableColor(value);
+}
+
+void Drawable::setStencilModeOverride(std::optional<gfx::StencilMode> value) {
+    gfx::Drawable::setStencilModeOverride(std::move(value));
+    impl->overrideState.reset();
+}
+
+void Drawable::setDepthModeOverride(std::optional<gfx::DepthMode> value) {
+    gfx::Drawable::setDepthModeOverride(std::move(value));
+    impl->overrideState.reset();
+}
+
 void Drawable::setEnableStencil(bool value) {
     gfx::Drawable::setEnableStencil(value);
     impl->depthStencilState.reset();
@@ -227,8 +257,9 @@ void Drawable::draw(PaintParameters& parameters) const {
     renderPass.setScissorRect(getMetalScissorRect(parameters.scissorRect));
 
     if (!impl->pipelineState) {
+        const auto colorMode = resolveColorMode();
         impl->pipelineState = shaderMTL.getRenderPipelineState(
-            renderable, impl->vertexDesc, getColorMode(), mln::util::hash(getColorMode().hash(), impl->vertexDescHash));
+            renderable, impl->vertexDesc, colorMode, mln::util::hash(colorMode.hash(), impl->vertexDescHash));
     }
     if (impl->pipelineState) {
         renderPass.setRenderPipelineState(impl->pipelineState);
@@ -237,8 +268,22 @@ void Drawable::draw(PaintParameters& parameters) const {
         return;
     }
 
-    // For 3D mode, stenciling is handled by the layer group
-    if (!is3D) {
+    if (stencilModeOverride || depthModeOverride) {
+        // The layer group's state for 3D drawables, or the tile clipping state, is replaced as a whole
+        const auto depthMode = resolveDepthMode(parameters);
+        const auto stencilMode = stencilModeOverride      ? *stencilModeOverride
+                                 : enableStencil && !is3D ? parameters.stencilModeForClipping(tileID->toUnwrapped())
+                                                          : gfx::StencilMode::disabled();
+        const auto stateHash = depthStencilHash(depthMode, stencilMode);
+        if (!impl->overrideState || impl->overrideStateHash != stateHash) {
+            impl->overrideState = context.makeDepthStencilState(depthMode, stencilMode, renderable);
+            impl->overrideStateHash = stateHash;
+        }
+        renderPass.setDepthStencilState(impl->overrideState);
+        renderPass.setStencilReference(stencilMode.ref);
+        renderPass.setDepthRange(depthMode.range);
+    } else if (!is3D) {
+        // For 3D mode, stenciling is handled by the layer group
         std::optional<gfx::StencilMode> newStencilMode;
 
         // If we have a stencil state, we may be able to reuse it, if the tile masks haven't changed.

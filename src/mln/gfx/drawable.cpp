@@ -5,6 +5,7 @@
 #include <mln/gfx/drawable_impl.hpp>
 #include <mln/gfx/index_vector.hpp>
 #include <mln/gfx/types.hpp>
+#include <mln/renderer/paint_parameters.hpp>
 #include <mln/renderer/render_tile.hpp>
 #include <mln/renderer/render_pass.hpp>
 
@@ -36,6 +37,29 @@ const gfx::ColorMode& Drawable::getColorMode() const {
 
 void Drawable::setColorMode(const gfx::ColorMode& value) {
     impl->colorMode = value;
+}
+
+gfx::ColorMode Drawable::resolveColorMode() const {
+    return enableColor ? impl->colorMode : gfx::ColorMode::disabled();
+}
+
+DepthMode Drawable::resolveDepthMode(const PaintParameters& parameters) const {
+    auto own = is3D ? parameters.depthModeFor3D()
+                    : parameters.depthModeForSublayer(static_cast<uint8_t>(subLayerIndex), depthType);
+    if (!depthModeOverride) {
+        if (!enableDepth) {
+            return DepthMode::disabled();
+        }
+        if (is3D && depthMaskFor3D) {
+            own.mask = *depthMaskFor3D;
+        }
+        return own;
+    }
+    const float span = own.range.max - own.range.min;
+    return DepthMode{.func = depthModeOverride->func,
+                     .mask = depthModeOverride->mask,
+                     .range = {own.range.min + depthModeOverride->range.min * span,
+                               own.range.min + depthModeOverride->range.max * span}};
 }
 
 const gfx::CullFaceMode& Drawable::getCullFaceMode() const {
