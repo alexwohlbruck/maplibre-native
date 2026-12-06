@@ -99,6 +99,41 @@ it. The root `projection` and `sky` keys are skipped without a warning, so they 
 Layer metadata keys (`parchment:decal`, `parchment:horizon-fade`, `parchment:tile-fade`) are read from the layer's
 `metadata`, not the spec.
 
+## Plan view: field of view and clip distances
+
+Parchment's flat top-down view narrows the vertical field of view to 0.5° and closes the clip planes around the map
+(the web's `plan-view.ts`: `nearZ = 0.5 × d`, `farZ = 2 × d`, `d` the camera-to-centre distance at that field of
+view), and restores both at any pitch.
+
+- **Field of view** is upstream's, reused as is: core `CameraOptions::fov` in degrees (`Map::jumpTo(CameraOptions().withFov(deg))`,
+  read back from `Map::getCameraOptions().fov`), held in radians by `TransformState::setFieldOfView`/`getFieldOfView`,
+  clamped to 0.1–150°. The camera distance follows it as in GL JS: `getCameraToCenterDistance() = 0.5 × height / tan(fov / 2)`,
+  keeping centre and zoom. iOS `MLNMapView.fieldOfView`; Android `MapLibreMap.setFieldOfView(double)`/`getFieldOfView()`.
+- **Clip distances** (`Map::setNearFarZ(std::optional<NearFarZ>)`, `getNearFarZ()`; `NearFarZ` in
+  `include/mln/map/camera.hpp`), in the units of the camera-to-centre distance (logical pixels at the map's centre).
+  `TransformState` keeps the override and `getProjMatrix` uses it in place of both the `nearZ` argument and the computed
+  far plane, so it replaces the near plane of every projection matrix (`projMatrix`, `alignedProjMatrix` and the
+  fill-extrusion `nearClippedProjMatrix`) and the matrices used for queries and unprojection. Kept through camera changes;
+  empty hands the planes back. Ignored with a warning unless `0 < nearZ < farZ`, both finite; the same value again is a
+  no-op. Metal (and Vulkan, WebGPU) clip z at 0 where most layers still project to GL's [-1, 1], which would put the
+  near plane at `2nf / (n + f)` (0.8 × d for the plan planes); `TransformParameters` moves the renderer's near plane to
+  `nf / (2f - n)` there so the clip lands on `nearZ`; layers remapped to [0, 1] (terrain, draped, extrusions on terrain)
+  clip a little nearer. iOS `MLNMapView.nearFarZ` (`MLNNearFarZ`, `{0, 0}` = computed); Android `MapLibreMap.setNearFarZ(NearFarZ)` /
+  `getNearFarZ()` (`null` = computed). No globe yet, so nothing to exempt.
+- `getProjMatrix` takes its near plane as a `double`: the old `uint16_t` wrapped `0.1 × d` once the camera retreats past
+  65,535 px (a 0.5° field of view on a view over ~5,700 px tall, or 0.1° over ~1,150 px).
+- A far plane short of the map plane drops every tile, as in GL JS: the tile cover's frustum test uses flat tiles.
+- **Narrow field of view:** tile cover and symbol placement need nothing (flat on, every tile and label is at the same
+  distance; `TileZoomFunction` takes the field of view, as GL JS's does). The terrain symbol-occlusion ramp
+  (`calculate_visibility`) is scaled for a one-pixel near plane; the plan planes spread depth far wider, so it would fade
+  labels behind terrain much sooner. Nothing hides behind terrain looking straight down, but clear the planes at any pitch. `MLNMapCamera.altitude` and
+  `viewingDistance` still describe the camera at the default field of view.
+- Tests: `Transform.FieldOfViewMovesTheCamera`, `Transform.NearFarZ`, `Map.NearFarZ`, `TileCover.PlanViewCoversTheSameTiles`; iOS `MLNMapViewFieldOfViewTests`,
+  Android `FieldOfViewTest`; render tests `fill-extrusion-plan-view/`: `narrow-fov` (roofs only, on their footprints), `default-field-of-view`
+  (its control: walls, leaning roofs) and `near-plane-clips` (roofs and upper walls cut at `nearZ`). The render tests
+  take `["setVerticalFieldOfView", deg]` and `["setNearFarZ", {"nearZ", "farZ"} | null]`. The web fork has no render test
+  for `setNearFarZ` to port.
+
 ## Features
 
 Status: not started, parsed, not rendered (the style properties load and are stored, nothing draws them), in progress,
@@ -132,7 +167,8 @@ done (iOS/Android). Order follows the web doc's
 | Terrain and draping | [Anchors kept on the GPU for custom layers](https://github.com/alexwohlbruck/maplibre-gl-js/blob/v6.20.0-transit.1-terrain.7/FORK.md#anchors-kept-on-the-gpu-for-custom-layers) | not started |
 | Terrain and draping | [Whole depth range under terrain](https://github.com/alexwohlbruck/maplibre-gl-js/blob/v6.20.0-transit.1-terrain.7/FORK.md#whole-depth-range-under-terrain) | not started |
 | Terrain and draping | [3D depth range for custom layers](https://github.com/alexwohlbruck/maplibre-gl-js/blob/v6.20.0-transit.1-terrain.7/FORK.md#3d-depth-range-for-custom-layers) | not started |
-| Terrain and draping | [Clip distances (`setNearFarZ`)](https://github.com/alexwohlbruck/maplibre-gl-js/blob/v6.20.0-transit.1-terrain.7/FORK.md#clip-distances-setnearfarz) | not started |
+| Terrain and draping | [Clip distances (`setNearFarZ`)](https://github.com/alexwohlbruck/maplibre-gl-js/blob/v6.20.0-transit.1-terrain.7/FORK.md#clip-distances-setnearfarz) | done (iOS/Android; see [Plan view](#plan-view-field-of-view-and-clip-distances)) |
+| Terrain and draping | Field of view (GL JS `setVerticalFieldOfView`) | done (upstream's; iOS/Android; see [Plan view](#plan-view-field-of-view-and-clip-distances)) |
 | Performance | [Clipping-mask reuse across sources, redrawing only missing masks](https://github.com/alexwohlbruck/maplibre-gl-js/blob/v6.20.0-transit.1-terrain.7/FORK.md#clipping-mask-reuse-across-sources-redrawing-only-missing-masks) | not started |
 | Performance | [Tile cache kept through a layer change](https://github.com/alexwohlbruck/maplibre-gl-js/blob/v6.20.0-transit.1-terrain.7/FORK.md#tile-cache-kept-through-a-layer-change) | not started |
 | Performance | [Parse a tile's layers as they are read (main thread)](https://github.com/alexwohlbruck/maplibre-gl-js/blob/v6.20.0-transit.1-terrain.7/FORK.md#parse-a-tiles-layers-as-they-are-read-main-thread) | not started |
