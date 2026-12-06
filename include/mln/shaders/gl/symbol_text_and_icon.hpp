@@ -256,7 +256,7 @@ layout (std140) uniform SymbolEvaluatedPropsUBO {
     highp float u_text_opacity;
     highp float u_text_halo_width;
     highp float u_text_halo_blur;
-    lowp float props_pad1;
+    bool u_anchor_offset_is_map;
     highp vec4 u_icon_fill_color;
     highp vec4 u_icon_halo_color;
     highp float u_icon_opacity;

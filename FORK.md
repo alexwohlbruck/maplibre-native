@@ -464,3 +464,7 @@ the terrain symbol tests use. All pass on the macOS Metal runner at the default 
   `line-depth-occlusion-factor/zero` (the same, drawn over both);
 - `line-elevation/run-path` (a raised piece in tiles holding none of its run's points), and the same line through the
   other programs: `line-elevation/{dasharray, gradient, gradient-dasharray, pattern}`.
+
+## GLSL uniform block check
+
+OpenGL ES won't link a program whose vertex and fragment shaders declare a shared uniform block with different members, and Metal never checks, so a mismatch only shows on Android, as missing symbols. `scripts/parchment/check-glsl-ubo.mjs` compares every block shared by a `.vertex.glsl` and `.fragment.glsl` pair. `build-android.sh` runs it first; run it yourself after editing a shader's uniform block.

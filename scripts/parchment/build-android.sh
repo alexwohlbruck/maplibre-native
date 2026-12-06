@@ -9,6 +9,7 @@
 set -euo pipefail
 
 root="$(cd "$(dirname "$0")/../.." && pwd)"
+node "$root/scripts/parchment/check-glsl-ubo.mjs"
 out="$root/dist-parchment/android"
 renderer=opengl
 buildtype=Release
