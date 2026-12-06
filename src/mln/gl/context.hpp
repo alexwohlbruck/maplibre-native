@@ -160,6 +160,8 @@ public:
     RenderTargetPtr createRenderTarget(const Size size, const gfx::TextureChannelDataType type, bool stencil) override;
 
     Framebuffer createFramebuffer(const gfx::Texture2D& color);
+    /// A framebuffer drawing depth alone, into a depth texture.
+    Framebuffer createDepthFramebuffer(const gfx::Texture2D& depth);
     Framebuffer createFramebuffer(const gfx::Texture2D& color,
                                   const gfx::Renderbuffer<gfx::RenderbufferPixelType::Depth>& depth);
     Framebuffer createFramebuffer(const gfx::Texture2D& color,
@@ -252,6 +254,7 @@ private:
 
 public:
     std::unique_ptr<gfx::OffscreenTexture> createOffscreenTexture(Size, gfx::TextureChannelDataType) override;
+    std::unique_ptr<gfx::OffscreenTexture> createShadowMapTexture(Size) override;
 
     std::unique_ptr<gfx::OffscreenTexture> createOffscreenTexture(Size,
                                                                   gfx::TextureChannelDataType,

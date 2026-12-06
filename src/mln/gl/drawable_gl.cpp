@@ -105,6 +105,10 @@ void DrawableGL::draw(PaintParameters& parameters) const {
         instanceCount = 1;
     }
 
+    if (depthBias) {
+        MBGL_CHECK_ERROR(glEnable(GL_POLYGON_OFFSET_FILL));
+        MBGL_CHECK_ERROR(glPolygonOffset(depthBias->slope, depthBias->constant));
+    }
     for (const auto& seg : impl->segments) {
         const auto& glSeg = static_cast<DrawSegmentGL&>(*seg);
         const auto& mlSeg = glSeg.getSegment();
@@ -112,6 +116,10 @@ void DrawableGL::draw(PaintParameters& parameters) const {
             context.bindVertexArray = glSeg.getVertexArray().getID();
             context.drawInstanced(glSeg.getMode(), mlSeg.indexOffset, mlSeg.indexLength, instanceCount);
         }
+    }
+    if (depthBias) {
+        MBGL_CHECK_ERROR(glPolygonOffset(0, 0));
+        MBGL_CHECK_ERROR(glDisable(GL_POLYGON_OFFSET_FILL));
     }
     // Unbind the VAO so that future buffer commands outside Drawable do not change the current VAO state
     context.bindVertexArray = value::BindVertexArray::Default;

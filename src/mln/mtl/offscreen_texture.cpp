@@ -16,10 +16,12 @@ public:
                              const Size size_,
                              const gfx::TextureChannelDataType type_,
                              bool depth,
-                             [[maybe_unused]] bool stencil)
+                             [[maybe_unused]] bool stencil,
+                             bool shadowMap_ = false)
         : context(context_),
           size(size_),
-          type(type_) {
+          type(type_),
+          shadowMap(shadowMap_) {
         assert(!size.isEmpty());
         colorTexture = context.createTexture2D();
         colorTexture->setSize(size);
@@ -54,6 +56,18 @@ public:
                 ->setUsage(MTL::TextureUsageShaderRead | MTL::TextureUsageShaderWrite | MTL::TextureUsageRenderTarget);
         }
 #endif
+
+        if (shadowMap) {
+            // The depth is what is sampled, with a comparison; the colour is never written or read
+            static_cast<Texture2D*>(depthTexture.get())->setDepthCompare(true);
+            auto& color = static_cast<Texture2D&>(*colorTexture);
+            color.setUsage(MTL::TextureUsageRenderTarget);
+            if (context.getBackend().isMemorylessTextureSupported()) {
+                color.setStorageMode(MTL::StorageModeMemoryless);
+            }
+            context.renderingStats().numFrameBuffers++;
+            return;
+        }
 
         // Neither depth nor stencil is loaded from or stored to memory: depth is cleared when a pass begins and
         // the stencil starts undefined until the clip masks write it. A tile-based GPU needs no memory behind them.
@@ -94,7 +108,7 @@ public:
             // to be the missing 3D depth state in mtl::LayerGroup; this changed
             // nothing there, but relying on the default is undefined behaviour
             // regardless, so it stays.)
-            colorTarget->setStoreAction(MTL::StoreActionStore);
+            colorTarget->setStoreAction(shadowMap ? MTL::StoreActionDontCare : MTL::StoreActionStore);
         }
 
         if (depthTexture) {
@@ -104,7 +118,7 @@ public:
                 // Clear depth each frame; the drape's depth buffer is not read back.
                 depthTarget->setLoadAction(MTL::LoadActionClear);
                 depthTarget->setClearDepth(1.0);
-                depthTarget->setStoreAction(MTL::StoreActionDontCare);
+                depthTarget->setStoreAction(shadowMap ? MTL::StoreActionStore : MTL::StoreActionDontCare);
             }
         }
         if (stencilTexture) {
@@ -167,7 +181,7 @@ public:
 
     gfx::Texture2DPtr& getTexture() {
         assert(colorTexture);
-        return colorTexture;
+        return shadowMap ? depthTexture : colorTexture;
     }
 
     const RendererBackend& getBackend() const override { return context.getBackend(); }
@@ -187,6 +201,7 @@ private:
     Context& context;
     const Size size;
     const gfx::TextureChannelDataType type;
+    const bool shadowMap;
     bool mipmapped = false;
     gfx::Texture2DPtr colorTexture;
     gfx::Texture2DPtr depthTexture;
@@ -199,6 +214,11 @@ private:
 OffscreenTexture::OffscreenTexture(
     Context& context, const Size size_, const gfx::TextureChannelDataType type, bool depth, bool stencil)
     : gfx::OffscreenTexture(size_, std::make_unique<OffscreenTextureResource>(context, size_, type, depth, stencil)) {}
+
+OffscreenTexture::OffscreenTexture(Context& context, const Size size_, ShadowMap)
+    : gfx::OffscreenTexture(size_,
+                            std::make_unique<OffscreenTextureResource>(
+                                context, size_, gfx::TextureChannelDataType::UnsignedByte, true, false, true)) {}
 
 bool OffscreenTexture::isRenderable() {
     assert(false);
