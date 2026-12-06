@@ -49,10 +49,15 @@ const GeometryCollection& VectorMVTTileFeature::getGeometries() const {
         const auto scale = static_cast<float>(util::EXTENT) / feature.getExtent();
 
         try {
-            lines = feature.getGeometries<GeometryCollection>(scale);
-        } catch (const std::runtime_error& ex) {
-            Log::Error(Event::ParseTile, "Could not get geometries: " + std::string(ex.what()));
-            lines = GeometryCollection();
+            lines = fitToCoordinateRange(feature.getGeometries<GeometryCollection>(scale), getType());
+        } catch (const std::runtime_error&) {
+            // Past the int16 range: decode wider and bring it back into range.
+            try {
+                lines = fitToCoordinateRange(feature.getGeometries<WideGeometryCollection>(scale), getType());
+            } catch (const std::runtime_error& ex) {
+                Log::Error(Event::ParseTile, "Could not get geometries: " + std::string(ex.what()));
+                lines = GeometryCollection();
+            }
         }
 
         if (feature.getVersion() < 2 && feature.getType() == mapbox::vector_tile::GeomType::POLYGON) {

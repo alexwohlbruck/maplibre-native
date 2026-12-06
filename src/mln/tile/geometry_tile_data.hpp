@@ -145,6 +145,18 @@ struct ToGeometryCollection {
     }
 };
 
+/// Geometry decoded past the int16 range tile coordinates are stored in.
+class WideGeometryCollection : public std::vector<std::vector<Point<int32_t>>> {
+public:
+    using coordinate_type = int32_t;
+};
+
+/// Brings decoded geometry into the range a bucket can hold. Lines, whose vertices are stored doubled, are cut at the
+/// 15-bit range, and split where they leave and come back, so the part inside keeps its direction; polygons and points
+/// are clamped to int16, since rings must stay closed.
+GeometryCollection fitToCoordinateRange(const WideGeometryCollection&, FeatureType);
+GeometryCollection fitToCoordinateRange(GeometryCollection&&, FeatureType);
+
 using GeometryCoordinateFloat = Point<float>;
 using GeometryCoordinatesFloat = std::vector<GeometryCoordinateFloat>;
 using GeometryCollectionFloat = std::vector<GeometryCoordinatesFloat>;

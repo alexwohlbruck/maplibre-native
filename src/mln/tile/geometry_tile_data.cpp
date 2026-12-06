@@ -3,6 +3,7 @@
 #include <mln/math/angles.hpp>
 #include <mln/math/clamp.hpp>
 #include <mln/util/instrumentation.hpp>
+#include <mln/util/logging.hpp>
 #include <mln/util/math.hpp>
 
 #ifdef _MSC_VER
@@ -16,6 +17,10 @@
 #pragma warning(pop)
 #endif
 
+#include <algorithm>
+#include <array>
+#include <limits>
+#include <mutex>
 #include <numbers>
 
 using namespace std::numbers;
@@ -299,6 +304,117 @@ const PropertyMap& GeometryTileFeature::getProperties() const {
 const GeometryCollection& GeometryTileFeature::getGeometries() const {
     static const GeometryCollection dummy;
     return dummy;
+}
+
+namespace {
+
+struct CoordinateRange {
+    int32_t min;
+    int32_t max;
+
+    bool contains(int32_t x, int32_t y) const { return x >= min && x <= max && y >= min && y <= max; }
+    GeometryCoordinate clamp(const Point<int32_t>& p) const {
+        return {static_cast<int16_t>(util::clamp(p.x, min, max)), static_cast<int16_t>(util::clamp(p.y, min, max))};
+    }
+};
+
+constexpr CoordinateRange LINE_RANGE{-(1 << 14), (1 << 14) - 1};
+constexpr CoordinateRange INT16_RANGE{std::numeric_limits<int16_t>::min(), std::numeric_limits<int16_t>::max()};
+
+// Liang-Barsky against the line range, with the cut points rounded back onto the integer grid.
+std::optional<std::pair<GeometryCoordinate, GeometryCoordinate>> clipSegment(const Point<int32_t>& a,
+                                                                             const Point<int32_t>& b) {
+    const auto& range = LINE_RANGE;
+    if (range.contains(a.x, a.y) && range.contains(b.x, b.y)) {
+        return std::pair{range.clamp(a), range.clamp(b)};
+    }
+    const double dx = static_cast<double>(b.x) - a.x;
+    const double dy = static_cast<double>(b.y) - a.y;
+    const std::array<std::pair<double, double>, 4> edges{{{-dx, static_cast<double>(a.x) - range.min},
+                                                          {dx, static_cast<double>(range.max) - a.x},
+                                                          {-dy, static_cast<double>(a.y) - range.min},
+                                                          {dy, static_cast<double>(range.max) - a.y}}};
+    double t0 = 0;
+    double t1 = 1;
+    for (const auto& [p, q] : edges) {
+        if (p == 0) {
+            if (q < 0) return std::nullopt;
+            continue;
+        }
+        const double t = q / p;
+        if (p < 0) {
+            t0 = std::max(t0, t);
+        } else {
+            t1 = std::min(t1, t);
+        }
+        if (t0 > t1) return std::nullopt;
+    }
+    const auto at = [&](double t) {
+        if (t == 0) return range.clamp(a);
+        if (t == 1) return range.clamp(b);
+        return range.clamp({static_cast<int32_t>(std::floor(a.x + dx * t + 0.5)),
+                            static_cast<int32_t>(std::floor(a.y + dy * t + 0.5))});
+    };
+    return std::pair{at(t0), at(t1)};
+}
+
+} // namespace
+
+GeometryCollection fitToCoordinateRange(const WideGeometryCollection& geometry, FeatureType type) {
+    GeometryCollection result;
+    if (type == FeatureType::LineString) {
+        for (const auto& line : geometry) {
+            GeometryCoordinates part;
+            for (std::size_t i = 0; i + 1 < line.size(); ++i) {
+                const auto segment = clipSegment(line[i], line[i + 1]);
+                if (!segment) continue;
+                if (part.empty() || part.back() != segment->first) {
+                    if (part.size() > 1) result.push_back(std::move(part));
+                    part = {segment->first};
+                }
+                part.push_back(segment->second);
+            }
+            if (part.size() > 1) result.push_back(std::move(part));
+        }
+        return result;
+    }
+
+    bool clamped = false;
+    for (const auto& ring : geometry) {
+        GeometryCoordinates coordinates;
+        coordinates.reserve(ring.size());
+        for (const auto& p : ring) {
+            clamped |= !INT16_RANGE.contains(p.x, p.y);
+            coordinates.push_back(INT16_RANGE.clamp(p));
+        }
+        result.push_back(std::move(coordinates));
+    }
+    if (clamped) {
+        static std::once_flag warned;
+        std::call_once(warned, [] {
+            Log::Warning(Event::ParseTile, "Geometry exceeds allowed extent, reduce your vector tile buffer size");
+        });
+    }
+    return result;
+}
+
+GeometryCollection fitToCoordinateRange(GeometryCollection&& geometry, FeatureType type) {
+    const bool inRange = type != FeatureType::LineString || std::ranges::all_of(geometry, [](const auto& line) {
+                             return std::ranges::all_of(line,
+                                                        [](const auto& p) { return LINE_RANGE.contains(p.x, p.y); });
+                         });
+    if (inRange) {
+        return std::move(geometry);
+    }
+    WideGeometryCollection wide;
+    for (const auto& line : geometry) {
+        auto& wideLine = wide.emplace_back();
+        wideLine.reserve(line.size());
+        for (const auto& p : line) {
+            wideLine.emplace_back(p.x, p.y);
+        }
+    }
+    return fitToCoordinateRange(wide, type);
 }
 
 GeometryCollectionFloat roundPolygonCorners(GeometryCollection& polygon, double desiredCornerDistance) {

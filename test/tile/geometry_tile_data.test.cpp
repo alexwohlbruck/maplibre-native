@@ -1,6 +1,8 @@
 #include <mln/test/util.hpp>
 #include <mln/tile/geometry_tile_data.hpp>
 
+#include <algorithm>
+
 using namespace mln;
 
 static double _signedArea(const GeometryCoordinates& ring) {
@@ -99,4 +101,52 @@ TEST(GeometryTileData, limitHoles3) {
     // ensure we've kept the two largest interior rings
     ASSERT_EQ(original.at(1), polygon.at(1));
     ASSERT_EQ(original.at(3), polygon.at(2));
+}
+
+namespace {
+
+WideGeometryCollection wide(std::initializer_list<std::vector<Point<int32_t>>> lines) {
+    WideGeometryCollection collection;
+    for (const auto& line : lines) {
+        collection.push_back(line);
+    }
+    return collection;
+}
+
+} // namespace
+
+TEST(GeometryTileData, LinePastTheRangeIsCutNotBent) {
+    const auto lines = fitToCoordinateRange(wide({{{0, 0}, {40000, 0}}}), FeatureType::LineString);
+    ASSERT_EQ(1u, lines.size());
+    EXPECT_EQ((GeometryCoordinates{{0, 0}, {16383, 0}}), lines[0]);
+}
+
+TEST(GeometryTileData, LineLeavingAndReturningSplitsInTwo) {
+    const auto lines = fitToCoordinateRange(wide({{{0, 0}, {20000, 0}, {20000, 100}, {0, 100}}}),
+                                            FeatureType::LineString);
+    ASSERT_EQ(2u, lines.size());
+    EXPECT_EQ((GeometryCoordinates{{0, 0}, {16383, 0}}), lines[0]);
+    EXPECT_EQ((GeometryCoordinates{{16383, 100}, {0, 100}}), lines[1]);
+}
+
+TEST(GeometryTileData, DiagonalCutLandsOnTheRangeCorner) {
+    const auto lines = fitToCoordinateRange(wide({{{0, 0}, {32766, 32766}}}), FeatureType::LineString);
+    ASSERT_EQ(1u, lines.size());
+    EXPECT_EQ((GeometryCoordinates{{0, 0}, {16383, 16383}}), lines[0]);
+}
+
+TEST(GeometryTileData, LineEntirelyOutsideIsDropped) {
+    EXPECT_TRUE(fitToCoordinateRange(wide({{{20000, 0}, {30000, 0}}}), FeatureType::LineString).empty());
+}
+
+TEST(GeometryTileData, LineInRangeIsKept) {
+    GeometryCollection lines{{{0, 0}, {16383, -16384}}};
+    EXPECT_EQ((GeometryCoordinates{{0, 0}, {16383, -16384}}),
+              fitToCoordinateRange(std::move(lines), FeatureType::LineString)[0]);
+}
+
+TEST(GeometryTileData, PolygonPastTheRangeIsClamped) {
+    const auto rings = fitToCoordinateRange(wide({{{0, 0}, {40000, 0}, {40000, 10}, {0, 0}}}), FeatureType::Polygon);
+    ASSERT_EQ(1u, rings.size());
+    EXPECT_EQ((GeometryCoordinates{{0, 0}, {32767, 0}, {32767, 10}, {0, 0}}), rings[0]);
 }
