@@ -2,6 +2,7 @@
 
 #include <mln/style/layer.hpp>
 #include <mln/style/types.hpp>
+#include <mln/style/layer_metadata.hpp>
 #include <mln/style/filter.hpp>
 
 #include <rapidjson/writer.h>
@@ -83,6 +84,7 @@ public:
     float minZoom = -std::numeric_limits<float>::infinity();
     float maxZoom = std::numeric_limits<float>::infinity();
     VisibilityType visibility = VisibilityType::Visible;
+    LayerMetadata metadata;
 
 protected:
     Impl(const Impl&) = default;

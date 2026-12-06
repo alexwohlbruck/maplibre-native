@@ -387,6 +387,7 @@ list(APPEND INCLUDE_FILES
     ${PROJECT_SOURCE_DIR}/include/mln/style/image.hpp
     ${PROJECT_SOURCE_DIR}/include/mln/style/layer_properties.hpp
     ${PROJECT_SOURCE_DIR}/include/mln/style/layer.hpp
+    ${PROJECT_SOURCE_DIR}/include/mln/style/layer_metadata.hpp
     ${PROJECT_SOURCE_DIR}/include/mln/style/layers/background_layer.hpp
     ${PROJECT_SOURCE_DIR}/include/mln/style/layers/circle_layer.hpp
     ${PROJECT_SOURCE_DIR}/include/mln/style/layers/custom_layer_host.hpp

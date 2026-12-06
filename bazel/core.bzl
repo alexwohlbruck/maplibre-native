@@ -803,6 +803,7 @@ MLN_CORE_HEADERS = [
     "include/mln/style/filter.hpp",
     "include/mln/style/image.hpp",
     "include/mln/style/layer.hpp",
+    "include/mln/style/layer_metadata.hpp",
     "include/mln/style/layer_properties.hpp",
     "include/mln/style/layers/custom_layer.hpp",
     "include/mln/style/layers/custom_layer_host.hpp",

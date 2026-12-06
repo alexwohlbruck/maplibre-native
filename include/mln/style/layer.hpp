@@ -1,6 +1,7 @@
 #pragma once
 
 #include <mln/style/conversion.hpp>
+#include <mln/style/layer_metadata.hpp>
 #include <mln/style/style_property.hpp>
 #include <mln/style/types.hpp>
 #include <mln/util/feature.hpp>
@@ -148,6 +149,10 @@ public:
     void setMinZoom(float);
     void setMaxZoom(float);
 
+    // Parchment's `metadata` keys; set from JSON with setProperty("metadata", ...)
+    const LayerMetadata& getMetadata() const;
+    void setMetadata(const LayerMetadata&);
+
     // Dynamic properties
     enum class PropertyScope {
         Paint,
@@ -189,6 +194,7 @@ private:
     std::optional<conversion::Error> setVisibility(const conversion::Convertible& value);
     std::optional<conversion::Error> setMinZoom(const conversion::Convertible& value);
     std::optional<conversion::Error> setMaxZoom(const conversion::Convertible& value);
+    std::optional<conversion::Error> setMetadata(const conversion::Convertible& value);
 
 protected:
     virtual Mutable<Impl> mutableBaseImpl() const = 0;

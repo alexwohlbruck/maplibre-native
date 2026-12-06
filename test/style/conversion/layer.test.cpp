@@ -163,3 +163,22 @@ TEST(StyleConversion, SetGenericProperties) {
     layer->setProperty("maxzoom", Convertible(&newMaxZoom));
     EXPECT_EQ(22.0f, layer->getMaxZoom());
 }
+
+TEST(StyleConversion, ParchmentLayerMetadata) {
+    const auto metadata = [](const std::string& json) {
+        auto layer = parseLayer(R"({"type": "line", "id": "line", "source": "s", "metadata": )" + json + "}");
+        EXPECT_TRUE(layer);
+        return layer ? layer->getMetadata() : LayerMetadata{};
+    };
+
+    EXPECT_EQ(LayerMetadata{}, metadata("{}"));
+    EXPECT_EQ(LayerMetadata{}, metadata(R"({"parchment:decal": 0, "parchment:tile-fade": "300", "other": 1})"));
+    EXPECT_TRUE(metadata(R"({"parchment:decal": true})").decal);
+    EXPECT_TRUE(metadata(R"({"parchment:decal": "yes"})").decal);
+    EXPECT_FALSE(metadata(R"({"parchment:decal": ""})").decal);
+    EXPECT_FALSE(metadata(R"({"parchment:horizon-fade": false})").horizonFade);
+    EXPECT_TRUE(metadata(R"({"parchment:horizon-fade": 0})").horizonFade);
+    EXPECT_TRUE(metadata(R"({"parchment:horizon-fade": null})").horizonFade);
+    EXPECT_EQ(300.0, metadata(R"({"parchment:tile-fade": 300})").tileFadeDuration);
+    EXPECT_EQ(0.0, metadata(R"({"parchment:tile-fade": -5})").tileFadeDuration);
+}

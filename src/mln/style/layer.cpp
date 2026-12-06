@@ -12,6 +12,8 @@
 #include <mln/util/enum.hpp>
 #include <mln/util/logging.hpp>
 
+#include <cmath>
+
 namespace mln {
 namespace style {
 
@@ -152,6 +154,18 @@ void Layer::setMaxZoom(float maxZoom) {
     observer->onLayerChanged(*this);
 }
 
+const LayerMetadata& Layer::getMetadata() const {
+    return baseImpl->metadata;
+}
+
+void Layer::setMetadata(const LayerMetadata& metadata) {
+    if (getMetadata() == metadata) return;
+    auto impl_ = mutableBaseImpl();
+    impl_->metadata = metadata;
+    baseImpl = std::move(impl_);
+    observer->onLayerChanged(*this);
+}
+
 Value Layer::serialize() const {
     mapbox::base::ValueObject result;
     result.emplace(std::make_pair("id", getID()));
@@ -214,6 +228,7 @@ std::optional<conversion::Error> Layer::setProperty(const std::string& name,
     std::optional<Error> error = setPropertyInternal(name, value);
     if (!error) return error; // Successfully set by the derived class implementation.
     if (name == "visibility") return setVisibility(value);
+    if (name == "metadata") return setMetadata(value);
     if (name == "minzoom") {
         if (auto zoom = convert<float>(value, *error)) {
             setMinZoom(*zoom);
@@ -255,6 +270,39 @@ std::optional<conversion::Error> Layer::setProperty(const std::string& name,
         }
     }
     return error;
+}
+
+namespace {
+
+// JavaScript's `!!value`, as the web fork reads `parchment:decal`
+bool isTruthy(const conversion::Convertible& value) {
+    using namespace conversion;
+    if (isUndefined(value)) return false;
+    if (auto boolean = toBool(value)) return *boolean;
+    if (auto number = toNumber(value)) return *number != 0 && !std::isnan(*number);
+    if (auto string = toString(value)) return !string->empty();
+    return isArray(value) || isObject(value);
+}
+
+} // namespace
+
+std::optional<conversion::Error> Layer::setMetadata(const conversion::Convertible& value) {
+    using namespace conversion;
+    LayerMetadata metadata;
+    if (isObject(value)) {
+        if (auto decal = objectMember(value, "parchment:decal")) {
+            metadata.decal = isTruthy(*decal);
+        }
+        if (auto horizonFade = objectMember(value, "parchment:horizon-fade")) {
+            metadata.horizonFade = toBool(*horizonFade) != std::optional<bool>(false);
+        }
+        if (auto tileFade = objectMember(value, "parchment:tile-fade")) {
+            const auto duration = toNumber(*tileFade);
+            metadata.tileFadeDuration = duration && *duration > 0 ? *duration : 0;
+        }
+    }
+    setMetadata(metadata);
+    return std::nullopt;
 }
 
 std::optional<conversion::Error> Layer::setVisibility(const conversion::Convertible& value) {
