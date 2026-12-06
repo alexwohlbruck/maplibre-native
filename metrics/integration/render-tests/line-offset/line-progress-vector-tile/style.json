@@ -1,0 +1,43 @@
+{
+  "version": 8,
+  "metadata": {
+    "test": {
+      "description": "A line-progress line-offset on a vector tile without clip tags eases over each line as the tile holds it.",
+      "height": 256
+    }
+  },
+  "center": [13.418056, 52.499167],
+  "zoom": 14,
+  "sources": {
+    "maplibre": {
+      "type": "vector",
+      "maxzoom": 14,
+      "tiles": ["local://tiles/{z}-{x}-{y}.mvt"]
+    }
+  },
+  "layers": [
+    {
+      "id": "background",
+      "type": "background",
+      "paint": {"background-color": "white"}
+    },
+    {
+      "id": "road",
+      "type": "line",
+      "source": "maplibre",
+      "source-layer": "road",
+      "paint": {"line-width": 1, "line-color": "#bbb"}
+    },
+    {
+      "id": "road-offset",
+      "type": "line",
+      "source": "maplibre",
+      "source-layer": "road",
+      "paint": {
+        "line-width": 1.5,
+        "line-color": "#e00",
+        "line-offset": ["interpolate", ["linear"], ["line-progress"], 0, -6, 1, 6]
+      }
+    }
+  ]
+}

@@ -27,6 +27,9 @@ public:
         Layer::Impl::collectLayoutGlobalStateRefs(refs);
     }
 
+    /// The `line-offset` expression when it reads `line-progress`, so the offset has to be evaluated per vertex.
+    const PropertyExpression<float>* variableOffset() const;
+
     LineLayoutProperties::Unevaluated layout;
     LinePaintProperties::Transitionable paint;
 

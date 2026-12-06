@@ -484,6 +484,9 @@ enum {
 enum {
     idLinePosNormalVertexAttribute,
     idLineDataVertexAttribute,
+    idLineOffsetNormalVertexAttribute,
+    idLineVariableOffsetVertexAttribute,
+    idLineOffsetDistanceVertexAttribute,
 
     // Data driven
     idLineColorVertexAttribute,

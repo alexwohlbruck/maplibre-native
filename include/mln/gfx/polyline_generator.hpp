@@ -27,6 +27,9 @@ public:
     // Scale line distance from tile units to [0, 2^15).
     double scaleToMaxLineDistance(double tileDistance) const;
 
+    // Progress along the whole original line, 0 to 1, at a distance into the part the tile holds.
+    double progress(double tileDistance) const;
+
 private:
     double clipStart;
     double clipEnd;
@@ -42,6 +45,8 @@ struct PolylineGeneratorOptions {
     float roundLimit{1.f};
     uint32_t overscaling{1};
     std::optional<PolylineGeneratorDistances> clipDistances;
+    // Called once per vertex, in order, with its progress along the line when clipDistances is set, or 0.
+    std::function<void(double progress)> vertexProgress;
 };
 
 template <class PolylineLayoutVertex, class PolylineSegment>
@@ -49,8 +54,9 @@ class PolylineGenerator {
 public:
     using Vertices = gfx::VertexVector<PolylineLayoutVertex>;
     using Segments = std::vector<PolylineSegment>;
+    // `o` is the vector `line-offset` moves the vertex along.
     using LayoutVertexFunc = std::function<PolylineLayoutVertex(
-        Point<int16_t> p, Point<double> e, bool round, bool up, int8_t dir, int32_t linesofar /*= 0*/)>;
+        Point<int16_t> p, Point<double> e, Point<double> o, bool round, bool up, int8_t dir, int32_t linesofar)>;
     using CreateSegmentFunc = std::function<PolylineSegment(std::size_t vertexOffset, std::size_t indexOffset)>;
     using GetSegmentFunc = std::function<mln::SegmentBase&(PolylineSegment& segment)>;
     using Indexes = gfx::IndexVector<gfx::Triangles>;
@@ -77,14 +83,18 @@ private:
                           bool round,
                           std::size_t startVertex,
                           std::vector<TriangleElement>& triangleStore,
-                          std::optional<PolylineGeneratorDistances> lineDistances);
+                          const PolylineGeneratorOptions& options,
+                          const Point<double>& offsetNormal,
+                          double offsetFallback = 0);
     void addPieSliceVertex(const GeometryCoordinate& currentVertex,
                            double distance,
                            const Point<double>& extrude,
+                           const Point<double>& offsetNormal,
                            bool lineTurnsLeft,
                            std::size_t startVertex,
                            std::vector<TriangleElement>& triangleStore,
-                           std::optional<PolylineGeneratorDistances> lineDistances);
+                           const PolylineGeneratorOptions& options);
+    void reportProgress(double distance, const PolylineGeneratorOptions& options) const;
 
 private:
     Vertices& vertices;

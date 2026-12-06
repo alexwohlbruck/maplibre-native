@@ -22,6 +22,7 @@ struct ShaderSource<BuiltIn::LineGradientShader, gfx::Backend::Type::OpenGL> {
 
 layout (location = 0) in vec2 a_pos_normal;
 layout (location = 1) in vec4 a_data;
+layout (location = 2) in vec2 a_offset_normal;
 
 layout (std140) uniform GlobalPaintParamsUBO {
     highp vec2 u_pattern_atlas_texsize;
@@ -66,21 +67,21 @@ out float v_gamma_scale;
 out highp float v_lineprogress;
 
 #ifndef HAS_UNIFORM_u_blur
-layout (location = 2) in lowp vec2 a_blur;
+layout (location = 3) in lowp vec2 a_blur;
 out lowp float blur;
 #endif
 #ifndef HAS_UNIFORM_u_opacity
-layout (location = 3) in lowp vec2 a_opacity;
+layout (location = 4) in lowp vec2 a_opacity;
 out lowp float opacity;
 #endif
 #ifndef HAS_UNIFORM_u_gapwidth
-layout (location = 4) in mediump vec2 a_gapwidth;
+layout (location = 5) in mediump vec2 a_gapwidth;
 #endif
 #ifndef HAS_UNIFORM_u_offset
-layout (location = 5) in lowp vec2 a_offset;
+layout (location = 6) in lowp vec2 a_offset;
 #endif
 #ifndef HAS_UNIFORM_u_width
-layout (location = 6) in mediump vec2 a_width;
+layout (location = 7) in mediump vec2 a_width;
 #endif
 
 void main() {
@@ -115,7 +116,6 @@ mediump float width = u_width;
     float ANTIALIASING = 1.0 / DEVICE_PIXEL_RATIO / 2.0;
 
     vec2 a_extrude = a_data.xy - 128.0;
-    float a_direction = mod(a_data.z, 4.0) - 1.0;
 
     v_lineprogress = (floor(a_data.z / 4.0) + a_data.w * 64.0) * 2.0 / MAX_LINE_DISTANCE;
 
@@ -142,12 +142,9 @@ mediump float width = u_width;
     mediump vec2 dist = outset * a_extrude * scale;
 
     // Calculate the offset when drawing a line that is to the side of the actual line.
-    // We do this by creating a vector that points towards the extrude, but rotate
-    // it when we're drawing round end points (a_direction = -1 or 1) since their
-    // extrude vector points in another direction.
-    mediump float u = 0.5 * a_direction;
-    mediump float t = 1.0 - abs(u);
-    mediump vec2 offset2 = offset * a_extrude * scale * normal.y * mat2(t, -u, u, t);
+    // a_offset_normal is where the corner of the offset line belongs: the extrude normal for a plain vertex,
+    // the miter vector of the join for every vertex of a join.
+    mediump vec2 offset2 = offset * a_offset_normal * scale * normal.y;
 
     vec4 projected_extrude = u_matrix * vec4(dist / u_ratio, 0.0, 0.0);
     gl_Position = u_matrix * vec4(pos + offset2 / u_ratio, 0.0, 1.0) + projected_extrude;

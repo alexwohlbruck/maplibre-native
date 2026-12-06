@@ -19,15 +19,33 @@ LineBucket::LineBucket(LineBucket::PossiblyEvaluatedLayoutProperties layout_,
     : layout(std::move(layout_)),
       zoom(zoom_),
       overscaling(overscaling_) {
+    bool dashesOffsetLine = false;
     for (const auto& pair : layerPaintProperties) {
         paintPropertyBinders.emplace(std::piecewise_construct,
                                      std::forward_as_tuple(pair.first),
                                      std::forward_as_tuple(getEvaluated<LineLayerProperties>(pair.second), zoom));
+
+        const auto& layerImpl = static_cast<const LineLayerProperties&>(*pair.second).layerImpl();
+        if (const auto* offset = layerImpl.variableOffset(); offset && !variableOffset) {
+            variableOffset = *offset;
+        }
+        const auto& offset = layerImpl.paint.get<LineOffset>().value;
+        dashesOffsetLine |= !layerImpl.paint.get<LineDasharray>().value.isUndefined() && !offset.isUndefined() &&
+                            !(offset.isConstant() && offset.asConstant() == 0);
+    }
+
+    if (variableOffset) {
+        sharedExtVertices = std::make_shared<gfx::VertexVector<LineExtLayoutVertex>>();
+    }
+    if (dashesOffsetLine) {
+        sharedOffsetDistances = std::make_shared<gfx::VertexVector<LineOffsetDistanceVertex>>();
     }
 }
 
 LineBucket::~LineBucket() {
     sharedVertices->release();
+    if (sharedExtVertices) sharedExtVertices->release();
+    if (sharedOffsetDistances) sharedOffsetDistances->release();
 }
 
 void LineBucket::addFeature(const GeometryTileFeature& feature,
@@ -114,6 +132,14 @@ void LineBucket::addGeometry(const GeometryCoordinates& coordinates,
         return;
     }
 
+    const auto lineLength = [&] {
+        double length = 0.0;
+        for (std::size_t i = first; i < len - 1; ++i) {
+            length += util::dist<double>(coordinates[i], coordinates[i + 1]);
+        }
+        return length;
+    };
+
     const auto clip_start = feature.getValue("mapbox_clip_start");
     if (clip_start) {
         const auto clip_end = feature.getValue("mapbox_clip_end");
@@ -121,14 +147,21 @@ void LineBucket::addGeometry(const GeometryCoordinates& coordinates,
             const auto startValue = numericValue<double>(*clip_start);
             const auto endValue = numericValue<double>(*clip_end);
             if (startValue && endValue && *startValue < *endValue) {
-                double total_length = 0.0;
-                for (std::size_t i = first; i < len - 1; ++i) {
-                    total_length += util::dist<double>(coordinates[i], coordinates[i + 1]);
-                }
-
-                options.clipDistances = gfx::PolylineGeneratorDistances{*startValue, *endValue, total_length};
+                options.clipDistances = gfx::PolylineGeneratorDistances{*startValue, *endValue, lineLength()};
             }
         }
+    }
+
+    // A line without clip tags eases its offset over the part the tile holds, which is the whole line when the tiler
+    // ships it whole into every tile it touches.
+    if (variableOffset && !options.clipDistances) {
+        options.clipDistances = gfx::PolylineGeneratorDistances{0.0, 1.0, lineLength()};
+    }
+
+    if (sharedExtVertices) {
+        options.vertexProgress = [&](double progress) {
+            sharedExtVertices->emplace_back(LineExtLayoutVertex{{{variableOffsetAt(feature, canonical, progress)}}});
+        };
     }
 
     options.joinType = layout.evaluate<LineJoin>(zoom, feature, canonical);
@@ -138,7 +171,56 @@ void LineBucket::addGeometry(const GeometryCoordinates& coordinates,
     options.roundLimit = layout.get<LineRoundLimit>();
     options.overscaling = overscaling;
 
+    const std::size_t startVertex = vertices.elements();
     generator.generate(coordinates, options);
+    assert(!sharedExtVertices || sharedExtVertices->elements() == vertices.elements());
+
+    if (sharedOffsetDistances) {
+        addOffsetDistances(startVertex, options.clipDistances);
+    }
+}
+
+float LineBucket::variableOffsetAt(const GeometryTileFeature& feature,
+                                   const CanonicalTileID& canonical,
+                                   double progress) {
+    // Both halves of a vertex, and every vertex of a round join, share one progress.
+    if (offsetFeature != &feature || offsetProgress != progress) {
+        offsetFeature = &feature;
+        offsetProgress = progress;
+        const float value = variableOffset->evaluate(
+            expression::EvaluationContext(zoom, &feature, progress).withCanonicalTileID(&canonical),
+            LineOffset::defaultValue());
+        offsetValue = std::isnan(value) ? 0.0f : value;
+    }
+    return offsetValue;
+}
+
+void LineBucket::addOffsetDistances(std::size_t startVertex,
+                                    const std::optional<gfx::PolylineGeneratorDistances>& clips) {
+    // Between two vertices of one segment the offset line is longer than the segment by the offset times how much
+    // further its offset vector reaches along the segment. The vertices of a join share a position and add nothing.
+    const double linesofarPerDistance = clips ? clips->scaleToMaxLineDistance(1.0) - clips->scaleToMaxLineDistance(0.0)
+                                              : 1.0;
+    double offsetDistance = 0;
+    Point<double> position;
+    Point<double> offset;
+    for (std::size_t i = startVertex; i < vertices.elements(); ++i) {
+        const auto& vertex = vertices.at(i);
+        const Point<double> nextPosition(vertex.a1[0] >> 1, vertex.a1[1] >> 1);
+        const double side = (vertex.a1[1] & 1) ? -1.0 : 1.0;
+        const Point<double> nextOffset = Point<double>(vertex.a3[0], vertex.a3[1]) * (side / extrudeScale);
+
+        const Point<double> delta = nextPosition - position;
+        if (i > startVertex && (delta.x != 0 || delta.y != 0)) {
+            const Point<double> reach = nextOffset - offset;
+            offsetDistance += (reach.x * delta.x + reach.y * delta.y) / util::mag(delta);
+        }
+        sharedOffsetDistances->emplace_back(
+            LineOffsetDistanceVertex{{{static_cast<float>(offsetDistance * linesofarPerDistance)}}});
+
+        position = nextPosition;
+        offset = nextOffset;
+    }
 }
 
 void LineBucket::upload([[maybe_unused]] gfx::UploadPass& uploadPass) {
@@ -149,6 +231,8 @@ void LineBucket::upload([[maybe_unused]] gfx::UploadPass& uploadPass) {
         return;
     }
     sharedVertices->release();
+    if (sharedExtVertices) sharedExtVertices->release();
+    if (sharedOffsetDistances) sharedOffsetDistances->release();
     sharedTriangles->release();
     for (auto& pair : paintPropertyBinders) {
         pair.second.release();

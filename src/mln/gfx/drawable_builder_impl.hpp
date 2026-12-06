@@ -31,6 +31,8 @@ public:
     struct LineLayoutVertex {
         std::array<int16_t, 2> a1;
         std::array<uint8_t, 4> a2;
+        std::array<int8_t, 2> a3;
+        std::array<int8_t, 2> pad;
     };
 
 public:
@@ -94,7 +96,7 @@ public:
 
 private:
     LineLayoutVertex layoutVertex(
-        Point<int16_t> p, Point<double> e, bool round, bool up, int8_t dir, int32_t linesofar = 0);
+        Point<int16_t> p, Point<double> e, Point<double> o, bool round, bool up, int8_t dir, int32_t linesofar = 0);
 
     Mode mode{Mode::Custom};
 };
