@@ -93,6 +93,7 @@ public:
     double getPitch() const;
     double getRoll() const;
     double getFieldOfView() const;
+    void setFieldOfView(double radians);
 
     // Clip distances
     void setNearFarZ(const std::optional<NearFarZ>&);

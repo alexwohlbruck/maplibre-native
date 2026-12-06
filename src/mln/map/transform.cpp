@@ -545,6 +545,10 @@ double Transform::getFieldOfView() const {
     return state.getFieldOfView();
 }
 
+void Transform::setFieldOfView(double radians) {
+    state.setFieldOfView(util::clamp(radians, state.getMinFieldOfView(), state.getMaxFieldOfView()));
+}
+
 void Transform::setNearFarZ(const std::optional<NearFarZ>& nearFarZ) {
     state.setNearFarZ(nearFarZ);
 }

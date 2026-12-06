@@ -1444,6 +1444,37 @@ TEST(Transform, FieldOfViewMovesTheCamera) {
     EXPECT_NEAR(transform.getState().getCameraToCenterDistance(), 1200, 1e-3);
 }
 
+TEST(Transform, FieldOfViewLeavesARunningEaseAlone) {
+    Transform transform;
+    transform.resize({1000, 800});
+    transform.jumpTo(CameraOptions().withCenter(LatLng{40.7, -74.0}).withZoom(15).withFov(0.5));
+
+    transform.easeTo(CameraOptions().withPitch(30), AnimationOptions(Milliseconds(1000)));
+    const auto start = transform.getTransitionStart();
+    transform.updateTransitions(start + Milliseconds(250));
+    const double quarterPitch = transform.getPitch();
+    EXPECT_GT(quarterPitch, 0);
+
+    transform.setFieldOfView(util::DEFAULT_FOV);
+    EXPECT_TRUE(transform.inTransition());
+    EXPECT_EQ(transform.getTransitionStart(), start);
+    EXPECT_EQ(transform.getTransitionDuration(), Milliseconds(1000));
+    EXPECT_NEAR(transform.getFieldOfView(), util::DEFAULT_FOV, 1e-7);
+
+    transform.updateTransitions(start + Milliseconds(500));
+    EXPECT_TRUE(transform.inTransition());
+    EXPECT_GT(transform.getPitch(), quarterPitch);
+    EXPECT_LT(transform.getPitch(), util::deg2rad(30));
+
+    transform.updateTransitions(start + Milliseconds(1000));
+    EXPECT_FALSE(transform.inTransition());
+    EXPECT_NEAR(transform.getPitch(), util::deg2rad(30), 1e-9);
+    EXPECT_NEAR(transform.getFieldOfView(), util::DEFAULT_FOV, 1e-7);
+
+    transform.setFieldOfView(util::deg2rad(200));
+    EXPECT_NEAR(transform.getFieldOfView(), util::deg2rad(150), 1e-7);
+}
+
 TEST(Transform, NearFarZ) {
     Transform transform;
     transform.resize({1000, 800});

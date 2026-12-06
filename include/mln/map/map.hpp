@@ -114,6 +114,10 @@ public:
     EdgeInsets getFrustumOffset();
     MapOptions getMapOptions() const;
 
+    /// Vertical field of view in degrees, clamped to the transform's range. Sets the state in
+    /// place, leaving any running camera transition untouched; NaN is ignored.
+    void setFieldOfView(double degrees);
+
     // Projection Mode
     void setProjectionMode(const ProjectionMode&);
     ProjectionMode getProjectionMode() const;

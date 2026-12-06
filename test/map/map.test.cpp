@@ -596,6 +596,21 @@ TEST(Map, ProjectionMode) {
     EXPECT_EQ(*options.ySkew, 0.0);
 }
 
+TEST(Map, FieldOfView) {
+    MapTest<> test;
+    test.map.jumpTo(CameraOptions().withZoom(10));
+
+    test.map.setFieldOfView(0.5);
+    EXPECT_NEAR(*test.map.getCameraOptions().fov, 0.5, 1e-9);
+    EXPECT_NEAR(*test.map.getCameraOptions().zoom, 10, 1e-9);
+
+    test.map.setFieldOfView(std::nan(""));
+    EXPECT_NEAR(*test.map.getCameraOptions().fov, 0.5, 1e-9);
+
+    test.map.jumpTo(CameraOptions().withFov(60));
+    EXPECT_NEAR(*test.map.getCameraOptions().fov, 60, 1e-9);
+}
+
 TEST(Map, NearFarZ) {
     MapTest<> test;
     EXPECT_FALSE(test.map.getNearFarZ());

@@ -441,6 +441,15 @@ ProjectionMode Map::getProjectionMode() const {
     return impl->transform.getProjectionMode();
 }
 
+void Map::setFieldOfView(double degrees) {
+    if (std::isnan(degrees)) {
+        Log::Warning(Event::General, "setFieldOfView needs a number; no changes made.");
+        return;
+    }
+    impl->transform.setFieldOfView(util::deg2rad(degrees));
+    impl->onUpdate();
+}
+
 void Map::setNearFarZ(const std::optional<NearFarZ>& nearFarZ) {
     if (nearFarZ && !(nearFarZ->nearZ > 0 && nearFarZ->farZ > nearFarZ->nearZ && std::isfinite(nearFarZ->farZ))) {
         Log::Warning(Event::General, "setNearFarZ needs 0 < nearZ < farZ, both finite; no changes made.");
