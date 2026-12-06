@@ -220,6 +220,10 @@ void RenderTunnelLayer::update(gfx::ShaderRegistry& shaders,
         bore = buffersOf(built.mesh.bore);
         buildDrawables(shaders, context);
         exposedKey.reset();
+    } else if (layerGroup->empty() && walls.count) {
+        // Drawables taken away from outside (the Android emulator's mitigation clears them every frame)
+        buildDrawables(shaders, context);
+        exposedKey.reset();
     }
 
     // Where the terrain could not take the carving, the floor shows instead of the ground blurred over it

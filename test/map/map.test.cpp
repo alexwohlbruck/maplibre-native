@@ -940,6 +940,44 @@ TEST(Map, TunnelsCarveTheirCutsFromStreetZoom) {
     EXPECT_EQ(0u, carver.size()) << "below street zoom, the ground is as it was";
 }
 
+// The Android emulator's mitigation clears every layer's drawables before each frame
+TEST(Map, TunnelsRedrawAfterTheirDrawablesAreCleared) {
+    MapTest<> test;
+    const std::string dem = uniformDEMTile(512, 10);
+    const std::string cuts = util::read_file("metrics/integration/tiles/tunnels/14-2620-6332.mvt");
+    test.fileSource->tileResponse = [&](const Resource& resource) {
+        Response response;
+        if (resource.url.ends_with(".png")) {
+            response.data = std::make_shared<std::string>(dem);
+        } else if (resource.url == "http://example.com/cuts/14/2620/6332") {
+            response.data = std::make_shared<std::string>(cuts);
+        } else {
+            response.noContent = true;
+        }
+        return response;
+    };
+    test.map.getStyle().loadJSON(R"STYLE({
+      "version": 8,
+      "sources": {
+        "dem": {"type": "raster-dem", "tiles": ["http://example.com/{z}-{x}-{y}.png"], "encoding": "terrarium",
+                "tileSize": 512, "maxzoom": 15}
+      },
+      "terrain": {"source": "dem"},
+      "layers": [{"id": "background", "type": "background", "paint": {"background-color": "#ffffff"}}]
+    })STYLE");
+    test.map.setTunnels(TunnelOptions{.tunnelCutsURL = "http://example.com/cuts/{z}/{x}/{y}"});
+    test.map.jumpTo(
+        CameraOptions().withCenter(LatLng{37.779398571318765, -122.420654296875}).withZoom(18).withPitch(45));
+    test.frontend.render(test.map);
+    const auto drawn = test.frontend.render(test.map).image;
+
+    test.frontend.getRenderer()->enableAndroidEmulatorGoldfishMitigation(true);
+    test.frontend.render(test.map);
+    const auto redrawn = test.frontend.render(test.map).image;
+    ASSERT_EQ(drawn.bytes(), redrawn.bytes());
+    EXPECT_EQ(0, std::memcmp(drawn.data.get(), redrawn.data.get(), drawn.bytes())) << "the tunnels are drawn again";
+}
+
 TEST(Map, TunnelsFollowTheTerrainAndMuteTheFlatTunnels) {
     MapTest<> test;
     const std::string terrain = R"("terrain": {"source": "dem"},)";

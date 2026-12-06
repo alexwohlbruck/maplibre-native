@@ -1266,13 +1266,11 @@ void RenderOrchestrator::updateLayers(gfx::ShaderRegistry& shaders,
     for (const auto& item : items) {
         auto& renderLayer = item.layer.get();
         const auto& layerId = renderLayer.getId();
-#if MLN_RENDER_BACKEND_OPENGL
         // Android Emulator: Goldfish is *very* broken. This will prevent a crash
         // inside the GL translation layer at the cost of emulator performance.
         if (androidGoldfishMitigationEnabled) {
             renderLayer.removeAllDrawables();
         }
-#endif
         try {
             renderLayer.update(shaders, context, state, updateParameters, paintParameters, renderTree, changes);
         } catch (...) {

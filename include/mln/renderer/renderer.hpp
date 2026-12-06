@@ -124,9 +124,8 @@ public:
     void reduceMemoryUse();
     void clearData();
 
-#if MLN_RENDER_BACKEND_OPENGL
+    /// Rebuild every layer's drawables each frame, as the Android emulator's GL translation needs; on any backend
     void enableAndroidEmulatorGoldfishMitigation(bool enable);
-#endif
 
 private:
     class Impl;
