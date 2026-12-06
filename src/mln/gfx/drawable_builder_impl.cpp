@@ -46,7 +46,8 @@ DrawableBuilder::Impl::LineLayoutVertex DrawableBuilder::Impl::layoutVertex(
                 // linesofar.
                 static_cast<uint8_t>(((dir == 0 ? 0 : (dir < 0 ? -1 : 1)) + 1) | ((linesofar & 0x3F) << 2)),
                 static_cast<uint8_t>(linesofar >> 6)}},
-        .a3 = {{static_cast<int8_t>(::round(extrudeScale * o.x)), static_cast<int8_t>(::round(extrudeScale * o.y))}}};
+        .a3 = {{static_cast<int8_t>(::round(extrudeScale * o.x)), static_cast<int8_t>(::round(extrudeScale * o.y))}},
+        .pad = {}};
 }
 
 void DrawableBuilder::Impl::addPolyline(gfx::DrawableBuilder& builder,
