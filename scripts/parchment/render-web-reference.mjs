@@ -1,12 +1,18 @@
 #!/usr/bin/env node
 // Renders render tests with the web fork, in headless Chromium, and writes each test's expected.png.
 //
-//   node scripts/parchment/render-web-reference.mjs metrics/integration/render-tests/<group>/<test> [...]
+//   node scripts/parchment/render-web-reference.mjs [--bundle hooks.ts] metrics/integration/render-tests/<group>/<test> [...]
 //
 // The web fork is the copy Parchment's web app installs (`PARCHMENT_WEB`, default ../parchment/web), with its
 // Playwright. `local://` URLs are served from the flat fixtures in metrics/integration. Supports the test metadata
-// `width`, `height`, `pixelRatio` and `centerClampedToGround`; operations are not run.
+// `width`, `height`, `pixelRatio` and `centerClampedToGround`. Operations are run only with `--bundle`: a module of
+// the web app's own code (bundled with bun, `maplibre-gl` left to the page's) that may export `style(spec)` to
+// rewrite the style, `attach(map, maplibregl)` before it loads, `operation(map, op)` returning whether it ran an
+// operation, and `settled(map)`. `["wait"]` and the end of the operations wait for the map to be idle and
+// `settled` to hold twice running, so the web's timers have fired (scripts/parchment/reference/).
+import { execFileSync } from 'node:child_process'
 import fs from 'node:fs'
+import os from 'node:os'
 import path from 'node:path'
 import { fileURLToPath } from 'node:url'
 
@@ -20,22 +26,50 @@ const origin = 'http://ref.local'
 const mime = { '.mjs': 'text/javascript', '.js': 'text/javascript', '.json': 'application/json', '.png': 'image/png',
   '.pbf': 'application/x-protobuf', '.mvt': 'application/x-protobuf', '.webp': 'image/webp' }
 
-const page = (style, test) => `<!doctype html><html><head><style>html,body{margin:0}</style></head><body>
+const args = process.argv.slice(2)
+const bundleAt = args.indexOf('--bundle')
+let bundle = null
+if (bundleAt >= 0) {
+  bundle = path.join(fs.mkdtempSync(path.join(os.tmpdir(), 'web-reference-')), 'bundle.js')
+  execFileSync('bun', ['build', path.resolve(args[bundleAt + 1]), '--outfile', bundle, '--format', 'esm', '--target', 'browser', '--external', 'maplibre-gl'], { cwd: web, stdio: 'inherit' })
+  args.splice(bundleAt, 2)
+}
+
+const page = (style, test) => `<!doctype html><html><head><style>html,body{margin:0}</style>
+<script type=importmap>{ "imports": { "maplibre-gl": "/maplibre/maplibre-gl.mjs" } }</script></head><body>
 <div id=map style="width:${test.width}px;height:${test.height}px"></div>
 <script type=module>
 import * as maplibregl from '/maplibre/maplibre-gl.mjs'
-const map = new maplibregl.Map({ container: 'map', style: ${JSON.stringify(style)}, interactive: false,
-  attributionControl: false, fadeDuration: 0, pixelRatio: ${test.pixelRatio ?? 1}, canvasContextAttributes: { preserveDrawingBuffer: true },
-  centerClampedToGround: ${test.centerClampedToGround ?? true} })
+const hooks = ${bundle ? "await import('/bundle.js')" : '{}'}
+const map = new maplibregl.Map({ container: 'map', style: hooks.style ? hooks.style(${JSON.stringify(style)}) : ${JSON.stringify(style)},
+  interactive: false, attributionControl: false, fadeDuration: 0, pixelRatio: ${test.pixelRatio ?? 1},
+  canvasContextAttributes: { preserveDrawingBuffer: true }, centerClampedToGround: ${test.centerClampedToGround ?? true} })
 map.on('error', e => console.log('maperror', e.error?.message))
-map.once('idle', () => requestAnimationFrame(() => requestAnimationFrame(() => {
-  window.__png = map.getCanvas().toDataURL('image/png')
-})))
+hooks.attach?.(map, maplibregl)
+const idle = () => new Promise(r => map.once('idle', r))
+const frames = n => new Promise(r => { const step = () => (n-- <= 0 ? r() : requestAnimationFrame(step)); step() })
+const settle = async () => {
+  for (let i = 0, held = 0; i < 200 && held < 2; i++) {
+    map.triggerRepaint()
+    await idle()
+    await frames(3)
+    held = (hooks.settled ? hooks.settled(map) : map.loaded()) ? held + 1 : 0
+  }
+}
+await new Promise(r => (map.loaded() ? r() : map.once('load', r)))
+if (hooks.operation) {
+  for (const op of ${JSON.stringify(test.operations ?? [])}) {
+    if (op[0] === 'wait') await settle()
+    else if (!hooks.operation(map, op)) console.log('unknown operation', op[0])
+  }
+}
+await settle()
+window.__png = map.getCanvas().toDataURL('image/png')
 </script></body></html>`
 
 const browser = await chromium.launch({ args: ['--use-angle=metal', '--enable-gpu', '--ignore-gpu-blocklist'] })
 try {
-  for (const dir of process.argv.slice(2)) {
+  for (const dir of args) {
     const json = fs.readFileSync(path.join(dir, 'style.json'), 'utf8').replaceAll('local://', `${origin}/integration/`)
     const style = JSON.parse(json)
     const test = { width: 512, height: 512, ...style.metadata?.test }
@@ -45,6 +79,7 @@ try {
     await tab.route(`${origin}/**`, route => {
       const url = new URL(route.request().url())
       if (url.pathname === '/') return route.fulfill({ body: page(style, test), contentType: 'text/html' })
+      if (url.pathname === '/bundle.js' && bundle) return route.fulfill({ body: fs.readFileSync(bundle), contentType: 'text/javascript' })
       const file = url.pathname.startsWith('/maplibre/') ? path.join(dist, url.pathname.slice('/maplibre/'.length))
         : url.pathname.startsWith('/integration/') ? path.join(integration, decodeURIComponent(url.pathname.slice('/integration/'.length)))
           : null
@@ -52,7 +87,7 @@ try {
       return route.fulfill({ body: fs.readFileSync(file), headers: { 'content-type': mime[path.extname(file)] ?? 'application/octet-stream', 'access-control-allow-origin': '*' } })
     })
     await tab.goto(`${origin}/`)
-    const png = await tab.waitForFunction(() => window.__png, null, { timeout: 60000 })
+    const png = await tab.waitForFunction(() => window.__png, null, { timeout: 180000 })
     const data = (await png.jsonValue()).split(',')[1]
     fs.writeFileSync(path.join(dir, 'expected.png'), Buffer.from(data, 'base64'))
     console.log('wrote', path.join(dir, 'expected.png'))
