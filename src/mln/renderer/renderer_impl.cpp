@@ -606,8 +606,8 @@ void Renderer::Impl::render(const RenderTree& renderTree, const std::shared_ptr<
         const auto debugGroup(parameters.encoder->createDebugGroup("drawables-3d"));
         assert(parameters.pass == RenderPass::Pass3D);
         // `depthModeFor3D` uses this, and the 3D pass runs before the opaque pass sets it
-        parameters.depthRangeSize = 1 - (orchestrator.numLayerGroups() + 2) * PaintParameters::numSublayers *
-                                            PaintParameters::depthEpsilon;
+        parameters.depthRangeSize = PaintParameters::depthRangeSizeFor(orchestrator.numLayerGroups(),
+                                                                       parameters.terrain != nullptr);
 
         // draw layer groups, 3D pass
         parameters.currentLayer = static_cast<uint32_t>(orchestrator.numLayerGroups()) - 1;
@@ -706,8 +706,8 @@ void Renderer::Impl::render(const RenderTree& renderTree, const std::shared_ptr<
     const auto drawableOpaquePass = [&] {
         const auto debugGroup(parameters.renderPass->createDebugGroup("drawables-opaque"));
         parameters.pass = RenderPass::Opaque;
-        parameters.depthRangeSize = 1 - (orchestrator.numLayerGroups() + 2) * PaintParameters::numSublayers *
-                                            PaintParameters::depthEpsilon;
+        parameters.depthRangeSize = PaintParameters::depthRangeSizeFor(orchestrator.numLayerGroups(),
+                                                                       parameters.terrain != nullptr);
 
         // draw layer groups, opaque pass
         parameters.currentLayer = 0;
@@ -723,8 +723,8 @@ void Renderer::Impl::render(const RenderTree& renderTree, const std::shared_ptr<
     const auto drawableTranslucentPass = [&] {
         const auto debugGroup(parameters.renderPass->createDebugGroup("drawables-translucent"));
         parameters.pass = RenderPass::Translucent;
-        parameters.depthRangeSize = 1 - (orchestrator.numLayerGroups() + 2) * PaintParameters::numSublayers *
-                                            PaintParameters::depthEpsilon;
+        parameters.depthRangeSize = PaintParameters::depthRangeSizeFor(orchestrator.numLayerGroups(),
+                                                                       parameters.terrain != nullptr);
 
         // An elevated line is drawn over the ground once the depth buffer holds every 3D layer that may hide it:
         // after the last 3D layer, or in place when it comes after that.
@@ -780,8 +780,8 @@ void Renderer::Impl::render(const RenderTree& renderTree, const std::shared_ptr<
 
         // Finally, render any legacy layers which have not been converted to drawables.
         // Note that they may be out of order, this is just a temporary fix for `RenderLocationIndicatorLayer` (#2216)
-        parameters.depthRangeSize = 1 - (layerRenderItems.size() + 2) * PaintParameters::numSublayers *
-                                            PaintParameters::depthEpsilon;
+        parameters.depthRangeSize = PaintParameters::depthRangeSizeFor(layerRenderItems.size(),
+                                                                       parameters.terrain != nullptr);
         int32_t i = static_cast<int32_t>(layerRenderItems.size()) - 1;
         for (auto it = layerRenderItems.begin(); it != layerRenderItems.end() && i >= 0; ++it, --i) {
             parameters.currentLayer = i;

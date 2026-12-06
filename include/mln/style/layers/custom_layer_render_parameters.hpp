@@ -33,6 +33,10 @@ struct CustomLayerRenderParameters {
     /// The 3D terrain's exaggeration, or 0 when terrain is off.
     double terrainExaggeration = 0;
 
+    /// The depth range the map draws its 3D layers in, for 3D geometry that shares the depth buffer with them:
+    /// [0, 1] under terrain, otherwise narrower the more layers the style has.
+    std::array<float, 2> depthRangeFor3D = {0, 1};
+
     CustomLayerRenderParameters(const PaintParameters&);
 };
 

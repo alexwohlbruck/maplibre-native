@@ -20,6 +20,8 @@ CustomLayerRenderParameters::CustomLayerRenderParameters(const mln::PaintParamet
     state.getProjMatrix(projMatrix);
     projectionMatrix = projMatrix;
     nearClippedProjectionMatrix = paintParameters.transformParams.nearClippedProjMatrix;
+    const auto range3D = paintParameters.depthModeFor3D().range;
+    depthRangeFor3D = {range3D.min, range3D.max};
     if (paintParameters.terrain) {
         terrainExaggeration = paintParameters.terrain->getExaggeration();
     }

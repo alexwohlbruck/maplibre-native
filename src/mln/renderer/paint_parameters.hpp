@@ -130,6 +130,11 @@ public:
 
     gfx::DepthMode depthModeForSublayer(uint8_t n, gfx::DepthMaskType) const;
     gfx::DepthMode depthModeFor3D() const;
+
+    /// The top of the 3D layers' depth range [0, size], below the depth slices of `layerGroupCount` 2D layer groups.
+    /// Under terrain it is the whole range: the 2D layers are drawn into the terrain's textures, and only the terrain
+    /// and the 3D layers write the main depth buffer, so their depths do not depend on how many layers the style has.
+    static float depthRangeSizeFor(std::size_t layerGroupCount, bool terrain);
     gfx::ColorMode colorModeForRenderPass() const;
 
     mat4 matrixForTile(const UnwrappedTileID&, bool aligned = false) const;

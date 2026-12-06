@@ -13,6 +13,7 @@
 #include <mln/util/logging.hpp>
 #include <mln/util/mat4.hpp>
 
+#include <algorithm>
 #include <cmath>
 
 #if MLN_RENDER_BACKEND_OPENGL
@@ -214,8 +215,13 @@ gfx::DepthMode PaintParameters::depthModeForSublayer([[maybe_unused]] uint8_t n,
         return gfx::DepthMode::disabled();
     }
 
-    float depth = depthRangeSize + ((1 + currentLayer) * numSublayers + n) * depthEpsilon;
+    // Under terrain the 3D range takes all of it, and the slices fall on the far plane
+    const float depth = std::min(1.0f, depthRangeSize + ((1 + currentLayer) * numSublayers + n) * depthEpsilon);
     return gfx::DepthMode{.func = gfx::DepthFunctionType::LessEqual, .mask = mask, .range = {depth, depth}};
+}
+
+float PaintParameters::depthRangeSizeFor(std::size_t layerGroupCount, bool terrain) {
+    return terrain ? 1.0f : 1 - (layerGroupCount + 2) * numSublayers * depthEpsilon;
 }
 
 gfx::DepthMode PaintParameters::depthModeFor3D() const {

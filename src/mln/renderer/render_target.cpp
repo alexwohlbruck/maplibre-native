@@ -256,9 +256,7 @@ void RenderTarget::renderDrapedLayerGroups(RenderOrchestrator& orchestrator, Pai
         });
     });
 
-    const auto layerGroupCount = orchestrator.numLayerGroups();
-    parameters.depthRangeSize = 1 -
-                                (layerGroupCount + 2) * PaintParameters::numSublayers * PaintParameters::depthEpsilon;
+    parameters.depthRangeSize = PaintParameters::depthRangeSizeFor(orchestrator.numLayerGroups(), false);
 
     // Number the two passes over the same (draped-only) group sequence. The opaque pass
     // below assigns 0..drapedCount-1 (reversed visit), so the translucent pass must start
@@ -456,8 +454,7 @@ RenderTarget::RenderResult RenderTarget::render(RenderOrchestrator& orchestrator
 
         // draw layer groups, opaque pass
         parameters.pass = RenderPass::Opaque;
-        parameters.depthRangeSize = 1 - (numLayerGroups() + 2) * PaintParameters::numSublayers *
-                                            PaintParameters::depthEpsilon;
+        parameters.depthRangeSize = PaintParameters::depthRangeSizeFor(numLayerGroups(), false);
 
         parameters.currentLayer = 0;
         visitLayerGroupsReversed([&](LayerGroupBase& layerGroup) {
@@ -467,8 +464,7 @@ RenderTarget::RenderResult RenderTarget::render(RenderOrchestrator& orchestrator
 
         // draw layer groups, translucent pass
         parameters.pass = RenderPass::Translucent;
-        parameters.depthRangeSize = 1 - (numLayerGroups() + 2) * PaintParameters::numSublayers *
-                                            PaintParameters::depthEpsilon;
+        parameters.depthRangeSize = PaintParameters::depthRangeSizeFor(numLayerGroups(), false);
 
         parameters.currentLayer = static_cast<uint32_t>(numLayerGroups()) - 1;
         visitLayerGroups([&](LayerGroupBase& layerGroup) {
