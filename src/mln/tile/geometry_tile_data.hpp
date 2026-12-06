@@ -91,6 +91,9 @@ public:
     // Returns the layer with the given name. The returned layer object *may*
     // outlive the data object.
     virtual std::unique_ptr<GeometryTileLayer> getLayer(const std::string&) const = 0;
+
+    /// The bytes the data was read from, where it keeps them: fields beyond the layers (deck pieces) are read there.
+    virtual std::shared_ptr<const std::string> getRawData() const { return nullptr; }
 };
 
 // classifies an array of rings into polygons with outer rings and holes

@@ -218,7 +218,10 @@ GeometryTile::~GeometryTile() {
     if (layoutResult) {
         threadPool.runOnRenderThread(
             [layoutResult_{std::move(layoutResult)}, atlasTextures_{std::move(atlasTextures)}] {
-                layoutResult_->dynamicTextureAtlas->removeUnusedDynamicTextures();
+                // Tiles parsed without a renderer (unit tests) have no atlas.
+                if (layoutResult_->dynamicTextureAtlas) {
+                    layoutResult_->dynamicTextureAtlas->removeUnusedDynamicTextures();
+                }
             });
     }
 }

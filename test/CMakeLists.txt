@@ -10,6 +10,7 @@ add_library(
     ${PROJECT_SOURCE_DIR}/test/api/location_indicator.test.cpp
     ${PROJECT_SOURCE_DIR}/test/api/query.test.cpp
     ${PROJECT_SOURCE_DIR}/test/api/recycle_map.cpp
+    ${PROJECT_SOURCE_DIR}/test/decks/deck_bucket.test.cpp
     ${PROJECT_SOURCE_DIR}/test/decks/deck_cover.test.cpp
     ${PROJECT_SOURCE_DIR}/test/decks/deck_tile.test.cpp
     ${PROJECT_SOURCE_DIR}/test/decks/mesh_file.test.cpp

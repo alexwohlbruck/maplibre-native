@@ -598,6 +598,8 @@ list(APPEND SRC_FILES
     ${PROJECT_SOURCE_DIR}/src/mln/renderer/bucket_parameters.hpp
     ${PROJECT_SOURCE_DIR}/src/mln/renderer/buckets/circle_bucket.cpp
     ${PROJECT_SOURCE_DIR}/src/mln/renderer/buckets/circle_bucket.hpp
+    ${PROJECT_SOURCE_DIR}/src/mln/renderer/buckets/deck_bucket.cpp
+    ${PROJECT_SOURCE_DIR}/src/mln/renderer/buckets/deck_bucket.hpp
     ${PROJECT_SOURCE_DIR}/src/mln/renderer/buckets/debug_bucket.cpp
     ${PROJECT_SOURCE_DIR}/src/mln/renderer/buckets/debug_bucket.hpp
     ${PROJECT_SOURCE_DIR}/src/mln/renderer/buckets/fill_bucket.cpp
@@ -814,6 +816,8 @@ list(APPEND SRC_FILES
     ${PROJECT_SOURCE_DIR}/src/mln/style/layers/circle_layer_impl.hpp
     ${PROJECT_SOURCE_DIR}/src/mln/style/layers/circle_layer_properties.cpp
     ${PROJECT_SOURCE_DIR}/src/mln/style/layers/circle_layer_properties.hpp
+    ${PROJECT_SOURCE_DIR}/src/mln/style/layers/deck_layer_impl.cpp
+    ${PROJECT_SOURCE_DIR}/src/mln/style/layers/deck_layer_impl.hpp
     ${PROJECT_SOURCE_DIR}/src/mln/style/layers/fill_extrusion_layer.cpp
     ${PROJECT_SOURCE_DIR}/src/mln/style/layers/fill_extrusion_layer_impl.cpp
     ${PROJECT_SOURCE_DIR}/src/mln/style/layers/fill_extrusion_layer_impl.hpp
