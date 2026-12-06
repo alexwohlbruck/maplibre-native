@@ -4,18 +4,20 @@
 //   node scripts/parchment/render-web-reference.mjs [--bundle hooks.ts] metrics/integration/render-tests/<group>/<test> [...]
 //
 // The web fork is the copy Parchment's web app installs (`PARCHMENT_WEB`, default ../parchment/web), with its
-// Playwright. `local://` URLs are served from the flat fixtures in metrics/integration. Supports the test metadata
-// `width`, `height`, `pixelRatio` and `centerClampedToGround`. Operations are run only with `--bundle`: a module of
-// the web app's own code (bundled with bun, `maplibre-gl` left to the page's) that may export `style(spec)` to
-// rewrite the style, `attach(map, maplibregl)` before it loads, `operation(map, op)` returning whether it ran an
-// operation, and `settled(map)`. `["wait"]` and the end of the operations wait for the map to be idle and
-// `settled` to hold twice running, so the web's timers have fired (scripts/parchment/reference/). The web's module
-// workers are bundled from its sources when the page asks for them.
+// Playwright. `local://` URLs are served from the flat fixtures in metrics/integration, or else from cache-style.db
+// (the glyphs). Supports the test metadata `width`, `height`, `pixelRatio`, `maxPitch` and `centerClampedToGround`.
+// Operations are run only with `--bundle`: a module of the web app's own code (bundled with bun, `maplibre-gl` left
+// to the page's) that may export `style(spec)` to rewrite the style, `attach(map, maplibregl)` before it loads,
+// `operation(map, op)` returning whether it ran an operation, and `settled(map)`. `["wait"]` and the end of the
+// operations wait for the map to be idle and `settled` to hold twice running, so the web's timers have fired
+// (scripts/parchment/reference/). The web's module workers are bundled from its sources when the page asks for
+// them.
 import { execFileSync } from 'node:child_process'
 import fs from 'node:fs'
 import os from 'node:os'
 import path from 'node:path'
 import { fileURLToPath } from 'node:url'
+import zlib from 'node:zlib'
 
 const root = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '../..')
 const web = path.resolve(process.env.PARCHMENT_WEB ?? path.join(root, '../parchment/web'))
@@ -41,6 +43,18 @@ function build(entry, outfile) {
     '--define', 'import.meta.env.DEV=false'], { cwd: web, stdio: 'inherit' })
 }
 
+// A fixture that is not on disk is read from the render tests' cache (cache-style.db), as Native's runner does: the
+// glyphs, for one, are only there.
+function cached(relative) {
+  const url = 'http://' + relative.split('/').map(encodeURIComponent).join('/')
+  const row = execFileSync('sqlite3', [path.join(root, 'metrics/cache-style.db'),
+    `select compressed, hex(data) from resources where url like '${url.replaceAll("'", "''")}'`], { encoding: 'utf8', maxBuffer: 1 << 26 }).trim()
+  if (!row) return null
+  const [compressed, hex] = row.split('|')
+  const data = Buffer.from(hex, 'hex')
+  return compressed === '1' ? zlib.inflateSync(data) : data
+}
+
 // The web's workers (`new Worker(new URL('./name.ts', import.meta.url))`), bundled from its sources on request
 const workers = new Map()
 function worker(name) {
@@ -61,7 +75,8 @@ import * as maplibregl from '/maplibre/maplibre-gl.mjs'
 const hooks = ${bundle ? "await import('/bundle.js')" : '{}'}
 const map = new maplibregl.Map({ container: 'map', style: hooks.style ? hooks.style(${JSON.stringify(style)}) : ${JSON.stringify(style)},
   interactive: false, attributionControl: false, fadeDuration: 0, pixelRatio: ${test.pixelRatio ?? 1},
-  canvasContextAttributes: { preserveDrawingBuffer: true }, centerClampedToGround: ${test.centerClampedToGround ?? true} })
+  canvasContextAttributes: { preserveDrawingBuffer: true }, centerClampedToGround: ${test.centerClampedToGround ?? true},
+  maxPitch: ${test.maxPitch ?? 60} })
 map.on('error', e => console.log('maperror', e.error?.message))
 hooks.attach?.(map, maplibregl)
 const idle = () => new Promise(r => map.once('idle', r))
@@ -105,7 +120,11 @@ try {
       const file = url.pathname.startsWith('/maplibre/') ? path.join(dist, url.pathname.slice('/maplibre/'.length))
         : url.pathname.startsWith('/integration/') ? path.join(integration, decodeURIComponent(url.pathname.slice('/integration/'.length)))
           : null
-      if (!file || !fs.existsSync(file)) return route.fulfill({ status: 404, body: '' })
+      if (!file || !fs.existsSync(file)) {
+        const body = url.pathname.startsWith('/integration/') && cached(decodeURIComponent(url.pathname.slice('/integration/'.length)))
+        return body ? route.fulfill({ body, headers: { 'content-type': 'application/x-protobuf', 'access-control-allow-origin': '*' } })
+          : route.fulfill({ status: 404, body: '' })
+      }
       return route.fulfill({ body: fs.readFileSync(file), headers: { 'content-type': mime[path.extname(file)] ?? 'application/octet-stream', 'access-control-allow-origin': '*' } })
     })
     await tab.goto(`${origin}/`)
