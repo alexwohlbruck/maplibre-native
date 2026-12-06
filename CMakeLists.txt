@@ -305,6 +305,7 @@ list(APPEND INCLUDE_FILES
     ${PROJECT_SOURCE_DIR}/include/mln/map/map.hpp
     ${PROJECT_SOURCE_DIR}/include/mln/map/mode.hpp
     ${PROJECT_SOURCE_DIR}/include/mln/map/shading_options.hpp
+    ${PROJECT_SOURCE_DIR}/include/mln/shading/shading_json.hpp
     ${PROJECT_SOURCE_DIR}/include/mln/map/tunnel_options.hpp
     ${PROJECT_SOURCE_DIR}/include/mln/map/projection_mode.hpp
     ${PROJECT_SOURCE_DIR}/include/mln/math/angles.hpp
@@ -952,6 +953,7 @@ list(APPEND SRC_FILES
     ${PROJECT_SOURCE_DIR}/src/mln/terrain/pad.hpp
     ${PROJECT_SOURCE_DIR}/src/mln/shading/shading_frame.cpp
     ${PROJECT_SOURCE_DIR}/src/mln/shading/shading_frame.hpp
+    ${PROJECT_SOURCE_DIR}/src/mln/shading/shading_json.cpp
     ${PROJECT_SOURCE_DIR}/src/mln/shading/sun_light.cpp
     ${PROJECT_SOURCE_DIR}/src/mln/shading/sun_light.hpp
     ${PROJECT_SOURCE_DIR}/src/mln/shading/terrain_relief.cpp

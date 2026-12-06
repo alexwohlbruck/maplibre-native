@@ -10,6 +10,7 @@
 #undef GetObject
 #endif
 
+#include <mln/shading/shading_json.hpp>
 #include <mln/map/map.hpp>
 #include <mln/renderer/renderer.hpp>
 #include <mln/storage/resource.hpp>
@@ -981,73 +982,14 @@ TestOperations parseTestOperations(TestMetadata& metadata) {
                 return true;
             });
         } else if (operationArray[0].GetString() == setShadingOp) {
-            // setShading, with the web fork's ShadingOptions fields (each optional; "facades" the built-in facades'
-            // FacadeOptions, "visibilityPitchRamp" [from, to] degrees) or null
+            // setShading, with the web fork's ShadingOptions fields (shading::shadingFromJSON) or null
             assert(operationArray.Size() >= 2u);
             std::optional<mln::ShadingOptions> options;
             if (operationArray[1].IsObject()) {
-                const auto& spec = operationArray[1];
-                options.emplace();
-                auto& o = *options;
-                const auto number = [&](const char* name, auto& field) {
-                    if (spec.HasMember(name)) field = static_cast<std::decay_t<decltype(field)>>(spec[name].GetDouble());
-                };
-                const auto flag = [&](const char* name, bool& field) {
-                    if (spec.HasMember(name)) field = spec[name].GetBool();
-                };
-                const auto array = [](const auto& value, auto& field) {
-                    for (std::size_t i = 0; i < field.size(); i++) {
-                        field[i] = static_cast<std::decay_t<decltype(field[i])>>(value[static_cast<rapidjson::SizeType>(i)].GetDouble());
-                    }
-                };
-                const auto vector = [&](const char* name, auto& field) {
-                    if (spec.HasMember(name)) array(spec[name], field);
-                };
-                flag("enabled", o.enabled);
-                number("minZoom", o.minZoom);
-                number("maxZoom", o.maxZoom);
-                number("strength", o.strength);
-                number("band", o.band);
-                number("edge", o.edge);
-                number("edgeWidth", o.edgeWidth);
-                flag("sunShadows", o.sunShadows);
-                flag("groundOcclusion", o.groundOcclusion);
-                number("visibility", o.visibility);
-                if (spec.HasMember("visibilityPitchRamp")) {
-                    o.visibilityPitchRamp.emplace();
-                    array(spec["visibilityPitchRamp"], *o.visibilityPitchRamp);
-                }
-                number("opacity", o.opacity);
-                number("sunCeiling", o.sunCeiling);
-                number("heightScale", o.heightScale);
-                number("shadowAlpha", o.shadowAlpha);
-                vector("shadowOffset", o.shadowOffset);
-                vector("shadowColor", o.shadowColor);
-                vector("sunTint", o.sunTint);
-                vector("skyTint", o.skyTint);
-                number("wallRise", o.wallRise);
-                number("roofLift", o.roofLift);
-                number("fadeZoom", o.fadeZoom);
-                number("topDownOpacity", o.topDownOpacity);
-                number("topDownPitch", o.topDownPitch);
-                number("aoRadiusMin", o.aoRadiusMin);
-                number("aoRadiusMax", o.aoRadiusMax);
-                number("aoIntensity", o.aoIntensity);
-                number("shadowMapSize", o.shadowMapSize);
-                number("lightIntensity", o.lightIntensity);
-                vector("spillColor", o.spillColor);
-                number("lightBlur", o.lightBlur);
-                number("lightHeight", o.lightHeight);
-                if (spec.HasMember("facades") && spec["facades"].IsObject()) {
-                    const auto& f = spec["facades"];
-                    auto& facades = o.facades.emplace();
-                    if (f.HasMember("glass")) array(f["glass"], facades.glass);
-                    if (f.HasMember("glassMix")) facades.glassMix = f["glassMix"].GetFloat();
-                    if (f.HasMember("night")) facades.night = f["night"].GetFloat();
-                    if (f.HasMember("windowLight")) array(f["windowLight"], facades.windowLight);
-                    if (f.HasMember("windowGlow")) facades.windowGlow = f["windowGlow"].GetFloat();
-                    if (f.HasMember("litScale")) facades.litScale = f["litScale"].GetFloat();
-                }
+                rapidjson::StringBuffer buffer;
+                rapidjson::Writer<rapidjson::StringBuffer> writer(buffer);
+                operationArray[1].Accept(writer);
+                options = mln::shading::shadingFromJSON(buffer.GetString());
             }
             result.emplace_back([options](TestContext& ctx) {
                 ctx.getMap().setShading(options);
