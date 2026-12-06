@@ -177,6 +177,9 @@ done (iOS/Android). Done features have a section under [Ported features](#ported
 | Symbols and fading | [Horizon fade for lines, symbols and circles (`parchment:horizon-fade`)](https://github.com/alexwohlbruck/maplibre-gl-js/blob/v6.20.0-transit.1-terrain.7/FORK.md#horizon-fade-for-lines-symbols-and-circles-parchmenthorizon-fade) | done (iOS; see [Symbols and fading](#symbols-and-fading)) |
 | Symbols and fading | [Tile fade-in (`parchment:tile-fade`)](https://github.com/alexwohlbruck/maplibre-gl-js/blob/v6.20.0-transit.1-terrain.7/FORK.md#tile-fade-in-parchmenttile-fade) | done without terrain (iOS); with terrain on, tiles draw whole until the drape cache carries the fade (B4). See [Symbols and fading](#symbols-and-fading) |
 | Symbols and fading | [Terrain haze over the horizon-fade band](https://github.com/alexwohlbruck/maplibre-gl-js/blob/v6.20.0-transit.1-terrain.7/FORK.md#terrain-haze-over-the-horizon-fade-band) | done (iOS; see [Symbols and fading](#symbols-and-fading)) |
+| Label placement | Line-label anchors measured with `text-size` at zoom 18, and layout sizes at zoom + 1, for zoom functions too (upstream GL JS's `textMaxSize`, `layoutTextSize`; a Native bug) | done (iOS/Android; see [Label placement](#label-placement)) |
+| Label placement | Symbols further than 5 times the camera-to-centre distance not placed (upstream GL JS's `perspectiveRatioCutoff`) | done (iOS/Android; see [Label placement](#label-placement)) |
+| Label placement | Vector sources on GL JS's per-tile cover under terrain, with DEM tiles loaded for their far, shallow tiles | done (iOS/Android; see [Label placement](#label-placement)) |
 | Terrain and draping | Terrain carving: `TerrainCarver`, carving on parse, fine DEM zooms, `GroundSampler` (web `lib/map-terrain`; decks and tunnels P2) | done (core; the tunnels (P4) are its first owner, road beds and roofed decks follow in P5; see [Terrain carving](#terrain-carving)) |
 | Terrain and draping | [Drape beneath (`drapeBeneath` map option)](https://github.com/alexwohlbruck/maplibre-gl-js/blob/v6.20.0-transit.1-terrain.7/FORK.md#drape-beneath-drapebeneath-map-option) | not started |
 | Terrain and draping | [Terrain worker (DEM decodes on a dedicated worker)](https://github.com/alexwohlbruck/maplibre-gl-js/blob/v6.20.0-transit.1-terrain.7/FORK.md#terrain-worker-dem-decodes-on-a-dedicated-worker) | not started |
@@ -494,12 +497,10 @@ BRIDGE` and Native mixed case, and the `DUMBO/Fulton Ferry` station label, missi
   split test. `TilePyramid` sets it for vector, GeoJSON, annotation and custom-geometry sources while terrain is on, or
   with `TileLodMode::Adaptive`. Layout properties are evaluated at the tile's `overscaledZ`, so labels under the camera
   take their z17 values and the far ones their coarser ones, as on the web.
-- Only the overscaled zoom changes; the tiles covered do not. Native's default cover keeps one zoom up to
-  `tileLodPitchThreshold` where GL JS varies it under terrain, so the far field still draws finer tiles than the web
-  (extra minor roads and shields at Grandfather Mountain). Switching sources to the `Adaptive` cover under terrain was
-  tried and left out: raster drapes got very coarse far tiles and uncovered ground (8 terrain render tests failed),
-  draped fill outlines grew thicker on tiles finer than their drape target, and with the mesh on `Adaptive` too a fast
-  fling carried the eye onto DEM the elevation index did not hold
+- Vector, GeoJSON, annotation and custom-geometry sources now also take the tiles of that per-tile cover under
+  terrain ([Label placement](#label-placement)). Raster drapes and the DEM keep Native's cover: on the `Adaptive` cover
+  raster drapes got very coarse far tiles and uncovered ground (8 terrain render tests failed), and with the mesh on it
+  too a fast fling carried the eye onto DEM the elevation index did not hold
   (`TerrainCamera.AFlingUpAClimbKeepsTheEyeOverTheGroundInTheSameUpdate`).
 - Road casings at Grandfather Mountain: the web's thinner, greyer major roads are its relief shading (`shading: 2.5` in
   Parchment's `controls.json`), which darkens the white casing; it is not drawn here yet (B6). With shading 0, and with
@@ -516,18 +517,8 @@ cycle moved the camera further. `Map::Impl::returnCenterToSeaLevel` now keeps th
 which GL JS does not have). Test: `TerrainCamera.TerrainOffAndOnLeavesTheCameraWhereItWas` (three cycles, centre,
 zoom, pitch and bearing unchanged, the eye back where it started).
 
-**Label differences that remain** (placement, not evaluation; checked with `text-allow-overlap` and
-`text-ignore-placement` on in both engines):
-- GL JS (5.x, `zoomLevelsToOverscale`, default 4) covers a vector source past its max zoom with real child tiles up to
-  `map.maxZoom - 4` (18), each cut out of the max-zoom tile and laid out at overscale 1, with its lines clipped to the
-  child. Native overscales the max-zoom tile whole. Line-label anchors start from different tile edges, so they fall
-  half a spacing apart at z15 over a z14 source; this is why the web's `Pier 11 – …` ferry labels cross the Brooklyn
-  Bridge where Native's do not. Not ported.
-- Native offsets each glyph of a line label from its own segment (`text-offset[1]`); GL JS walks the offset line
-  through the segments' intersections (`findOffsetIntersectionPoint`), and builds line-label collision circles from that
-  projected path, where Native tests circles laid on the original line. The `Ferry` layer's 0.8 em offset shows both
-  (letters spread on the outside of curves, `D U MBO`). Not ported.
-- On curving waterways (`River labels`), Native finds anchors GL JS rejects at layout. Not investigated further.
+**Label differences that remain:** see [Label placement](#label-placement), which also covers the far-field cover
+and the curving waterways once listed here.
 
 ### Symbols and fading
 
@@ -621,6 +612,80 @@ macOS Metal runner:
   the same view at range 0, since the horizon haze takes the haze colour too.
 - Tile fade-in has no render test: the render runner cannot render continuously (`renderStill` refuses that mode), and
   a still image draws every tile whole.
+
+### Label placement
+
+Where Native placed different labels from the web, found by listing each engine's placed labels (`mbgl-render
+--labels`; `map.queryRenderedFeatures()` on the web) over the same Parchment style and tiles: Lower Manhattan (z16,
+pitch 60) and the Brooklyn Bridge (z16.5, pitch 60), without and with terrain, and Grandfather Mountain (36.1, -81.81,
+z13, pitch 60). After these three changes the Grandfather Mountain labels match the web's exactly, with terrain and
+without; Manhattan and Brooklyn share 34 to 63 of their 37 to 69 named labels with the web, the rest decided by
+collisions between neighbours (below).
+
+- **Sizes from the unevaluated `text-size`.** `SymbolLayout` evaluated `text-size` and `icon-size` through `layout`,
+  which holds every zoom function already evaluated at the tile's zoom, so the anchor search measured labels with the
+  tile zoom's size where GL JS uses the size at zoom 18 (`textMaxSize`), and laid them out at the tile zoom's size
+  where GL JS uses zoom + 1. With Parchment's `River labels` (8 px at z12, 14 at z16, 20 at z22) a creek name measured
+  9.5 px instead of 16: it fitted on short, curving stretches GL JS rejects, so Native drew 9 creek names at
+  Grandfather Mountain to the web's 1, and road labels and one-way arrows moved too. `SymbolLayout::evaluateSize`
+  evaluates the layer's unevaluated value (`textSize`, `iconSize`, kept with the global state) at zoom + 1 and zoom 18;
+  the size at the tile's zoom, which goes to the shaders, is unchanged. Test: `label-placement/anchor-text-max-size`.
+- **Perspective cut-off.** GL JS does not place a symbol whose perspective ratio (`0.5 + 0.5 × cameraToCenterDistance /
+  w`) is under 0.6, more than 5 times the camera-to-centre distance away or behind the camera; Native placed it.
+  `CollisionIndex::perspectiveRatioCutoff` applies it to boxes (`placeFeature`) and to line labels by their anchor
+  (`placeLineFeature`). A label that may overlap is still shown, as in GL JS (`alwaysShowText`). With the default field
+  of view the ground beyond GL JS's 85° horizon is sky before it is that far, so it shows at wide fields of view and
+  in the viewport padding. Test: `label-placement/perspective-cutoff` (60°, pitch 55).
+- **Per-tile cover under terrain.** GL JS gives every tile its own zoom whenever terrain is on
+  (`allowVariableZoom`); Native kept one zoom up to `tileLodPitchThreshold`, so its far field took finer tiles, with
+  more minor roads, shields and labels (12 shields to the web's 2 at Grandfather Mountain). `TilePyramid` now covers
+  vector, GeoJSON, annotation and custom-geometry sources with `TileLodMode::Adaptive` while terrain is on (and the
+  map's mode is `Default`), but no finer than the nominal zoom: a tile finer than the drape it is drawn into draws its
+  lines thicker (`terrain/center-clamped-to-ground` caught the outline). The finer zoom GL JS would cover there still
+  decides the layout (`overscaledZoomPerTile`). Raster drapes and the DEM keep the nominal cover.
+- **DEM tiles for shallow symbol tiles.** A point symbol takes its height in the vertex shader from the DEM tile
+  covering its tile or an ancestor (`RenderTerrain::getTerrainData`), and the DEM's cover is finer than the far
+  vector tiles, which nothing had loaded: Seven Devils and Matney sank to sea level, under the ground. The DEM source
+  now also requests, without drawing them, the tiles of the per-tile cover shallower than its nominal zoom and their
+  parents (a DEM tile size under the vector sources'), a handful of tiles; GL JS's DEM follows the per-tile cover
+  itself. Test: `label-placement/terrain-tile-zoom` (the Dead Sea DEM at pitch 70: red labels filtered to zoom 12 stop
+  where the far tiles turn coarse, and the black ones stand on the ground out to the horizon).
+
+**Not ported, and why.**
+- *Placement order of tiles.* GL JS places a symbol layer's tiles coarsest first, then from the bottom of the screen
+  up and right to left (`getRenderableIds(bearing, true)`); Native places them in the opposite order
+  (`RenderTileSource::getRenderTilesSortedByYPosition`), so when two labels in different tiles collide the other one
+  wins. Switching it changed one label in each of two scenes (Manhattan's `TD Bank`) and broke 30 upstream render tests
+  (the `text-variable-anchor` and `-offset` groups among them) whose images are Native's own; GL JS's images for those
+  tests differ from both orders, so they cannot be re-rendered from the web to pass.
+- *GL JS's cover past 60° of pitch without terrain.* GL JS also varies the zoom without terrain once the pitch passes
+  `78.5 − fov / 2` (60° by default). Applying the `Adaptive` cover there put the straight line of
+  `text-pitch-alignment/viewport-line-folds-on-pitched-screen` (pitch 80) across two tiles where the web keeps one, so
+  that cover does not match GL JS's at that pitch yet. The apps draw terrain, so it is left out.
+- *Line-label collision circles.* GL JS builds them along the label's projected path, offset by `text-offset`, at
+  placement; Native tests circles laid on the line in tile space. Parchment's `Ferry` labels (offset 0.8 em) are where
+  it shows: near the Brooklyn Bridge the two engines keep different ferry names. Porting it means GL JS's
+  `placeCollisionCircles` and `findOffsetIntersectionPoint`, the projection half of placement.
+- The web fork's placement changes (labels placed less often while the camera moves, the placement interval floor,
+  covering tiles shared between sources, symbol layers indexed by source) change when placement runs and how fast,
+  not what it places in a still view, so they are left to the performance step (B8).
+
+**The web references** (`/tmp/parchment-ref/render.mjs`) left GL JS's `zoomLevelsToOverscale` at its default (4),
+where the web app sets it to `undefined` (`maplibre-strategy.ts`): the references covered the basemap past z14 with
+child tiles the app never makes, which is why their `Pier 11 – …` ferry labels crossed the Brooklyn Bridge. They also
+did not pass `isolatedCollisionLayers`, which the engine renders here need too (`mbgl-render --isolated "POI dots"`):
+without it the POI dots crowd out building and road labels.
+
+**Tools.** `mbgl-render --labels` prints each placed symbol's layer and name after rendering; `--collision` draws the
+collision boxes; `--isolated <layer>` (repeatable) sets the isolated collision layers.
+`scripts/parchment/render-web-reference.mjs` reads fixtures missing from `metrics/integration` (the glyphs) from
+`cache-style.db`, as Native's runner does, takes the `maxPitch` test metadata, and `scripts/parchment/reference/camera.ts`
+runs `setVerticalFieldOfView`.
+
+**Tests.** `label-placement/{anchor-text-max-size, perspective-cutoff, terrain-tile-zoom}`, their `expected.png`
+rendered by the web fork (`v6.20.0-transit.1-terrain.7`), each failing before its change and passing after on the
+macOS Metal runner. `map-mode/tile-avoid-edges` (tile mode, which GL JS does not have, its image Native's own) is
+ignored: its Chicago style's road labels move with the zoom 18 size.
 
 ### Hiding without reload
 
