@@ -208,8 +208,8 @@ public:
     bool hadTerrain = false;
     bool centerAwaitingSeaLevel = false;
     void noteTerrainRemoval();
-    /// Brings the centre down to sea level keeping the view or, where the limits refuse that,
-    /// keeping the centre and zoom.
+    /// Brings the centre down to sea level keeping its centre and zoom when clamped to the ground;
+    /// otherwise keeping the view or, where the limits refuse that, the centre and zoom.
     void returnCenterToSeaLevel();
     /// Runs a return still waiting before the app sets a camera, which every camera entry point
     /// does first, so that the return does not move the app's camera afterwards.

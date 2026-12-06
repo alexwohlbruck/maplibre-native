@@ -130,7 +130,7 @@ void Map::Impl::onUpdate() {
 
     // Terrain removed: a centre that gestures anchored on it (or the clamp held there) would stay
     // up to kilometres above the now flat map, and pans, tile cover and label placement would
-    // all work on that raised plane. Bring it back to sea level, keeping the view - once no
+    // all work on that raised plane. Bring it back to sea level (returnCenterToSeaLevel) - once no
     // transition is running, since one in flight re-applies the altitude it started with.
     if (centerAwaitingSeaLevel && !transform.inTransition()) {
         returnCenterToSeaLevel();
@@ -506,9 +506,11 @@ bool Map::Impl::setCenterAltitudeKeepingView(double altitudeMeters) {
 
 void Map::Impl::returnCenterToSeaLevel() {
     centerAwaitingSeaLevel = false;
-    // Where the limits refuse the move that keeps the view, keep the centre and zoom instead, as
-    // gl-js does (applyTerrainChange), rather than leave the centre up in the air.
-    if (!setCenterAltitudeKeepingView(0.0) && transform.getState().getCenterAltitude() != 0.0) {
+    // Clamped, the centre comes down where it is, at its zoom, as gl-js's applyTerrainChange does: the
+    // clamp lifts it back the same way, so turning terrain off and on leaves the camera where it was.
+    // Otherwise keep the view, and where the limits refuse that move keep the centre and zoom too.
+    if ((centerClampedToGround || !setCenterAltitudeKeepingView(0.0)) &&
+        transform.getState().getCenterAltitude() != 0.0) {
         transform.jumpTo(CameraOptions().withCenterAltitude(0.0));
     }
 }

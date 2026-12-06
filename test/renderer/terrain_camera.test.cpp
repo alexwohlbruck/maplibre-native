@@ -362,6 +362,41 @@ TEST(TerrainCamera, CentreElevationSettlesWithoutDrift) {
     EXPECT_NEAR(*atEnd.zoom, *afterSettling.zoom, 1e-6);
 }
 
+// Clamped, removing the terrain brings the centre down to sea level where it is, at its zoom, as
+// gl-js does, and the clamp lifts it back the same way: turning terrain off and on again, any
+// number of times, leaves the camera where it was.
+TEST(TerrainCamera, TerrainOffAndOnLeavesTheCameraWhereItWas) {
+    TerrainCameraTest test;
+    test.map.setCenterClampedToGround(true);
+    test.map.jumpTo(CameraOptions().withZoom(10.0));
+    ASSERT_NEAR(test.renderAndGetAltitude(8), plateauMeters, 5.0);
+    const auto onTerrain = test.map.getCameraOptions({});
+    const vec3 eyeOnTerrain = test.eye();
+
+    const auto expectCentreAndZoomKept = [&] {
+        const auto camera = test.map.getCameraOptions({});
+        EXPECT_NEAR(camera.center->latitude(), onTerrain.center->latitude(), 1e-9);
+        EXPECT_NEAR(camera.center->longitude(), onTerrain.center->longitude(), 1e-9);
+        EXPECT_NEAR(*camera.zoom, *onTerrain.zoom, 1e-9);
+        EXPECT_NEAR(*camera.pitch, *onTerrain.pitch, 1e-9);
+        EXPECT_NEAR(*camera.bearing, *onTerrain.bearing, 1e-9);
+    };
+
+    for (int cycle = 0; cycle < 3; ++cycle) {
+        SCOPED_TRACE(cycle);
+        test.map.getStyle().setTerrain(nullptr);
+        EXPECT_NEAR(test.renderAndGetAltitude(2), 0.0, 0.001);
+        expectCentreAndZoomKept();
+        // The camera comes down with the centre, by the plateau's height.
+        EXPECT_NEAR(test.eye()[2], eyeOnTerrain[2] - plateauMeters * mercatorMetre, mercatorMetre);
+
+        test.map.getStyle().setTerrain(std::make_unique<style::Terrain>("dem", 1.0f));
+        EXPECT_NEAR(test.renderAndGetAltitude(8), plateauMeters, 5.0);
+        expectCentreAndZoomKept();
+        test.expectEyeAt(eyeOnTerrain);
+    }
+}
+
 // Turning it off leaves the camera where the caller put it.
 TEST(TerrainCamera, ClampingCanBeTurnedOff) {
     TerrainCameraTest test;
