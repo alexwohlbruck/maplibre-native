@@ -45,6 +45,7 @@ list(APPEND
         ${PROJECT_SOURCE_DIR}/include/mln/shaders/gl/location_indicator.hpp
         ${PROJECT_SOURCE_DIR}/include/mln/shaders/gl/location_indicator_textured.hpp
         ${PROJECT_SOURCE_DIR}/include/mln/shaders/gl/tunnel.hpp
+        ${PROJECT_SOURCE_DIR}/include/mln/shaders/gl/deck.hpp
         ${PROJECT_SOURCE_DIR}/include/mln/shaders/gl/raster.hpp
         ${PROJECT_SOURCE_DIR}/include/mln/shaders/gl/symbol_icon.hpp
         ${PROJECT_SOURCE_DIR}/include/mln/shaders/gl/symbol_sdf.hpp

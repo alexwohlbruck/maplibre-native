@@ -21,6 +21,7 @@ NS_ASSUME_NONNULL_BEGIN
 @class MLNScaleBar;
 @class MLNShape;
 @class MLNPluginLayer;
+@class MLNDeckOptions;
 
 @protocol MLNMapViewDelegate;
 @protocol MLNAnnotation;
@@ -1348,6 +1349,15 @@ of north, the map will automatically snap to exact north.
  so as the style changes.
  */
 @property (nonatomic, copy, nullable) MLNTunnelOptions *tunnels;
+
+/**
+ How the map draws bridges as 3D decks, or `nil` (the default) to draw them flat.
+
+ The decks draw only while the style has terrain. While they cover the flat
+ bridge layers, the map mutes those layers, and unmutes them when the decks no
+ longer cover. The detail source's tiles must be requested with `decks=1`.
+ */
+@property (nonatomic, copy, nullable) MLNDeckOptions *decks;
 
 /**
  Resets the map rotation to a northern heading — a `direction` of `0` degrees.

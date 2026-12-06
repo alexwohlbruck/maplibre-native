@@ -1,4 +1,5 @@
 #include <mln/shaders/gl/shader_info.hpp>
+#include <mln/shaders/deck_layer_ubo.hpp>
 #include <mln/shaders/shader_defines.hpp>
 
 namespace mln {
@@ -630,6 +631,23 @@ const std::vector<AttributeInfo> TunnelShaderInfo::attributes = {
     AttributeInfo{"a_color", idTunnelColorVertexAttribute},
 };
 const std::vector<TextureInfo> TunnelShaderInfo::textures = {};
+
+// Deck
+using DeckShaderInfo = ShaderInfo<BuiltIn::DeckShader, gfx::Backend::Type::OpenGL>;
+
+const std::vector<UniformBlockInfo> DeckShaderInfo::uniformBlocks = {
+    UniformBlockInfo{"DeckPropsUBO", idDeckPropsUBO},
+    UniformBlockInfo{"DeckDrawableUBO", idDeckDrawableUBO},
+};
+const std::vector<AttributeInfo> DeckShaderInfo::attributes = {
+    AttributeInfo{"a_position", idDeckPositionVertexAttribute},
+    AttributeInfo{"a_normal", idDeckNormalVertexAttribute},
+    AttributeInfo{"a_slots", idDeckSlotsVertexAttribute},
+    AttributeInfo{"a_bias", idDeckBiasVertexAttribute},
+    AttributeInfo{"a_spread", idDeckSpreadVertexAttribute},
+    AttributeInfo{"a_lift", idDeckLiftVertexAttribute},
+};
+const std::vector<TextureInfo> DeckShaderInfo::textures = {};
 
 } // namespace shaders
 } // namespace mln

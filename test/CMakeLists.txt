@@ -11,6 +11,10 @@ add_library(
     ${PROJECT_SOURCE_DIR}/test/api/query.test.cpp
     ${PROJECT_SOURCE_DIR}/test/api/recycle_map.cpp
     ${PROJECT_SOURCE_DIR}/test/decks/deck_bucket.test.cpp
+    ${PROJECT_SOURCE_DIR}/test/decks/deck_palette.test.cpp
+    ${PROJECT_SOURCE_DIR}/test/decks/deck_tile_cover.test.cpp
+    ${PROJECT_SOURCE_DIR}/test/decks/flat_bridges.test.cpp
+    ${PROJECT_SOURCE_DIR}/test/decks/tile_zoom.test.cpp
     ${PROJECT_SOURCE_DIR}/test/decks/deck_cover.test.cpp
     ${PROJECT_SOURCE_DIR}/test/decks/deck_tile.test.cpp
     ${PROJECT_SOURCE_DIR}/test/decks/mesh_file.test.cpp

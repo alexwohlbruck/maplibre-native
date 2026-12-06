@@ -71,6 +71,10 @@ public:
         delegate.invoke(&RendererObserver::onTerrainElevationIndexChanged, std::move(index));
     }
 
+    void onDecksChanged(uint64_t version, bool covered) override {
+        delegate.invoke(&RendererObserver::onDecksChanged, version, covered);
+    }
+
     void onTerrainEyeElevationChanged(double elevationMeters) override {
         delegate.invoke(&RendererObserver::onTerrainEyeElevationChanged, elevationMeters);
     }

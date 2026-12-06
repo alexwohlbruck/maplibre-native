@@ -1437,6 +1437,38 @@ void NativeMapView::setIsolatedCollisionLayers(JNIEnv& env, const jni::Array<jni
     map->setIsolatedCollisionLayers(android::conversion::toVector(env, layerIds));
 }
 
+void NativeMapView::setDecks(JNIEnv& env,
+                             jni::jboolean enabled,
+                             const jni::String& detailSourceID,
+                             const jni::String& deckSourceLayer,
+                             const jni::String& beforeLayerID,
+                             jni::jboolean drawn,
+                             jni::jfloat opacity,
+                             jni::jboolean hdRoads,
+                             const jni::Array<jni::jfloat>& palette) {
+    if (!enabled) {
+        map->setDecks(std::nullopt);
+        return;
+    }
+    DeckOptions options{.detailSourceID = jni::Make<std::string>(env, detailSourceID),
+                        .deckSourceLayer = jni::Make<std::string>(env, deckSourceLayer),
+                        .beforeLayerID = jni::Make<std::string>(env, beforeLayerID),
+                        .drawn = static_cast<bool>(drawn),
+                        .opacity = opacity,
+                        .hdRoads = static_cast<bool>(hdRoads),
+                        .palette = std::nullopt};
+    if (palette) {
+        const auto components = jni::Make<std::vector<jni::jfloat>>(env, palette);
+        auto colors = DeckPalette::light();
+        for (std::size_t i = 0; i < colors.colors.size() && i * 3 + 2 < components.size(); i++) {
+            if (std::isnan(components[i * 3])) continue;
+            colors.colors[i] = {components[i * 3], components[i * 3 + 1], components[i * 3 + 2]};
+        }
+        options.palette = colors;
+    }
+    map->setDecks(std::move(options));
+}
+
 jni::Local<jni::Array<jni::String>> NativeMapView::getIsolatedCollisionLayers(JNIEnv& env) {
     const auto layers = map->getIsolatedCollisionLayers();
     auto result = jni::Array<jni::String>::New(env, layers.size());
@@ -1760,6 +1792,7 @@ void NativeMapView::registerNative(jni::JNIEnv& env) {
         METHOD(&NativeMapView::isLayerMuted, "nativeIsLayerMuted"),
         METHOD(&NativeMapView::setSymbolClip, "nativeSetSymbolClip"),
         METHOD(&NativeMapView::setIsolatedCollisionLayers, "nativeSetIsolatedCollisionLayers"),
+        METHOD(&NativeMapView::setDecks, "nativeSetDecks"),
         METHOD(&NativeMapView::getIsolatedCollisionLayers, "nativeGetIsolatedCollisionLayers"),
         METHOD(&NativeMapView::setTunnels, "nativeSetTunnels"),
         METHOD(&NativeMapView::setCenterFromEye, "nativeSetCenterFromEye"),

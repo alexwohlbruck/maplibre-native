@@ -290,10 +290,12 @@ list(APPEND INCLUDE_FILES
     ${PROJECT_SOURCE_DIR}/include/mln/layermanager/line_layer_factory.hpp
     ${PROJECT_SOURCE_DIR}/include/mln/layermanager/location_indicator_layer_factory.hpp
     ${PROJECT_SOURCE_DIR}/include/mln/layermanager/tunnel_layer_factory.hpp
+    ${PROJECT_SOURCE_DIR}/include/mln/layermanager/deck_layer_factory.hpp
     ${PROJECT_SOURCE_DIR}/include/mln/layermanager/raster_layer_factory.hpp
     ${PROJECT_SOURCE_DIR}/include/mln/layermanager/symbol_layer_factory.hpp
     ${PROJECT_SOURCE_DIR}/include/mln/map/bound_options.hpp
     ${PROJECT_SOURCE_DIR}/include/mln/map/camera.hpp
+    ${PROJECT_SOURCE_DIR}/include/mln/map/decks.hpp
     ${PROJECT_SOURCE_DIR}/include/mln/map/change.hpp
     ${PROJECT_SOURCE_DIR}/include/mln/map/map_observer.hpp
     ${PROJECT_SOURCE_DIR}/include/mln/map/map_options.hpp
@@ -405,6 +407,8 @@ list(APPEND INCLUDE_FILES
     ${PROJECT_SOURCE_DIR}/include/mln/style/layers/color_relief_layer.hpp
     ${PROJECT_SOURCE_DIR}/include/mln/style/layers/line_layer.hpp
     ${PROJECT_SOURCE_DIR}/include/mln/style/layers/location_indicator_layer.hpp
+    ${PROJECT_SOURCE_DIR}/include/mln/style/layers/deck_layer.hpp
+    ${PROJECT_SOURCE_DIR}/include/mln/shaders/deck_layer_ubo.hpp
     ${PROJECT_SOURCE_DIR}/include/mln/style/layers/raster_layer.hpp
     ${PROJECT_SOURCE_DIR}/include/mln/style/layers/symbol_layer.hpp
     ${PROJECT_SOURCE_DIR}/include/mln/style/light.hpp
@@ -524,6 +528,16 @@ list(APPEND SRC_FILES
     ${PROJECT_SOURCE_DIR}/src/mln/decks/mesh_file.hpp
     ${PROJECT_SOURCE_DIR}/src/mln/decks/tile_pieces.cpp
     ${PROJECT_SOURCE_DIR}/src/mln/decks/tile_pieces.hpp
+    ${PROJECT_SOURCE_DIR}/src/mln/decks/deck_palette.cpp
+    ${PROJECT_SOURCE_DIR}/src/mln/decks/deck_palette.hpp
+    ${PROJECT_SOURCE_DIR}/src/mln/decks/deck_tile_cover.cpp
+    ${PROJECT_SOURCE_DIR}/src/mln/decks/deck_tile_cover.hpp
+    ${PROJECT_SOURCE_DIR}/src/mln/decks/flat_bridges.cpp
+    ${PROJECT_SOURCE_DIR}/src/mln/decks/flat_bridges.hpp
+    ${PROJECT_SOURCE_DIR}/src/mln/decks/mesh_segments.cpp
+    ${PROJECT_SOURCE_DIR}/src/mln/decks/mesh_segments.hpp
+    ${PROJECT_SOURCE_DIR}/src/mln/decks/tile_zoom.cpp
+    ${PROJECT_SOURCE_DIR}/src/mln/decks/tile_zoom.hpp
     ${PROJECT_SOURCE_DIR}/src/mln/geometry/anchor.hpp
     ${PROJECT_SOURCE_DIR}/src/mln/geometry/debug_font_data.hpp
     ${PROJECT_SOURCE_DIR}/src/mln/geometry/dem_data.cpp
@@ -563,6 +577,11 @@ list(APPEND SRC_FILES
     ${PROJECT_SOURCE_DIR}/src/mln/layermanager/location_indicator_layer_factory.cpp
     ${PROJECT_SOURCE_DIR}/src/mln/layermanager/tunnel_layer_factory.cpp
     ${PROJECT_SOURCE_DIR}/src/mln/renderer/layers/render_location_indicator_layer.cpp
+    ${PROJECT_SOURCE_DIR}/src/mln/layermanager/deck_layer_factory.cpp
+    ${PROJECT_SOURCE_DIR}/src/mln/renderer/layers/render_deck_layer.cpp
+    ${PROJECT_SOURCE_DIR}/src/mln/renderer/layers/render_deck_layer.hpp
+    ${PROJECT_SOURCE_DIR}/src/mln/map/decks_controller.cpp
+    ${PROJECT_SOURCE_DIR}/src/mln/map/decks_controller.hpp
     ${PROJECT_SOURCE_DIR}/src/mln/renderer/layers/render_location_indicator_layer.hpp
     ${PROJECT_SOURCE_DIR}/src/mln/renderer/layers/render_tunnel_layer.cpp
     ${PROJECT_SOURCE_DIR}/src/mln/renderer/layers/render_tunnel_layer.hpp
@@ -829,6 +848,7 @@ list(APPEND SRC_FILES
     ${PROJECT_SOURCE_DIR}/src/mln/style/layers/deck_layer_impl.hpp
     ${PROJECT_SOURCE_DIR}/src/mln/style/layers/tunnel_layer_impl.cpp
     ${PROJECT_SOURCE_DIR}/src/mln/style/layers/tunnel_layer_impl.hpp
+    ${PROJECT_SOURCE_DIR}/src/mln/style/layers/deck_layer.cpp
     ${PROJECT_SOURCE_DIR}/src/mln/style/layers/fill_extrusion_layer.cpp
     ${PROJECT_SOURCE_DIR}/src/mln/style/layers/fill_extrusion_layer_impl.cpp
     ${PROJECT_SOURCE_DIR}/src/mln/style/layers/fill_extrusion_layer_impl.hpp

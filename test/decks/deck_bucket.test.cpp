@@ -75,10 +75,10 @@ const std::string bakedMesh = std::string(64, 'c') + ".brm";
 class DeckTileTest {
 public:
     VectorTileTest test;
-    Immutable<style::DeckLayerImpl> impl = [] {
-        auto layer = makeMutable<style::DeckLayerImpl>("decks", "detail");
+    Immutable<style::DeckLayer::Impl> impl = [] {
+        auto layer = makeMutable<style::DeckLayer::Impl>("decks", "detail");
         layer->sourceLayer = "bridge_decks";
-        return Immutable<style::DeckLayerImpl>(std::move(layer));
+        return Immutable<style::DeckLayer::Impl>(std::move(layer));
     }();
     Immutable<style::LayerProperties> properties = makeMutable<style::DeckLayerProperties>(impl);
 

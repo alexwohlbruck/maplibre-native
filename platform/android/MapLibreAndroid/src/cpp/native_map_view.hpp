@@ -372,6 +372,16 @@ public:
 
     void setIsolatedCollisionLayers(JNIEnv&, const jni::Array<jni::String>&);
 
+    void setDecks(JNIEnv&,
+                  jni::jboolean enabled,
+                  const jni::String& detailSourceID,
+                  const jni::String& deckSourceLayer,
+                  const jni::String& beforeLayerID,
+                  jni::jboolean drawn,
+                  jni::jfloat opacity,
+                  jni::jboolean hdRoads,
+                  const jni::Array<jni::jfloat>& palette);
+
     jni::Local<jni::Array<jni::String>> getIsolatedCollisionLayers(JNIEnv&);
 
     void setTunnels(JNIEnv&,

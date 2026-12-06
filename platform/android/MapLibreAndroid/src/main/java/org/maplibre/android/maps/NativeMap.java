@@ -316,6 +316,8 @@ interface NativeMap {
 
   void setIsolatedCollisionLayers(@NonNull String[] layerIds);
 
+  void setDecks(@Nullable DeckOptions decks);
+
   @NonNull
   String[] getIsolatedCollisionLayers();
 

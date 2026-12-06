@@ -255,5 +255,12 @@
         "glsl_vert": "tunnel.vertex.glsl",
         "glsl_frag": "tunnel.fragment.glsl",
         "uses_ubos": true
+    },
+    {
+        "name": "DeckShader",
+        "header": "deck",
+        "glsl_vert": "deck.vertex.glsl",
+        "glsl_frag": "deck.fragment.glsl",
+        "uses_ubos": true
     }
 ]

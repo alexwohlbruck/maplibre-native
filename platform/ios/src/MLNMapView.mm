@@ -35,6 +35,7 @@
 #include <mln/util/run_loop.hpp>
 #include <mln/util/string.hpp>
 
+#import "MLNDeckOptions_Private.h"
 #import "MLNFeature_Private.h"
 #import "MLNFoundation_Private.h"
 #import "MLNGeometry_Private.h"
@@ -4150,6 +4151,16 @@ static void *windowScreenContext = &windowScreenContext;
     geometry = area.geometryObject;
   }
   self.mbglMap.setSymbolClip(layerIDs, geometry);
+}
+
+- (MLNDeckOptions *)decks {
+  const auto options = self.mbglMap.getDecks();
+  return options ? [[MLNDeckOptions alloc] initWithMBGLOptions:*options] : nil;
+}
+
+- (void)setDecks:(MLNDeckOptions *)decks {
+  MLNLogDebug(@"Setting decks: %@", decks);
+  self.mbglMap.setDecks(decks ? std::optional<mln::DeckOptions>(decks.mbglOptions) : std::nullopt);
 }
 
 - (NSArray<NSString *> *)isolatedCollisionLayerIdentifiers {

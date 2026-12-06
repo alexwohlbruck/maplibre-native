@@ -1,5 +1,6 @@
 #pragma once
 
+#include <mln/map/decks.hpp>
 #include <mln/style/layer.hpp>
 #include <mln/style/sprite.hpp>
 #include <mln/style/source.hpp>
@@ -42,6 +43,8 @@ public:
     TransitionOptions transition{{util::DEFAULT_TRANSITION_DURATION}};
     Light light;
     std::optional<Terrain> terrain;
+    /// The root metadata's `parchment:deck-palette`.
+    std::optional<DeckPalette> deckPalette;
 
     // Default values of the root "state" property, keyed by state property
     // name, used by the "global-state" expression.

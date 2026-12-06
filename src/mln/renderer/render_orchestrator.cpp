@@ -1,5 +1,6 @@
 #include <mln/renderer/render_orchestrator.hpp>
 
+#include <mln/renderer/layers/render_deck_layer.hpp>
 #include <mln/style/layers/raster_layer_impl.hpp>
 #include <mln/style/layers/tunnel_layer_impl.hpp>
 
@@ -1284,6 +1285,14 @@ void RenderOrchestrator::updateLayers(gfx::ShaderRegistry& shaders,
             }
             renderLayer.stats.renderedFeatures.clear();
         }
+    }
+
+    for (const auto& item : items) {
+        auto& renderLayer = item.layer.get();
+        if (renderLayer.baseImpl->getTypeInfo() != style::DeckLayer::Impl::staticTypeInfo()) continue;
+        auto& decks = static_cast<RenderDeckLayer&>(renderLayer);
+        if (const auto change = decks.takeChange()) observer->onDecksChanged(change->version, change->covered);
+        if (decks.hasPendingWork()) observer->onInvalidate();
     }
 
     // Update terrain if enabled
