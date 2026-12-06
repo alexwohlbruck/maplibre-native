@@ -202,7 +202,9 @@ void Map::Impl::onUpdate() {
                                .debugAboveGroundLog = debugAboveGroundLog,
                                .transitionTargetCenter = centerClampedToGround && !transitionIsFling
                                                              ? transform.getTransitionTargetCenter()
-                                                             : std::nullopt};
+                                                             : std::nullopt,
+                               .symbolClip = symbolClip,
+                               .isolatedCollisionLayers = isolatedCollisionLayers};
 
     rendererFrontend.update(std::make_shared<UpdateParameters>(std::move(params)));
 }

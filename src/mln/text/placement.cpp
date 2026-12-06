@@ -8,6 +8,7 @@
 #include <mln/renderer/render_layer.hpp>
 #include <mln/renderer/render_tile.hpp>
 #include <mln/renderer/update_parameters.hpp>
+#include <mln/text/symbol_clip.hpp>
 #include <mln/tile/geometry_tile.hpp>
 #include <mln/util/instrumentation.hpp>
 #include <mln/util/math.hpp>
@@ -44,25 +45,35 @@ bool JointOpacityState::isHidden() const {
     return icon.isHidden() && text.isHidden();
 }
 
-const CollisionGroups::CollisionGroup& CollisionGroups::get(const std::string& sourceID) {
+CollisionGroups::CollisionGroups(bool crossSourceCollisions_, std::shared_ptr<const std::set<std::string>> isolated)
+    : isolatedLayers(std::move(isolated)),
+      crossSourceCollisions(crossSourceCollisions_) {
+    // With no isolated layers the shared group collides with everything, as upstream
+    if (isolatedLayers && !isolatedLayers->empty()) {
+        shared = {0, Predicate([](const RefIndexedSubfeature& feature) { return feature.getCollisionGroupId() == 0; })};
+    }
+}
+
+CollisionGroups::CollisionGroup CollisionGroups::next() {
+    const uint16_t id = ++maxGroupID;
+    return {id, Predicate([id](const RefIndexedSubfeature& feature) { return feature.getCollisionGroupId() == id; })};
+}
+
+const CollisionGroups::CollisionGroup& CollisionGroups::get(const std::string& sourceID, const std::string& layerID) {
+    if (isolatedLayers && isolatedLayers->contains(layerID)) {
+        auto found = isolatedGroups.find(layerID);
+        if (found == isolatedGroups.end()) found = isolatedGroups.emplace(layerID, next()).first;
+        return found->second;
+    }
     // The predicate/groupID mechanism allows for arbitrary grouping,
     // but the current interface defines one source == one group when
     // crossSourceCollisions == true.
     if (!crossSourceCollisions) {
-        if (!collisionGroups.contains(sourceID)) {
-            uint16_t nextGroupID = ++maxGroupID;
-            collisionGroups.emplace(
-                sourceID,
-                CollisionGroup(nextGroupID,
-                               std::optional<Predicate>([nextGroupID](const RefIndexedSubfeature& feature) -> bool {
-                                   return feature.getCollisionGroupId() == nextGroupID;
-                               })));
-        }
-        return collisionGroups[sourceID];
-    } else {
-        static CollisionGroup nullGroup{0, std::nullopt};
-        return nullGroup;
+        auto found = collisionGroups.find(sourceID);
+        if (found == collisionGroups.end()) found = collisionGroups.emplace(sourceID, next()).first;
+        return found->second;
     }
+    return shared;
 }
 
 using namespace style;
@@ -80,7 +91,8 @@ public:
                      float placementZoom,
                      CollisionGroups::CollisionGroup collisionGroup_,
                      std::optional<CollisionBoundaries> avoidEdges_ = std::nullopt,
-                     const RenderTerrain* terrain = nullptr)
+                     const RenderTerrain* terrain = nullptr,
+                     SymbolClip::Tester clipped_ = {})
         : bucket(bucket_),
           renderTile(renderTile_),
           state(state_),
@@ -88,6 +100,7 @@ public:
           scale(static_cast<float>(std::pow(2, placementZoom - getOverscaledID().overscaledZ))),
           pixelRatio(static_cast<float>(util::tileSize_D * getOverscaledID().overscaleFactor() / util::EXTENT)),
           collisionGroup(std::move(collisionGroup_)),
+          clipped(std::move(clipped_)),
           partiallyEvaluatedTextSize(bucket_.textSizeBinder->evaluateForZoom(placementZoom)),
           partiallyEvaluatedIconSize(bucket_.iconSizeBinder->evaluateForZoom(placementZoom)),
           avoidEdges(std::move(avoidEdges_)),
@@ -122,6 +135,8 @@ public:
                   renderTile.get().matrix, pitchIconWithMap, rotateIconWithMap, state, pixelsToTileUnits);
 
     CollisionGroups::CollisionGroup collisionGroup;
+    /// Whether a point of the tile is in the symbol clip; empty with no clip for this bucket
+    SymbolClip::Tester clipped;
     ZoomEvaluatedSize partiallyEvaluatedTextSize;
     ZoomEvaluatedSize partiallyEvaluatedIconSize;
 
@@ -250,7 +265,7 @@ Placement::Placement(std::shared_ptr<const UpdateParameters> updateParameters_,
       transitionOptions(updateParameters->transitionOptions),
       commitTime(updateParameters->timePoint),
       placementZoom(static_cast<float>(updateParameters->transformState.getZoom())),
-      collisionGroups(updateParameters->crossSourceCollisions),
+      collisionGroups(updateParameters->crossSourceCollisions, updateParameters->isolatedCollisionLayers),
       prevPlacement(std::move(prevPlacement_)),
       showCollisionBoxes(updateParameters->debugOptions & MapDebugOptions::Collision) {
     if (prevPlacement) {
@@ -299,6 +314,15 @@ Point<float> calculateVariableLayoutOffset(style::SymbolAnchorType anchor,
 }
 } // namespace
 
+SymbolClip::Tester Placement::symbolClipTester(const SymbolBucket& bucket, const RenderTile& tile) const {
+    const auto& clip = updateParameters->symbolClip;
+    if (!clip) return {};
+    std::vector<std::string> layerIDs;
+    layerIDs.reserve(bucket.paintProperties.size());
+    for (const auto& entry : bucket.paintProperties) layerIDs.push_back(entry.first);
+    return clip->tester(layerIDs, tile.getOverscaledTileID().canonical);
+}
+
 void Placement::placeSymbolBucket(const BucketPlacementData& params, std::set<uint32_t>& seenCrossTileIDs) {
     assert(updateParameters);
     const auto& symbolBucket = static_cast<const SymbolBucket&>(params.bucket.get());
@@ -307,12 +331,14 @@ void Placement::placeSymbolBucket(const BucketPlacementData& params, std::set<ui
                          params.tile,
                          collisionIndex.getTransformState(),
                          placementZoom,
-                         collisionGroups.get(params.sourceId),
+                         collisionGroups.get(params.sourceId, symbolBucket.bucketLeaderID),
                          getAvoidEdges(symbolBucket, renderTile.matrix),
-                         placementTerrain};
+                         placementTerrain,
+                         symbolClipTester(symbolBucket, params.tile)};
     for (const SymbolInstance& symbol : getSortedSymbols(params, ctx.pixelRatio)) {
         if (!symbol.check(SYM_GUARD_LOC)) continue;
         if (seenCrossTileIDs.contains(symbol.getCrossTileID())) continue;
+        if (clipSymbol(symbol, ctx)) continue;
         placeSymbol(symbol, ctx);
 
         // Prevent a flickering issue while zooming out.
@@ -330,6 +356,15 @@ void Placement::placeSymbolBucket(const BucketPlacementData& params, std::set<ui
         std::piecewise_construct,
         std::forward_as_tuple(symbolBucket.bucketInstanceId),
         std::forward_as_tuple(symbolBucket.bucketInstanceId, params.featureIndex, ctx.getOverscaledID()));
+}
+
+bool Placement::clipSymbol(const SymbolInstance& symbol, const PlacementContext& ctx) {
+    if (!ctx.clipped || symbol.getCrossTileID() == SymbolInstance::invalidCrossTileID) return false;
+    const auto& anchor = symbol.getAnchor().point;
+    if (!ctx.clipped({{anchor.x, anchor.y}})) return false;
+    placements.erase(symbol.getCrossTileID());
+    placements.emplace(symbol.getCrossTileID(), JointPlacement(false, false, false));
+    return true;
 }
 
 JointPlacement Placement::placeSymbol(const SymbolInstance& symbolInstance, const PlacementContext& ctx) {
@@ -1550,6 +1585,7 @@ void TilePlacement::placeLayers(const RenderLayerReferences& layers) {
         const PlacementContext& ctx = intersection.ctx;
         currentIntersectionPriority = intersection.priority;
         if (seenCrossTileIDs.contains(symbol.getCrossTileID())) continue;
+        if (clipSymbol(symbol, ctx)) continue;
         JointPlacement placement = placeSymbol(symbol, ctx);
         if (shouldRetryPlacement(placement, ctx)) continue;
         seenCrossTileIDs.insert(symbol.getCrossTileID());
@@ -1589,9 +1625,10 @@ void TilePlacement::placeSymbolBucket(const BucketPlacementData& params, std::se
                          params.tile,
                          collisionIndex.getTransformState(),
                          placementZoom,
-                         collisionGroups.get(params.sourceId),
+                         collisionGroups.get(params.sourceId, bucket.bucketLeaderID),
                          getAvoidEdges(bucket, renderTile.matrix),
-                         placementTerrain};
+                         placementTerrain,
+                         symbolClipTester(bucket, params.tile)};
 
     // In this case we first try to place symbols, which intersects the tile
     // borders, so that those symbols will remain even if each tile is handled

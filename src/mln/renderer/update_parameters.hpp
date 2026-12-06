@@ -16,6 +16,8 @@
 
 #include <numbers>
 #include <optional>
+#include <set>
+#include <string>
 #include <vector>
 
 #include <mapbox/std/weak.hpp>
@@ -24,6 +26,7 @@ namespace mln {
 
 class AnnotationManager;
 class FileSource;
+class SymbolClip;
 
 class UpdateParameters {
 public:
@@ -78,6 +81,11 @@ public:
     // The center a running camera animation is headed for (Transform::getTransitionTargetCenter):
     // the renderer reports the ground there so the map can ease the center's height to it.
     std::optional<LatLng> transitionTargetCenter;
+    // Symbols left out at placement (Map::setSymbolClip), or null. A new pointer forces a placement.
+    std::shared_ptr<const SymbolClip> symbolClip;
+    // Symbol layers that collide only among themselves (Map::setIsolatedCollisionLayers). A new pointer forces a
+    // placement.
+    std::shared_ptr<const std::set<std::string>> isolatedCollisionLayers;
 };
 
 } // namespace mln

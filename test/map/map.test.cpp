@@ -53,6 +53,7 @@
 #include <mln/util/timer.hpp>
 
 #include <atomic>
+#include <set>
 
 using namespace mln;
 using namespace mln::style;
@@ -631,6 +632,144 @@ TEST(Map, NearFarZ) {
 
     test.map.setNearFarZ(std::nullopt);
     EXPECT_FALSE(test.map.getNearFarZ());
+}
+
+namespace {
+
+// Reads one channel (0=R, 1=G, 2=B) of the centre pixel
+int centerChannel(const PremultipliedImage& image, std::size_t channel) {
+    return image.data.get()[image.size.height / 2 * image.stride() + image.size.width / 2 * image.channels + channel];
+}
+
+// Icon symbols at two points, one west and one east of the centre, and a second layer at the west one, from a
+// source of its own: rendered features name their source, not their layer
+constexpr auto iconStyle = R"STYLE({
+  "version": 8,
+  "sources": {
+    "points": {
+      "type": "geojson",
+      "data": {"type": "FeatureCollection", "features": [
+        {"type": "Feature", "id": 1, "properties": {}, "geometry": {"type": "Point", "coordinates": [-30, 0]}},
+        {"type": "Feature", "id": 2, "properties": {}, "geometry": {"type": "Point", "coordinates": [30, 0]}}
+      ]}
+    },
+    "west": {
+      "type": "geojson",
+      "data": {"type": "Point", "coordinates": [-30, 0]}
+    }
+  },
+  "layers": [
+    {"id": "icons", "type": "symbol", "source": "points", "layout": {"icon-image": "marker"}},
+    {"id": "pins", "type": "symbol", "source": "west", "layout": {"icon-image": "marker"}}
+  ]
+})STYLE";
+
+template <class Test>
+std::multiset<std::string> renderedSources(Test& test) {
+    test.frontend.render(test.map);
+    const auto size = test.frontend.getSize();
+    std::multiset<std::string> sources;
+    for (const auto& feature : test.frontend.getRenderer()->queryRenderedFeatures(
+             ScreenBox{{0, 0}, {double(size.width), double(size.height)}})) {
+        sources.insert(feature.source);
+    }
+    return sources;
+}
+
+template <class Test>
+void loadIconStyle(Test& test) {
+    test.map.getStyle().loadJSON(iconStyle);
+    test.map.getStyle().addImage(std::make_unique<style::Image>(
+        "marker", decodeImage(util::read_file("test/fixtures/sprites/default_marker.png")), 1.0f));
+    test.map.jumpTo(CameraOptions().withCenter(LatLng{0, 0}).withZoom(0));
+}
+
+} // namespace
+
+TEST(Map, LayerMuted) {
+    MapTest<> test;
+    test.map.getStyle().loadJSON(R"STYLE({
+      "version": 8,
+      "sources": {
+        "area": {
+          "type": "geojson",
+          "data": {"type": "Feature", "properties": {}, "geometry": {
+            "type": "Polygon", "coordinates": [[[-180, -85], [180, -85], [180, 85], [-180, 85], [-180, -85]]]
+          }}
+        }
+      },
+      "layers": [
+        {"id": "background", "type": "background", "paint": {"background-color": "#ff0000"}},
+        {"id": "fill", "type": "fill", "source": "area", "paint": {"fill-color": "#0000ff"}}
+      ]
+    })STYLE");
+    test.map.jumpTo(CameraOptions().withCenter(LatLng{0, 0}).withZoom(0));
+    auto* layer = test.map.getStyle().getLayer("fill");
+    const auto serialized = layer->serialize();
+
+    EXPECT_GT(centerChannel(test.frontend.render(test.map).image, 2), 200);
+
+    test.map.setLayerMuted("fill", true);
+    EXPECT_TRUE(layer->isMuted());
+    const auto muted = test.frontend.render(test.map).image;
+    EXPECT_GT(centerChannel(muted, 0), 200) << "the background shows through";
+    EXPECT_LT(centerChannel(muted, 2), 40);
+    EXPECT_FALSE(test.frontend.getRenderer()->querySourceFeatures("area").empty()) << "the source is still loaded";
+    EXPECT_EQ(layer->serialize(), serialized) << "muting is not part of the style";
+
+    test.map.setLayerMuted("background", true);
+    EXPECT_EQ(centerChannel(test.frontend.render(test.map).image, 0), 0) << "a background drawn as a clear colour";
+
+    test.map.setLayerMuted("fill", false);
+    test.map.setLayerMuted("background", false);
+    EXPECT_GT(centerChannel(test.frontend.render(test.map).image, 2), 200);
+
+    FixtureLog log;
+    test.map.setLayerMuted("missing", true);
+    EXPECT_EQ(log.count({EventSeverity::Error, Event::General, -1, R"(Cannot mute non-existing layer "missing".)"}),
+              1u);
+}
+
+TEST(Map, MutedSymbolsAreStillPlaced) {
+    MapTest<> test;
+    loadIconStyle(test);
+    test.map.setLayerMuted("pins", true);
+    EXPECT_EQ(renderedSources(test), (std::multiset<std::string>{"points", "west"}))
+        << "the muted pin still takes the place of the icon under it";
+}
+
+TEST(Map, SymbolClip) {
+    MapTest<> test;
+    loadIconStyle(test);
+    EXPECT_EQ(renderedSources(test), (std::multiset<std::string>{"points", "west"}));
+
+    const Polygon<double> west{{{-40, -10}, {-20, -10}, {-20, 10}, {-40, 10}, {-40, -10}}};
+    test.map.setSymbolClip({"icons", "pins"}, Geometry<double>{west});
+    EXPECT_EQ(renderedSources(test), (std::multiset<std::string>{"points"})) << "only the east icon is left";
+
+    test.map.setSymbolClip({"pins"}, Geometry<double>{MultiPolygon<double>{west}});
+    EXPECT_EQ(renderedSources(test), (std::multiset<std::string>{"points", "points"}))
+        << "the west icon is placed once the pin under it is clipped";
+
+    test.map.setSymbolClip({"icons"}, Geometry<double>{Point<double>{-30, 0}});
+    EXPECT_EQ(renderedSources(test), (std::multiset<std::string>{"points", "points"})) << "a point is not an area";
+
+    test.map.setSymbolClip({"pins"}, std::nullopt);
+    EXPECT_EQ(renderedSources(test), (std::multiset<std::string>{"points", "west"}));
+}
+
+TEST(Map, IsolatedCollisionLayers) {
+    MapTest<> test;
+    loadIconStyle(test);
+    EXPECT_TRUE(test.map.getIsolatedCollisionLayers().empty());
+    EXPECT_EQ(renderedSources(test), (std::multiset<std::string>{"points", "west"})) << "the pin hides the icon";
+
+    test.map.setIsolatedCollisionLayers({"pins"});
+    EXPECT_EQ(test.map.getIsolatedCollisionLayers(), std::vector<std::string>{"pins"});
+    EXPECT_EQ(renderedSources(test), (std::multiset<std::string>{"points", "points", "west"}));
+
+    test.map.setIsolatedCollisionLayers({});
+    EXPECT_EQ(renderedSources(test), (std::multiset<std::string>{"points", "west"}));
 }
 
 TEST(Map, BoundOptions) {

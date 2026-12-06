@@ -123,6 +123,7 @@ add_library(
     ${PROJECT_SOURCE_DIR}/test/text/quads.test.cpp
     ${PROJECT_SOURCE_DIR}/test/text/shaping.test.cpp
     ${PROJECT_SOURCE_DIR}/test/text/symbol_height.test.cpp
+    ${PROJECT_SOURCE_DIR}/test/text/symbol_clip.test.cpp
     ${PROJECT_SOURCE_DIR}/test/text/symbol_projection.test.cpp
     ${PROJECT_SOURCE_DIR}/test/text/tagged_string.test.cpp
     ${PROJECT_SOURCE_DIR}/test/tile/custom_geometry_tile.test.cpp

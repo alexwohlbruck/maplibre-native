@@ -15,12 +15,15 @@
 #include <mln/tile/tile_operation.hpp>
 
 #include <limits>
+#include <set>
+#include <string>
 #include <numbers>
 
 namespace mln {
 
 class FileSource;
 class ResourceTransform;
+class SymbolClip;
 
 namespace gfx {
 class ShaderRegistry;
@@ -133,6 +136,8 @@ public:
     TerrainSkirtLength terrainSkirtLength = TerrainSkirtLength::Auto;
     Color terrainHazeColor;
     float terrainHazeRange = 0.0f;
+    std::shared_ptr<const SymbolClip> symbolClip;
+    std::shared_ptr<const std::set<std::string>> isolatedCollisionLayers = std::make_shared<std::set<std::string>>();
     /// Off by default. Opt in with Map::setCenterClampedToGround. A gesture holds the center's
     /// height, and its end anchors the center on the ground keeping the view, the way GL JS's
     /// elevationFreeze and recalculateZoomAndCenter do.

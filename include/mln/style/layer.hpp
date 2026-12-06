@@ -142,6 +142,12 @@ public:
     /// visibility is a constant.
     Value getVisibilityExpression() const;
 
+    /// A muted layer is not drawn, but its source keeps loading, its tiles keep their buckets and
+    /// its symbols are still placed. A runtime setting, not part of the style: not serialized, and a
+    /// layer added again starts unmuted.
+    bool isMuted() const;
+    void setMuted(bool);
+
     // Zoom range
     float getMinZoom() const;
     float getMaxZoom() const;

@@ -20,6 +20,7 @@
 #include <map>
 #include <memory>
 #include <ranges>
+#include <set>
 #include <string>
 #include <unordered_map>
 #include <vector>
@@ -38,6 +39,7 @@ class ImageManager;
 class LineAtlas;
 class PatternAtlas;
 class CrossTileSymbolIndex;
+class SymbolClip;
 class RenderTree;
 
 namespace gfx {
@@ -236,6 +238,10 @@ private:
 
     CrossTileSymbolIndex crossTileSymbolIndex;
     PlacementController placementController;
+    // What the last placement was made with: a change places again at once (Map::setSymbolClip,
+    // Map::setIsolatedCollisionLayers)
+    std::shared_ptr<const SymbolClip> placedSymbolClip;
+    std::shared_ptr<const std::set<std::string>> placedIsolatedCollisionLayers;
 
     const bool backgroundLayerAsColor;
     bool contextLost = false;

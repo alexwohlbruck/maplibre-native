@@ -513,6 +513,8 @@ MLN_CORE_SOURCE = [
     "src/mln/text/placement.hpp",
     "src/mln/text/quads.cpp",
     "src/mln/text/quads.hpp",
+    "src/mln/text/symbol_clip.cpp",
+    "src/mln/text/symbol_clip.hpp",
     "src/mln/text/shaping.cpp",
     "src/mln/text/shaping.hpp",
     "src/mln/text/tagged_string.cpp",

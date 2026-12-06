@@ -282,6 +282,24 @@ public:
     Color getTerrainHazeColor() const;
     float getTerrainHazeRange() const;
 
+    /// Stops drawing a layer, or draws it again, at the cost of a repaint: its source keeps loading, its tiles
+    /// keep their buckets, its features stay queryable and its symbols are still placed (so they still take
+    /// collision space). See style::Layer::setMuted. Logs an error for a layer that does not exist.
+    void setLayerMuted(const std::string& layerID, bool muted);
+
+    /// Leaves unplaced every symbol of these layers whose anchor lies in `area` (longitude and latitude, a
+    /// Polygon or MultiPolygon), as a `within` filter would, but at the cost of a placement instead of a tile
+    /// reload. A clipped symbol takes no collision space and fades out. One clip at a time: each call replaces
+    /// the last, and an empty area clears it. A layer sharing its bucket with a named one is clipped with it.
+    /// Ignored, with a warning, for any other geometry.
+    void setSymbolClip(const std::vector<std::string>& layerIDs, const std::optional<Geometry<double>>& area);
+
+    /// Symbol layers that collide only among themselves: their symbols neither hide nor are hidden by any
+    /// other layer's, and each layer is a group of its own. Looked up by id at each placement. Empty (the
+    /// default) is upstream's behaviour.
+    void setIsolatedCollisionLayers(const std::vector<std::string>& layerIDs);
+    std::vector<std::string> getIsolatedCollisionLayers() const;
+
     /// Whether the map centre rides the terrain surface rather than sea level. Off by
     /// default; with it on the center altitude follows the rendered terrain height under the
     /// centre, so pitching over tall ground keeps the camera above it instead of sinking

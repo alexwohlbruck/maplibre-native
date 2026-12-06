@@ -532,7 +532,8 @@ std::unique_ptr<RenderTree> RenderOrchestrator::createRenderTree(
         filteredLayersForSource.reserve(layerImpls->size());
     }
 
-    // Track which layers are flagged for rendering
+    // Track which layers are flagged for rendering. A muted layer is still a render item, so it is laid out
+    // and placed, but its layer groups are taken out of the orchestrator: nothing draws it, offscreen or draped.
     std::vector<bool> updateList(orderedLayers.size());
 
     // Update all sources and initialize renderItems.
@@ -583,7 +584,7 @@ std::unique_ptr<RenderTree> RenderOrchestrator::createRenderTree(
                             sourceNeedsRendering = true;
                             renderItemsEmplaceHint = layerRenderItems.emplace_hint(
                                 renderItemsEmplaceHint, layer, source, static_cast<uint32_t>(index));
-                            updateList[index] = true;
+                            updateList[index] = !layer.isMuted();
                         }
                     }
                 }
@@ -592,7 +593,7 @@ std::unique_ptr<RenderTree> RenderOrchestrator::createRenderTree(
 
             // Handle layers without source.
             if (layerIsVisible && zoomFitsLayer && sourceImpl.get() == sourceImpls->at(0).get()) {
-                if (backgroundLayerAsColor && layer.baseImpl == layerImpls->front()) {
+                if (backgroundLayerAsColor && layer.baseImpl == layerImpls->front() && !layer.isMuted()) {
                     const auto& solidBackground = layer.getSolidBackground();
                     if (solidBackground) {
                         renderTreeParameters->backgroundColor = *solidBackground;
@@ -602,7 +603,7 @@ std::unique_ptr<RenderTree> RenderOrchestrator::createRenderTree(
                 }
                 renderItemsEmplaceHint = layerRenderItems.emplace_hint(
                     renderItemsEmplaceHint, layer, nullptr, static_cast<uint32_t>(index));
-                updateList[index] = true;
+                updateList[index] = !layer.isMuted();
             }
         }
         // Mark DEM source as needed for terrain rendering
@@ -722,6 +723,10 @@ std::unique_ptr<RenderTree> RenderOrchestrator::createRenderTree(
             // user is not that interested to see them ASAP.
             placementUpdatePeriodOverride = std::optional<Duration>(Milliseconds(30));
         }
+        if (updateParameters->symbolClip != placedSymbolClip ||
+            updateParameters->isolatedCollisionLayers != placedIsolatedCollisionLayers) {
+            placementUpdatePeriodOverride = Duration::zero();
+        }
 
         renderTreeParameters->placementChanged = !placementController.placementIsRecent(
             updateParameters->timePoint,
@@ -729,6 +734,8 @@ std::unique_ptr<RenderTree> RenderOrchestrator::createRenderTree(
             placementUpdatePeriodOverride);
         symbolBucketsChanged |= renderTreeParameters->placementChanged;
         if (renderTreeParameters->placementChanged) {
+            placedSymbolClip = updateParameters->symbolClip;
+            placedIsolatedCollisionLayers = updateParameters->isolatedCollisionLayers;
             Mutable<Placement> placement = Placement::create(updateParameters, placementController.getPlacement());
             placement->setTerrain(terrainEnabled ? renderTerrain.get() : nullptr);
             placement->placeLayers(layersNeedPlacement);
