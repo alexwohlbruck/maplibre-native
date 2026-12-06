@@ -118,6 +118,12 @@ public:
     void setProjectionMode(const ProjectionMode&);
     ProjectionMode getProjectionMode() const;
 
+    /// Clips at these distances instead of the near and far planes the projection computes, until
+    /// an empty value hands them back to it. In the camera's units (see NearFarZ); kept through
+    /// later camera changes. Ignored, with a warning, unless 0 < nearZ < farZ and both are finite.
+    void setNearFarZ(const std::optional<NearFarZ>&);
+    std::optional<NearFarZ> getNearFarZ() const;
+
     // Projection
     ScreenCoordinate pixelForLatLng(const LatLng&) const;
     /// Screen position of a point `elevationMeters` above sea level. With 3D terrain, pass the

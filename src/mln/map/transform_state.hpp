@@ -134,7 +134,12 @@ public:
     void matrixFor(mat4&, const UnwrappedTileID&) const;
     /// The symbol occlusion ramp behind 3D terrain (calculate_visibility in the shader preludes)
     /// is derived from this near plane of one pixel: change the default and rescale it there.
-    void getProjMatrix(mat4& matrix, uint16_t nearZ = 1, bool aligned = false) const;
+    /// A near/far override (setNearFarZ) replaces `nearZ` and the computed far plane.
+    void getProjMatrix(mat4& matrix, double nearZ = 1, bool aligned = false) const;
+
+    /// Clip distances that replace the computed near and far planes; empty computes them again.
+    void setNearFarZ(const std::optional<NearFarZ>&);
+    const std::optional<NearFarZ>& getNearFarZ() const { return nearFarZ; }
 
     // Dimensions
     Size getSize() const;
@@ -338,6 +343,7 @@ private:
     double xSkew = 0.0;
     double ySkew = 1.0;
     bool axonometric = false;
+    std::optional<NearFarZ> nearFarZ;
 
     EdgeInsets edgeInsets;
     mutable util::Camera camera;

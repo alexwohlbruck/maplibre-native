@@ -23,6 +23,7 @@
 #include <mln/util/tile_coordinate.hpp>
 #include <mln/util/action_journal.hpp>
 
+#include <cmath>
 #include <utility>
 
 namespace mln {
@@ -438,6 +439,20 @@ void Map::setProjectionMode(const ProjectionMode& options) {
 
 ProjectionMode Map::getProjectionMode() const {
     return impl->transform.getProjectionMode();
+}
+
+void Map::setNearFarZ(const std::optional<NearFarZ>& nearFarZ) {
+    if (nearFarZ && !(nearFarZ->nearZ > 0 && nearFarZ->farZ > nearFarZ->nearZ && std::isfinite(nearFarZ->farZ))) {
+        Log::Warning(Event::General, "setNearFarZ needs 0 < nearZ < farZ, both finite; no changes made.");
+        return;
+    }
+    if (nearFarZ == impl->transform.getNearFarZ()) return;
+    impl->transform.setNearFarZ(nearFarZ);
+    impl->onUpdate();
+}
+
+std::optional<NearFarZ> Map::getNearFarZ() const {
+    return impl->transform.getNearFarZ();
 }
 
 // MARK: - Projection

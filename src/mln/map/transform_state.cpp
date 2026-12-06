@@ -126,7 +126,7 @@ void TransformState::matrixFor(mat4& matrix, const UnwrappedTileID& tileID) cons
     matrix::scale(matrix, matrix, s / util::EXTENT, s / util::EXTENT, 1);
 }
 
-void TransformState::getProjMatrix(mat4& projMatrix, uint16_t nearZ, bool aligned) const {
+void TransformState::getProjMatrix(mat4& projMatrix, double nearZ, bool aligned) const {
     if (size.isEmpty()) {
         return;
     }
@@ -152,7 +152,11 @@ void TransformState::getProjMatrix(mat4& projMatrix, uint16_t nearZ, bool aligne
     // Calculate z distance of the farthest fragment that should be rendered.
     const double furthestDistance = cameraToSeaLevelDistance / (1 - tanMultiple);
     // Add a bit extra to avoid precision problems when a fragment's distance is exactly `furthestDistance`
-    const double farZ = furthestDistance * 1.01;
+    double farZ = furthestDistance * 1.01;
+    if (nearFarZ) {
+        nearZ = nearFarZ->nearZ;
+        farZ = nearFarZ->farZ;
+    }
 
     // Make sure the camera state is up-to-date
     updateCameraState();
@@ -691,6 +695,13 @@ float TransformState::getFieldOfView() const {
 void TransformState::setFieldOfView(double val) {
     if (fov != val) {
         fov = val;
+        requestMatricesUpdate = true;
+    }
+}
+
+void TransformState::setNearFarZ(const std::optional<NearFarZ>& val) {
+    if (nearFarZ != val) {
+        nearFarZ = val;
         requestMatricesUpdate = true;
     }
 }

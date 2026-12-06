@@ -94,6 +94,10 @@ public:
     double getRoll() const;
     double getFieldOfView() const;
 
+    // Clip distances
+    void setNearFarZ(const std::optional<NearFarZ>&);
+    std::optional<NearFarZ> getNearFarZ() const;
+
     // North Orientation
     void setNorthOrientation(NorthOrientation);
     NorthOrientation getNorthOrientation() const;

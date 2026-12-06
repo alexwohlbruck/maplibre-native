@@ -1,5 +1,7 @@
 #include <gmock/gmock.h>
 
+#include <limits>
+
 #include <mln/test/util.hpp>
 #include <mln/test/stub_file_source.hpp>
 #include <mln/test/stub_map_observer.hpp>
@@ -592,6 +594,28 @@ TEST(Map, ProjectionMode) {
     EXPECT_TRUE(*options.axonometric);
     EXPECT_EQ(*options.xSkew, 1.0);
     EXPECT_EQ(*options.ySkew, 0.0);
+}
+
+TEST(Map, NearFarZ) {
+    MapTest<> test;
+    EXPECT_FALSE(test.map.getNearFarZ());
+
+    test.map.setNearFarZ(NearFarZ{.nearZ = 5000, .farZ = 20000});
+    EXPECT_EQ(test.map.getNearFarZ(), (NearFarZ{.nearZ = 5000, .farZ = 20000}));
+
+    test.map.jumpTo(CameraOptions().withZoom(5));
+    EXPECT_EQ(test.map.getNearFarZ(), (NearFarZ{.nearZ = 5000, .farZ = 20000}));
+
+    for (const auto& invalid : {NearFarZ{.nearZ = 0, .farZ = 10},
+                                NearFarZ{.nearZ = 10, .farZ = 10},
+                                NearFarZ{.nearZ = 10, .farZ = std::numeric_limits<double>::infinity()},
+                                NearFarZ{.nearZ = std::nan(""), .farZ = 10}}) {
+        test.map.setNearFarZ(invalid);
+        EXPECT_EQ(test.map.getNearFarZ(), (NearFarZ{.nearZ = 5000, .farZ = 20000}));
+    }
+
+    test.map.setNearFarZ(std::nullopt);
+    EXPECT_FALSE(test.map.getNearFarZ());
 }
 
 TEST(Map, BoundOptions) {

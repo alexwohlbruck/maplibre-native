@@ -545,6 +545,14 @@ double Transform::getFieldOfView() const {
     return state.getFieldOfView();
 }
 
+void Transform::setNearFarZ(const std::optional<NearFarZ>& nearFarZ) {
+    state.setNearFarZ(nearFarZ);
+}
+
+std::optional<NearFarZ> Transform::getNearFarZ() const {
+    return state.getNearFarZ();
+}
+
 // MARK: - North Orientation
 
 void Transform::setNorthOrientation(NorthOrientation orientation) {
