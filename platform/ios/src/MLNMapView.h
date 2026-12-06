@@ -136,6 +136,20 @@ FOUNDATION_EXTERN MLN_EXPORT const MLNMapViewPreferredFramesPerSecond
 FOUNDATION_EXTERN MLN_EXPORT const MLNMapViewPreferredFramesPerSecond
     MLNMapViewPreferredFramesPerSecondMaximum;
 
+/**
+ Clip distances for the map's camera, for ``MLNMapView/nearFarZ``.
+
+ Both are distances from the camera in points at the center of the map: the
+ units of the camera's distance to the center of the view, which is
+ `0.5 * height / tan(fieldOfView / 2)` with `height` the view's height in points.
+ */
+typedef struct MLNNearFarZ {
+  /** The distance to the near clip plane. */
+  CGFloat nearZ;
+  /** The distance to the far clip plane. */
+  CGFloat farZ;
+} MLNNearFarZ;
+
 FOUNDATION_EXTERN MLN_EXPORT
     MLNExceptionName const MLNMissingLocationServicesUsageDescriptionException;
 FOUNDATION_EXTERN MLN_EXPORT MLNExceptionName const MLNUserLocationAnnotationTypeException;
@@ -1278,6 +1292,23 @@ of north, the map will automatically snap to exact north.
  at the default field of view.
  */
 @property (nonatomic) CGFloat fieldOfView;
+
+/**
+ The distances at which the map's camera clips, replacing the near and far
+ planes the map computes for itself.
+
+ Anything nearer than `nearZ` or farther than `farZ` is not drawn, and the
+ depth buffer's precision is spread between them. A narrow ``fieldOfView``
+ moves the camera far from the map, so a plan view that narrows it should close
+ the clip planes around the map as well; otherwise extrusions and terrain lose
+ depth precision and fight.
+
+ Set `MLNNearFarZ()` (both zero) to hand the planes back to the map, which is
+ the default; reading the property returns that while no distances are set. The
+ distances are kept through later camera changes. A value is ignored unless
+ `0 < nearZ < farZ` and both are finite.
+ */
+@property (nonatomic) MLNNearFarZ nearFarZ;
 
 /**
  Resets the map rotation to a northern heading — a `direction` of `0` degrees.

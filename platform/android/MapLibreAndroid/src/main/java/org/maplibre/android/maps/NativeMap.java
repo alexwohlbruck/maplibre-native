@@ -303,6 +303,11 @@ interface NativeMap {
 
   double getFieldOfView();
 
+  void setNearFarZ(@Nullable NearFarZ nearFarZ);
+
+  @Nullable
+  NearFarZ getNearFarZ();
+
   void setCenterFromEye(double centerLatitude, double centerLongitude, double centerAltitude,
                         double eyeLatitude, double eyeLongitude, double eyeAltitude);
 

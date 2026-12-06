@@ -278,6 +278,29 @@ TEST(TileCover, TileLimitAcrossZoomsAndAboveTheCoverSize) {
     }
 }
 
+TEST(TileCover, PlanViewCoversTheSameTiles) {
+    Transform transform;
+    transform.resize({390, 844});
+    transform.jumpTo(CameraOptions().withCenter(LatLng{38.692, -120.095}).withZoom(15.3).withBearing(30.0));
+
+    const auto cover = [&](TileLodMode mode) {
+        util::TileCoverParameters params{.transformState = transform.getState()};
+        params.tileLodMode = mode;
+        auto tiles = util::tileCover(params, 15, Range<uint8_t>{0, 16});
+        std::sort(tiles.begin(), tiles.end());
+        return tiles;
+    };
+    const auto perspective = cover(TileLodMode::Default);
+    const auto perspectiveByDistance = cover(TileLodMode::Distance);
+
+    transform.jumpTo(CameraOptions().withFov(0.5));
+    const double d = transform.getState().getCameraToCenterDistance();
+    transform.setNearFarZ(NearFarZ{.nearZ = 0.5 * d, .farZ = 2 * d});
+
+    EXPECT_EQ(perspective, cover(TileLodMode::Default));
+    EXPECT_EQ(perspectiveByDistance, cover(TileLodMode::Distance));
+}
+
 TEST(TileCover, WorldZ1) {
     EXPECT_EQ((std::vector<UnwrappedTileID>{
                   {1, 0, 0},

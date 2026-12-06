@@ -112,4 +112,33 @@
     XCTAssertEqualWithAccuracy(self.mapView.fieldOfView, 0.1, 0.001);
 }
 
+- (void)testPlanViewFieldOfViewKeepsTheCamera {
+    [self.mapView setCenterCoordinate:CLLocationCoordinate2DMake(38.7, -120.07) zoomLevel:16 animated:NO];
+
+    self.mapView.fieldOfView = 0.5;
+
+    XCTAssertEqualWithAccuracy(self.mapView.fieldOfView, 0.5, 0.0001);
+    XCTAssertEqualWithAccuracy(self.mapView.zoomLevel, 16, 0.0001);
+    XCTAssertEqualWithAccuracy(self.mapView.centerCoordinate.latitude, 38.7, 0.000001);
+}
+
+- (void)testNearFarZ {
+    XCTAssertEqual(self.mapView.nearFarZ.nearZ, 0);
+    XCTAssertEqual(self.mapView.nearFarZ.farZ, 0);
+
+    self.mapView.nearFarZ = (MLNNearFarZ){5000, 20000};
+    XCTAssertEqual(self.mapView.nearFarZ.nearZ, 5000);
+    XCTAssertEqual(self.mapView.nearFarZ.farZ, 20000);
+
+    self.mapView.zoomLevel = 5;
+    XCTAssertEqual(self.mapView.nearFarZ.nearZ, 5000);
+
+    self.mapView.nearFarZ = (MLNNearFarZ){20000, 5000};
+    XCTAssertEqual(self.mapView.nearFarZ.nearZ, 5000, @"a far plane nearer than the near plane is ignored");
+
+    self.mapView.nearFarZ = (MLNNearFarZ){0, 0};
+    XCTAssertEqual(self.mapView.nearFarZ.nearZ, 0);
+    XCTAssertEqual(self.mapView.nearFarZ.farZ, 0);
+}
+
 @end

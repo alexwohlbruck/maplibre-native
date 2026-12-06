@@ -597,6 +597,32 @@ public final class MapLibreMap {
   }
 
   /**
+   * Clips the map's camera at these distances instead of the near and far planes the map computes
+   * for itself, until {@code null} hands them back to it.
+   * <p>
+   * Anything nearer than {@code nearZ} or farther than {@code farZ} is not drawn, and the depth
+   * buffer's precision is spread between them. A narrow {@link #setFieldOfView(double) field of
+   * view} moves the camera far from the map, so a plan view that narrows it should close the clip
+   * planes around the map as well; otherwise extrusions and terrain lose depth precision and fight.
+   * The distances are kept through later camera changes. A value is ignored unless
+   * {@code 0 < nearZ < farZ} and both are finite.
+   *
+   * @param nearFarZ the clip distances, or {@code null} for the map's own
+   */
+  public void setNearFarZ(@Nullable NearFarZ nearFarZ) {
+    nativeMapView.setNearFarZ(nearFarZ);
+  }
+
+  /**
+   * @return the clip distances set with {@link #setNearFarZ(NearFarZ)}, or {@code null} while the
+   * map computes its own
+   */
+  @Nullable
+  public NearFarZ getNearFarZ() {
+    return nativeMapView.getNearFarZ();
+  }
+
+  /**
    * Puts the camera at an eye position and points it at a point, without animation.
    * <p>
    * The map's center becomes {@code center} at {@code centerAltitude}. The zoom, bearing and tilt

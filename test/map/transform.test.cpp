@@ -1413,3 +1413,60 @@ TEST(Camera, SetOrientationWithRollNoPitch) {
     EXPECT_NEAR(pitch, pitch_, 1.0e-9);
     EXPECT_NEAR(0.0, roll_, 1.0e-9);
 }
+
+TEST(Transform, FieldOfViewMovesTheCamera) {
+    Transform transform;
+    transform.resize({1000, 800});
+    transform.jumpTo(CameraOptions().withCenter(LatLng{40.7, -74.0}).withZoom(15));
+
+    const std::vector<LatLng> points{{40.7, -74.0}, {40.705, -74.008}, {40.696, -73.993}};
+    std::vector<ScreenCoordinate> before;
+    for (const auto& point : points) before.push_back(transform.latLngToScreenCoordinate(point));
+
+    transform.jumpTo(CameraOptions().withFov(0.5));
+    EXPECT_NEAR(transform.getFieldOfView(), util::deg2rad(0.5), 1e-7);
+    EXPECT_NEAR(transform.getZoom(), 15, 1e-9);
+    EXPECT_NEAR(transform.getLatLng().latitude(), 40.7, 1e-9);
+    EXPECT_NEAR(transform.getState().getCameraToCenterDistance(), 0.5 * 800 / std::tan(util::deg2rad(0.5) / 2), 0.05);
+    EXPECT_NEAR(*transform.getCameraOptions(std::nullopt).fov, 0.5, 1e-5);
+
+    // Flat on, a narrower lens draws the same plan.
+    for (size_t i = 0; i < points.size(); ++i) {
+        const auto after = transform.latLngToScreenCoordinate(points[i]);
+        EXPECT_NEAR(after.x, before[i].x, 1e-3);
+        EXPECT_NEAR(after.y, before[i].y, 1e-3);
+        const auto back = transform.screenCoordinateToLatLng(after);
+        EXPECT_NEAR(back.latitude(), points[i].latitude(), 1e-7);
+        EXPECT_NEAR(back.longitude(), points[i].longitude(), 1e-7);
+    }
+
+    transform.jumpTo(CameraOptions().withFov(util::rad2deg(util::DEFAULT_FOV)));
+    EXPECT_NEAR(transform.getState().getCameraToCenterDistance(), 1200, 1e-3);
+}
+
+TEST(Transform, NearFarZ) {
+    Transform transform;
+    transform.resize({1000, 800});
+    transform.jumpTo(CameraOptions().withCenter(LatLng{40.7, -74.0}).withZoom(15).withFov(0.5));
+
+    const auto centerDepth = [&] {
+        vec4 p;
+        transform.getState().latLngToScreenCoordinate(transform.getLatLng(), p);
+        return p[2] / p[3];
+    };
+    const double computed = centerDepth();
+    const double d = transform.getState().getCameraToCenterDistance();
+
+    transform.setNearFarZ(NearFarZ{.nearZ = 0.5 * d, .farZ = 2 * d});
+    EXPECT_EQ(transform.getNearFarZ(), (NearFarZ{.nearZ = 0.5 * d, .farZ = 2 * d}));
+    // (f + n) / (f - n) - 2fn / ((f - n) d), with the map plane at d
+    EXPECT_NEAR(centerDepth(), 1.0 / 3.0, 1e-6);
+
+    transform.jumpTo(CameraOptions().withZoom(16).withBearing(30));
+    EXPECT_NEAR(centerDepth(), 1.0 / 3.0, 1e-6);
+
+    transform.jumpTo(CameraOptions().withZoom(15).withBearing(0));
+    transform.setNearFarZ(std::nullopt);
+    EXPECT_FALSE(transform.getNearFarZ());
+    EXPECT_DOUBLE_EQ(centerDepth(), computed);
+}

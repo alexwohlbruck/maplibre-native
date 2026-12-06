@@ -4134,6 +4134,20 @@ static void *windowScreenContext = &windowScreenContext;
   self.mbglMap.jumpTo(mln::CameraOptions().withFov(fieldOfView));
 }
 
+- (MLNNearFarZ)nearFarZ {
+  const auto nearFarZ = self.mbglMap.getNearFarZ();
+  return nearFarZ ? MLNNearFarZ{nearFarZ->nearZ, nearFarZ->farZ} : MLNNearFarZ{0, 0};
+}
+
+- (void)setNearFarZ:(MLNNearFarZ)nearFarZ {
+  MLNLogDebug(@"Setting nearFarZ: %f, %f", nearFarZ.nearZ, nearFarZ.farZ);
+  if (nearFarZ.nearZ == 0 && nearFarZ.farZ == 0) {
+    self.mbglMap.setNearFarZ(std::nullopt);
+  } else {
+    self.mbglMap.setNearFarZ(mln::NearFarZ{nearFarZ.nearZ, nearFarZ.farZ});
+  }
+}
+
 - (MLNCoordinateBounds)visibleCoordinateBounds {
   return [self convertRect:self.bounds toCoordinateBoundsFromView:self];
 }
