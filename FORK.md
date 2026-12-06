@@ -9,13 +9,20 @@ own fork history (from mapbox-gl-native) is in [upstream's `FORK.md`](https://gi
 ## Base
 
 - **Branch:** `parchment/main`, the default for fork work. Feature branches come off it.
-- **Upstream base:** `ios-v7.1.0` (`73bf38e49e6`), which is `android-v13.8.0` (`d2a1ce968cb`) plus the iOS release
-  commit; both platforms build from the same core.
-- **Syncing:** merge upstream's next release tags into `parchment/main` (never rebase: published tags point into this
-  history), preferring upstream's fix where both sides changed the same code, then update the table below wherever a
-  feature had to be reworked.
-- **Terrain:** upstream's 3D terrain is on `upstream/feature/terrain-3d` (all four backends) and not yet released.
-  Every terrain-dependent feature below builds on it, so merge that branch (or the release that ships it) first.
+- **Upstream base:** `upstream/feature/terrain-3d`, upstream's unreleased 3D terrain branch (all four backends),
+  merged at `7e429095c77`. It branched from `ios-v7.1.0` (`73bf38e49e6`), which is `android-v13.8.0` (`d2a1ce968cb`)
+  plus the iOS release commit; both platforms build from the same core. Every terrain-dependent feature below builds on
+  it.
+- **Syncing:** merge, never rebase: published tags point into this history.
+  - Until terrain ships in a release, merge `upstream/feature/terrain-3d` into `parchment/main` as it moves
+    (`git fetch upstream feature/terrain-3d && git merge upstream/feature/terrain-3d`). Check how far behind we are with
+    `git rev-list --count parchment/main..upstream/feature/terrain-3d`.
+  - Once upstream releases terrain, merge its release tags instead (`ios-v…`/`android-v…`), which also carry the branch.
+  - Prefer upstream's fix where both sides changed the same code. After each merge, regenerate the style code (see
+    below; the diff should be empty), run `StyleParser.ParchmentForkProperties`, `StyleConversion.Terrain*` and the
+    terrain render tests on the macOS Metal runner (`mbgl-render-test-runner --manifestPath
+    metrics/ios-metal-render-test-runner-style.json -f render-tests/terrain/`), and update the table below wherever a
+    feature had to be reworked.
 
 ## Versioning
 
@@ -80,9 +87,9 @@ support for a new property:
 - `test/style/style_parser.test.cpp` (`StyleParser.ParchmentForkProperties`) loads a style using every property, with
   the root `projection`, `sky` and `terrain` keys, and checks that nothing is logged or dropped.
 
-Not representable yet: `terrain.shading` is in the spec, but this base has no terrain object, so the parser skips the
-whole `terrain` key. Add the field to `style::Terrain` when upstream's terrain is merged. The root `projection` and `sky`
-keys are likewise skipped without a warning, so they never drop a layer.
+`terrain.shading` is read by hand: the root `terrain` object has no generated code, so `style::Terrain` carries it
+(`getShading`/`setShading`, default 0) and `conversion/terrain.cpp` parses it; `StyleConversion.TerrainShading` covers
+it. The root `projection` and `sky` keys are skipped without a warning, so they never drop a layer.
 
 Layer metadata keys (`parchment:decal`, `parchment:horizon-fade`, `parchment:tile-fade`) are read from the layer's
 `metadata`, not the spec.
@@ -95,6 +102,7 @@ done (iOS/Android). Order follows the web doc's
 
 | Area | Feature | Status |
 |---|---|---|
+| Terrain and draping | 3D terrain (upstream `feature/terrain-3d`: raster-dem `terrain`, draping, terrain-aware camera and queries) | done (merged from upstream; iOS/Android) |
 | Transit lines | [Variable `line-offset` along `line-progress`](https://github.com/alexwohlbruck/maplibre-gl-js/blob/v6.20.0-transit.1-terrain.7/FORK.md#variable-line-offset-along-line-progress) | not started |
 | Transit lines | [Eased `line-offset` on vector tiles, and lines clipped rather than clamped](https://github.com/alexwohlbruck/maplibre-gl-js/blob/v6.20.0-transit.1-terrain.7/FORK.md#eased-line-offset-on-vector-tiles-and-lines-clipped-rather-than-clamped) | not started |
 | Transit lines | [`line-rounded-corner-distance`](https://github.com/alexwohlbruck/maplibre-gl-js/blob/v6.20.0-transit.1-terrain.7/FORK.md#line-rounded-corner-distance) | parsed, not rendered |
@@ -135,4 +143,4 @@ done (iOS/Android). Order follows the web doc's
 | Shading | [Sun shadows and ground occlusion](https://github.com/alexwohlbruck/maplibre-gl-js/blob/v6.20.0-transit.1-terrain.7/FORK.md#sun-shadows-and-ground-occlusion) | parsed, not rendered (`fill-extrusion-cast-shadows`, `-roof-color`, `-facade-style`, `-facade-seed`) |
 | Shading | [Ground occlusion handed to casters; shading textures on their own unit](https://github.com/alexwohlbruck/maplibre-gl-js/blob/v6.20.0-transit.1-terrain.7/FORK.md#ground-occlusion-handed-to-casters-shading-textures-on-their-own-unit) | not started |
 | Shading | [Lamplight (light map from overhead, building spill)](https://github.com/alexwohlbruck/maplibre-gl-js/blob/v6.20.0-transit.1-terrain.7/FORK.md#lamplight-light-map-from-overhead-building-spill) | not started |
-| Shading | [Terrain relief shading](https://github.com/alexwohlbruck/maplibre-gl-js/blob/v6.20.0-transit.1-terrain.7/FORK.md#terrain-relief-shading) | not started (`terrain.shading` in the spec; no terrain object to parse it into) |
+| Shading | [Terrain relief shading](https://github.com/alexwohlbruck/maplibre-gl-js/blob/v6.20.0-transit.1-terrain.7/FORK.md#terrain-relief-shading) | parsed, not rendered (`terrain.shading` on `style::Terrain`) |
