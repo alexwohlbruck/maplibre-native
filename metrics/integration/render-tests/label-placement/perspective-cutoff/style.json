@@ -1,0 +1,373 @@
+{
+    "version": 8,
+    "metadata": {
+        "test": {
+            "width": 256,
+            "height": 256,
+            "operations": [
+                [
+                    "setVerticalFieldOfView",
+                    60
+                ]
+            ],
+            "description": "Rows of labels running away from the camera at pitch 55 with a 60 degree field of view, not faded at the horizon. A symbol further than 5 times the camera-to-centre distance is not placed (GL JS's perspective ratio cut-off of 0.6), so the rows near the top of the view, still under the horizon, take no labels."
+        }
+    },
+    "center": [
+        0.010986328125,
+        0.010986328057677354
+    ],
+    "zoom": 15,
+    "pitch": 55,
+    "glyphs": "local://glyphs/{fontstack}/{range}.pbf",
+    "sources": {
+        "points": {
+            "type": "geojson",
+            "data": {
+                "type": "FeatureCollection",
+                "features": [
+                    {
+                        "type": "Feature",
+                        "properties": {
+                            "n": "A0"
+                        },
+                        "geometry": {
+                            "type": "Point",
+                            "coordinates": [
+                                0.009786328125,
+                                0.010986328057677354
+                            ]
+                        }
+                    },
+                    {
+                        "type": "Feature",
+                        "properties": {
+                            "n": "A1"
+                        },
+                        "geometry": {
+                            "type": "Point",
+                            "coordinates": [
+                                0.010986328125,
+                                0.010986328057677354
+                            ]
+                        }
+                    },
+                    {
+                        "type": "Feature",
+                        "properties": {
+                            "n": "A2"
+                        },
+                        "geometry": {
+                            "type": "Point",
+                            "coordinates": [
+                                0.012186328125,
+                                0.010986328057677354
+                            ]
+                        }
+                    },
+                    {
+                        "type": "Feature",
+                        "properties": {
+                            "n": "B0"
+                        },
+                        "geometry": {
+                            "type": "Point",
+                            "coordinates": [
+                                0.009426328125000001,
+                                0.014986328057677354
+                            ]
+                        }
+                    },
+                    {
+                        "type": "Feature",
+                        "properties": {
+                            "n": "B1"
+                        },
+                        "geometry": {
+                            "type": "Point",
+                            "coordinates": [
+                                0.012546328125,
+                                0.014986328057677354
+                            ]
+                        }
+                    },
+                    {
+                        "type": "Feature",
+                        "properties": {
+                            "n": "B2"
+                        },
+                        "geometry": {
+                            "type": "Point",
+                            "coordinates": [
+                                0.015666328125,
+                                0.014986328057677354
+                            ]
+                        }
+                    },
+                    {
+                        "type": "Feature",
+                        "properties": {
+                            "n": "C0"
+                        },
+                        "geometry": {
+                            "type": "Point",
+                            "coordinates": [
+                                0.005946328125000001,
+                                0.018986328057677353
+                            ]
+                        }
+                    },
+                    {
+                        "type": "Feature",
+                        "properties": {
+                            "n": "C1"
+                        },
+                        "geometry": {
+                            "type": "Point",
+                            "coordinates": [
+                                0.010986328125,
+                                0.018986328057677353
+                            ]
+                        }
+                    },
+                    {
+                        "type": "Feature",
+                        "properties": {
+                            "n": "C2"
+                        },
+                        "geometry": {
+                            "type": "Point",
+                            "coordinates": [
+                                0.016026328125,
+                                0.018986328057677353
+                            ]
+                        }
+                    },
+                    {
+                        "type": "Feature",
+                        "properties": {
+                            "n": "D0"
+                        },
+                        "geometry": {
+                            "type": "Point",
+                            "coordinates": [
+                                0.0075063281249999995,
+                                0.023986328057677354
+                            ]
+                        }
+                    },
+                    {
+                        "type": "Feature",
+                        "properties": {
+                            "n": "D1"
+                        },
+                        "geometry": {
+                            "type": "Point",
+                            "coordinates": [
+                                0.014466328125,
+                                0.023986328057677354
+                            ]
+                        }
+                    },
+                    {
+                        "type": "Feature",
+                        "properties": {
+                            "n": "D2"
+                        },
+                        "geometry": {
+                            "type": "Point",
+                            "coordinates": [
+                                0.021426328125,
+                                0.023986328057677354
+                            ]
+                        }
+                    },
+                    {
+                        "type": "Feature",
+                        "properties": {
+                            "n": "E0"
+                        },
+                        "geometry": {
+                            "type": "Point",
+                            "coordinates": [
+                                0.002106328125000001,
+                                0.029986328057677356
+                            ]
+                        }
+                    },
+                    {
+                        "type": "Feature",
+                        "properties": {
+                            "n": "E1"
+                        },
+                        "geometry": {
+                            "type": "Point",
+                            "coordinates": [
+                                0.010986328125,
+                                0.029986328057677356
+                            ]
+                        }
+                    },
+                    {
+                        "type": "Feature",
+                        "properties": {
+                            "n": "E2"
+                        },
+                        "geometry": {
+                            "type": "Point",
+                            "coordinates": [
+                                0.019866328125,
+                                0.029986328057677356
+                            ]
+                        }
+                    },
+                    {
+                        "type": "Feature",
+                        "properties": {
+                            "n": "F0"
+                        },
+                        "geometry": {
+                            "type": "Point",
+                            "coordinates": [
+                                0.005586328125000001,
+                                0.036986328057677355
+                            ]
+                        }
+                    },
+                    {
+                        "type": "Feature",
+                        "properties": {
+                            "n": "F1"
+                        },
+                        "geometry": {
+                            "type": "Point",
+                            "coordinates": [
+                                0.016386328125,
+                                0.036986328057677355
+                            ]
+                        }
+                    },
+                    {
+                        "type": "Feature",
+                        "properties": {
+                            "n": "F2"
+                        },
+                        "geometry": {
+                            "type": "Point",
+                            "coordinates": [
+                                0.027186328124999996,
+                                0.036986328057677355
+                            ]
+                        }
+                    },
+                    {
+                        "type": "Feature",
+                        "properties": {
+                            "n": "G0"
+                        },
+                        "geometry": {
+                            "type": "Point",
+                            "coordinates": [
+                                -0.0017336718750000004,
+                                0.044986328057677355
+                            ]
+                        }
+                    },
+                    {
+                        "type": "Feature",
+                        "properties": {
+                            "n": "G1"
+                        },
+                        "geometry": {
+                            "type": "Point",
+                            "coordinates": [
+                                0.010986328125,
+                                0.044986328057677355
+                            ]
+                        }
+                    },
+                    {
+                        "type": "Feature",
+                        "properties": {
+                            "n": "G2"
+                        },
+                        "geometry": {
+                            "type": "Point",
+                            "coordinates": [
+                                0.023706328125000002,
+                                0.044986328057677355
+                            ]
+                        }
+                    },
+                    {
+                        "type": "Feature",
+                        "properties": {
+                            "n": "H0"
+                        },
+                        "geometry": {
+                            "type": "Point",
+                            "coordinates": [
+                                0.003666328125,
+                                0.05398632805767735
+                            ]
+                        }
+                    },
+                    {
+                        "type": "Feature",
+                        "properties": {
+                            "n": "H1"
+                        },
+                        "geometry": {
+                            "type": "Point",
+                            "coordinates": [
+                                0.018306328125,
+                                0.05398632805767735
+                            ]
+                        }
+                    },
+                    {
+                        "type": "Feature",
+                        "properties": {
+                            "n": "H2"
+                        },
+                        "geometry": {
+                            "type": "Point",
+                            "coordinates": [
+                                0.032946328125,
+                                0.05398632805767735
+                            ]
+                        }
+                    }
+                ]
+            }
+        }
+    },
+    "layers": [
+        {
+            "id": "background",
+            "type": "background",
+            "paint": {
+                "background-color": "white"
+            }
+        },
+        {
+            "id": "text",
+            "type": "symbol",
+            "source": "points",
+            "metadata": {
+                "parchment:horizon-fade": false
+            },
+            "layout": {
+                "text-field": [
+                    "get",
+                    "n"
+                ],
+                "text-font": [
+                    "Open Sans Semibold",
+                    "Arial Unicode MS Bold"
+                ],
+                "text-size": 12
+            }
+        }
+    ]
+}

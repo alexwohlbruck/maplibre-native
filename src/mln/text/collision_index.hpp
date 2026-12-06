@@ -114,11 +114,15 @@ private:
                                                         Point<float> shift,
                                                         float textPixelRatio,
                                                         const CollisionBox& box,
-                                                        const SymbolElevationFn* getElevation) const;
+                                                        const SymbolElevationFn* getElevation,
+                                                        float* perspectiveRatio = nullptr) const;
 
     const TransformState transformState;
 
     const float viewportPadding;
+    // GL JS's `perspectiveRatioCutoff`: a symbol further than 5 times the camera's distance to the centre (or behind
+    // the camera) is not placed.
+    static constexpr float perspectiveRatioCutoff = 0.6f;
     CollisionGrid collisionGrid;
     CollisionGrid ignoredGrid;
 

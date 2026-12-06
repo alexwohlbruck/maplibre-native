@@ -166,10 +166,13 @@ std::pair<bool, bool> CollisionIndex::placeFeature(
     assert(projectedBoxes.empty());
     if (!feature.alongLine) {
         const CollisionBox& box = feature.boxes.front();
-        auto collisionBoundaries = getProjectedCollisionBoundaries(posMatrix, shift, textPixelRatio, box, getElevation);
+        float perspectiveRatio = 1.0f;
+        auto collisionBoundaries = getProjectedCollisionBoundaries(
+            posMatrix, shift, textPixelRatio, box, getElevation, &perspectiveRatio);
         projectedBoxes.emplace_back(
             collisionBoundaries[0], collisionBoundaries[1], collisionBoundaries[2], collisionBoundaries[3]);
-        if ((avoidEdges && !isInsideTile(collisionBoundaries, *avoidEdges)) || !isInsideGrid(collisionBoundaries) ||
+        if (perspectiveRatio < perspectiveRatioCutoff ||
+            (avoidEdges && !isInsideTile(collisionBoundaries, *avoidEdges)) || !isInsideGrid(collisionBoundaries) ||
             (!allowOverlap && collisionGrid.hitTest(projectedBoxes.back().box(), collisionGroupPredicate))) {
             return {false, false};
         }
@@ -330,7 +333,8 @@ std::pair<bool, bool> CollisionIndex::placeLineFeature(
         }
     }
 
-    return {!collisionDetected && firstAndLastGlyph && inGrid, entirelyOffscreen};
+    return {!collisionDetected && firstAndLastGlyph && inGrid && projectedAnchor.first >= perspectiveRatioCutoff,
+            entirelyOffscreen};
 }
 
 void CollisionIndex::insertFeature(const CollisionFeature& feature,
@@ -473,8 +477,10 @@ CollisionBoundaries CollisionIndex::getProjectedCollisionBoundaries(const mat4& 
                                                                     Point<float> shift,
                                                                     float textPixelRatio,
                                                                     const CollisionBox& box,
-                                                                    const SymbolElevationFn* getElevation) const {
+                                                                    const SymbolElevationFn* getElevation,
+                                                                    float* perspectiveRatio) const {
     const auto projectedPoint = projectAndGetPerspectiveRatio(posMatrix, box.anchor, getElevation);
+    if (perspectiveRatio) *perspectiveRatio = projectedPoint.second;
     const float tileToViewport = textPixelRatio * projectedPoint.second;
     return CollisionBoundaries{{
         (box.x1 + shift.x) * tileToViewport + projectedPoint.first.x,
