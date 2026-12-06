@@ -12,6 +12,8 @@ struct ShaderSource<BuiltIn::SymbolTextAndIconShader, gfx::Backend::Type::OpenGL
 layout (location = 1) in vec4 a_data;
 layout (location = 2) in vec3 a_projected_pos;
 layout (location = 3) in float a_fade_opacity;
+layout (location = 4) in vec2 a_height_offset;
+layout (location = 5) in vec2 a_anchor_offset;
 
 // contents of a_size vary based on the type of property value
 // used for {text,icon}-size.
@@ -77,7 +79,7 @@ layout (std140) uniform SymbolEvaluatedPropsUBO {
     highp float u_text_opacity;
     highp float u_text_halo_width;
     highp float u_text_halo_blur;
-    lowp float props_pad1;
+    bool u_anchor_offset_is_map;
     highp vec4 u_icon_fill_color;
     highp vec4 u_icon_halo_color;
     highp float u_icon_opacity;
@@ -90,23 +92,23 @@ out vec4 v_data0;
 out vec4 v_data1;
 
 #ifndef HAS_UNIFORM_u_fill_color
-layout (location = 4) in highp vec4 a_fill_color;
+layout (location = 6) in highp vec4 a_fill_color;
 out highp vec4 fill_color;
 #endif
 #ifndef HAS_UNIFORM_u_halo_color
-layout (location = 5) in highp vec4 a_halo_color;
+layout (location = 7) in highp vec4 a_halo_color;
 out highp vec4 halo_color;
 #endif
 #ifndef HAS_UNIFORM_u_opacity
-layout (location = 6) in lowp vec2 a_opacity;
+layout (location = 8) in lowp vec2 a_opacity;
 out lowp float opacity;
 #endif
 #ifndef HAS_UNIFORM_u_halo_width
-layout (location = 7) in lowp vec2 a_halo_width;
+layout (location = 9) in lowp vec2 a_halo_width;
 out lowp float halo_width;
 #endif
 #ifndef HAS_UNIFORM_u_halo_blur
-layout (location = 8) in lowp vec2 a_halo_blur;
+layout (location = 10) in lowp vec2 a_halo_blur;
 out lowp float halo_blur;
 #endif
 
@@ -163,7 +165,9 @@ lowp float halo_blur = u_halo_blur;
         size = u_size;
     }
 
-    float ele = get_elevation(a_pos, u_dem, u_dem_coords, u_dem_unpack, u_dem_dim, u_dem_exaggeration, u_dem_enabled);
+    // Its height offset, over the terrain or (a_height_offset.y = 0) over sea level
+    float ground_ele = get_elevation(a_pos, u_dem, u_dem_coords, u_dem_unpack, u_dem_dim, u_dem_exaggeration, u_dem_enabled);
+    float ele = a_height_offset.x + a_height_offset.y * ground_ele;
     vec4 projectedPoint = u_matrix * vec4(a_pos, ele, 1);
     highp float camera_to_anchor_distance = projectedPoint.w;
     // If the label is pitched with the map, layout is done in pitched space,
@@ -205,13 +209,26 @@ lowp float halo_blur = u_halo_blur;
 
     vec4 projected_pos = u_label_plane_matrix * vec4(a_projected_pos.xy, ele, 1.0);
     float z = float(u_pitch_with_map) * projected_pos.z / projected_pos.w;
-    gl_Position = u_coord_matrix * vec4(projected_pos.xy / projected_pos.w + rotation_matrix * (a_offset / 32.0 * fontScale), z, 1.0);
+    // symbol-anchor-offset, outside the glyph rotation. Map alignment turns it with the map: a probe one
+    // tile unit along it finds its screen direction. A label pitched with the map is map-aligned already.
+    vec2 anchor_shift = a_anchor_offset / 16.0;
+    if (u_anchor_offset_is_map && !u_pitch_with_map) {
+        highp float anchor_shift_len = length(anchor_shift);
+        if (anchor_shift_len > 0.0) {
+            vec4 anchorOffsetProjectedPoint = u_matrix * vec4(a_pos + anchor_shift / anchor_shift_len, ele, 1);
+            vec2 sa = projectedPoint.xy / projectedPoint.w;
+            vec2 sb = anchorOffsetProjectedPoint.xy / anchorOffsetProjectedPoint.w;
+            highp float anchor_shift_angle = atan((sb.y - sa.y) / u_aspect_ratio, sb.x - sa.x);
+            anchor_shift = vec2(cos(anchor_shift_angle), -sin(anchor_shift_angle)) * anchor_shift_len;
+        }
+    }
+    gl_Position = u_coord_matrix * vec4(projected_pos.xy / projected_pos.w + rotation_matrix * (a_offset / 32.0 * fontScale) + anchor_shift, z, 1.0);
     float gamma_scale = gl_Position.w;
 
     vec2 fade_opacity = unpack_opacity(a_fade_opacity);
     float fade_change = fade_opacity[1] > 0.5 ? u_symbol_fade_change : -u_symbol_fade_change;
     float interpolated_fade_opacity = max(0.0, min(1.0, fade_opacity[0] + fade_change));
-    interpolated_fade_opacity *= calculate_visibility(projectedPoint, u_depth, u_depth_enabled, u_units_to_pixels.y);
+    interpolated_fade_opacity *= calculate_visibility(ele < ground_ele ? u_matrix * vec4(a_pos, ground_ele, 1) : projectedPoint, u_depth, u_depth_enabled, u_units_to_pixels.y);
     // Over ground the distance haze has taken, the symbol goes with the ground (terrain.fragment.glsl)
     highp float haze = clamp(u_haze_ramp.x - u_haze_ramp.y / max(projectedPoint.w, 1e-6), 0.0, 1.0);
     interpolated_fade_opacity *= 1.0 - u_haze_alpha * haze * haze;

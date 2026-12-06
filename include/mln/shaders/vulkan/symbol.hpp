@@ -91,6 +91,8 @@ struct SymbolInstance {
     uint texture_rect[2];
     int pixeloffset[2];
     uint size_sdf;
+    float height_offset[2]; // not read: symbol heights and anchor offsets are Metal and GL only
+    int anchor_offset;
 };
 
 layout(std430, set = DRAWABLE_UBO_SET_INDEX, binding = idSymbolInstancedDrawableUBO) readonly buffer SymbolInstanceDrawableUBOVector {
@@ -349,6 +351,8 @@ struct SymbolInstance {
     uint texture_rect[2];
     int pixeloffset[2];
     uint size_sdf;
+    float height_offset[2]; // not read: symbol heights and anchor offsets are Metal and GL only
+    int anchor_offset;
 };
 
 layout(std430, set = DRAWABLE_UBO_SET_INDEX, binding = idSymbolInstancedDrawableUBO) readonly buffer SymbolInstanceDrawableUBOVector {
@@ -725,6 +729,8 @@ struct SymbolInstance {
     uint texture_rect[2];
     int pixeloffset[2];
     uint size_sdf;
+    float height_offset[2]; // not read: symbol heights and anchor offsets are Metal and GL only
+    int anchor_offset;
 };
 
 layout(std430, set = DRAWABLE_UBO_SET_INDEX, binding = idSymbolInstancedDrawableUBO) readonly buffer SymbolInstanceDrawableUBOVector {

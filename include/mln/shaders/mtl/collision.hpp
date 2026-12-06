@@ -37,7 +37,7 @@ struct ShaderSource<BuiltIn::CollisionBoxShader, gfx::Backend::Type::Metal> {
     static constexpr auto vertexMainFunction = "vertexMain";
     static constexpr auto fragmentMainFunction = "fragmentMain";
 
-    static const std::array<AttributeInfo, 5> attributes;
+    static const std::array<AttributeInfo, 6> attributes;
     static constexpr std::array<AttributeInfo, 0> instanceAttributes{};
     static const std::array<TextureInfo, 0> textures;
 
@@ -50,6 +50,7 @@ struct VertexStage {
     short2 extrude [[attribute(2)]];
     ushort2 placed [[attribute(3)]];
     float2 shift [[attribute(4)]];
+    float2 height_offset [[attribute(5)]];
 };
 
 struct FragmentStage {
@@ -63,14 +64,14 @@ FragmentStage vertex vertexMain(thread const VertexStage vertx [[stage_in]],
                                 device const CollisionDrawableUBO& drawable [[buffer(idCollisionDrawableUBO)]],
                                 device const CollisionTilePropsUBO& tileProps [[buffer(idCollisionTilePropsUBO)]]) {
 
-    float4 projectedPoint = drawable.matrix * float4(float2(vertx.anchor_pos), 0, 1);
+    float4 projectedPoint = drawable.matrix * float4(float2(vertx.anchor_pos), vertx.height_offset.x, 1);
     float camera_to_anchor_distance = projectedPoint.w;
     float collision_perspective_ratio = clamp(
         0.5 + 0.5 * (paintParams.camera_to_center_distance / camera_to_anchor_distance),
         0.0, // Prevents oversized near-field boxes in pitched/overzoomed tiles
         4.0);
 
-    float4 position = drawable.matrix * float4(float2(vertx.pos), 0.0, 1.0);
+    float4 position = drawable.matrix * float4(float2(vertx.pos), vertx.height_offset.x, 1.0);
     position.xy += (float2(vertx.extrude) + vertx.shift) * tileProps.extrude_scale * position.w * collision_perspective_ratio;
 
     float placed = float(vertx.placed.x);
@@ -111,7 +112,7 @@ struct ShaderSource<BuiltIn::CollisionCircleShader, gfx::Backend::Type::Metal> {
     static constexpr auto vertexMainFunction = "vertexMain";
     static constexpr auto fragmentMainFunction = "fragmentMain";
 
-    static const std::array<AttributeInfo, 4> attributes;
+    static const std::array<AttributeInfo, 5> attributes;
     static constexpr std::array<AttributeInfo, 0> instanceAttributes{};
     static const std::array<TextureInfo, 0> textures;
 
@@ -123,6 +124,7 @@ struct VertexStage {
     short2 anchor_pos [[attribute(1)]];
     short2 extrude [[attribute(2)]];
     ushort2 placed [[attribute(3)]];
+    float2 height_offset [[attribute(4)]];
 };
 
 struct FragmentStage {
@@ -139,14 +141,14 @@ FragmentStage vertex vertexMain(thread const VertexStage vertx [[stage_in]],
                                 device const CollisionDrawableUBO& drawable [[buffer(idCollisionDrawableUBO)]],
                                 device const CollisionTilePropsUBO& tileProps [[buffer(idCollisionTilePropsUBO)]]) {
 
-    float4 projectedPoint = drawable.matrix * float4(float2(vertx.anchor_pos), 0, 1);
+    float4 projectedPoint = drawable.matrix * float4(float2(vertx.anchor_pos), vertx.height_offset.x, 1);
     float camera_to_anchor_distance = projectedPoint.w;
     float collision_perspective_ratio = clamp(
         0.5 + 0.5 * (paintParams.camera_to_center_distance / camera_to_anchor_distance),
         0.0, // Prevents oversized near-field circles in pitched/overzoomed tiles
         4.0);
 
-    float4 position = drawable.matrix * float4(float2(vertx.pos), 0.0, 1.0);
+    float4 position = drawable.matrix * float4(float2(vertx.pos), vertx.height_offset.x, 1.0);
 
     float padding_factor = 1.2; // Pad the vertices slightly to make room for anti-alias blur
     position.xy += float2(vertx.extrude) * tileProps.extrude_scale * padding_factor * position.w * collision_perspective_ratio;

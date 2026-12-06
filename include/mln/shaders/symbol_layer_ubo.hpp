@@ -65,7 +65,7 @@ struct alignas(16) SymbolEvaluatedPropsUBO {
     /* 32 */ float text_opacity;
     /* 36 */ float text_halo_width;
     /* 40 */ float text_halo_blur;
-    /* 44 */ float pad1;
+    /* 44 */ /*bool*/ int anchor_offset_is_map; // symbol-anchor-offset-alignment: map
     /* 48 */ Color icon_fill_color;
     /* 64 */ Color icon_halo_color;
     /* 80 */ float icon_opacity;

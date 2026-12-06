@@ -79,6 +79,7 @@ const std::vector<AttributeInfo> CollisionBoxShaderInfo::attributes = {
     AttributeInfo{"a_pos", idCollisionPosVertexAttribute},
     AttributeInfo{"a_anchor_pos", idCollisionAnchorPosVertexAttribute},
     AttributeInfo{"a_extrude", idCollisionExtrudeVertexAttribute},
+    AttributeInfo{"a_height_offset", idCollisionHeightOffsetVertexAttribute},
     AttributeInfo{"a_placed", idCollisionPlacedVertexAttribute},
     AttributeInfo{"a_shift", idCollisionShiftVertexAttribute},
 };
@@ -95,6 +96,7 @@ const std::vector<AttributeInfo> CollisionCircleShaderInfo::attributes = {
     AttributeInfo{"a_pos", idCollisionPosVertexAttribute},
     AttributeInfo{"a_anchor_pos", idCollisionAnchorPosVertexAttribute},
     AttributeInfo{"a_extrude", idCollisionExtrudeVertexAttribute},
+    AttributeInfo{"a_height_offset", idCollisionHeightOffsetVertexAttribute},
     AttributeInfo{"a_placed", idCollisionPlacedVertexAttribute},
 };
 const std::vector<TextureInfo> CollisionCircleShaderInfo::textures = {};
@@ -494,6 +496,8 @@ const std::vector<AttributeInfo> SymbolIconShaderInfo::attributes = {
     AttributeInfo{"a_pixeloffset", idSymbolPixelOffsetAttribute},
     AttributeInfo{"a_projected_pos", idSymbolProjectedPosAttribute},
     AttributeInfo{"a_fade_opacity", idSymbolFadeOpacityAttribute},
+    AttributeInfo{"a_height_offset", idSymbolHeightOffsetAttribute},
+    AttributeInfo{"a_anchor_offset", idSymbolAnchorOffsetAttribute},
     AttributeInfo{"a_opacity", idSymbolOpacityAttribute},
 };
 const std::vector<TextureInfo> SymbolIconShaderInfo::textures = {
@@ -517,6 +521,8 @@ const std::vector<AttributeInfo> SymbolSDFShaderInfo::attributes = {
     AttributeInfo{"a_pixeloffset", idSymbolPixelOffsetAttribute},
     AttributeInfo{"a_projected_pos", idSymbolProjectedPosAttribute},
     AttributeInfo{"a_fade_opacity", idSymbolFadeOpacityAttribute},
+    AttributeInfo{"a_height_offset", idSymbolHeightOffsetAttribute},
+    AttributeInfo{"a_anchor_offset", idSymbolAnchorOffsetAttribute},
     AttributeInfo{"a_fill_color", idSymbolColorAttribute},
     AttributeInfo{"a_halo_color", idSymbolHaloColorAttribute},
     AttributeInfo{"a_opacity", idSymbolOpacityAttribute},
@@ -543,6 +549,8 @@ const std::vector<AttributeInfo> SymbolTextAndIconShaderInfo::attributes = {
     AttributeInfo{"a_data", idSymbolDataAttribute},
     AttributeInfo{"a_projected_pos", idSymbolProjectedPosAttribute},
     AttributeInfo{"a_fade_opacity", idSymbolFadeOpacityAttribute},
+    AttributeInfo{"a_height_offset", idSymbolHeightOffsetAttribute},
+    AttributeInfo{"a_anchor_offset", idSymbolAnchorOffsetAttribute},
     AttributeInfo{"a_fill_color", idSymbolColorAttribute},
     AttributeInfo{"a_halo_color", idSymbolHaloColorAttribute},
     AttributeInfo{"a_opacity", idSymbolOpacityAttribute},

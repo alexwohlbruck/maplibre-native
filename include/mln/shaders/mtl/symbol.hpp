@@ -70,7 +70,7 @@ struct alignas(16) SymbolEvaluatedPropsUBO {
     /* 32 */ float text_opacity;
     /* 36 */ float text_halo_width;
     /* 40 */ float text_halo_blur;
-    /* 44 */ float pad1;
+    /* 44 */ /*bool*/ int anchor_offset_is_map;
     /* 48 */ float4 icon_fill_color;
     /* 64 */ float4 icon_halo_color;
     /* 80 */ float icon_opacity;
@@ -92,7 +92,7 @@ struct ShaderSource<BuiltIn::SymbolIconShader, gfx::Backend::Type::Metal> {
     static constexpr auto fragmentMainFunction = "fragmentMain";
 
     static const std::array<AttributeInfo, 1> attributes;
-    static const std::array<AttributeInfo, 10> instanceAttributes;
+    static const std::array<AttributeInfo, 12> instanceAttributes;
     static const std::array<TextureInfo, 3> textures;
 
     static constexpr auto prelude = symbolShaderPrelude;
@@ -113,6 +113,8 @@ struct SymbolInstance {
     ushort2 texture_rect[2];
     short2 pixeloffset[2];
     ushort2 size_sdf;
+    float height_offset[2];
+    short2 anchor_offset;
 };
 
 struct DynamicInstance {
@@ -146,6 +148,7 @@ FragmentStage vertex vertexMain(thread const VertexStage vertx [[stage_in]],
                                 device const GlobalPaintParamsUBO& paintParams [[buffer(idGlobalPaintParamsUBO)]],
                                 device const uint32_t& uboIndex [[buffer(idGlobalUBOIndex)]],
                                 device const SymbolDrawableUBO* drawableVector [[buffer(idSymbolDrawableUBO)]],
+                                device const SymbolEvaluatedPropsUBO& props [[buffer(idSymbolEvaluatedPropsUBO)]],
                                 uint instanceID [[ instance_id ]],
                                 device const SymbolInstance* symbolInstances [[buffer(symbolUBOCount + 2)]],
                                 device const DynamicInstance* dynamicInstances [[buffer(symbolUBOCount + 3)]],
@@ -209,8 +212,10 @@ FragmentStage vertex vertexMain(thread const VertexStage vertx [[stage_in]],
         size = drawable.size;
     }
 
-    const float ele = get_elevation(
+    // Its height offset, over the terrain or (height_offset[1] = 0) over sea level
+    const float ground_ele = get_elevation(
         a_pos, demTexture, demSampler, drawable.dem_coords, drawable.dem_unpack, drawable.dem_dim, drawable.dem_exaggeration, drawable.dem_enabled);
+    const float ele = symbol.height_offset[0] + symbol.height_offset[1] * ground_ele;
     const float4 projectedPoint = drawable.matrix * float4(a_pos, ele, 1);
     const float camera_to_anchor_distance = projectedPoint.w;
     // See comments in symbol_sdf.vertex
@@ -245,11 +250,23 @@ FragmentStage vertex vertexMain(thread const VertexStage vertx [[stage_in]],
     const float4 projected_pos = drawable.label_plane_matrix * float4(dynamic.projected_pos[0], dynamic.projected_pos[1], ele, 1.0);
     const float z = float(drawable.pitch_with_map) * projected_pos.z / projected_pos.w;
     const float2 pos0 = projected_pos.xy / projected_pos.w;
+    // symbol-anchor-offset, outside the glyph rotation (see symbol_sdf.vertex.glsl)
+    float2 anchor_shift = float2(symbol.anchor_offset) / 16.0;
+    if (props.anchor_offset_is_map && !drawable.pitch_with_map) {
+        const float anchor_shift_len = length(anchor_shift);
+        if (anchor_shift_len > 0.0) {
+            const float4 anchorOffsetProjectedPoint = drawable.matrix * float4(a_pos + anchor_shift / anchor_shift_len, ele, 1);
+            const float2 sa = projectedPoint.xy / projectedPoint.w;
+            const float2 sb = anchorOffsetProjectedPoint.xy / anchorOffsetProjectedPoint.w;
+            const float anchor_shift_angle = atan2((sb.y - sa.y) / paintParams.aspect_ratio, sb.x - sa.x);
+            anchor_shift = float2(cos(anchor_shift_angle), -sin(anchor_shift_angle)) * anchor_shift_len;
+        }
+    }
     const float2 posOffset = a_offset * max(a_minFontScale, fontScale) / 32.0 + a_pxoffset / 16.0;
-    const float4 position = drawable.coord_matrix * float4(pos0 + rotation_matrix * posOffset, z, 1.0);
+    const float4 position = drawable.coord_matrix * float4(pos0 + rotation_matrix * posOffset + anchor_shift, z, 1.0);
     // Fade out symbols hidden behind the terrain (see calculate_visibility)
     // and symbols over ground the distance haze has taken (see haze_visibility)
-    const half vis = half(calculate_visibility(projectedPoint, depthTexture, depthSampler, drawable.depth_enabled, paintParams.units_to_pixels.y) *
+    const half vis = half(calculate_visibility(ele < ground_ele ? drawable.matrix * float4(a_pos, ground_ele, 1) : projectedPoint, depthTexture, depthSampler, drawable.depth_enabled, paintParams.units_to_pixels.y) *
                           haze_visibility(projectedPoint.w, drawable.haze_alpha, drawable.haze_ramp));
 
     return {
@@ -292,7 +309,7 @@ struct ShaderSource<BuiltIn::SymbolSDFShader, gfx::Backend::Type::Metal> {
     static constexpr auto fragmentMainFunction = "fragmentMain";
 
     static const std::array<AttributeInfo, 1> attributes;
-    static const std::array<AttributeInfo, 14> instanceAttributes;
+    static const std::array<AttributeInfo, 16> instanceAttributes;
     static const std::array<TextureInfo, 3> textures;
 
     static constexpr auto prelude = symbolShaderPrelude;
@@ -313,6 +330,8 @@ struct SymbolInstance {
     ushort2 texture_rect[2];
     short2 pixeloffset[2];
     ushort2 size_sdf;
+    float height_offset[2];
+    short2 anchor_offset;
 };
 
 struct DynamicInstance {
@@ -371,6 +390,7 @@ FragmentStage vertex vertexMain(thread const VertexStage vertx [[stage_in]],
                                 device const GlobalPaintParamsUBO& paintParams [[buffer(idGlobalPaintParamsUBO)]],
                                 device const uint32_t& uboIndex [[buffer(idGlobalUBOIndex)]],
                                 device const SymbolDrawableUBO* drawableVector [[buffer(idSymbolDrawableUBO)]],
+                                device const SymbolEvaluatedPropsUBO& props [[buffer(idSymbolEvaluatedPropsUBO)]],
                                 uint instanceID [[ instance_id ]],
                                 device const SymbolInstance* symbolInstances [[buffer(symbolUBOCount + 2)]],
                                 device const DynamicInstance* dynamicInstances [[buffer(symbolUBOCount + 3)]],
@@ -427,8 +447,10 @@ FragmentStage vertex vertexMain(thread const VertexStage vertx [[stage_in]],
         size = drawable.size;
     }
 
-    const float ele = get_elevation(
+    // Its height offset, over the terrain or (height_offset[1] = 0) over sea level
+    const float ground_ele = get_elevation(
         a_pos, demTexture, demSampler, drawable.dem_coords, drawable.dem_unpack, drawable.dem_dim, drawable.dem_exaggeration, drawable.dem_enabled);
+    const float ele = symbol.height_offset[0] + symbol.height_offset[1] * ground_ele;
     const float4 projectedPoint = drawable.matrix * float4(a_pos, ele, 1);
     const float camera_to_anchor_distance = projectedPoint.w;
     // If the label is pitched with the map, layout is done in pitched space,
@@ -470,11 +492,23 @@ FragmentStage vertex vertexMain(thread const VertexStage vertx [[stage_in]],
     const float4 projected_pos = drawable.label_plane_matrix * float4(dynamic.projected_pos[0], dynamic.projected_pos[1], ele, 1.0);
     const float z = float(drawable.pitch_with_map) * projected_pos.z / projected_pos.w;
     const float2 pos_rot = a_offset / 32.0 * fontScale + a_pxoffset;
-    const float2 pos0 = projected_pos.xy / projected_pos.w + rotation_matrix * pos_rot;
+    // symbol-anchor-offset, outside the glyph rotation (see symbol_sdf.vertex.glsl)
+    float2 anchor_shift = float2(symbol.anchor_offset) / 16.0;
+    if (props.anchor_offset_is_map && !drawable.pitch_with_map) {
+        const float anchor_shift_len = length(anchor_shift);
+        if (anchor_shift_len > 0.0) {
+            const float4 anchorOffsetProjectedPoint = drawable.matrix * float4(a_pos + anchor_shift / anchor_shift_len, ele, 1);
+            const float2 sa = projectedPoint.xy / projectedPoint.w;
+            const float2 sb = anchorOffsetProjectedPoint.xy / anchorOffsetProjectedPoint.w;
+            const float anchor_shift_angle = atan2((sb.y - sa.y) / paintParams.aspect_ratio, sb.x - sa.x);
+            anchor_shift = float2(cos(anchor_shift_angle), -sin(anchor_shift_angle)) * anchor_shift_len;
+        }
+    }
+    const float2 pos0 = projected_pos.xy / projected_pos.w + rotation_matrix * pos_rot + anchor_shift;
     const float4 position = drawable.coord_matrix * float4(pos0, z, 1.0);
     // Fade out symbols hidden behind the terrain (see calculate_visibility)
     // and symbols over ground the distance haze has taken (see haze_visibility)
-    const half vis = half(calculate_visibility(projectedPoint, depthTexture, depthSampler, drawable.depth_enabled, paintParams.units_to_pixels.y) *
+    const half vis = half(calculate_visibility(ele < ground_ele ? drawable.matrix * float4(a_pos, ground_ele, 1) : projectedPoint, depthTexture, depthSampler, drawable.depth_enabled, paintParams.units_to_pixels.y) *
                           haze_visibility(projectedPoint.w, drawable.haze_alpha, drawable.haze_ramp));
 
     return {
@@ -570,7 +604,7 @@ struct ShaderSource<BuiltIn::SymbolTextAndIconShader, gfx::Backend::Type::Metal>
     static constexpr auto fragmentMainFunction = "fragmentMain";
 
     static const std::array<AttributeInfo, 1> attributes;
-    static const std::array<AttributeInfo, 14> instanceAttributes;
+    static const std::array<AttributeInfo, 16> instanceAttributes;
     static const std::array<TextureInfo, 4> textures;
 
     static constexpr auto prelude = symbolShaderPrelude;
@@ -594,6 +628,8 @@ struct SymbolInstance {
     ushort2 texture_rect[2];
     short2 pixeloffset[2];
     ushort2 size_sdf;
+    float height_offset[2];
+    short2 anchor_offset;
 };
 
 struct DynamicInstance {
@@ -654,15 +690,16 @@ FragmentStage vertex vertexMain(thread const VertexStage vertx [[stage_in]],
                                 device const GlobalPaintParamsUBO& paintParams [[buffer(idGlobalPaintParamsUBO)]],
                                 device const uint32_t& uboIndex [[buffer(idGlobalUBOIndex)]],
                                 device const SymbolDrawableUBO* drawableVector [[buffer(idSymbolDrawableUBO)]],
+                                device const SymbolEvaluatedPropsUBO& props [[buffer(idSymbolEvaluatedPropsUBO)]],
                                 uint instanceID [[ instance_id ]],
                                 device const SymbolInstance* symbolInstances [[buffer(symbolUBOCount + 2)]],
                                 device const DynamicInstance* dynamicInstances [[buffer(symbolUBOCount + 3)]],
                                 device const OpacityInstance* opacityInstances [[buffer(symbolUBOCount + 4)]],
                                 device const DataInstance* dataInstances [[buffer(symbolUBOCount + 5)]],
-                                texture2d<float, access::sample> demTexture [[texture(1)]],
-                                sampler demSampler [[sampler(1)]],
-                                texture2d<float, access::sample> depthTexture [[texture(2)]],
-                                sampler depthSampler [[sampler(2)]]) {
+                                texture2d<float, access::sample> demTexture [[texture(2)]],
+                                sampler demSampler [[sampler(2)]],
+                                texture2d<float, access::sample> depthTexture [[texture(3)]],
+                                sampler depthSampler [[sampler(3)]]) {
 
 #if defined(HAS_UNIFORM_u_sorted_instance)
     const uint instance = instanceID;
@@ -710,8 +747,10 @@ FragmentStage vertex vertexMain(thread const VertexStage vertx [[stage_in]],
         size = drawable.size;
     }
 
-    const float ele = get_elevation(
+    // Its height offset, over the terrain or (height_offset[1] = 0) over sea level
+    const float ground_ele = get_elevation(
         a_pos, demTexture, demSampler, drawable.dem_coords, drawable.dem_unpack, drawable.dem_dim, drawable.dem_exaggeration, drawable.dem_enabled);
+    const float ele = symbol.height_offset[0] + symbol.height_offset[1] * ground_ele;
     const float4 projectedPoint = drawable.matrix * float4(a_pos, ele, 1);
     const float camera_to_anchor_distance = projectedPoint.w;
     // If the label is pitched with the map, layout is done in pitched space,
@@ -754,13 +793,25 @@ FragmentStage vertex vertexMain(thread const VertexStage vertx [[stage_in]],
     const float4 projected_pos = drawable.label_plane_matrix * float4(dynamic.projected_pos[0], dynamic.projected_pos[1], ele, 1.0);
     const float z = float(drawable.pitch_with_map) * projected_pos.z / projected_pos.w;
     const float2 pos_rot = a_offset / 32.0 * fontScale;
-    const float2 pos0 = projected_pos.xy / projected_pos.w + rotation_matrix * pos_rot;
+    // symbol-anchor-offset, outside the glyph rotation (see symbol_sdf.vertex.glsl)
+    float2 anchor_shift = float2(symbol.anchor_offset) / 16.0;
+    if (props.anchor_offset_is_map && !drawable.pitch_with_map) {
+        const float anchor_shift_len = length(anchor_shift);
+        if (anchor_shift_len > 0.0) {
+            const float4 anchorOffsetProjectedPoint = drawable.matrix * float4(a_pos + anchor_shift / anchor_shift_len, ele, 1);
+            const float2 sa = projectedPoint.xy / projectedPoint.w;
+            const float2 sb = anchorOffsetProjectedPoint.xy / anchorOffsetProjectedPoint.w;
+            const float anchor_shift_angle = atan2((sb.y - sa.y) / paintParams.aspect_ratio, sb.x - sa.x);
+            anchor_shift = float2(cos(anchor_shift_angle), -sin(anchor_shift_angle)) * anchor_shift_len;
+        }
+    }
+    const float2 pos0 = projected_pos.xy / projected_pos.w + rotation_matrix * pos_rot + anchor_shift;
     const float4 position = drawable.coord_matrix * float4(pos0, z, 1.0);
     const float gamma_scale = position.w;
     const bool is_icon = (is_sdf == ICON);
     // Fade out symbols hidden behind the terrain (see calculate_visibility)
     // and symbols over ground the distance haze has taken (see haze_visibility)
-    const half vis = half(calculate_visibility(projectedPoint, depthTexture, depthSampler, drawable.depth_enabled, paintParams.units_to_pixels.y) *
+    const half vis = half(calculate_visibility(ele < ground_ele ? drawable.matrix * float4(a_pos, ground_ele, 1) : projectedPoint, depthTexture, depthSampler, drawable.depth_enabled, paintParams.units_to_pixels.y) *
                           haze_visibility(projectedPoint.w, drawable.haze_alpha, drawable.haze_ramp));
 
     return {
