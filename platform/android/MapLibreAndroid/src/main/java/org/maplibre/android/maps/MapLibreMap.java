@@ -64,6 +64,8 @@ public final class MapLibreMap {
 
   @Nullable
   private DeckOptions decks;
+  @Nullable
+  private GlobeSkyOptions globeSky;
   private final NativeMap nativeMapView;
   @Nullable
   private TunnelOptions tunnels;
@@ -672,6 +674,36 @@ public final class MapLibreMap {
   @Nullable
   public DeckOptions getDecks() {
     return decks;
+  }
+
+  /**
+   * Draws the globe sky over every layer while the map is a globe below zoom level 6, or none with
+   * null, the default. Hand it its images with {@link #setGlobeSkyImage(int, Bitmap)}.
+   *
+   * @param globeSky what the sky draws, or null to draw none
+   */
+  public void setGlobeSky(@Nullable GlobeSkyOptions globeSky) {
+    this.globeSky = globeSky;
+    nativeMapView.setGlobeSky(globeSky);
+  }
+
+  /**
+   * @return the options set with {@link #setGlobeSky(GlobeSkyOptions)}, or null
+   */
+  @Nullable
+  public GlobeSkyOptions getGlobeSky() {
+    return globeSky;
+  }
+
+  /**
+   * Hands the globe sky one of its images, the web's {@code assets/map-globe} file for {@code kind}.
+   * Until an image is given the sky draws without it; once given it fades in over 600 ms.
+   *
+   * @param kind  which image, one of the {@code GlobeSkyOptions.IMAGE_} constants
+   * @param image the image; the single-channel ones are read from red
+   */
+  public void setGlobeSkyImage(@GlobeSkyOptions.Image int kind, @NonNull Bitmap image) {
+    nativeMapView.setGlobeSkyImage(kind, image);
   }
 
   /**

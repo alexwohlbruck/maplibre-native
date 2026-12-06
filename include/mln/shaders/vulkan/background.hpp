@@ -41,6 +41,10 @@ layout(std140, set = LAYER_SET_INDEX, binding = idBackgroundDrawableUBO) readonl
     BackgroundDrawableUBO drawable_ubo[];
 } drawableVector;
 
+layout(std140, set = LAYER_SET_INDEX, binding = idProjectionUBO) readonly buffer ProjectionUBOVector {
+    ProjectionUBO projection_ubo[];
+} projectionVector;
+
 void main() {
     const BackgroundDrawableUBO drawable = drawableVector.drawable_ubo[constant.ubo_index];
 
@@ -103,6 +107,10 @@ struct BackgroundPatternDrawableUBO {
 layout(std140, set = LAYER_SET_INDEX, binding = idBackgroundDrawableUBO) readonly buffer BackgroundPatternDrawableUBOVector {
     BackgroundPatternDrawableUBO drawable_ubo[];
 } drawableVector;
+
+layout(std140, set = LAYER_SET_INDEX, binding = idProjectionUBO) readonly buffer ProjectionUBOVector {
+    ProjectionUBO projection_ubo[];
+} projectionVector;
 
 layout(set = LAYER_SET_INDEX, binding = idBackgroundPropsUBO) uniform BackgroundPatternPropsUBO {
     vec2 pattern_tl_a;

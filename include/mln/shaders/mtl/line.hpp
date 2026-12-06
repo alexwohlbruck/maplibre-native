@@ -305,6 +305,9 @@ struct FragmentStage {
     float4 position [[position, invariant]];
     float horizon_distance; // over the camera-to-centre distance; 0 for a layer that does not fade
     float tile_fade;
+#if defined(PROJECTION_GLOBE)
+    float tile_x;
+#endif
     float2 width2;
     float2 normal;
     half gamma_scale;
@@ -329,6 +332,7 @@ FragmentStage vertex vertexMain(thread const VertexStage vertx [[stage_in]],
                                 device const GlobalPaintParamsUBO& paintParams [[buffer(idGlobalPaintParamsUBO)]],
                                 device const uint32_t& uboIndex [[buffer(idGlobalUBOIndex)]],
                                 device const LineDrawableUnionUBO* drawableVector [[buffer(idLineDrawableUBO)]],
+                                device const ProjectionUBO* projectionVector [[buffer(idProjectionUBO)]],
                                 device const LineEvaluatedPropsUBO& props [[buffer(idLineEvaluatedPropsUBO)]],
                                 device const LineExpressionUBO& expr [[buffer(idLineExpressionUBO)]]
 #if !defined(HAS_UNIFORM_u_elevation)
@@ -387,7 +391,18 @@ FragmentStage vertex vertexMain(thread const VertexStage vertx [[stage_in]],
     // the miter vector of the join for every vertex of a join.
     const float2 offset2 = offset * float2(vertx.offset_normal) * LINE_NORMAL_SCALE * v_normal.y;
 
+#if defined(PROJECTION_GLOBE)
+    const float adjustedThickness = projectLineThickness(pos.y, projectionVector[uboIndex]);
+    const float4 projected_no_extrude = projectTile(pos + offset2 / drawable.ratio * adjustedThickness, projectionVector[uboIndex]);
+    const float2 extrudedPos = pos + (offset2 + dist) / drawable.ratio * adjustedThickness;
+    const float4 position = projectTile(extrudedPos, projectionVector[uboIndex]);
+    const float4 projected_extrude = position - projected_no_extrude;
+    const half gammaScale = half(length(dist) / length(projected_extrude.xy / position.w * paintParams.units_to_pixels));
 #if !defined(HAS_UNIFORM_u_elevation)
+    // The globe draws an elevated line on the ground
+    const ElevatedLineVertex elevated = {position, position, pos, 0.0};
+#endif
+#elif !defined(HAS_UNIFORM_u_elevation)
     const float2 line_pos = pos + offset2 / drawable.ratio;
     const float ground = get_elevation(pos, demTexture, demSampler, drawable.elevation.dem_coords,
                                        drawable.elevation.dem_unpack, drawable.elevation.dem_dim,
@@ -420,6 +435,9 @@ FragmentStage vertex vertexMain(thread const VertexStage vertx [[stage_in]],
         .position    = position,
         .horizon_distance = props.horizon_fade != 0.0 ? position.w / paintParams.camera_to_center_distance : 0.0,
         .tile_fade = 1.0 - drawable.tile_fade_remaining,
+#if defined(PROJECTION_GLOBE)
+        .tile_x      = antimeridianClipX(extrudedPos, projectionVector[uboIndex]),
+#endif
         .width2      = float2(outset, inset),
         .normal      = v_normal,
         .gamma_scale = gammaScale,
@@ -450,6 +468,12 @@ half4 fragment fragmentMain(FragmentStage in [[stage_in]],
         discard_fragment();
     }
 #endif
+#if defined(PROJECTION_GLOBE)
+    if (clippedAtAntimeridian(in.tile_x)) {
+        discard_fragment();
+    }
+#endif
+
 #if defined(OVERDRAW_INSPECTOR)
     return half4(1.0);
 #endif
@@ -529,6 +553,9 @@ struct FragmentStage {
     float4 position [[position, invariant]];
     float horizon_distance; // over the camera-to-centre distance; 0 for a layer that does not fade
     float tile_fade;
+#if defined(PROJECTION_GLOBE)
+    float tile_x;
+#endif
     float2 width2;
     half2 normal;
     half gamma_scale;
@@ -551,6 +578,7 @@ FragmentStage vertex vertexMain(thread const VertexStage vertx [[stage_in]],
                                 device const GlobalPaintParamsUBO& paintParams [[buffer(idGlobalPaintParamsUBO)]],
                                 device const uint32_t& uboIndex [[buffer(idGlobalUBOIndex)]],
                                 device const LineDrawableUnionUBO* drawableVector [[buffer(idLineDrawableUBO)]],
+                                device const ProjectionUBO* projectionVector [[buffer(idProjectionUBO)]],
                                 device const LineEvaluatedPropsUBO& props [[buffer(idLineEvaluatedPropsUBO)]]
 #if !defined(HAS_UNIFORM_u_elevation)
                                 , texture2d<float, access::sample> demTexture [[texture(1)]]
@@ -608,7 +636,18 @@ FragmentStage vertex vertexMain(thread const VertexStage vertx [[stage_in]],
     // the miter vector of the join for every vertex of a join.
     const float2 offset2 = offset * float2(vertx.offset_normal) * LINE_NORMAL_SCALE * v_normal.y;
 
+#if defined(PROJECTION_GLOBE)
+    const float adjustedThickness = projectLineThickness(pos.y, projectionVector[uboIndex]);
+    const float4 projected_no_extrude = projectTile(pos + offset2 / drawable.ratio * adjustedThickness, projectionVector[uboIndex]);
+    const float2 extrudedPos = pos + (offset2 + dist) / drawable.ratio * adjustedThickness;
+    const float4 position = projectTile(extrudedPos, projectionVector[uboIndex]);
+    const float4 projected_extrude = position - projected_no_extrude;
+    const half gammaScale = half(length(dist) / length(projected_extrude.xy / position.w * paintParams.units_to_pixels));
 #if !defined(HAS_UNIFORM_u_elevation)
+    // The globe draws an elevated line on the ground
+    const ElevatedLineVertex elevated = {position, position, pos, 0.0};
+#endif
+#elif !defined(HAS_UNIFORM_u_elevation)
     const float2 line_pos = pos + offset2 / drawable.ratio;
     const float ground = get_elevation(pos, demTexture, demSampler, drawable.elevation.dem_coords,
                                        drawable.elevation.dem_unpack, drawable.elevation.dem_dim,
@@ -639,6 +678,9 @@ FragmentStage vertex vertexMain(thread const VertexStage vertx [[stage_in]],
         .position     = position,
         .horizon_distance = props.horizon_fade != 0.0 ? position.w / paintParams.camera_to_center_distance : 0.0,
         .tile_fade = 1.0 - drawable.tile_fade_remaining,
+#if defined(PROJECTION_GLOBE)
+        .tile_x       = antimeridianClipX(extrudedPos, projectionVector[uboIndex]),
+#endif
         .width2       = float2(outset, inset),
         .normal       = half2(v_normal),
         // 1.0 when drawn into a terrain render-to-texture tile (see LineShader)
@@ -667,6 +709,12 @@ half4 fragment fragmentMain(FragmentStage in [[stage_in]],
         discard_fragment();
     }
 #endif
+#if defined(PROJECTION_GLOBE)
+    if (clippedAtAntimeridian(in.tile_x)) {
+        discard_fragment();
+    }
+#endif
+
 #if defined(OVERDRAW_INSPECTOR)
     return half4(1.0);
 #endif
@@ -748,6 +796,9 @@ struct FragmentStage {
     float4 position [[position, invariant]];
     float horizon_distance; // over the camera-to-centre distance; 0 for a layer that does not fade
     float tile_fade;
+#if defined(PROJECTION_GLOBE)
+    float tile_x;
+#endif
     float2 width2;
     float linesofar;
     half2 normal;
@@ -777,6 +828,7 @@ FragmentStage vertex vertexMain(thread const VertexStage vertx [[stage_in]],
                                 device const GlobalPaintParamsUBO& paintParams [[buffer(idGlobalPaintParamsUBO)]],
                                 device const uint32_t& uboIndex [[buffer(idGlobalUBOIndex)]],
                                 device const LineDrawableUnionUBO* drawableVector [[buffer(idLineDrawableUBO)]],
+                                device const ProjectionUBO* projectionVector [[buffer(idProjectionUBO)]],
                                 device const LineEvaluatedPropsUBO& props [[buffer(idLineEvaluatedPropsUBO)]],
                                 device const LineExpressionUBO& expr [[buffer(idLineExpressionUBO)]]
 #if !defined(HAS_UNIFORM_u_elevation)
@@ -842,7 +894,18 @@ FragmentStage vertex vertexMain(thread const VertexStage vertx [[stage_in]],
     // the miter vector of the join for every vertex of a join.
     const float2 offset2 = offset * float2(vertx.offset_normal) * LINE_NORMAL_SCALE * v_normal.y;
 
+#if defined(PROJECTION_GLOBE)
+    const float adjustedThickness = projectLineThickness(pos.y, projectionVector[uboIndex]);
+    const float4 projected_no_extrude = projectTile(pos + offset2 / drawable.ratio * adjustedThickness, projectionVector[uboIndex]);
+    const float2 extrudedPos = pos + (offset2 + dist) / drawable.ratio * adjustedThickness;
+    const float4 position = projectTile(extrudedPos, projectionVector[uboIndex]);
+    const float4 projected_extrude = position - projected_no_extrude;
+    const half gammaScale = half(length(dist) / length(projected_extrude.xy / position.w * paintParams.units_to_pixels));
 #if !defined(HAS_UNIFORM_u_elevation)
+    // The globe draws an elevated line on the ground
+    const ElevatedLineVertex elevated = {position, position, pos, 0.0};
+#endif
+#elif !defined(HAS_UNIFORM_u_elevation)
     const float2 line_pos = pos + offset2 / drawable.ratio;
     const float ground = get_elevation(pos, demTexture, demSampler, drawable.elevation.dem_coords,
                                        drawable.elevation.dem_unpack, drawable.elevation.dem_dim,
@@ -873,6 +936,9 @@ FragmentStage vertex vertexMain(thread const VertexStage vertx [[stage_in]],
         .position     = position,
         .horizon_distance = props.horizon_fade != 0.0 ? position.w / paintParams.camera_to_center_distance : 0.0,
         .tile_fade = 1.0 - drawable.tile_fade_remaining,
+#if defined(PROJECTION_GLOBE)
+        .tile_x       = antimeridianClipX(extrudedPos, projectionVector[uboIndex]),
+#endif
         .width2       = float2(outset, inset),
         .normal       = half2(v_normal),
         // 1.0 when drawn into a terrain render-to-texture tile (see LineShader)
@@ -910,6 +976,12 @@ half4 fragment fragmentMain(FragmentStage in [[stage_in]],
                             sampler image0_sampler [[sampler(0)]]) {
 #if !defined(HAS_UNIFORM_u_elevation)
     if (elevated_line_discards(in.tile_pos, in.lift, in.elevation_pass)) {
+        discard_fragment();
+    }
+#endif
+
+#if defined(PROJECTION_GLOBE)
+    if (clippedAtAntimeridian(in.tile_x)) {
         discard_fragment();
     }
 #endif
@@ -1044,6 +1116,9 @@ struct FragmentStage {
     float4 position [[position, invariant]];
     float horizon_distance; // over the camera-to-centre distance; 0 for a layer that does not fade
     float tile_fade;
+#if defined(PROJECTION_GLOBE)
+    float tile_x;
+#endif
     float2 width2;
     float2 normal;
     float2 tex_a;
@@ -1073,6 +1148,7 @@ FragmentStage vertex vertexMain(thread const VertexStage vertx [[stage_in]],
                                 device const GlobalPaintParamsUBO& paintParams [[buffer(idGlobalPaintParamsUBO)]],
                                 device const uint32_t& uboIndex [[buffer(idGlobalUBOIndex)]],
                                 device const LineDrawableUnionUBO* drawableVector [[buffer(idLineDrawableUBO)]],
+                                device const ProjectionUBO* projectionVector [[buffer(idProjectionUBO)]],
                                 device const LineEvaluatedPropsUBO& props [[buffer(idLineEvaluatedPropsUBO)]],
                                 device const LineExpressionUBO& expr [[buffer(idLineExpressionUBO)]]
 #if !defined(HAS_UNIFORM_u_elevation)
@@ -1143,7 +1219,18 @@ FragmentStage vertex vertexMain(thread const VertexStage vertx [[stage_in]],
     linesofar -= offset / drawable.ratio * vertx.offset_distance;
 #endif
 
+#if defined(PROJECTION_GLOBE)
+    const float adjustedThickness = projectLineThickness(pos.y, projectionVector[uboIndex]);
+    const float4 projected_no_extrude = projectTile(pos + offset2 / drawable.ratio * adjustedThickness, projectionVector[uboIndex]);
+    const float2 extrudedPos = pos + (offset2 + dist) / drawable.ratio * adjustedThickness;
+    const float4 position = projectTile(extrudedPos, projectionVector[uboIndex]);
+    const float4 projected_extrude = position - projected_no_extrude;
+    const half gammaScale = half(length(dist) / length(projected_extrude.xy / position.w * paintParams.units_to_pixels));
 #if !defined(HAS_UNIFORM_u_elevation)
+    // The globe draws an elevated line on the ground
+    const ElevatedLineVertex elevated = {position, position, pos, 0.0};
+#endif
+#elif !defined(HAS_UNIFORM_u_elevation)
     const float2 line_pos = pos + offset2 / drawable.ratio;
     const float ground = get_elevation(pos, demTexture, demSampler, drawable.elevation.dem_coords,
                                        drawable.elevation.dem_unpack, drawable.elevation.dem_dim,
@@ -1174,6 +1261,9 @@ FragmentStage vertex vertexMain(thread const VertexStage vertx [[stage_in]],
         .position     = position,
         .horizon_distance = props.horizon_fade != 0.0 ? position.w / paintParams.camera_to_center_distance : 0.0,
         .tile_fade = 1.0 - drawable.tile_fade_remaining,
+#if defined(PROJECTION_GLOBE)
+        .tile_x       = antimeridianClipX(extrudedPos, projectionVector[uboIndex]),
+#endif
         .width2       = float2(outset, inset),
         .normal       = v_normal,
         // 1.0 when drawn into a terrain render-to-texture tile (see LineShader)
@@ -1211,6 +1301,12 @@ half4 fragment fragmentMain(FragmentStage in [[stage_in]],
                             sampler image0_sampler [[sampler(0)]]) {
 #if !defined(HAS_UNIFORM_u_elevation)
     if (elevated_line_discards(in.tile_pos, in.lift, in.elevation_pass)) {
+        discard_fragment();
+    }
+#endif
+
+#if defined(PROJECTION_GLOBE)
+    if (clippedAtAntimeridian(in.tile_x)) {
         discard_fragment();
     }
 #endif
@@ -1315,6 +1411,9 @@ struct FragmentStage {
     float4 position [[position, invariant]];
     float horizon_distance; // over the camera-to-centre distance; 0 for a layer that does not fade
     float tile_fade;
+#if defined(PROJECTION_GLOBE)
+    float tile_x;
+#endif
     float2 width2;
     float2 normal;
     float2 tex_a;
@@ -1342,6 +1441,7 @@ FragmentStage vertex vertexMain(thread const VertexStage vertx [[stage_in]],
                                 device const GlobalPaintParamsUBO& paintParams [[buffer(idGlobalPaintParamsUBO)]],
                                 device const uint32_t& uboIndex [[buffer(idGlobalUBOIndex)]],
                                 device const LineDrawableUnionUBO* drawableVector [[buffer(idLineDrawableUBO)]],
+                                device const ProjectionUBO* projectionVector [[buffer(idProjectionUBO)]],
                                 device const LineEvaluatedPropsUBO& props [[buffer(idLineEvaluatedPropsUBO)]],
                                 device const LineExpressionUBO& expr [[buffer(idLineExpressionUBO)]]
 #if !defined(HAS_UNIFORM_u_elevation)
@@ -1413,7 +1513,18 @@ FragmentStage vertex vertexMain(thread const VertexStage vertx [[stage_in]],
     linesofar -= offset / drawable.ratio * vertx.offset_distance;
 #endif
 
+#if defined(PROJECTION_GLOBE)
+    const float adjustedThickness = projectLineThickness(pos.y, projectionVector[uboIndex]);
+    const float4 projected_no_extrude = projectTile(pos + offset2 / drawable.ratio * adjustedThickness, projectionVector[uboIndex]);
+    const float2 extrudedPos = pos + (offset2 + dist) / drawable.ratio * adjustedThickness;
+    const float4 position = projectTile(extrudedPos, projectionVector[uboIndex]);
+    const float4 projected_extrude = position - projected_no_extrude;
+    const half gammaScale = half(length(dist) / length(projected_extrude.xy / position.w * paintParams.units_to_pixels));
 #if !defined(HAS_UNIFORM_u_elevation)
+    // The globe draws an elevated line on the ground
+    const ElevatedLineVertex elevated = {position, position, pos, 0.0};
+#endif
+#elif !defined(HAS_UNIFORM_u_elevation)
     const float2 line_pos = pos + offset2 / drawable.ratio;
     const float ground = get_elevation(pos, demTexture, demSampler, drawable.elevation.dem_coords,
                                        drawable.elevation.dem_unpack, drawable.elevation.dem_dim,
@@ -1444,6 +1555,9 @@ FragmentStage vertex vertexMain(thread const VertexStage vertx [[stage_in]],
         .position     = position,
         .horizon_distance = props.horizon_fade != 0.0 ? position.w / paintParams.camera_to_center_distance : 0.0,
         .tile_fade = 1.0 - drawable.tile_fade_remaining,
+#if defined(PROJECTION_GLOBE)
+        .tile_x       = antimeridianClipX(extrudedPos, projectionVector[uboIndex]),
+#endif
         .width2       = float2(outset, inset),
         .normal       = v_normal,
         .tex_a        = float2(linesofar * drawable.patternscale_a.x / floorwidth, v_normal.y * drawable.patternscale_a.y + drawable.tex_y_a),
@@ -1481,6 +1595,11 @@ half4 fragment fragmentMain(FragmentStage in [[stage_in]],
                             sampler dashSampler [[sampler(1)]]) {
 #if !defined(HAS_UNIFORM_u_elevation)
     if (elevated_line_discards(in.tile_pos, in.lift, in.elevation_pass)) {
+        discard_fragment();
+    }
+#endif
+#if defined(PROJECTION_GLOBE)
+    if (clippedAtAntimeridian(in.tile_x)) {
         discard_fragment();
     }
 #endif

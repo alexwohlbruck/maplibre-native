@@ -90,6 +90,8 @@ public:
 
     // Map
     void jumpTo(const CameraOptions&);
+    /// The style's projection at the zoom; always Mercator in tile mode, whose tiles are Mercator tiles.
+    ProjectionDefinition projectionAt(double zoom) const;
 
     bool isRenderingStatsViewEnabled() const;
     void enableRenderingStatsView(bool value);
@@ -141,6 +143,8 @@ public:
     float terrainHazeRange = 0.0f;
     std::shared_ptr<const SymbolClip> symbolClip;
     DecksController decks;
+    std::optional<GlobeSkyOptions> globeSky;
+    std::shared_ptr<const GlobeSkyImages> globeSkyImages;
     std::shared_ptr<const std::set<std::string>> isolatedCollisionLayers = std::make_shared<std::set<std::string>>();
     tunnels::TunnelController tunnels;
     /// Off by default. Opt in with Map::setCenterClampedToGround. A gesture holds the center's

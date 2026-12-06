@@ -18,6 +18,7 @@ static constexpr uint32_t layerSSBOStartId = globalUBOCount;
 enum {
     idDrawableReservedVertexOnlyUBO = layerSSBOStartId,
     idDrawableReservedFragmentOnlyUBO,
+    idProjectionUBO,
     drawableReservedUBOCount
 };
 
@@ -220,7 +221,8 @@ enum {
 enum {
     idCollisionDrawableUBO = getEnumValue(idDrawableReservedVertexOnlyUBO, drawableUBOStartId), // UBO
     idCollisionTilePropsUBO = getEnumValue(drawableReservedUBOCount, idCollisionDrawableUBO + 1),
-    collisionUBOCount
+    idCollisionProjectionUBO = getEnumValue(idProjectionUBO, idCollisionTilePropsUBO + 1),
+    collisionUBOCount = getEnumValue(idCollisionTilePropsUBO + 1, idCollisionProjectionUBO + 1)
 };
 
 enum {
@@ -408,6 +410,17 @@ enum {
     terrainTextureCount
 };
 
+// The globe sky's texture units, as the web binds them
+enum {
+    idGlobeSkyNightLightsTexture,
+    idGlobeSkyMilkyWayTexture,
+    idGlobeSkyTransmittanceTexture,
+    idGlobeSkyCloudsTexture,
+    idGlobeSkyOceanTexture,
+    idGlobeSkyMoonTexture,
+    globeSkyTextureCount
+};
+
 static constexpr uint32_t maxTextureCountPerShader = std::max({static_cast<uint32_t>(backgroundTextureCount),
                                                                static_cast<uint32_t>(circleTextureCount),
                                                                static_cast<uint32_t>(clippingMaskTextureCount),
@@ -422,7 +435,8 @@ static constexpr uint32_t maxTextureCountPerShader = std::max({static_cast<uint3
                                                                static_cast<uint32_t>(locationIndicatorTextureCount),
                                                                static_cast<uint32_t>(rasterTextureCount),
                                                                static_cast<uint32_t>(symbolTextureCount),
-                                                               static_cast<uint32_t>(terrainTextureCount)});
+                                                               static_cast<uint32_t>(terrainTextureCount),
+                                                               static_cast<uint32_t>(globeSkyTextureCount)});
 
 // Vertex attribute defines
 enum {
@@ -500,6 +514,11 @@ enum {
     idFillExtrusionPatternToVertexAttribute,
 
     fillExtrusionVertexAttributeCount
+};
+
+enum {
+    idGlobeDepthPosVertexAttribute,
+    globeDepthVertexAttributeCount
 };
 
 enum {
@@ -633,6 +652,7 @@ static constexpr uint32_t maxAttributeCountPerShader = std::max({
     static_cast<uint32_t>(debugVertexAttributeCount),
     static_cast<uint32_t>(fillVertexAttributeCount),
     static_cast<uint32_t>(fillExtrusionVertexAttributeCount),
+    static_cast<uint32_t>(globeDepthVertexAttributeCount),
     static_cast<uint32_t>(heatmapVertexAttributeCount),
     static_cast<uint32_t>(hillshadeVertexAttributeCount),
     static_cast<uint32_t>(colorReliefVertexAttributeCount),

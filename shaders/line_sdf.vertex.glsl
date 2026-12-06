@@ -97,6 +97,10 @@ out lowp float v_tile_fade;
 #pragma mapbox: define mediump float width
 #pragma mapbox: define lowp float floorwidth
 
+#ifdef PROJECTION_GLOBE
+out float v_tile_x;
+#endif
+
 void main() {
     #pragma mapbox: initialize highp vec4 color
     #pragma mapbox: initialize lowp float blur
@@ -147,6 +151,21 @@ void main() {
     float linesofar = a_linesofar;
 #endif
 
+#ifdef PROJECTION_GLOBE
+    float adjustedThickness = projectLineThickness(pos.y);
+    vec4 projected_no_extrude = projectTile(pos + offset2 / u_ratio * adjustedThickness);
+    vec2 extrudedPos = pos + (offset2 + dist) / u_ratio * adjustedThickness;
+    gl_Position = projectTile(extrudedPos);
+    v_tile_x = antimeridianClipX(extrudedPos);
+    vec4 projected_extrude = gl_Position - projected_no_extrude;
+#ifndef HAS_UNIFORM_u_elevation
+    // The globe draws an elevated line on the ground
+    v_tile_pos = pos;
+    v_lift = 0.0;
+    v_elevation_pass = u_elevation_pass;
+#endif
+    v_gamma_scale = length(dist) / length(projected_extrude.xy / gl_Position.w * u_units_to_pixels);
+#else
 #ifndef HAS_UNIFORM_u_elevation
     highp vec2 line_pos = pos + offset2 / u_ratio;
     highp float ground = get_elevation(pos, u_dem, u_dem_coords, u_dem_unpack, u_dem_dim, u_dem_exaggeration, u_dem_enabled);
@@ -177,6 +196,7 @@ void main() {
         float extrude_length_with_perspective = length(projected_extrude.xy / gl_Position.w * u_units_to_pixels);
         v_gamma_scale = extrude_length_without_perspective / extrude_length_with_perspective;
     }
+#endif
 #endif
 
     v_tex_a = vec2(linesofar * u_patternscale_a.x / floorwidth, normal.y * u_patternscale_a.y + u_tex_y_a);

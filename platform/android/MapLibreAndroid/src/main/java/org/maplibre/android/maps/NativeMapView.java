@@ -252,6 +252,14 @@ final class NativeMapView implements NativeMap {
   }
 
   @Override
+  public void setGlobeFreeBearing(boolean freeBearing) {
+    if (checkState("setGlobeFreeBearing")) {
+      return;
+    }
+    nativeSetGlobeFreeBearing(freeBearing);
+  }
+
+  @Override
   public void moveBy(double dx, double dy, long duration) {
     if (checkState("moveBy")) {
       return;
@@ -262,6 +270,19 @@ final class NativeMapView implements NativeMap {
     } catch (java.lang.Error error) {
       // workaround for latitude must not be NaN issue
       // which is thrown when gl-native can't convert a screen coordinate to location
+      Logger.d(TAG, "Error when executing NativeMapView#moveBy", error);
+    }
+  }
+
+  @Override
+  public void moveBy(double dx, double dy, @NonNull PointF focalPoint) {
+    if (checkState("moveBy")) {
+      return;
+    }
+
+    try {
+      nativeMoveByAround(dx / pixelRatio, dy / pixelRatio, focalPoint.x / pixelRatio, focalPoint.y / pixelRatio);
+    } catch (java.lang.Error error) {
       Logger.d(TAG, "Error when executing NativeMapView#moveBy", error);
     }
   }
@@ -762,6 +783,14 @@ final class NativeMapView implements NativeMap {
   }
 
   @Override
+  public boolean isLocationOccluded(@NonNull LatLng latLng) {
+    if (checkState("isLocationOccluded")) {
+      return false;
+    }
+    return nativeIsLocationOccluded(latLng.getLatitude(), latLng.getLongitude());
+  }
+
+  @Override
   public void latLngsForPixels(@NonNull double[] input, @NonNull double[] output) {
     if (!checkState("latLngsForPixels")) {
       nativeLatLngsForPixels(input, output, pixelRatio);
@@ -1015,6 +1044,28 @@ final class NativeMapView implements NativeMap {
       return;
     }
     nativeSetIsolatedCollisionLayers(layerIds);
+  }
+
+  @Override
+  public void setGlobeSky(@Nullable GlobeSkyOptions globeSky) {
+    if (checkState("setGlobeSky")) {
+      return;
+    }
+    if (globeSky == null) {
+      nativeSetGlobeSky(false, false, false, false, false, false, 0);
+    } else {
+      Long time = globeSky.getTimeMillis();
+      nativeSetGlobeSky(true, globeSky.isSatellite(), globeSky.isHidden(), globeSky.isLighting(),
+        globeSky.isClouds(), time != null, time != null ? time : 0);
+    }
+  }
+
+  @Override
+  public void setGlobeSkyImage(@GlobeSkyOptions.Image int kind, @NonNull Bitmap image) {
+    if (checkState("setGlobeSkyImage")) {
+      return;
+    }
+    nativeSetGlobeSkyImage(kind, image);
   }
 
   @Override
@@ -1782,7 +1833,13 @@ final class NativeMapView implements NativeMap {
   private native void nativeSetGestureInProgress(boolean inProgress);
 
   @Keep
+  private native void nativeSetGlobeFreeBearing(boolean freeBearing);
+
+  @Keep
   private native void nativeMoveBy(double dx, double dy, long duration);
+
+  @Keep
+  private native void nativeMoveByAround(double dx, double dy, double x, double y);
 
   @Keep
   private native void nativeSetLatLng(double latitude, double longitude, double[] padding, long duration);
@@ -1932,6 +1989,8 @@ final class NativeMapView implements NativeMap {
   @NonNull
   @Keep
   private native PointF nativePixelForLatLng(double lat, double lon);
+
+  private native boolean nativeIsLocationOccluded(double lat, double lon);
 
   @Keep
   private native void nativePixelsForLatLngs(double[] input, double[] output, float pixelRatio);
@@ -2183,6 +2242,13 @@ final class NativeMapView implements NativeMap {
 
   @Keep
   private native void nativeSetIsolatedCollisionLayers(String[] layerIds);
+
+  @Keep
+  private native void nativeSetGlobeSky(boolean enabled, boolean satellite, boolean hidden, boolean lighting,
+                                        boolean clouds, boolean hasTime, long timeMillis);
+
+  @Keep
+  private native void nativeSetGlobeSkyImage(int kind, Bitmap image);
 
   @Keep
   private native void nativeSetDecks(boolean enabled, String detailSourceId, String deckSourceLayer,

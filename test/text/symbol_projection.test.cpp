@@ -1,6 +1,7 @@
 #include <mln/test/util.hpp>
 
 #include <mln/layout/symbol_projection.hpp>
+#include <mln/map/transform_state.hpp>
 #include <mln/math/angles.hpp>
 #include <mln/renderer/buckets/symbol_bucket.hpp>
 #include <mln/util/mat4.hpp>
@@ -42,20 +43,32 @@ mat4 screenSeenAlongY(const double shrink) {
 
 PlacementResult place(const mat4& labelPlaneMatrix, const float turnLimit, std::size_t* vertices = nullptr) {
     const PlacedSymbol symbol = labelAcrossTheBend();
-    mat4 identity;
-    matrix::identity(identity);
+    // The label plane is viewport pixels, which the projector reaches through clip space.
+    constexpr double size = 512.0;
+    TransformState state;
+    state.setSize({static_cast<uint32_t>(size), static_cast<uint32_t>(size)});
+    mat4 toClip;
+    matrix::identity(toClip);
+    matrix::translate(toClip, toClip, -1.0, 1.0, 0.0);
+    matrix::scale(toClip, toClip, 2.0 / size, -2.0 / size, 1.0);
+    ProjectionData data;
+    matrix::multiply(data.mainMatrix, toClip, labelPlaneMatrix);
+    data.fallbackMatrix = data.mainMatrix;
+    const TileProjector tile(state, UnwrappedTileID(0, 0, 0), data);
+    const LabelPlaneProjector labelPlane(tile, false, false, 1.0f);
+    LineProjectionCache projections;
+    projections.reset(symbol.line.size());
+    const auto anchor = labelPlane.project(symbol.anchorPoint).point;
     SymbolBucket::DynamicAttributeVector dynamicVertexArray;
     const PlacementResult result = placeGlyphsAlongLine(symbol,
                                                         24.0f,
                                                         false,
                                                         false,
-                                                        identity,
-                                                        labelPlaneMatrix,
-                                                        identity,
+                                                        labelPlane,
+                                                        projections,
                                                         dynamicVertexArray,
-                                                        project(symbol.anchorPoint, labelPlaneMatrix).first,
+                                                        {static_cast<float>(anchor.x), static_cast<float>(anchor.y)},
                                                         1.0f,
-                                                        nullptr,
                                                         turnLimit);
     if (vertices) *vertices = dynamicVertexArray.elements();
     return result;

@@ -41,6 +41,10 @@ layout(std140, set = LAYER_SET_INDEX, binding = idHillshadeDrawableUBO) readonly
     HillshadeDrawableUBO drawable_ubo[];
 } drawableVector;
 
+layout(std140, set = LAYER_SET_INDEX, binding = idProjectionUBO) readonly buffer ProjectionUBOVector {
+    ProjectionUBO projection_ubo[];
+} projectionVector;
+
 layout(location = 0) out vec2 frag_position;
 
 void main() {

@@ -46,8 +46,14 @@ void main() {
     #pragma mapbox: initialize highp vec4 outline_color
     #pragma mapbox: initialize lowp float opacity
 
+#ifdef PROJECTION_GLOBE
+    gl_Position = projectTile(a_pos, a_pos);
+#else
     gl_Position = u_matrix * vec4(a_pos, 0, 1);
     gl_Position = apply_drape_transform(gl_Position, u_matrix, u_drape_tile);
+    gl_Position = clipGlobePole(gl_Position, a_pos);
+#endif
+
     v_pos = (gl_Position.xy / gl_Position.w + 1.0) / 2.0 * u_world_size;
     v_tile_fade = 1.0 - u_tile_fade_remaining;
 }

@@ -262,5 +262,19 @@
         "glsl_vert": "deck.vertex.glsl",
         "glsl_frag": "deck.fragment.glsl",
         "uses_ubos": true
+    },
+    {
+        "name": "GlobeDepthShader",
+        "header": "globe_depth",
+        "glsl_vert": "globe_depth.vertex.glsl",
+        "glsl_frag": "globe_depth.fragment.glsl",
+        "uses_ubos": true
+    },
+    {
+        "name": "GlobeSkyShader",
+        "header": "globe_sky",
+        "glsl_vert": "globe_sky.vertex.glsl",
+        "glsl_frag": "globe_sky.fragment.glsl",
+        "uses_ubos": true
     }
 ]

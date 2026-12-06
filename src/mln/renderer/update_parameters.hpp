@@ -1,6 +1,8 @@
 #pragma once
 
+#include <mln/map/globe_sky.hpp>
 #include <mln/map/mode.hpp>
+#include <mln/util/subdivision_granularity.hpp>
 #include <mln/map/transform_state.hpp>
 #include <mln/style/light.hpp>
 #include <mln/style/terrain.hpp>
@@ -86,6 +88,12 @@ public:
     // Symbol layers that collide only among themselves (Map::setIsolatedCollisionLayers). A new pointer forces a
     // placement.
     std::shared_ptr<const std::set<std::string>> isolatedCollisionLayers;
+
+    SubdivisionGranularitySetting subdivisionGranularity = SubdivisionGranularitySetting::none();
+
+    // The globe sky (Map::setGlobeSky, Map::setGlobeSkyImage); unset draws none.
+    std::optional<GlobeSkyOptions> globeSky;
+    std::shared_ptr<const GlobeSkyImages> globeSkyImages;
 };
 
 } // namespace mln

@@ -33,6 +33,8 @@ list(APPEND
         ${PROJECT_SOURCE_DIR}/include/mln/shaders/gl/fill_extrusion_instanced.hpp
         ${PROJECT_SOURCE_DIR}/include/mln/shaders/gl/fill_extrusion_pattern.hpp
         ${PROJECT_SOURCE_DIR}/include/mln/shaders/gl/fill_extrusion_pattern_instanced.hpp
+        ${PROJECT_SOURCE_DIR}/include/mln/shaders/gl/globe_depth.hpp
+        ${PROJECT_SOURCE_DIR}/include/mln/shaders/gl/globe_sky.hpp
         ${PROJECT_SOURCE_DIR}/include/mln/shaders/gl/heatmap.hpp
         ${PROJECT_SOURCE_DIR}/include/mln/shaders/gl/heatmap_texture.hpp
         ${PROJECT_SOURCE_DIR}/include/mln/shaders/gl/hillshade_prepare.hpp
@@ -121,6 +123,7 @@ list(APPEND INCLUDE_FILES
         ${PROJECT_SOURCE_DIR}/include/mln/shaders/line_layer_ubo.hpp
         ${PROJECT_SOURCE_DIR}/include/mln/shaders/location_indicator_ubo.hpp
         ${PROJECT_SOURCE_DIR}/include/mln/shaders/tunnel_layer_ubo.hpp
+        ${PROJECT_SOURCE_DIR}/include/mln/shaders/globe_sky_ubo.hpp
         ${PROJECT_SOURCE_DIR}/include/mln/shaders/raster_layer_ubo.hpp
         ${PROJECT_SOURCE_DIR}/include/mln/shaders/shader_defines.hpp
         ${PROJECT_SOURCE_DIR}/include/mln/shaders/symbol_layer_ubo.hpp

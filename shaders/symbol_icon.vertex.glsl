@@ -51,6 +51,14 @@ layout (std140) uniform SymbolDrawableUBO {
     highp float u_dem_exaggeration;
     lowp float u_dem_enabled;
     lowp float u_depth_enabled;
+    // The globe's symbol path (PROJECTION_GLOBE)
+    bool u_is_along_line;
+    bool u_is_variable_anchor;
+    highp float u_pitched_scale;
+    highp float u_pad1;
+    highp vec2 u_translation;
+    highp float u_pad2;
+    highp float u_pad3;
 };
 
 uniform sampler2D u_dem;
@@ -105,7 +113,12 @@ void main() {
     // Its height offset, over the terrain or (a_height_offset.y = 0) over sea level
     float ground_ele = get_elevation(a_pos, u_dem, u_dem_coords, u_dem_unpack, u_dem_dim, u_dem_exaggeration, u_dem_enabled);
     float ele = a_height_offset.x + a_height_offset.y * ground_ele;
+#ifdef PROJECTION_GLOBE
+    vec2 translated_a_pos = a_pos + u_translation;
+    vec4 projectedPoint = projectTileWithElevation(translated_a_pos, ele);
+#else
     vec4 projectedPoint = u_matrix * vec4(a_pos, ele, 1);
+#endif
     highp float camera_to_anchor_distance = projectedPoint.w;
     // See comments in symbol_sdf.vertex
     highp float distance_ratio = u_pitch_with_map ?
@@ -125,7 +138,11 @@ void main() {
     highp float symbol_rotation = 0.0;
     if (u_rotate_symbol) {
         // See comments in symbol_sdf.vertex
+#ifdef PROJECTION_GLOBE
+        vec4 offsetProjectedPoint = projectTileWithElevation(translated_a_pos + vec2(1, 0), ele);
+#else
         vec4 offsetProjectedPoint = u_matrix * vec4(a_pos + vec2(1, 0), ele, 1);
+#endif
 
         vec2 a = projectedPoint.xy / projectedPoint.w;
         vec2 b = offsetProjectedPoint.xy / offsetProjectedPoint.w;
@@ -137,6 +154,28 @@ void main() {
     highp float angle_cos = cos(segment_angle + symbol_rotation);
     mat2 rotation_matrix = mat2(angle_cos, -1.0 * angle_sin, angle_sin, angle_cos);
 
+#ifdef PROJECTION_GLOBE
+    vec4 projected_pos;
+    if (u_is_along_line || u_is_variable_anchor) {
+        projected_pos = vec4(a_projected_pos.xy, 0.0, 1.0);
+    } else if (u_pitch_with_map) {
+        projected_pos = u_label_plane_matrix * vec4(a_projected_pos.xy + u_translation, 0.0, 1.0);
+    } else {
+        projected_pos = u_label_plane_matrix * projectTileWithElevation(a_projected_pos.xy + u_translation, ele);
+    }
+    float z = float(u_pitch_with_map) * projected_pos.z / projected_pos.w;
+
+    float projectionScaling = 1.0;
+    if (u_pitch_with_map) {
+        float anchor_pos_tile_y = (u_coord_matrix * vec4(projected_pos.xy / projected_pos.w, z, 1.0)).y;
+        projectionScaling = mix(projectionScaling, 1.0 / circumferenceRatioAtTileY(anchor_pos_tile_y) * u_pitched_scale, u_projection_transition);
+    }
+
+    gl_Position = u_coord_matrix * vec4(projected_pos.xy / projected_pos.w + rotation_matrix * (a_offset / 32.0 * max(a_minFontScale, fontScale) + a_pxoffset / 16.0) * projectionScaling, z, 1.0);
+    if (u_pitch_with_map) {
+        gl_Position = projectTileWithElevation(gl_Position.xy, gl_Position.z);
+    }
+#else
     vec4 projected_pos = u_label_plane_matrix * vec4(a_projected_pos.xy, ele, 1.0);
     float z = float(u_pitch_with_map) * projected_pos.z / projected_pos.w;
     // symbol-anchor-offset, outside the glyph rotation. Map alignment turns it with the map: a probe one
@@ -153,6 +192,7 @@ void main() {
         }
     }
     gl_Position = u_coord_matrix * vec4(projected_pos.xy / projected_pos.w + rotation_matrix * (a_offset / 32.0 * max(a_minFontScale, fontScale) + a_pxoffset / 16.0) + anchor_shift, z, 1.0);
+#endif
 
     v_tex = a_tex / u_texsize;
     vec2 fade_opacity = unpack_opacity(a_fade_opacity);

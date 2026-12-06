@@ -205,6 +205,13 @@ void RenderSymbolLayer::prepare(const LayerPrepareParameters& params) {
     addRenderPassesFromTiles();
 
     placementData.clear();
+    followerData.clear();
+
+    const auto& evaluated = static_cast<const SymbolLayerProperties&>(*evaluatedProperties).evaluated;
+    const SymbolTranslate textTranslate{.offset = evaluated.get<style::TextTranslate>(),
+                                        .anchor = evaluated.get<style::TextTranslateAnchor>()};
+    const SymbolTranslate iconTranslate{.offset = evaluated.get<style::IconTranslate>(),
+                                        .anchor = evaluated.get<style::IconTranslateAnchor>()};
 
     for (const RenderTile& renderTile : *renderTiles) {
         auto* bucket = static_cast<SymbolBucket*>(renderTile.getBucket(*baseImpl));
@@ -221,14 +228,18 @@ void RenderSymbolLayer::prepare(const LayerPrepareParameters& params) {
                                          .tile = renderTile,
                                          .featureIndex = featureIndex,
                                          .sourceId = baseImpl->source,
-                                         .sortKeyRange = std::nullopt});
+                                         .sortKeyRange = std::nullopt,
+                                         .textTranslate = textTranslate,
+                                         .iconTranslate = iconTranslate});
             } else {
                 for (const auto& sortKeyRange : bucket->sortKeyRanges) {
                     BucketPlacementData layerData{.bucket = *bucket,
                                                   .tile = renderTile,
                                                   .featureIndex = featureIndex,
                                                   .sourceId = baseImpl->source,
-                                                  .sortKeyRange = sortKeyRange};
+                                                  .sortKeyRange = sortKeyRange,
+                                                  .textTranslate = textTranslate,
+                                                  .iconTranslate = iconTranslate};
                     auto sortPosition = std::upper_bound( // NOLINT(modernize-use-ranges)
                         placementData.cbegin(),
                         placementData.cend(),
@@ -240,6 +251,14 @@ void RenderSymbolLayer::prepare(const LayerPrepareParameters& params) {
                     placementData.insert(sortPosition, std::move(layerData));
                 }
             }
+        } else if (bucket && static_cast<Bucket*>(bucket)->check(SYM_GUARD_LOC)) {
+            followerData.push_back({.bucket = *bucket,
+                                    .tile = renderTile,
+                                    .featureIndex = nullptr,
+                                    .sourceId = baseImpl->source,
+                                    .sortKeyRange = std::nullopt,
+                                    .textTranslate = textTranslate,
+                                    .iconTranslate = iconTranslate});
         }
     }
 }
@@ -250,6 +269,7 @@ constexpr auto posOffsetAttribName = "a_pos_offset";
 [[maybe_unused]] constexpr auto sortedInstanceUniformName = "sorted_instance";
 
 void updateTileAttributes(const SymbolBucket::Buffer& buffer,
+                          const std::string& layerID,
                           const bool isText,
                           const SymbolBucket::PaintProperties& paintProps,
                           const SymbolPaintProperties::PossiblyEvaluated& evaluated,
@@ -371,7 +391,7 @@ void updateTileAttributes(const SymbolBucket::Buffer& buffer,
 #endif
 
     if (const auto& attr = attribs.set(idSymbolProjectedPosAttribute)) {
-        attr->setSharedRawData(buffer.sharedDynamicAttributeData,
+        attr->setSharedRawData(buffer.dynamicAttributeDataFor(layerID),
                                offsetof(SymbolDynamicLayoutAttributes, a1),
                                /*vertexOffset=*/0,
                                sizeof(SymbolDynamicLayoutAttributes),
@@ -388,6 +408,7 @@ void updateTileAttributes(const SymbolBucket::Buffer& buffer,
 
 void updateTileDrawable(gfx::Drawable& drawable,
                         const SymbolBucket& bucket,
+                        const std::string& layerID,
                         const SymbolBucket::PaintProperties& paintProps,
                         const SymbolPaintProperties::PossiblyEvaluated& evaluated) {
     if (!drawable.getData()) {
@@ -405,7 +426,7 @@ void updateTileDrawable(gfx::Drawable& drawable,
 
 #if MLN_USE_SYMBOL_INSTANCING
     if (auto& instanceAttribs = drawable.getInstanceAttributes()) {
-        updateTileAttributes(buffer, isText, paintProps, evaluated, *instanceAttribs, nullptr);
+        updateTileAttributes(buffer, layerID, isText, paintProps, evaluated, *instanceAttribs, nullptr);
     }
 #else
     const auto vertexCount = buffer.attributeData().elements();
@@ -415,7 +436,7 @@ void updateTileDrawable(gfx::Drawable& drawable,
     // See `Placement::updateBucketDynamicAttributeData`
 
     if (auto& attribs = drawable.getVertexAttributes()) {
-        updateTileAttributes(buffer, isText, paintProps, evaluated, *attribs, nullptr);
+        updateTileAttributes(buffer, layerID, isText, paintProps, evaluated, *attribs, nullptr);
     }
 #endif
 }
@@ -533,6 +554,11 @@ void RenderSymbolLayer::captureRenderedFeatures(const RenderTile& tile,
                                                 const TransformState& state,
                                                 const TransformParameters& transformParams) {
     if (!bucket.hasData()) {
+        return;
+    }
+    // The globe projects through the tile's projection and leaves the translation out of the matrices.
+    if (state.isGlobeRendering()) {
+        captureRenderedFeaturesGlobe(tile, bucket, evaluated, state, transformParams);
         return;
     }
 
@@ -789,6 +815,295 @@ void RenderSymbolLayer::captureRenderedFeatures(const RenderTile& tile,
     }
 }
 
+void RenderSymbolLayer::captureRenderedFeaturesGlobe(const RenderTile& tile,
+                                                const SymbolBucket& bucket,
+                                                const style::SymbolPaintProperties::PossiblyEvaluated& evaluated,
+                                                const TransformState& state,
+                                                     const TransformParameters& transformParams) {
+    if (!bucket.hasData()) {
+        return;
+    }
+
+    const auto& iconOpacity = evaluated.get<IconOpacity>();
+    const auto& iconColor = evaluated.get<IconColor>();
+    const auto& iconHaloColor = evaluated.get<IconHaloColor>();
+    const auto& textOpacity = evaluated.get<TextOpacity>();
+    const auto& textColor = evaluated.get<TextColor>();
+    const auto& textHaloColor = evaluated.get<TextHaloColor>();
+
+    const auto visibleText = bucket.hasTextData() && (textOpacity.constantOr(TextOpacity::defaultValue()) > 0) &&
+                             (textColor.constantOr(TextColor::defaultValue()).a > 0 ||
+                              textHaloColor.constantOr(TextHaloColor::defaultValue()).a > 0);
+    const auto visibleIcons = (bucket.hasIconData() || bucket.hasSdfIconData()) &&
+                              (iconOpacity.constantOr(IconOpacity::defaultValue()) > 0) &&
+                              (iconColor.constantOr(IconColor::defaultValue()).a > 0 ||
+                               iconHaloColor.constantOr(IconHaloColor::defaultValue()).a > 0);
+    if (!visibleText && !visibleIcons) {
+        return;
+    }
+
+    const auto& bucketPaintProperties = bucket.paintProperties.at(getID());
+    const auto& iconBinders = bucketPaintProperties.iconBinders;
+    const auto& textBinders = bucketPaintProperties.textBinders;
+
+    const auto& tileID = tile.getOverscaledTileID().toUnwrapped();
+
+    constexpr bool inViewportPixelUnits = false;
+    constexpr bool nearClipped = false;
+    constexpr bool aligned = false;
+
+    const auto textTranslation = evaluated.get<TextTranslate>();
+    const auto iconTranslation = evaluated.get<IconTranslate>();
+    const auto textTranslationAnchor = evaluated.get<TextTranslateAnchor>();
+    const auto iconTranslationAnchor = evaluated.get<IconTranslateAnchor>();
+    const std::optional<mln::Point<double>> origin = std::nullopt;
+    const auto zoom = state.getZoom();
+    const auto zoomFraction = state.getZoomFraction();
+    const float pixelsToTileUnits = tileID.pixelsToTileUnits(1.f, zoom);
+    const auto cameraToCenterDistance = state.getCameraToCenterDistance();
+
+    const auto& bucketLayout = *bucket.layout;
+    const auto placement = bucketLayout.get<SymbolPlacement>();
+    const auto textFit = bucketLayout.get<IconTextFit>();
+
+    const auto& layerProperties = static_cast<const SymbolLayerProperties&>(*evaluatedProperties);
+    const auto& layoutProperties = layerProperties.layerImpl().layout;
+    const auto screenSpaceProp = layoutProperties.get<SymbolScreenSpace>();
+    const bool isScreenSpace = screenSpaceProp.isConstant() ? screenSpaceProp.asConstant()
+                                                            : SymbolScreenSpace::defaultValue();
+    const bool isOffset = !layoutProperties.get<IconOffset>().isUndefined();
+
+    const auto getTileMatrix = [&](const auto& translation, const auto& translationAnchor) {
+        return LayerTweaker::getTileMatrix(tileID,
+                                           state,
+                                           transformParams,
+                                           translation,
+                                           translationAnchor,
+                                           origin,
+                                           nearClipped,
+                                           inViewportPixelUnits,
+                                           aligned);
+    };
+    // As the tweaker draws them: the tile matrices leave the translation out, which the shader adds to point anchors
+    // and placement to the positions it lays out.
+    constexpr std::array<float, 2> untranslated{0.f, 0.f};
+    const mat4 textDrawableMatrix = isScreenSpace ? getScreenMatrix(textTranslation)
+                                                  : getTileMatrix(untranslated, textTranslationAnchor);
+    const mat4 iconDrawableMatrix = isScreenSpace ? getScreenMatrix(iconTranslation)
+                                                  : getTileMatrix(untranslated, iconTranslationAnchor);
+
+    // On the globe the tile's projection stands in for the tile matrix.
+    const auto projector = (state.isGlobeRendering() && !isScreenSpace)
+                               ? std::make_optional<TileProjector>(state, tileID)
+                               : std::nullopt;
+    const auto tileTranslation = [&](const auto& translation, const auto& translationAnchor) {
+        const auto translate = isScreenSpace
+                                   ? std::array<float, 2>{0.f, 0.f}
+                                   : RenderTile::tileUnitTranslation(tileID, translation, translationAnchor, state);
+        return vec2{translate[0], translate[1]};
+    };
+    const vec2 textTileTranslation = tileTranslation(textTranslation, textTranslationAnchor);
+    const vec2 iconTileTranslation = tileTranslation(iconTranslation, iconTranslationAnchor);
+
+    const auto computeBufferBounds = [&](const SymbolBucket::Buffer& buffer, bool isText) {
+        const auto values = isText ? textPropertyValues(evaluated, bucketLayout)
+                                   : iconPropertyValues(evaluated, bucketLayout);
+        const bool pitchWithMap = values.pitchAlignment == style::AlignmentType::Map;
+        const bool rotateWithMap = values.rotationAlignment == style::AlignmentType::Map;
+        const bool alongLine = placement != SymbolPlacementType::Point &&
+                               values.rotationAlignment == AlignmentType::Map;
+        const bool hasVariablePlacement = bucket.hasVariablePlacement && (isText || textFit != IconTextFitType::None);
+
+        const auto& sizeBinder = isText ? bucket.textSizeBinder : bucket.iconSizeBinder;
+        const auto evaluatedSize = sizeBinder->evaluateForZoom(zoom);
+        const auto u_size = evaluatedSize.size;
+        const auto u_size_t = evaluatedSize.sizeT;
+
+        const mat4 labelPlaneMatrix = getLabelPlaneMatrix(pitchWithMap, rotateWithMap, state, pixelsToTileUnits);
+        const mat4 glCoordMatrix = getGlCoordMatrix(pitchWithMap, rotateWithMap, state, pixelsToTileUnits);
+
+        // `projectTile` of the shaders: the tile matrix on Mercator, the tile's projection on the globe.
+        const auto& drawableMatrix = isText ? textDrawableMatrix : iconDrawableMatrix;
+        const auto& translation = isText ? textTileTranslation : iconTileTranslation;
+        const auto projectTile = [&](const vec2& tilePoint) -> vec4 {
+            if (projector) {
+                const auto projected = projector->projectAsDrawn({tilePoint[0], tilePoint[1]});
+                const double w = projected.signedDistanceFromCamera;
+                return {projected.point.x * w, projected.point.y * w, 0, w};
+            }
+            return matrix::transformMat4({tilePoint[0], tilePoint[1], 0, 1}, drawableMatrix);
+        };
+
+        const bool rotateInShader = rotateWithMap && !pitchWithMap && !alongLine;
+
+        const auto& staticVertices = buffer.attributeData();
+        const auto& dynamicVertices = *buffer.dynamicAttributeDataFor(getID());
+
+#if MLN_USE_SYMBOL_INSTANCING
+        // When instancing, each entry in the attribute vectors describes a whole quad,
+        // so the running offset counts quads rather than individual corner vertices.
+        std::size_t startIndex = 0;
+#endif
+
+        for (const auto& symbol : buffer.placedSymbols) {
+            if (symbol.hidden || !symbol.featureId) {
+                continue;
+            }
+            // The shader hides what the horizon covers, whatever the placement made of it.
+            if (projector &&
+                projector
+                    ->projectAsDrawn({symbol.anchorPoint.x + translation[0], symbol.anchorPoint.y + translation[1]})
+                    .occluded) {
+                continue;
+            }
+
+#if MLN_USE_SYMBOL_INSTANCING
+            const auto quadCount = symbol.glyphOffsets.size();
+            const auto vertexCount = quadCount * 4;
+#else
+            const auto startIndex = symbol.startIndex;
+            const auto vertexCount = symbol.glyphOffsets.size() * 4;
+#endif
+
+            // Consider the dynamic opacity and color of the first vertex.  If either is zero, skip the symbol.
+            const auto& opacityProperty = isText ? textOpacity : iconOpacity;
+            if (!opacityProperty.isConstant()) {
+                const auto& opacityBinder = isText ? textBinders.get<TextOpacity>() : iconBinders.get<IconOpacity>();
+                const auto [vertex] = opacityBinder->getVertexValue(startIndex);
+                if (mln::util::interpolate(vertex.a1[0], vertex.a1[1], zoomFraction) == 0) {
+                    continue;
+                }
+            }
+            const auto& colorProperty = isText ? textColor : iconColor;
+            if (!colorProperty.isConstant()) {
+                const auto& colorBinder = isText ? textBinders.get<TextColor>() : iconBinders.get<IconColor>();
+                const auto [vertex] = colorBinder->getVertexValue(startIndex);
+                if (unpack_mix_alpha(vertex.a1, zoomFraction) == 0) {
+                    continue;
+                }
+            }
+
+            const auto getVertex = [&](std::size_t i) {
+                using namespace matrix;
+                using namespace vector;
+
+#if MLN_USE_SYMBOL_INSTANCING
+                // A single instance covers all four corners of the quad, which the shader
+                // selects with the static vertex position, one of (0,0), (1,0), (0,1), (1,1).
+                const auto cornerX = i & 1;
+                const auto cornerY = (i >> 1) & 1;
+
+                // Select the correct instance for this vertex
+                const auto& staticVertex = staticVertices.at(startIndex + i / 4);
+                const auto& dynamicVertex = dynamicVertices.at(startIndex + i / 4);
+
+                // `offset_tltr` holds the top corners, `offset_blbr` the bottom ones.
+                const auto& corners = cornerY ? staticVertex.a3 : staticVertex.a2;
+
+                const vec2 a_pos = {static_cast<double>(staticVertex.a1[0]), static_cast<double>(staticVertex.a1[1])};
+                const vec2 a_offset = {static_cast<double>(corners[2 * cornerX]),
+                                       static_cast<double>(corners[2 * cornerX + 1])};
+                const vec2 a_size = {static_cast<double>(staticVertex.a6[0]), static_cast<double>(staticVertex.a6[1])};
+                // `pixeloffset` holds the top-left and bottom-right offsets, interpolated per corner.
+                const vec2 a_pxoffset = {
+                    staticVertex.a5[0] + static_cast<double>(cornerX) * (staticVertex.a5[2] - staticVertex.a5[0]),
+                    staticVertex.a5[1] + static_cast<double>(cornerY) * (staticVertex.a5[3] - staticVertex.a5[1])};
+                const vec2 a_minFontScale = {staticVertex.a1[2] / 256.0, staticVertex.a1[3] / 256.0};
+#else
+                const auto& staticVertex = staticVertices.at(startIndex + i);
+                const auto& dynamicVertex = dynamicVertices.at(startIndex + i);
+
+                const vec2 a_pos = {static_cast<double>(staticVertex.a1[0]), static_cast<double>(staticVertex.a1[1])};
+                const vec2 a_offset = {static_cast<double>(staticVertex.a1[2]),
+                                       static_cast<double>(staticVertex.a1[3])};
+                const vec2 a_size = {static_cast<double>(staticVertex.a2[2]), static_cast<double>(staticVertex.a2[3])};
+                const vec2 a_pxoffset = {static_cast<double>(staticVertex.a3[0]),
+                                         static_cast<double>(staticVertex.a3[1])};
+                const vec2 a_minFontScale = {staticVertex.a3[2] / 256.0, staticVertex.a3[3] / 256.0};
+#endif
+                const auto a_size_min = floor(a_size[0] / 2);
+                const vec2 in_projected_pos = {dynamicVertex.a1[0], dynamicVertex.a1[1]};
+                const auto segment_angle = -dynamicVertex.a1[2];
+                const vec4 projectedPoint = projectTile(a_pos + translation);
+                const auto camera_to_anchor_distance = projectedPoint[3];
+                const auto aspect_ratio = state.getSize().aspectRatio();
+
+                const float distance_ratio = pitchWithMap ? camera_to_anchor_distance / cameraToCenterDistance
+                                                          : cameraToCenterDistance / camera_to_anchor_distance;
+                const float perspective_ratio = util::clamp(0.5 + 0.5 * distance_ratio, 0.0, 4.0);
+
+                float size;
+                if (!evaluatedSize.isZoomConstant && !evaluatedSize.isFeatureConstant) {
+                    size = util::interpolate(a_size_min, a_size[1], u_size_t) / 128.0;
+                } else if (evaluatedSize.isZoomConstant && !evaluatedSize.isFeatureConstant) {
+                    size = a_size_min / 128.0;
+                } else {
+                    size = u_size;
+                }
+                if (!isOffset) {
+                    size *= perspective_ratio;
+                }
+
+                const auto fontScale = isText ? size / 24.0 : size;
+
+                float symbol_rotation = 0.0;
+                if (rotateInShader) {
+                    const vec4 offsetProjectedPoint = projectTile(a_pos + translation + vec2{1, 0});
+                    const vec2 a = slice<0, 2>(projectedPoint) / projectedPoint[3];
+                    const vec2 b = slice<0, 2>(offsetProjectedPoint) / offsetProjectedPoint[3];
+                    symbol_rotation = std::atan2((b[1] - a[1]) / aspect_ratio, b[0] - a[0]);
+                }
+
+                const auto angle_sin = std::sin(segment_angle + symbol_rotation);
+                const auto angle_cos = std::cos(segment_angle + symbol_rotation);
+                const mat2 rotation_matrix{angle_cos, -1.0 * angle_sin, angle_sin, angle_cos};
+
+                const vec4 projected_pos = (alongLine || hasVariablePlacement) ? vec(in_projected_pos, 0, 1)
+                                           : pitchWithMap
+                                               ? labelPlaneMatrix * vec(in_projected_pos + translation, 0, 1)
+                                               : labelPlaneMatrix * projectTile(in_projected_pos + translation);
+                const vec2 pos0 = {projected_pos[0] / projected_pos[3], projected_pos[1] / projected_pos[3]};
+                const vec2 posOffset = a_offset * max(a_minFontScale, fontScale) / 32.0 + a_pxoffset / 16.0;
+
+                // Pitched labels come back from the label plane in tile units, scaled for their latitude on the globe.
+                double projectionScaling = 1.0;
+                if (projector && pitchWithMap) {
+                    const vec4 anchorTile = glCoordMatrix * vec(pos0, 0.0, 1.0);
+                    projectionScaling = projector->pitchedTextCorrection({anchorTile[0], anchorTile[1]});
+                }
+                vec4 outPos = glCoordMatrix * vec(pos0 + rotation_matrix * posOffset * projectionScaling, 0.0, 1.0);
+                if (pitchWithMap) {
+                    outPos = projectTile(slice<0, 2>(outPos) / outPos[3]);
+                }
+                return slice<0, 3>(outPos) / outPos[3];
+            };
+            if (const auto bound = computeFeatureNDCBound(vertexCount, getVertex)) {
+                stats.addRenderedFeature(*symbol.featureId, *bound, {tile.getOverscaledTileID()});
+            }
+#if MLN_USE_SYMBOL_INSTANCING
+            startIndex += quadCount;
+#endif
+        }
+    };
+
+    const bool iconsVisible = evaluated.get<style::IconOpacity>().constantOr(1) > 0 &&
+                              (evaluated.get<style::IconColor>().constantOr(IconColor::defaultValue()).a > 0 ||
+                               evaluated.get<style::IconHaloColor>().constantOr(IconHaloColor::defaultValue()).a > 0);
+    const bool textVisible = evaluated.get<style::TextOpacity>().constantOr(1) > 0 &&
+                             (evaluated.get<style::TextColor>().constantOr(TextColor::defaultValue()).a > 0 ||
+                              evaluated.get<style::TextHaloColor>().constantOr(TextHaloColor::defaultValue()).a > 0);
+
+    if (bucket.hasIconData() && iconsVisible) {
+        computeBufferBounds(bucket.icon, /* isText = */ false);
+    }
+    if (bucket.hasTextData() && textVisible) {
+        computeBufferBounds(bucket.text, /* isText = */ true);
+    }
+    if (bucket.hasSdfIconData() && (textVisible || iconsVisible)) {
+        computeBufferBounds(bucket.sdfIcon, /* isText = */ false);
+    }
+}
+
 void RenderSymbolLayer::update(gfx::ShaderRegistry& shaders,
                                gfx::Context& context,
                                const TransformState& state,
@@ -796,6 +1111,7 @@ void RenderSymbolLayer::update(gfx::ShaderRegistry& shaders,
                                const PaintParameters&,
                                const RenderTree& renderTree,
                                UniqueChangeRequestVec& changes) {
+    updateProjectionVariant(state);
     stats.renderedFeatures.clear();
 
     if (!renderTiles || renderTiles->empty() || passes == RenderPass::None) {
@@ -872,6 +1188,12 @@ void RenderSymbolLayer::update(gfx::ShaderRegistry& shaders,
 
     const auto& layout = impl_cast(baseImpl).layout;
     const bool sortFeaturesByKey = !layout.get<SymbolSortKey>().isUndefined();
+    // Screen-space symbols are drawn over the view, not projected onto the map.
+    const auto screenSpaceProp = layout.get<SymbolScreenSpace>();
+    const auto symbolProjectionVariant = (screenSpaceProp.isConstant() ? screenSpaceProp.asConstant()
+                                                                       : SymbolScreenSpace::defaultValue())
+                                             ? gfx::ProjectionVariant::Mercator
+                                             : projectionVariant;
     std::multiset<SegmentGroup> renderableSegments;
     std::unique_ptr<gfx::DrawableBuilder> builder;
     const bool isOffset = !layout.get<IconOffset>().isUndefined();
@@ -937,7 +1259,7 @@ void RenderSymbolLayer::update(gfx::ShaderRegistry& shaders,
             if (hasCollisionBox) {
                 const auto& collisionBox = isText ? bucket.textCollisionBox : bucket.iconCollisionBox;
                 if (const auto shader = std::static_pointer_cast<gfx::ShaderProgramBase>(
-                        collisionBoxGroup->getOrCreateShader(context, {}))) {
+                        collisionBoxGroup->getOrCreateShader(context, {}, projectionVariant))) {
                     collisionBuilder->setDrawableName(layerCollisionPrefix + suffix + "box");
                     collisionBuilder->setShader(shader);
                     addVertices(collisionBox->vertices().vector());
@@ -953,7 +1275,7 @@ void RenderSymbolLayer::update(gfx::ShaderRegistry& shaders,
             if (hasCollisionCircle) {
                 const auto& collisionCircle = isText ? bucket.textCollisionCircle : bucket.iconCollisionCircle;
                 if (const auto shader = std::static_pointer_cast<gfx::ShaderProgramBase>(
-                        collisionCircleGroup->getOrCreateShader(context, {}))) {
+                        collisionCircleGroup->getOrCreateShader(context, {}, projectionVariant))) {
                     collisionBuilder->setDrawableName(layerCollisionPrefix + suffix + "circle");
                     collisionBuilder->setShader(shader);
                     addVertices(collisionCircle->vertices().vector());
@@ -989,7 +1311,7 @@ void RenderSymbolLayer::update(gfx::ShaderRegistry& shaders,
             propertiesAsUniforms.first.clear();
             propertiesAsUniforms.second.clear();
 
-            updateTileDrawable(drawable, bucket, bucketPaintProperties, evaluated);
+            updateTileDrawable(drawable, bucket, getID(), bucketPaintProperties, evaluated);
             return true;
         };
         if (updateTile(passes, tileID, std::move(updateExisting))) {
@@ -1110,10 +1432,12 @@ void RenderSymbolLayer::update(gfx::ShaderRegistry& shaders,
         }
 
         auto instanceAttribs = context.createVertexAttributeArray();
-        updateTileAttributes(buffer, isText, bucketPaintProperties, evaluated, *instanceAttribs, &propertiesAsUniforms);
+        updateTileAttributes(
+            buffer, getID(), isText, bucketPaintProperties, evaluated, *instanceAttribs, &propertiesAsUniforms);
 #else
         auto vertexAttribs = context.createVertexAttributeArray();
-        updateTileAttributes(buffer, isText, bucketPaintProperties, evaluated, *vertexAttribs, &propertiesAsUniforms);
+        updateTileAttributes(
+            buffer, getID(), isText, bucketPaintProperties, evaluated, *vertexAttribs, &propertiesAsUniforms);
 #endif
 
         const auto textHalo = evaluated.get<style::TextHaloColor>().constantOr(Color::black()).a > 0.0f &&
@@ -1171,8 +1495,8 @@ void RenderSymbolLayer::update(gfx::ShaderRegistry& shaders,
                         : gfx::ColorMode::unblended());
             }
 
-            const auto shader = std::static_pointer_cast<gfx::ShaderProgramBase>(
-                shaderGroup->getOrCreateShader(context, propertiesAsUniforms, posOffsetAttribName));
+            const auto shader = std::static_pointer_cast<gfx::ShaderProgramBase>(shaderGroup->getOrCreateShader(
+                context, propertiesAsUniforms, symbolProjectionVariant, posOffsetAttribName));
             if (!shader) {
                 return;
             }

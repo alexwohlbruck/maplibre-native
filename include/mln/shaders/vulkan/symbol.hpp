@@ -139,6 +139,7 @@ void main() {
     const SymbolInstance symbol = symbolInstanceVector.instance[instance];
     const DynamicInstance dynamic = dynamicInstanceVector.instance[instance];
     const OpacityInstance opacity = opacityInstanceVector.instance[instance];
+    const ProjectionUBO projection = projectionVector.projection_ubo[constant.ubo_index];
 
     const vec2 a_pos = unpack_int(symbol.pos_scale[0]);
     const vec2 offset_tb[2] = {unpack_int(symbol.offset_tltr[in_pos.x]), unpack_int(symbol.offset_blbr[in_pos.x])};
@@ -435,6 +436,7 @@ void main() {
     const SymbolInstance symbol = symbolInstanceVector.instance[instance];
     const DynamicInstance dynamic = dynamicInstanceVector.instance[instance];
     const OpacityInstance opacity = opacityInstanceVector.instance[instance];
+    const ProjectionUBO projection = projectionVector.projection_ubo[constant.ubo_index];
 
     const vec2 a_pos = unpack_int(symbol.pos_scale[0]);
     const vec2 offset_tb[2] = {unpack_int(symbol.offset_tltr[in_pos.x]), unpack_int(symbol.offset_blbr[in_pos.x])};
@@ -815,6 +817,7 @@ void main() {
     const SymbolInstance symbol = symbolInstanceVector.instance[instance];
     const DynamicInstance dynamic = dynamicInstanceVector.instance[instance];
     const OpacityInstance opacity = opacityInstanceVector.instance[instance];
+    const ProjectionUBO projection = projectionVector.projection_ubo[constant.ubo_index];
 
     const vec2 a_pos = unpack_int(symbol.pos_scale[0]);
     const vec2 offset_tb[2] = {unpack_int(symbol.offset_tltr[in_pos.x]), unpack_int(symbol.offset_blbr[in_pos.x])};

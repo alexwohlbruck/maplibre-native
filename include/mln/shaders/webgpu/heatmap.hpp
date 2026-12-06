@@ -126,7 +126,7 @@ struct HeatmapEvaluatedPropsUBO {
 
 const GAUSS_COEF: f32 = 0.3989422804014327;
 
-@group(0) @binding(4) var<uniform> props: HeatmapEvaluatedPropsUBO;
+@group(0) @binding(5) var<uniform> props: HeatmapEvaluatedPropsUBO;
 
 @fragment
 fn main(in: FragmentInput) -> @location(0) vec4<f32> {

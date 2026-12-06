@@ -145,6 +145,9 @@ mediump vec4 pattern_to = u_pattern_to;
     float z = t > 0.0 ? height : base;
     vec2 decimals = unpack_float(floor(a_decimals_ed.x / 2.0)) / 128.0;
 
+#ifdef PROJECTION_GLOBE
+    gl_Position = projectTileFor3D(a_pos + decimals, z);
+#else
     // Raise the extrusion by the terrain elevation sampled once at the polygon centroid, and
     // drop ground-level floors slightly so buildings don't hang off a slope (as the plain
     // extrusion shader does, and maplibre-gl-js). The pattern position and the side gradient
@@ -153,6 +156,7 @@ mediump vec4 pattern_to = u_pattern_to;
     float lifted_z = z + ele - (t > 0.0 || base > 0.0 ? 0.0 : 10.0) * u_dem_enabled;
 
     gl_Position = u_matrix * vec4(a_pos + decimals, lifted_z, 1);
+#endif
 
     // extrusion top or side
     vec2 pos = normal.z == 1.0 ? a_pos : vec2(edgedistance, z * u_height_factor);

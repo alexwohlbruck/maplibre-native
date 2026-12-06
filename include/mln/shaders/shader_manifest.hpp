@@ -41,4 +41,6 @@
 #include <mln/shaders/gl/wide_vector.hpp>
 #include <mln/shaders/gl/tunnel.hpp>
 #include <mln/shaders/gl/deck.hpp>
+#include <mln/shaders/gl/globe_depth.hpp>
+#include <mln/shaders/gl/globe_sky.hpp>
 #endif
