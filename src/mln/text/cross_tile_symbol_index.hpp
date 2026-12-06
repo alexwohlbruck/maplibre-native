@@ -1,5 +1,6 @@
 #pragma once
 
+#include <mln/layout/symbol_height.hpp>
 #include <mln/tile/tile_id.hpp>
 #include <mln/util/bitmask_operations.hpp>
 #include <mln/util/constants.hpp>
@@ -21,9 +22,6 @@ class SymbolInstance;
 class RenderLayer;
 class RenderTerrain;
 class SymbolBucket;
-
-/// Tile-local point -> terrain elevation (exaggerated metres), as for the collision index.
-using SymbolElevationFn = std::function<float(const Point<float>&)>;
 
 class IndexedSymbolInstance {
 public:

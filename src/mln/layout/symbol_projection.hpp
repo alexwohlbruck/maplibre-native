@@ -1,5 +1,6 @@
 #pragma once
 
+#include <mln/layout/symbol_height.hpp>
 #include <mln/util/mat4.hpp>
 #include <mln/gfx/vertex_buffer.hpp>
 #include <mln/renderer/buckets/symbol_bucket.hpp>
@@ -51,10 +52,6 @@ mat4 getGlCoordMatrix(
     const mat4& posMatrix, bool pitchWithMap, bool rotateWithMap, const TransformState& state, float pixelsToTileUnits);
 
 using PointAndCameraDistance = std::pair<Point<float>, float>;
-/// Tile-local point (0..EXTENT) -> terrain elevation in metres (exaggeration applied). With 3D
-/// terrain, line-placed labels are projected on the CPU, so their glyph anchors must be lifted
-/// here the way maplibre-gl-js's `getElevation` callback does; nullptr = flat.
-using SymbolElevationFn = std::function<float(const Point<float>&)>;
 PointAndCameraDistance project(const Point<float>& point,
                                const mat4& matrix,
                                const SymbolElevationFn* getElevation = nullptr);

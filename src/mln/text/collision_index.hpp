@@ -1,5 +1,6 @@
 #pragma once
 
+#include <mln/layout/symbol_height.hpp>
 #include <mln/geometry/feature_index.hpp>
 
 #include <mln/text/collision_feature.hpp>
@@ -12,10 +13,6 @@
 #include <array>
 
 namespace mln {
-
-/// Same alias as in layout/symbol_projection.hpp (not included here: its `project`
-/// overloads would hide unrelated `project` calls in translation units using this header).
-using SymbolElevationFn = std::function<float(const Point<float>&)>;
 
 class PlacedSymbol;
 

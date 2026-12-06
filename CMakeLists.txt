@@ -564,6 +564,7 @@ list(APPEND SRC_FILES
     ${PROJECT_SOURCE_DIR}/src/mln/layout/merge_lines.hpp
     ${PROJECT_SOURCE_DIR}/src/mln/layout/pattern_layout.hpp
     ${PROJECT_SOURCE_DIR}/src/mln/layout/symbol_feature.hpp
+    ${PROJECT_SOURCE_DIR}/src/mln/layout/symbol_height.hpp
     ${PROJECT_SOURCE_DIR}/src/mln/layout/symbol_instance.cpp
     ${PROJECT_SOURCE_DIR}/src/mln/layout/symbol_instance.hpp
     ${PROJECT_SOURCE_DIR}/src/mln/layout/symbol_layout.cpp
@@ -969,6 +970,8 @@ list(APPEND SRC_FILES
     ${PROJECT_SOURCE_DIR}/src/mln/util/color$<IF:$<BOOL:${MLN_USE_RUST}>,.rs.cpp,.cpp>
     ${PROJECT_SOURCE_DIR}/src/mln/util/constants.cpp
     ${PROJECT_SOURCE_DIR}/src/mln/util/convert.cpp
+    ${PROJECT_SOURCE_DIR}/src/mln/util/elevation_profile.cpp
+    ${PROJECT_SOURCE_DIR}/src/mln/util/elevation_profile.hpp
     ${PROJECT_SOURCE_DIR}/src/mln/util/error_sink.cpp
     ${PROJECT_SOURCE_DIR}/src/mln/util/error_sink.hpp
     ${PROJECT_SOURCE_DIR}/src/mln/util/event.cpp
