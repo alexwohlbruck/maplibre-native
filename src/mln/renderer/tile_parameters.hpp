@@ -96,6 +96,9 @@ public:
     std::optional<uint8_t> coverMinZoomReach = std::nullopt;
     /// For the terrain's DEM source: what is carved into its tiles as they are parsed (terrain::TerrainCarver).
     std::shared_ptr<const terrain::CarvingSet> carvings = nullptr;
+    /// Cover the view's flat bounds, this many tiles further each way, at the source's most detailed zoom rather than
+    /// with the camera's frustum (util::boundsCover); for the tunnel layer's cut tiles. Nullopt for the usual cover.
+    std::optional<double> boundsCoverPadding = std::nullopt;
 };
 
 } // namespace mln

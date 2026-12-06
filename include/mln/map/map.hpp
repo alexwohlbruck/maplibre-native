@@ -7,6 +7,7 @@
 #include <mln/map/map_observer.hpp>
 #include <mln/map/map_options.hpp>
 #include <mln/map/mode.hpp>
+#include <mln/map/tunnel_options.hpp>
 #include <mln/map/projection_mode.hpp>
 #include <mln/storage/resource_options.hpp>
 #include <mln/util/color.hpp>
@@ -300,6 +301,13 @@ public:
     /// default) is upstream's behaviour.
     void setIsolatedCollisionLayers(const std::vector<std::string>& layerIDs);
     std::vector<std::string> getIsolatedCollisionLayers() const;
+
+    /// Road tunnels cut into the terrain at their portals (see TunnelOptions); nullopt, the default, turns them off.
+    /// The map adds the `parchment:tunnel-cuts` source and the `parchment-tunnels` layer while the style has terrain
+    /// and the options' 3D objects are drawn, mutes the flat tunnel lines under them from street zoom, and keeps doing
+    /// so through style changes.
+    void setTunnels(const std::optional<TunnelOptions>&);
+    const std::optional<TunnelOptions>& getTunnels() const;
 
     /// Draws bridges as the 3D decks Barrelman bakes into `options.detailSourceID`'s tiles, or stops (empty). The map
     /// adds the `parchment-decks` layer while terrain is on, and mutes the flat bridge layers while the decks cover

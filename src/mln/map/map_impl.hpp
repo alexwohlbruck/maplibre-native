@@ -14,6 +14,7 @@
 #include <mln/style/style.hpp>
 #include <mln/util/size.hpp>
 #include <mln/tile/tile_operation.hpp>
+#include <mln/tunnels/tunnel_controller.hpp>
 
 #include <limits>
 #include <set>
@@ -141,6 +142,7 @@ public:
     std::shared_ptr<const SymbolClip> symbolClip;
     DecksController decks;
     std::shared_ptr<const std::set<std::string>> isolatedCollisionLayers = std::make_shared<std::set<std::string>>();
+    tunnels::TunnelController tunnels;
     /// Off by default. Opt in with Map::setCenterClampedToGround. A gesture holds the center's
     /// height, and its end anchors the center on the ground keeping the view, the way GL JS's
     /// elevationFreeze and recalculateZoomAndCenter do.

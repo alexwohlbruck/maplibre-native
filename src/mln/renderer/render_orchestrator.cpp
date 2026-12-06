@@ -1,7 +1,9 @@
 #include <mln/renderer/render_orchestrator.hpp>
 
 #include <mln/renderer/layers/render_deck_layer.hpp>
+#include <mln/renderer/layers/render_tunnel_layer.hpp>
 #include <mln/style/layers/raster_layer_impl.hpp>
+#include <mln/style/layers/tunnel_layer_impl.hpp>
 
 #include <mln/annotation/annotation_manager.hpp>
 #include <mln/layermanager/layer_manager.hpp>
@@ -608,13 +610,19 @@ std::unique_ptr<RenderTree> RenderOrchestrator::createRenderTree(
                 updateList[index] = !layer.isMuted();
             }
         }
+        // The tunnel layer reads its cut tiles over the view and a little past it
+        const bool coversBounds = std::ranges::any_of(orderedLayers, [&](const RenderLayer& layer) {
+            return layer.baseImpl->getTypeInfo() == style::TunnelLayerImpl::staticTypeInfo() &&
+                   layer.baseImpl->source == sourceImpl->id;
+        });
+        tileParameters.boundsCoverPadding = coversBounds ? std::optional(tunnels::cutPad) : std::nullopt;
         // Mark DEM source as needed for terrain rendering
         const bool isDemSource = renderTerrain && renderTerrain->isEnabled() &&
                                  sourceImpl->id == renderTerrain->getSourceID();
         if (isDemSource) {
             sourceNeedsRendering = true;
         }
-        tileParameters.coverTileLimit = isDemSource ? 0 : coverTileLimit;
+        tileParameters.coverTileLimit = isDemSource || coversBounds ? 0 : coverTileLimit;
         tileParameters.coverMinZoomReach = terrainEnabled && !isDemSource ? RenderTerrain::sourceMinZoomReach()
                                                                           : std::nullopt;
         tileParameters.alsoCover = isDemSource ? terrainGroundToKnow : std::vector<LatLng>{};
@@ -628,7 +636,8 @@ std::unique_ptr<RenderTree> RenderOrchestrator::createRenderTree(
             tileParameters.meshTiles = std::make_shared<const std::vector<UnwrappedTileID>>(meshCover.begin(),
                                                                                             meshCover.end());
         }
-        tileParameters.leaveOutEmptyTiles = terrainEnabled && !isDemSource && RenderTerrain::leavesOutEmptyTiles();
+        tileParameters.leaveOutEmptyTiles = terrainEnabled && !isDemSource && !coversBounds &&
+                                            RenderTerrain::leavesOutEmptyTiles();
         tileParameters.carvings = isDemSource ? terrainCarver.getCarvings() : nullptr;
 
         tileParameters.isUpdateSynchronous = sourceImpl->isUpdateSynchronous();
@@ -647,6 +656,14 @@ std::unique_ptr<RenderTree> RenderOrchestrator::createRenderTree(
             }
         }
         addChanges(changes);
+    }
+
+    // A tunnel layer that is not drawn is not updated either: it gives back the ground it carved here
+    for (RenderLayer& layer : orderedLayers) {
+        if (layer.baseImpl->getTypeInfo() == style::TunnelLayerImpl::staticTypeInfo() && !layer.isLayerRenderable() &&
+            !layer.isMuted()) {
+            static_cast<RenderTunnelLayer&>(layer).release();
+        }
     }
 
     // Enable 3D mode if terrain is present

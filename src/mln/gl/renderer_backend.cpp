@@ -149,6 +149,7 @@ void RendererBackend::initShaders(gfx::ShaderRegistry& shaders, const ProgramPar
                   shaders::BuiltIn::SymbolTextAndIconShader,
                   shaders::BuiltIn::TerrainShader,
                   shaders::BuiltIn::TerrainDepthShader,
+                  shaders::BuiltIn::TunnelShader,
                   shaders::BuiltIn::DeckShader>(shaders, programParameters);
 
     // Initialize legacy shader programs

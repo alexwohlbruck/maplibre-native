@@ -26,6 +26,10 @@
 #include <mln/storage/resource_options.hpp>
 #include <mln/style/conversion/json.hpp>
 #include <mln/style/conversion/layer.hpp>
+#include <mln/style/conversion/filter.hpp>
+#include <mln/style/conversion/stringify.hpp>
+#include <rapidjson/stringbuffer.h>
+#include <rapidjson/writer.h>
 #include <mln/style/expression/dsl.hpp>
 #include <mln/style/image_impl.hpp>
 #include <mln/style/image.hpp>
@@ -879,6 +883,150 @@ TEST(Map, FineDEMZoomsOnlyWhereCarvingsFocus) {
     carver.set("tunnels", {{"focused cut", narrowCut}}, {.rank = 0, .focus = true, .widens = false});
     EXPECT_NEAR(elevationAfterRendering(), 600, 0.5) << "a fine tile upsampled from z2 is carved finely";
     EXPECT_EQ(requestedZooms, std::set<int>{2}) << "fine tiles read their ancestor's data, never their own";
+}
+
+namespace {
+
+std::string lineOpacity(const style::Style& style, const std::string& id) {
+    const auto property = style.getLayer(id)->getProperty("line-opacity");
+    if (property.getKind() == StyleProperty::Kind::Undefined) return "undefined";
+    rapidjson::StringBuffer buffer;
+    rapidjson::Writer<rapidjson::StringBuffer> writer(buffer);
+    conversion::stringify(writer, property.getValue());
+    return buffer.GetString();
+}
+
+} // namespace
+
+// The cut of the tunnels render tests, carved from street zoom only
+TEST(Map, TunnelsCarveTheirCutsFromStreetZoom) {
+    MapTest<> test;
+    const std::string dem = uniformDEMTile(512, 10);
+    const std::string cuts = util::read_file("metrics/integration/tiles/tunnels/14-2620-6332.mvt");
+    test.fileSource->tileResponse = [&](const Resource& resource) {
+        Response response;
+        if (resource.url.ends_with(".png")) {
+            response.data = std::make_shared<std::string>(dem);
+        } else if (resource.url == "http://example.com/cuts/14/2620/6332") {
+            response.data = std::make_shared<std::string>(cuts);
+        } else {
+            response.noContent = true;
+        }
+        return response;
+    };
+    test.map.getStyle().loadJSON(R"STYLE({
+      "version": 8,
+      "sources": {
+        "dem": {"type": "raster-dem", "tiles": ["http://example.com/{z}-{x}-{y}.png"], "encoding": "terrarium",
+                "tileSize": 512, "maxzoom": 15}
+      },
+      "terrain": {"source": "dem"},
+      "layers": [{"id": "background", "type": "background", "paint": {"background-color": "#ffffff"}}]
+    })STYLE");
+    test.map.setTunnels(TunnelOptions{.tunnelCutsURL = "http://example.com/cuts/{z}/{x}/{y}",
+                                      .beforeLayerID = std::nullopt,
+                                      .palette = {},
+                                      .objects = true});
+    const LatLng portal{37.779398571318765, -122.420654296875};
+    auto& carver = test.frontend.getRenderer()->getTerrainCarver();
+
+    test.map.jumpTo(CameraOptions().withCenter(portal).withZoom(18).withPitch(45));
+    test.frontend.render(test.map);
+    test.frontend.render(test.map);
+    EXPECT_EQ(2u, carver.size()) << "its floor, and the ground filled over its bore";
+
+    test.map.jumpTo(CameraOptions().withZoom(14));
+    test.frontend.render(test.map);
+    EXPECT_EQ(0u, carver.size()) << "below street zoom, the ground is as it was";
+}
+
+TEST(Map, TunnelsFollowTheTerrainAndMuteTheFlatTunnels) {
+    MapTest<> test;
+    const std::string terrain = R"("terrain": {"source": "dem"},)";
+    const auto style = [](const std::string& terrain_) {
+        return R"STYLE({
+      "version": 8,
+      "sources": {
+        "dem": {"type": "raster-dem", "tiles": ["http://example.com/{z}-{x}-{y}.png"], "encoding": "terrarium"},
+        "basemap": {"type": "vector", "tiles": ["http://example.com/{z}/{x}/{y}.mvt"]}
+      },)STYLE" +
+               terrain_ +
+               R"STYLE("layers": [
+        {"id": "Tunnel", "type": "line", "source": "basemap", "source-layer": "transportation",
+         "filter": ["==", "brunnel", "tunnel"], "paint": {"line-opacity": 0.5}},
+        {"id": "Road", "type": "line", "source": "basemap", "source-layer": "transportation",
+         "filter": ["==", "class", "minor"]},
+        {"id": "Bridge", "type": "line", "source": "basemap", "source-layer": "transportation",
+         "filter": ["!=", "brunnel", "tunnel"]},
+        {"id": "Cycle tunnel", "type": "line", "source": "basemap", "source-layer": "bicycle_ways",
+         "filter": ["==", "tunnel", true]},
+        {"id": "Labels", "type": "symbol", "source": "basemap", "source-layer": "place"}
+      ]
+    })STYLE";
+    };
+    test.map.getStyle().loadJSON(style(terrain));
+    auto& map = test.map;
+    const auto layerIDs = [&] {
+        std::vector<std::string> ids;
+        for (const auto* layer : map.getStyle().getLayers()) {
+            if (layer->getSourceID() != "org.maplibre.annotations") ids.push_back(layer->getID());
+        }
+        return ids;
+    };
+    TunnelOptions options{.tunnelCutsURL = "http://example.com/cuts/{z}/{x}/{y}",
+                          .beforeLayerID = "Labels",
+                          .palette = {},
+                          .objects = true};
+    map.setTunnels(options);
+    ASSERT_TRUE(map.getStyle().getSource("parchment:tunnel-cuts"));
+    EXPECT_EQ((std::vector<std::string>{"Tunnel", "Road", "Bridge", "Cycle tunnel", "parchment-tunnels", "Labels"}),
+              layerIDs());
+    const auto* tunnels = map.getStyle().getLayer("parchment-tunnels");
+    EXPECT_EQ("parchment-tunnels", std::string(tunnels->getTypeInfo()->type));
+    EXPECT_EQ("tunnel_cuts", tunnels->getSourceLayer());
+    EXPECT_EQ(15, tunnels->getMinZoom());
+    const std::string muted =
+        R"(["step",["zoom"],0.5,15.0,["case",["all",["==",["get","brunnel"],"tunnel"],["<",["to-number",["coalesce",["get","layer"],0.0]],0.0]],0.0,0.5]])";
+    EXPECT_EQ(muted, lineOpacity(map.getStyle(), "Tunnel"));
+    EXPECT_EQ(
+        R"(["step",["zoom"],1.0,15.0,["case",["all",["==",["get","brunnel"],"tunnel"],["<",["to-number",["coalesce",["get","layer"],0.0]],0.0]],0.0,1.0]])",
+        lineOpacity(map.getStyle(), "Road"))
+        << "a basemap line drawing every way";
+    EXPECT_EQ("undefined", lineOpacity(map.getStyle(), "Bridge")) << "a line drawing ways other than tunnels";
+    EXPECT_EQ("undefined", lineOpacity(map.getStyle(), "Cycle tunnel")) << "the cycling ways are drawn at their depth";
+
+    // A layer added later is muted too
+    auto late = std::make_unique<LineLayer>("Late tunnel", "basemap");
+    late->setSourceLayer("transportation");
+    conversion::Error error;
+    late->setFilter(*conversion::convertJSON<Filter>(R"(["==", "brunnel", "tunnel"])", error));
+    map.getStyle().addLayer(std::move(late));
+    EXPECT_NE("undefined", lineOpacity(map.getStyle(), "Late tunnel"));
+
+    // Hidden objects take them away, and give each layer its own opacity back
+    options.objects = false;
+    map.setTunnels(options);
+    EXPECT_FALSE(map.getStyle().getSource("parchment:tunnel-cuts"));
+    EXPECT_FALSE(map.getStyle().getLayer("parchment-tunnels"));
+    EXPECT_EQ("0.5", lineOpacity(map.getStyle(), "Tunnel"));
+    EXPECT_EQ("undefined", lineOpacity(map.getStyle(), "Road"));
+
+    // Without terrain, none either
+    options.objects = true;
+    map.setTunnels(options);
+    EXPECT_TRUE(map.getStyle().getLayer("parchment-tunnels"));
+    map.getStyle().setTerrain(nullptr);
+    map.jumpTo(CameraOptions().withZoom(2));
+    EXPECT_FALSE(map.getStyle().getLayer("parchment-tunnels"));
+    EXPECT_EQ("0.5", lineOpacity(map.getStyle(), "Tunnel"));
+
+    // A new style starts afresh, and gets them again
+    map.getStyle().loadJSON(style(terrain));
+    EXPECT_TRUE(map.getStyle().getLayer("parchment-tunnels"));
+    EXPECT_EQ(muted, lineOpacity(map.getStyle(), "Tunnel"));
+    map.setTunnels(std::nullopt);
+    EXPECT_FALSE(map.getStyle().getLayer("parchment-tunnels"));
+    EXPECT_EQ("0.5", lineOpacity(map.getStyle(), "Tunnel"));
 }
 
 TEST(Map, MutedSymbolsAreStillPlaced) {

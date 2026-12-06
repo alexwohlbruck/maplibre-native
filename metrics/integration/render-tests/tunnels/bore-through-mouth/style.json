@@ -1,0 +1,287 @@
+{
+  "version": 8,
+  "metadata": {
+    "test": {
+      "width": 512,
+      "height": 384,
+      "centerClampedToGround": true,
+      "allowed": 0.001,
+      "nativeAllowedReason": "The engines triangulate the carved DEM differently, so the ground crosses the walls' feet and the mouth's lower corners a pixel apart (0.04% and 0.07% of pixels differ); the portal's meshes and the stencil sequence match.",
+      "description": "The same portal from just outside its mouth: the bore is drawn only through the mouth, darkening inward, and the ridge over the headwall hides the rest of it.",
+      "operations": [
+        [
+          "setTunnels",
+          {
+            "tunnelCutsURL": "local://tiles/tunnels/{z}-{x}-{y}.mvt",
+            "palette": {
+              "surface": [
+                0.47,
+                0.492,
+                0.53
+              ],
+              "concrete": [
+                0.88,
+                0.88,
+                0.9
+              ],
+              "parapet": [
+                0.96,
+                0.96,
+                0.97
+              ]
+            }
+          }
+        ],
+        [
+          "wait"
+        ]
+      ]
+    }
+  },
+  "center": [
+    -122.4206202,
+    37.7793986
+  ],
+  "zoom": 20,
+  "pitch": 60,
+  "bearing": 270,
+  "sources": {
+    "terrain-dem": {
+      "type": "raster-dem",
+      "tiles": [
+        "local://tiles/tunnel-terrain/{z}-{x}-{y}.png"
+      ],
+      "encoding": "terrarium",
+      "tileSize": 512,
+      "minzoom": 12,
+      "maxzoom": 15,
+      "parchment:fine-maxzoom": 18
+    },
+    "road": {
+      "type": "geojson",
+      "data": {
+        "type": "Feature",
+        "properties": {},
+        "geometry": {
+          "type": "LineString",
+          "coordinates": [
+            [
+              -122.419745,
+              37.7793986
+            ],
+            [
+              -122.4206543,
+              37.7793986
+            ]
+          ]
+        }
+      }
+    },
+    "grid": {
+      "type": "geojson",
+      "data": {
+        "type": "Feature",
+        "properties": {},
+        "geometry": {
+          "type": "MultiLineString",
+          "coordinates": [
+            [
+              [
+                -122.4213362,
+                37.7786799
+              ],
+              [
+                -122.4213362,
+                37.7801172
+              ]
+            ],
+            [
+              [
+                -122.4212226,
+                37.7786799
+              ],
+              [
+                -122.4212226,
+                37.7801172
+              ]
+            ],
+            [
+              [
+                -122.4211089,
+                37.7786799
+              ],
+              [
+                -122.4211089,
+                37.7801172
+              ]
+            ],
+            [
+              [
+                -122.4209953,
+                37.7786799
+              ],
+              [
+                -122.4209953,
+                37.7801172
+              ]
+            ],
+            [
+              [
+                -122.4208816,
+                37.7786799
+              ],
+              [
+                -122.4208816,
+                37.7801172
+              ]
+            ],
+            [
+              [
+                -122.420768,
+                37.7786799
+              ],
+              [
+                -122.420768,
+                37.7801172
+              ]
+            ],
+            [
+              [
+                -122.4206543,
+                37.7786799
+              ],
+              [
+                -122.4206543,
+                37.7801172
+              ]
+            ],
+            [
+              [
+                -122.4205406,
+                37.7786799
+              ],
+              [
+                -122.4205406,
+                37.7801172
+              ]
+            ],
+            [
+              [
+                -122.420427,
+                37.7786799
+              ],
+              [
+                -122.420427,
+                37.7801172
+              ]
+            ],
+            [
+              [
+                -122.4203133,
+                37.7786799
+              ],
+              [
+                -122.4203133,
+                37.7801172
+              ]
+            ],
+            [
+              [
+                -122.4201997,
+                37.7786799
+              ],
+              [
+                -122.4201997,
+                37.7801172
+              ]
+            ],
+            [
+              [
+                -122.420086,
+                37.7786799
+              ],
+              [
+                -122.420086,
+                37.7801172
+              ]
+            ],
+            [
+              [
+                -122.4199724,
+                37.7786799
+              ],
+              [
+                -122.4199724,
+                37.7801172
+              ]
+            ],
+            [
+              [
+                -122.4198587,
+                37.7786799
+              ],
+              [
+                -122.4198587,
+                37.7801172
+              ]
+            ],
+            [
+              [
+                -122.419745,
+                37.7786799
+              ],
+              [
+                -122.419745,
+                37.7801172
+              ]
+            ]
+          ]
+        }
+      }
+    }
+  },
+  "terrain": {
+    "source": "terrain-dem",
+    "exaggeration": 1
+  },
+  "layers": [
+    {
+      "id": "background",
+      "type": "background",
+      "paint": {
+        "background-color": "#e9e6df"
+      }
+    },
+    {
+      "id": "grid",
+      "type": "line",
+      "source": "grid",
+      "paint": {
+        "line-color": "#b9b2a4",
+        "line-width": 1
+      }
+    },
+    {
+      "id": "road",
+      "type": "line",
+      "source": "road",
+      "paint": {
+        "line-color": "#7d828c",
+        "line-width": [
+          "interpolate",
+          [
+            "exponential",
+            2
+          ],
+          [
+            "zoom"
+          ],
+          18,
+          14,
+          20,
+          56
+        ]
+      }
+    }
+  ]
+}

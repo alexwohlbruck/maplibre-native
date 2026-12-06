@@ -795,6 +795,16 @@ std::vector<std::string> Map::getIsolatedCollisionLayers() const {
     return {impl->isolatedCollisionLayers->begin(), impl->isolatedCollisionLayers->end()};
 }
 
+void Map::setTunnels(const std::optional<TunnelOptions>& options) {
+    if (options == impl->tunnels.getOptions()) return;
+    impl->tunnels.setOptions(options);
+    impl->tunnels.apply(*impl->style);
+}
+
+const std::optional<TunnelOptions>& Map::getTunnels() const {
+    return impl->tunnels.getOptions();
+}
+
 void Map::anchorCenterOnTerrain() {
     impl->anchorCenterOnTerrain();
 }

@@ -45,6 +45,7 @@ enum class BuiltIn {
     TerrainShader,
     TerrainDepthShader,
     WideVectorShader,
+    TunnelShader,
     DeckShader
 };
 

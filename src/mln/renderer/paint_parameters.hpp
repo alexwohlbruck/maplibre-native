@@ -28,6 +28,10 @@ class PatternAtlas;
 class UnwrappedTileID;
 class RenderTerrain;
 
+namespace terrain {
+class TerrainCarver;
+} // namespace terrain
+
 namespace gfx {
 class Context;
 class RendererBackend;
@@ -85,6 +89,8 @@ public:
 
     /// Set when 3D terrain is enabled; used by layer tweakers to bind DEM elevation data
     RenderTerrain* terrain = nullptr;
+    /// Where layers carve the terrain (TerrainCarver); render thread
+    terrain::TerrainCarver* terrainCarver = nullptr;
 
     /// (z, x including wrap, y, 1) of the drape render target currently being
     /// rendered into, zero otherwise; backends without per-pass global uniform

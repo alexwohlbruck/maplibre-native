@@ -1508,6 +1508,21 @@ float RenderTerrain::getExaggeration() const {
     return impl->exaggeration;
 }
 
+std::vector<CanonicalTileID> RenderTerrain::carvedTiles(uint8_t minZoom, uint64_t revision) const {
+    std::vector<CanonicalTileID> out;
+    if (!demSource || demSource->baseImpl->type != style::SourceType::RasterDEM) {
+        return out;
+    }
+    const auto* tileSource = static_cast<const RenderTileSource*>(demSource);
+    for (const auto& [id, tile] : tileSource->getTilePyramid().getTiles()) {
+        if (tile && tile->kind == Tile::Kind::RasterDEM && id.canonical.z >= minZoom &&
+            static_cast<const RasterDEMTile&>(*tile).carvedWith(revision)) {
+            out.push_back(id.canonical);
+        }
+    }
+    return out;
+}
+
 const std::string& RenderTerrain::getSourceID() const {
     return impl->sourceID;
 }

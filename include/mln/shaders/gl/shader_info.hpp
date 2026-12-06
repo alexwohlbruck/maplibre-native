@@ -248,6 +248,13 @@ struct ShaderInfo<BuiltIn::TerrainDepthShader, gfx::Backend::Type::OpenGL> {
 };
 
 template <>
+struct ShaderInfo<BuiltIn::TunnelShader, gfx::Backend::Type::OpenGL> {
+    static const std::vector<AttributeInfo> attributes;
+    static const std::vector<UniformBlockInfo> uniformBlocks;
+    static const std::vector<TextureInfo> textures;
+};
+
+template <>
 struct ShaderInfo<BuiltIn::DeckShader, gfx::Backend::Type::OpenGL> {
     static const std::vector<AttributeInfo> attributes;
     static const std::vector<UniformBlockInfo> uniformBlocks;

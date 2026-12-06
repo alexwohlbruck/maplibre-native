@@ -12,6 +12,8 @@
 #import "MLNRasterStyleLayer_Private.h"
 #import "MLNSymbolStyleLayer_Private.h"
 
+#include <mln/layermanager/tunnel_layer_factory.hpp>
+
 #include <mln/layermanager/deck_layer_factory.hpp>
 #include <string_view>
 #include <vector>
@@ -74,6 +76,7 @@ LayerManagerDarwin::LayerManagerDarwin() {
 #elif !defined(MBGL_LAYER_CUSTOM_DISABLE_ALL)
   addLayerType(std::make_unique<CustomStyleLayerPeerFactory>());
 #endif
+  addLayerTypeCoreOnly(std::make_unique<TunnelLayerFactory>());
   addLayerTypeCoreOnly(std::make_unique<DeckLayerFactory>());
 }
 
@@ -96,6 +99,11 @@ MLNStyleLayer* LayerManagerDarwin::createPeer(style::Layer* layer) {
     return [[MLNStyleLayer alloc] initWithRawLayer:layer];
   }
 #endif
+  // The engine's own layers (`parchment-tunnels`) have no class of their own, but are listed in the
+  // style
+  if (getFactory(layer->getTypeInfo())) {
+    return [[MLNStyleLayer alloc] initWithRawLayer:layer];
+  }
   return nullptr;
 }
 

@@ -21,6 +21,8 @@
 #include "fill_extrusion_layer.hpp"
 #include "location_indicator_layer.hpp"
 
+#include <mln/layermanager/tunnel_layer_factory.hpp>
+
 namespace mln {
 
 namespace android {
@@ -84,6 +86,7 @@ LayerManagerAndroid::LayerManagerAndroid() {
 #if !defined(MBGL_LAYER_LOCATION_INDICATOR_DISABLE_ALL)
     addLayerType(std::make_unique<LocationIndicatorJavaLayerPeerFactory>());
 #endif
+    addLayerTypeCoreOnly(std::make_unique<TunnelLayerFactory>());
     addLayerTypeCoreOnly(std::make_unique<DeckLayerFactory>());
 }
 

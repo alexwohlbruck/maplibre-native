@@ -128,6 +128,10 @@ add_library(
     ${PROJECT_SOURCE_DIR}/test/terrain/ground_fill.test.cpp
     ${PROJECT_SOURCE_DIR}/test/terrain/pad.test.cpp
     ${PROJECT_SOURCE_DIR}/test/terrain/terrain_carver.test.cpp
+    ${PROJECT_SOURCE_DIR}/test/tunnels/cut_tile.test.cpp
+    ${PROJECT_SOURCE_DIR}/test/tunnels/flat_tunnels.test.cpp
+    ${PROJECT_SOURCE_DIR}/test/tunnels/portal_mesh.test.cpp
+    ${PROJECT_SOURCE_DIR}/test/tunnels/tunnel_build.test.cpp
     ${PROJECT_SOURCE_DIR}/test/text/calculate_tile_distances.test.cpp
     ${PROJECT_SOURCE_DIR}/test/text/cross_tile_symbol_index.test.cpp
     ${PROJECT_SOURCE_DIR}/test/text/formatted.test.cpp

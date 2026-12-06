@@ -45,6 +45,7 @@ list(APPEND
         ${PROJECT_SOURCE_DIR}/include/mln/shaders/mtl/color_relief.hpp
         ${PROJECT_SOURCE_DIR}/include/mln/shaders/mtl/line.hpp
         ${PROJECT_SOURCE_DIR}/include/mln/shaders/mtl/location_indicator.hpp
+        ${PROJECT_SOURCE_DIR}/include/mln/shaders/mtl/tunnel.hpp
         ${PROJECT_SOURCE_DIR}/include/mln/shaders/mtl/deck.hpp
         ${PROJECT_SOURCE_DIR}/include/mln/shaders/mtl/raster.hpp
         ${PROJECT_SOURCE_DIR}/include/mln/shaders/mtl/shader_group.hpp
@@ -87,6 +88,7 @@ list(APPEND
         ${PROJECT_SOURCE_DIR}/src/mln/shaders/mtl/color_relief.cpp
         ${PROJECT_SOURCE_DIR}/src/mln/shaders/mtl/line.cpp
         ${PROJECT_SOURCE_DIR}/src/mln/shaders/mtl/location_indicator.cpp
+        ${PROJECT_SOURCE_DIR}/src/mln/shaders/mtl/tunnel.cpp
         ${PROJECT_SOURCE_DIR}/src/mln/shaders/mtl/deck.cpp
         ${PROJECT_SOURCE_DIR}/src/mln/shaders/mtl/raster.cpp
         ${PROJECT_SOURCE_DIR}/src/mln/shaders/mtl/symbol.cpp

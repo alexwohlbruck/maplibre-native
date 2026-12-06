@@ -13,6 +13,7 @@
 #include <mln/layermanager/location_indicator_layer_factory.hpp>
 #include <mln/layermanager/raster_layer_factory.hpp>
 #include <mln/layermanager/symbol_layer_factory.hpp>
+#include <mln/layermanager/tunnel_layer_factory.hpp>
 #include <mln/util/logging.hpp>
 
 #include <map>
@@ -87,6 +88,7 @@ LayerManagerDefault::LayerManagerDefault() {
 #if !defined(MBGL_LAYER_LOCATION_INDICATOR_DISABLE_ALL)
     addLayerType(std::make_unique<LocationIndicatorLayerFactory>());
 #endif
+    addLayerType(std::make_unique<TunnelLayerFactory>());
     addLayerType(std::make_unique<DeckLayerFactory>());
 }
 

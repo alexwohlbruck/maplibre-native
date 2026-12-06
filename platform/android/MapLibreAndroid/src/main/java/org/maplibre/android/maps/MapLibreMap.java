@@ -65,6 +65,8 @@ public final class MapLibreMap {
   @Nullable
   private DeckOptions decks;
   private final NativeMap nativeMapView;
+  @Nullable
+  private TunnelOptions tunnels;
   private final UiSettings uiSettings;
   private final Projection projection;
   private final Transform transform;
@@ -678,6 +680,28 @@ public final class MapLibreMap {
   @NonNull
   public List<String> getIsolatedCollisionLayers() {
     return Arrays.asList(nativeMapView.getIsolatedCollisionLayers());
+  }
+
+  /**
+   * Cuts road tunnels into the terrain at their portals, or turns them off with {@code null}, the
+   * default. While the style has terrain and the options' {@link TunnelOptions#objectsDrawn} is true,
+   * the map adds a hidden source of the tunnel cuts and a layer drawing them
+   * ({@code parchment-tunnels}), carves the cuts into the terrain, and mutes the flat tunnel lines
+   * under them from zoom 15, keeping them so as the style changes.
+   *
+   * @param tunnels the tunnels to draw, or null for none
+   */
+  public void setTunnels(@Nullable TunnelOptions tunnels) {
+    this.tunnels = tunnels;
+    nativeMapView.setTunnels(tunnels);
+  }
+
+  /**
+   * @return the options set with {@link #setTunnels(TunnelOptions)}
+   */
+  @Nullable
+  public TunnelOptions getTunnels() {
+    return tunnels;
   }
 
   /**

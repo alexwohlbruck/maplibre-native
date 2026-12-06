@@ -177,7 +177,7 @@ done (iOS/Android). Done features have a section under [Ported features](#ported
 | Symbols and fading | [Horizon fade for lines, symbols and circles (`parchment:horizon-fade`)](https://github.com/alexwohlbruck/maplibre-gl-js/blob/v6.20.0-transit.1-terrain.7/FORK.md#horizon-fade-for-lines-symbols-and-circles-parchmenthorizon-fade) | done (iOS; see [Symbols and fading](#symbols-and-fading)) |
 | Symbols and fading | [Tile fade-in (`parchment:tile-fade`)](https://github.com/alexwohlbruck/maplibre-gl-js/blob/v6.20.0-transit.1-terrain.7/FORK.md#tile-fade-in-parchmenttile-fade) | done without terrain (iOS); with terrain on, tiles draw whole until the drape cache carries the fade (B4). See [Symbols and fading](#symbols-and-fading) |
 | Symbols and fading | [Terrain haze over the horizon-fade band](https://github.com/alexwohlbruck/maplibre-gl-js/blob/v6.20.0-transit.1-terrain.7/FORK.md#terrain-haze-over-the-horizon-fade-band) | done (iOS; see [Symbols and fading](#symbols-and-fading)) |
-| Terrain and draping | Terrain carving: `TerrainCarver`, carving on parse, fine DEM zooms, `GroundSampler` (web `lib/map-terrain`; decks and tunnels P2) | done (core; owners arrive with P4/P5, no app API; see [Terrain carving](#terrain-carving)) |
+| Terrain and draping | Terrain carving: `TerrainCarver`, carving on parse, fine DEM zooms, `GroundSampler` (web `lib/map-terrain`; decks and tunnels P2) | done (core; the tunnels (P4) are its first owner, road beds and roofed decks follow in P5; see [Terrain carving](#terrain-carving)) |
 | Terrain and draping | [Drape beneath (`drapeBeneath` map option)](https://github.com/alexwohlbruck/maplibre-gl-js/blob/v6.20.0-transit.1-terrain.7/FORK.md#drape-beneath-drapebeneath-map-option) | not started |
 | Terrain and draping | [Terrain worker (DEM decodes on a dedicated worker)](https://github.com/alexwohlbruck/maplibre-gl-js/blob/v6.20.0-transit.1-terrain.7/FORK.md#terrain-worker-dem-decodes-on-a-dedicated-worker) | not started |
 | Terrain and draping | [Per-frame elevation-range cache](https://github.com/alexwohlbruck/maplibre-gl-js/blob/v6.20.0-transit.1-terrain.7/FORK.md#per-frame-elevation-range-cache) | not started |
@@ -206,6 +206,7 @@ done (iOS/Android). Done features have a section under [Ported features](#ported
 | Shading | [Terrain relief shading](https://github.com/alexwohlbruck/maplibre-gl-js/blob/v6.20.0-transit.1-terrain.7/FORK.md#terrain-relief-shading) | parsed, not rendered (`terrain.shading` on `style::Terrain`, `MLNTerrain.shading`, Android `Terrain.shading`) |
 | Bridge decks and tunnels | Deck data in: `BRM1`/`BDT1` decoding, field-20 pieces, the deck bucket (B9a phase P1; not a web fork feature, the web draws decks app-side) | done (P1) |
 | Bridge decks and tunnels | The `parchment-decks` layer, deck shader, `Map::setDecks`, flat-bridge muting, palette from style metadata (B9a phase P3) | done (core, iOS/Android APIs; Metal render-tested, GLSL written but no Android run). See [Bridge decks](#bridge-decks) |
+| Bridge decks and tunnels | Tunnel cuts: the `parchment-tunnels` layer, portal meshes, the stencil sequence, tunnel carving, flat-tunnel muting, `Map::setTunnels` (B9a phase P4; the web draws them app-side) | done (iOS/Android APIs; drawn on Metal; the GL path is written, its GLSL links in WebGL2, not run on Android). See [Tunnel cuts](#tunnel-cuts) |
 
 ## Ported features
 
@@ -1015,6 +1016,140 @@ macOS Metal: `terrain-carve/{cut, recarve-on-change}` over the Dead Sea DEM, wit
 "inner", "shoulder", "outer", "fill"}]}]` (no cuts clears the owner). Their `expected.png` are the web fork's
 (`v6.20.0-transit.1-terrain.7`) with the web's own `TerrainCarver` in headless Chromium, from the `cache-style.db`
 fixtures; both allow 0.35% for the far-field draped grid lines, which differ by 0.22% with nothing carved.
+
+### Tunnel cuts
+
+Phase P4 of the decks and tunnels plan (Parchment `docs/native/features/04b-decks-tunnels.md`): road tunnels cut into
+the terrain at their portals, ported from the web app's `web/src/lib/map-tunnels/` (`tunnel-layer.ts`, `cut-tile.ts`,
+`portal-mesh.ts`, `flat-tunnels.ts`) and the `muteFlatTunnels`/`applyDecks` orchestration in `maplibre-strategy.ts`.
+Not a web fork feature: the web draws them as a custom layer.
+
+**API.**
+
+| Core (`mln::Map`) | iOS | Android |
+|---|---|---|
+| `setTunnels(std::optional<TunnelOptions>)`, `getTunnels()` (`include/mln/map/tunnel_options.hpp`) | `MLNMapView.tunnels` (`MLNTunnelOptions`, `nil` = off) | `MapLibreMap.setTunnels(@Nullable TunnelOptions)`, `getTunnels()` |
+
+`TunnelOptions` holds `tunnelCutsURL` (Barrelman's `tunnel_cuts` tiles, `{z}/{x}/{y}`), `beforeLayerID` (the top of the
+style when unset or missing), a `TunnelPalette` (`surface`, `concrete`, `parapet`; defaults are the web's light deck
+palette, the bore drawn in concrete) and `objects`, whether the map's 3D objects are drawn. A separate struct from P3's
+`DeckOptions`, as planned. The render tests take `["setTunnels", {"tunnelCutsURL", "beforeLayerID", "palette":
+{"surface", "concrete", "parapet": [r, g, b]}, "objects"} | null]`.
+
+**Controller** (`tunnels::TunnelController`, map thread, owned by `Map::Impl`). Applied on `setTunnels`, on style
+load and on every `Map::Impl::onUpdate` (so a layer added later is judged too; it guards against its own changes).
+While the options are set, `objects` is true, the URL is not empty and the style has terrain, it adds the vector
+source `parchment:tunnel-cuts` (tiles `[tunnelCutsURL]`, zooms 0-14) and the layer `parchment-tunnels` (that source,
+source-layer `tunnel_cuts`, minzoom 15) before `beforeLayerID`, keeps the layer's colours in step with the palette,
+and replaces a source whose URL changed. Otherwise it removes both. A new style starts afresh. The layer is
+registered core-only in the default, darwin and Android `LayerManager`s; on iOS it is listed in `MLNStyle.layers` as a
+plain `MLNStyleLayer`.
+
+**Flat-tunnel muting** (`tunnels/flat_tunnels`, the web's `flat-tunnels.ts` and `muteFlatTunnels`). Each layer is
+judged once, from its type, source-layer and serialized filter: a `line` layer is a flat tunnel when its source-layer
+is `transportation` or `bicycle_ways` and its filter asserts `brunnel == "tunnel"` or `tunnel == true` (not under a
+`!`), or when it is a `transportation` line whose filter never mentions "tunnel". The cycling ways and transit
+ribbons (`bicycle_ways`, `ribbons`) are drawn at their own depth and never muted; the web's third exclusion, route
+bands, has no source-layer and can't be a flat tunnel. A muted layer's `line-opacity` becomes
+`["step", ["zoom"], was, 15, muted]`, `muted` being `["case", underground tunnel, 0, was]` on `transportation` and 0
+elsewhere, and `was` the layer's own opacity, or 1 where it has none or it depends on zoom. Its own value is restored
+when the tunnels go, and a layer that leaves the style is judged again if it comes back. Muting through the opacity, as
+the web does, not `setLayerMuted`: only underground tunnels go.
+
+**Cut tiles.** A `TunnelBucket` (`renderer/buckets/tunnel_bucket`) is built on the tile worker for a tile with a
+`tunnel_cuts` layer: each feature's properties through `tunnels::parseCut` (the web's `parseCut`: the line as 1e-7
+degree steps, profiles in decimetres, `at`/`open`/`kind` checks, piers in pairs, `face`, `cover` when it has a value per
+bore vertex, `under`, `shared`). Native reads the properties through its own MVT reader, where the web reads the
+protobuf by hand off the map's worker (`layerProperties`). The road beds riding in the same tiles are read in P5.
+`at` and `open` must be whole numbers here. The source covers the view as the web reads it: `TileParameters::
+boundsCoverPadding` (set by the orchestrator for a source drawn by a tunnel layer) replaces the frustum cover with
+`util::boundsCover`, the z14 tiles over GL JS's `Transform.getBounds` (the four corners on the ground, the top brought
+down to the horizon) and 0.15 of a tile further each way, at the camera's overscaled zoom; no prefetch, cap or
+empty-tile pruning for it.
+
+**Building** (`tunnels/tunnel_build`, `tunnels/portal_mesh`, `tunnels/mesh`; render thread, in
+`RenderTunnelLayer::update`). The cuts of every render tile, sorted by x then y and each key once, are built about an
+origin (the map centre in mercator units, moved when the centre leaves it by 1e-3) whenever the set of keys, the
+origin, the terrain's exaggeration or the layer's colours change: `portalMesh` per cut (heights exaggerated), the
+`shared` headwalls joined (`joinHeadwalls`), and the floors' vertex ranges and ends kept. Line for line the web's:
+`outline`, `quad`, `triangle`, `along`, `truncate`, `headwallFrame`, and the constants (`KERB` 0.6, `MARGIN` 0.9,
+`HEADWALL` 3, `BORE_DRAWN` 15, `CAP` 0.15, `FOOT` 0.5, `SKEW_LIMIT` 1.5). Nothing is drawn below zoom 15 or without
+terrain.
+
+**Carving.** Each cut carves two footprints (`carvingFor`, the web's `carving`): its floor, from where it opens to 3 m
+inside the portal (the sill), carved 0.5 m past the walls and banking up by 4 m, the walls' tops beside it; and the
+ground over the first 6 m of bore (all of it with `cover`) filled to the crown, falling away 4.5 m behind the face. Each
+joined headwall fills the ground behind it (`backfill`). They go to P2's `TerrainCarver` as owner `tunnels`, rank 1,
+with focus, so the fine DEM zooms are served under them. `PaintParameters::terrainCarver` hands the layer the
+renderer's carver; it clears its owner, and its drawables, when the layer is removed or the terrain goes. A layer
+out of its zoom range or hidden is not updated, so the orchestrator releases it after its sources update (not from
+`markLayerRenderable`, which flips each layer off and on again for every source before its own); the ground goes back
+as it does when the web's layer builds nothing below zoom 15.
+
+**Drawing** (`RenderTunnelLayer`, `is3D()`, Translucent pass). One plain `LayerGroup` with `setClearsStencil(true)`,
+one drawable per step, in draw priority order, each with P0's depth and stencil overrides (so neither backend falls
+back to the group's 3D state):
+
+| # | Mesh | Colour | Depth | Stencil |
+|---|---|---|---|---|
+| 0 | walls | on | LessEqual, write | Always, keep |
+| 1 | lid | off | LessEqual, no write | Always, ref 1, replace |
+| 2 | mouth | off | LessEqual, no write | Always, ref 2, replace |
+| 3 | lid | off | Always, write, range {1, 1} (the far plane) | LessEqual ref 1, keep |
+| 4 | mouth | off | Always, write, range {1, 1} | LessEqual ref 1, keep |
+| 5 | floor | off | LessEqual, write | LessEqual ref 1, keep |
+| 6 | walls | on | LessEqual, write | LessEqual ref 1, keep |
+| 7 | bore | on | LessEqual, write | Equal ref 2, keep |
+| 8 | floor, exposed ranges | on | LessEqual, write | Equal ref 2, keep |
+
+Stencil masks are 0xFF, blending and culling off. Step 8 draws the floors whose ends are not both on a DEM tile of
+zoom 17 or finer carved with the current carvings (`RenderTerrain::carvedTiles`, `RasterDEMTile::carvedWith`), the
+web's `exposedFloors`. As on the web it is still under the bore's `EQUAL 2` test, so it only shows through a mouth;
+that is the web's behaviour, kept for parity rather than fixed here.
+
+**Shader** (`TunnelShader`: `shaders/tunnel.{vertex,fragment}.glsl`, `mtl/tunnel.hpp`). Interleaved `float3` position
+(mercator units about the origin, heights in mercator units too), normal and colour, 36 bytes; `uint16` indices in
+65,535-vertex segments. `TunnelDrawableUBO {mat4 matrix; vec4 light}`: the matrix is `projMatrix ×
+translate(origin × worldSize) × scale(worldSize, worldSize, metres per mercator unit at the centre)`, remapped to
+Metal's [0, 1] clip z as the terrain mesh is; the light is the style light's cartesian position, turned by the
+bearing when anchored to the viewport, normalised (the web's `styleLight`). The colour is the web's mesh program with
+the deck-only inputs off (no palette materials, relief strength 0, street detail 1, no bias, spread, lift, sun shadow
+or occlusion): `lit = mix(0.62, 1, mix(dot(n, light) / 2 + 0.5, n.z / 2 + 0.5, 0.6))`, `colour × mix(max(lit, n.z), 1,
+smoothstep(0.85, 0.95, n.z))`. P3's `DeckShader` is that program with its palette materials, and reads only palette slots (`a_slots` into
+`u_palette`); tunnel vertices carry their colours, so the tunnels keep a program of their own rather than give the
+deck shader a second colour path.
+
+**GL.** The GL path is written to the same overrides (`DrawableGL::draw` sets the stencil override on every draw;
+`LayerGroupGL` clears the stencil around the group) and the GLSL compiles and links under WebGL2 with Native's GL
+prelude, but it has not been run on Android.
+
+**Differences from the web.**
+- The cut tiles come through a vector source and the tile pyramid (its cache in place of the web's 64 tiles); a tile
+  that fails to load reads as empty, as a 404 does on the web.
+- No fine-terrain hold: the web holds fine DEM tiles for up to 10 s until the cuts in view are known; here a fine tile
+  outside every focus area parses empty and parses again when a cut's focus reaches it (see [Terrain carving](#terrain-carving)).
+- The walls cast no shadow and receive none (sun shadows are B6/P9), and the road beds ride along with P5.
+- The web rebuilds after a 16 ms settle timer on tile and camera events; here the keys, origin and exaggeration are
+  checked every frame.
+
+**Tests.** Unit: `TunnelCutTile.*` (the web's `cut-tile` suite, tiles written byte by byte as it writes them, plus
+the layer extent Native's reader needs; the road-bed case checks the beds are not cuts), `TunnelParseCut.*` and
+`TunnelPortalMesh.*` (the `portal-mesh` suite), `FlatTunnels.*` (the `flat-tunnels` suite; its style case reads
+`test/fixtures/parchment/tunnels/flat_layers.json`, the web style's 148 line layers with the web's verdict on each,
+through Native's own filters), `TunnelBuild.*` (carving, exaggeration, joined headwalls, exposed floors) and
+`Map.TunnelsFollowTheTerrainAndMuteTheFlatTunnels` (source and layer placement, muting and restoring, gating on
+terrain and objects, a new style) and `Map.TunnelsCarveTheirCutsFromStreetZoom` (the render tests' cut tile carves
+two footprints at zoom 18 and none at 14). iOS `MLNMapViewTunnelsTests`; Android `MapLibreMapTest.testSetTunnelsForwardsAndReadsBack`.
+Render tests, macOS Metal: `tunnels/{portal, bore-through-mouth}`, on a synthetic fixture written by
+`scripts/parchment/make-tunnel-fixture.mjs` (one handwritten `tunnel_cuts` z14 tile with the web's portal-mesh test
+cut, and a generated terrarium DEM, zooms 12-15 at 512 px with the fine zooms to 18; the files are in
+`metrics/integration/tiles/{tunnels,tunnel-terrain}` and the runner's `cache-style.db`). Their `expected.png` were
+rendered by the web's own `TunnelLayer`, `TerrainCarver` and `FineTerrain` in headless Chromium:
+`node scripts/parchment/render-web-reference.mjs --bundle scripts/parchment/reference/tunnels.ts <tests>`. The
+`--bundle` option bundles a module of web code with bun and runs the test's operations through it, waiting for the map
+to be idle and the module's `settled()` (cut tiles read and built, every terrain tile carved) to hold twice running;
+without it the script renders as before. Both allow 0.1%: the engines triangulate the carved DEM differently, so the
+ground crosses the walls' feet and the mouth's lower corners a pixel apart (0.04% and 0.07% differ).
 
 ## GLSL uniform block check
 

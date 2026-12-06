@@ -163,6 +163,14 @@ void TilePyramid::update(const std::vector<Immutable<style::LayerProperties>>& l
             idealTiles = {idealTiles[0]};
         }
 
+        if (parameters.boundsCoverPadding) {
+            idealTiles = util::boundsCover(parameters.transformState,
+                                           static_cast<uint8_t>(idealZoom),
+                                           static_cast<uint8_t>(tileZoom),
+                                           *parameters.boundsCoverPadding);
+            panTiles.clear();
+        }
+
         // Only the tiles the terrain mesh draws from, where the source is the terrain's DEM
         if (parameters.meshTiles && !parameters.meshTiles->empty()) {
             std::unordered_set<UnwrappedTileID> drawnFrom;

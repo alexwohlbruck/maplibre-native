@@ -321,6 +321,8 @@ interface NativeMap {
   @NonNull
   String[] getIsolatedCollisionLayers();
 
+  void setTunnels(@Nullable TunnelOptions tunnels);
+
   void setCenterFromEye(double centerLatitude, double centerLongitude, double centerAltitude,
                         double eyeLatitude, double eyeLongitude, double eyeAltitude);
 

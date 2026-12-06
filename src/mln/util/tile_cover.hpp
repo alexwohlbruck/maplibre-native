@@ -98,6 +98,10 @@ std::vector<OverscaledTileID> tileCover(const TileCoverParameters& state,
                                         const Range<uint8_t> zoomRange,
                                         const std::optional<uint8_t>& overscaledZ = std::nullopt);
 
+/// The tiles of zoom `z` over the view's bounds as GL JS's `Transform.getBounds` gives them (the four corners on the
+/// ground, the top edge brought down to the horizon), `padding` tiles further each way; at `overscaledZ`
+std::vector<OverscaledTileID> boundsCover(const TransformState&, uint8_t z, uint8_t overscaledZ, double padding);
+
 /// Keep only the tiles whose (elevation-aware) bounds intersect the view frustum.
 /// The terrain mesh is built by subdividing the DEM source's render tiles, which
 /// include large low-zoom ancestors when the DEM is sparse; most of such a tile's

@@ -12,6 +12,7 @@ MLN_IOS_SDK_HEADERS = [
     "src/MLNUserLocationAnnotationView.h",
     "src/MLNUserLocationAnnotationViewStyle.h",
     "src/MLNScaleBar.h",
+    "src/MLNTunnelOptions.h",
 ]
 
 MLN_IOS_PRIVATE_HEADERS = [
@@ -53,6 +54,7 @@ MLN_IOS_PUBLIC_OBJC_SOURCE = [
     "src/UIDevice+MLNAdditions.m",
     "src/UIView+MLNAdditions.m",
     "src/UIViewController+MLNAdditions.m",
+    "src/MLNTunnelOptions.m",
 ]
 
 MLN_IOS_PUBLIC_OBJCPP_SOURCE = [

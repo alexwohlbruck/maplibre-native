@@ -44,6 +44,7 @@ MBGL_DEFINE_ENUM(BuiltIn, {
 {BuiltIn::TerrainShader, "TerrainShader"},
 {BuiltIn::TerrainDepthShader, "TerrainDepthShader"},
 {BuiltIn::WideVectorShader, "WideVectorShader"},
+{BuiltIn::TunnelShader, "TunnelShader"},
 {BuiltIn::DeckShader, "DeckShader"}
 });
 

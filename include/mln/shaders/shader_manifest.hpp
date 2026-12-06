@@ -39,5 +39,6 @@
 #include <mln/shaders/gl/terrain.hpp>
 #include <mln/shaders/gl/terrain_depth.hpp>
 #include <mln/shaders/gl/wide_vector.hpp>
+#include <mln/shaders/gl/tunnel.hpp>
 #include <mln/shaders/gl/deck.hpp>
 #endif
