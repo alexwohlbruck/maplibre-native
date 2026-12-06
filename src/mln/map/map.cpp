@@ -777,6 +777,20 @@ void Map::setIsolatedCollisionLayers(const std::vector<std::string>& layerIDs) {
     impl->onUpdate();
 }
 
+void Map::setDecks(std::optional<DeckOptions> options) {
+    if (options == impl->decks.getOptions()) return;
+    impl->decks.setOptions(std::move(options));
+    impl->onUpdate();
+}
+
+std::optional<DeckOptions> Map::getDecks() const {
+    return impl->decks.getOptions();
+}
+
+bool Map::getDecksCovered() const {
+    return impl->decks.isCovered();
+}
+
 std::vector<std::string> Map::getIsolatedCollisionLayers() const {
     return {impl->isolatedCollisionLayers->begin(), impl->isolatedCollisionLayers->end()};
 }

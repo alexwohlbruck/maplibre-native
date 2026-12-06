@@ -96,6 +96,9 @@ public:
     /// Called with a description of a corrupted symbol detected by the symbol guard checks
     /// (enabled by the environment variable `MLN_SYMBOL_GUARDS=1`), on the thread which detected it.
     virtual void onSymbolError(const std::string&) {}
+
+    /// The bridge decks drawn changed (a new `version`), or whether they cover the flat bridges did.
+    virtual void onDecksChanged(uint64_t /*version*/, bool /*covered*/) {}
 };
 
 } // namespace mln

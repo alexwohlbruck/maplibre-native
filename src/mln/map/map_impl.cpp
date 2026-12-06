@@ -111,6 +111,8 @@ void Map::Impl::onSourceChanged(style::Source& source) {
 }
 
 void Map::Impl::onUpdate() {
+    if (decks.sync(*style)) observer.onDecksChanged(0, false);
+
     // Ahead of the still-mode return below: a camera the app sets before the next still render
     // has to know that the terrain went (see settleCenterAwaitingSeaLevel).
     noteTerrainRemoval();
@@ -675,6 +677,11 @@ void Map::Impl::onTerrainTransitionTargetElevationChanged(double elevationMeters
         return;
     }
     transform.retargetTransitionCenterAltitude(elevationMeters);
+}
+
+void Map::Impl::onDecksChanged(uint64_t version, bool covered) {
+    decks.onDecksChanged(*style, covered);
+    observer.onDecksChanged(version, decks.isCovered());
 }
 
 void Map::Impl::onTerrainEyeElevationChanged(double elevationMeters) {

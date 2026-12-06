@@ -3,6 +3,7 @@
 #include <mln/annotation/annotation.hpp>
 #include <mln/map/bound_options.hpp>
 #include <mln/map/camera.hpp>
+#include <mln/map/decks.hpp>
 #include <mln/map/map_observer.hpp>
 #include <mln/map/map_options.hpp>
 #include <mln/map/mode.hpp>
@@ -299,6 +300,14 @@ public:
     /// default) is upstream's behaviour.
     void setIsolatedCollisionLayers(const std::vector<std::string>& layerIDs);
     std::vector<std::string> getIsolatedCollisionLayers() const;
+
+    /// Draws bridges as the 3D decks Barrelman bakes into `options.detailSourceID`'s tiles, or stops (empty). The map
+    /// adds the `parchment-decks` layer while terrain is on, and mutes the flat bridge layers while the decks cover
+    /// them (MapObserver::onDecksChanged). The detail source's tiles must be requested with `decks=1`.
+    void setDecks(std::optional<DeckOptions> options);
+    std::optional<DeckOptions> getDecks() const;
+    /// Whether the decks stand in for the flat bridges now.
+    bool getDecksCovered() const;
 
     /// Whether the map centre rides the terrain surface rather than sea level. Off by
     /// default; with it on the center altitude follows the rendered terrain height under the

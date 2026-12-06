@@ -41,6 +41,10 @@ public:
         delegate.invoke(&RendererObserver::onTerrainElevationIndexChanged, std::move(index));
     }
 
+    void onDecksChanged(uint64_t version, bool covered) override {
+        delegate.invoke(&RendererObserver::onDecksChanged, version, covered);
+    }
+
     void onResourceError(std::exception_ptr err) override { delegate.invoke(&RendererObserver::onResourceError, err); }
 
     void onDidFinishRenderingFrame(RenderMode mode,
@@ -85,6 +89,8 @@ public:
     void onTerrainElevationIndexChanged(std::shared_ptr<const TerrainElevationIndex> index) override {
         rendererObserver->onTerrainElevationIndexChanged(std::move(index));
     }
+
+    void onDecksChanged(uint64_t version, bool covered) override { rendererObserver->onDecksChanged(version, covered); }
 
     void onResourceError(std::exception_ptr err) override {
         hasPendingStillImageRequest = false;
