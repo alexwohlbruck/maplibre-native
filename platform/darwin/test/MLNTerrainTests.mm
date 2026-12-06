@@ -90,6 +90,26 @@ static NSString *const MLNTerrainTestStyleWithoutTerrain =
   XCTAssertEqual(self.mapView.style.terrain.exaggeration, 1);
 }
 
+- (void)testShadingReadsBack {
+  MLNTerrain *terrain = [[MLNTerrain alloc] initWithSourceIdentifier:@"dem"
+                                                        exaggeration:1.5
+                                                             shading:2.5];
+  self.mapView.style.terrain = terrain;
+
+  XCTAssertEqual(self.mapView.style.terrain.shading, 2.5);
+  XCTAssertEqual(self.mapView.style.terrain.exaggeration, 1.5);
+  XCTAssertEqualObjects(self.mapView.style.terrain, terrain);
+}
+
+- (void)testTerrainsDifferingOnlyInShadingAreNotEqual {
+  MLNTerrain *unshaded = [[MLNTerrain alloc] initWithSourceIdentifier:@"dem" exaggeration:1];
+  MLNTerrain *shaded = [[MLNTerrain alloc] initWithSourceIdentifier:@"dem"
+                                                       exaggeration:1
+                                                            shading:1];
+  XCTAssertEqual(unshaded.shading, 0);
+  XCTAssertNotEqualObjects(unshaded, shaded);
+}
+
 - (void)testZeroExaggerationIsKept {
   self.mapView.style.terrain = [[MLNTerrain alloc] initWithSourceIdentifier:@"dem" exaggeration:0];
 

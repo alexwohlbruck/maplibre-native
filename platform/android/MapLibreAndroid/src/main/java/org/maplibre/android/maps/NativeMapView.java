@@ -1388,7 +1388,7 @@ final class NativeMapView implements NativeMap {
     if (terrain == null) {
       nativeRemoveTerrain();
     } else {
-      nativeSetTerrain(terrain.getSource(), terrain.getExaggeration());
+      nativeSetTerrain(terrain.getSource(), terrain.getExaggeration(), terrain.getShading());
     }
   }
 
@@ -1402,7 +1402,7 @@ final class NativeMapView implements NativeMap {
     if (sourceId == null) {
       return null;
     }
-    return new Terrain(sourceId, nativeGetTerrainExaggeration());
+    return new Terrain(sourceId, nativeGetTerrainExaggeration(), nativeGetTerrainShading());
   }
 
   @Override
@@ -2020,7 +2020,7 @@ final class NativeMapView implements NativeMap {
   private native Light nativeGetLight();
 
   @Keep
-  private native void nativeSetTerrain(String sourceId, float exaggeration);
+  private native void nativeSetTerrain(String sourceId, float exaggeration, float shading);
 
   @Keep
   private native void nativeRemoveTerrain();
@@ -2031,6 +2031,9 @@ final class NativeMapView implements NativeMap {
 
   @Keep
   private native float nativeGetTerrainExaggeration();
+
+  @Keep
+  private native float nativeGetTerrainShading();
 
   @Keep
   private native void nativeSetPrefetchTiles(boolean enable);
