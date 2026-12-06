@@ -659,6 +659,8 @@ const std::string setZoomOp("setZoom");
 const std::string setBearingOp("setBearing");
 const std::string setPitchOp("setPitch");
 const std::string setRollOp("setRoll");
+const std::string setVerticalFieldOfViewOp("setVerticalFieldOfView");
+const std::string setNearFarZOp("setNearFarZ");
 const std::string setCenterAltitudeOp("setCenterElevation");
 const std::string setCenterClampedToGroundOp("setCenterClampedToGround");
 const std::string setTerrainOp("setTerrain");
@@ -912,6 +914,28 @@ TestOperations parseTestOperations(TestMetadata& metadata) {
             double roll = operationArray[1].GetDouble();
             result.emplace_back([roll](TestContext& ctx) {
                 ctx.getMap().jumpTo(mln::CameraOptions().withRoll(roll));
+                return true;
+            });
+        } else if (operationArray[0].GetString() == setVerticalFieldOfViewOp) {
+            // setVerticalFieldOfView
+            assert(operationArray.Size() >= 2u);
+            assert(operationArray[1].IsNumber());
+            double fov = operationArray[1].GetDouble();
+            result.emplace_back([fov](TestContext& ctx) {
+                ctx.getMap().jumpTo(mln::CameraOptions().withFov(fov));
+                return true;
+            });
+        } else if (operationArray[0].GetString() == setNearFarZOp) {
+            // setNearFarZ, with {"nearZ", "farZ"} or null
+            assert(operationArray.Size() >= 2u);
+            assert(operationArray[1].IsNull() || operationArray[1].IsObject());
+            std::optional<mln::NearFarZ> nearFarZ;
+            if (operationArray[1].IsObject()) {
+                nearFarZ = mln::NearFarZ{.nearZ = operationArray[1]["nearZ"].GetDouble(),
+                                         .farZ = operationArray[1]["farZ"].GetDouble()};
+            }
+            result.emplace_back([nearFarZ](TestContext& ctx) {
+                ctx.getMap().setNearFarZ(nearFarZ);
                 return true;
             });
         } else if (operationArray[0].GetString() == setCenterAltitudeOp) {
