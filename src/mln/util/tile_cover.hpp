@@ -61,6 +61,11 @@ struct TileCoverParameters {
     /// video sources. Only `TileLodMode::Adaptive` chooses a zoom per tile, so only it reads
     /// this.
     bool roundZoom = false;
+    /// Lay a tile at the deepest zoom out at the zoom GL JS's per-tile function (`TileZoomFunction`) asks for, where
+    /// that is finer than the tile, instead of at the nominal zoom: what GL JS's `reparseOverscaled` vector and
+    /// GeoJSON sources do with the variable zoom it uses under terrain. The tiles covered stay the same; only their
+    /// overscaled zoom, at which their layout is evaluated, changes.
+    bool overscaledZoomPerTile = false;
     /// Cover no more than this many tiles: the ones whose centers lie nearest `tileLimitOrigin`,
     /// which come back in that order. The cover is walked nearest first and stops at the limit,
     /// so its cost follows the limit and not the size of the view: a source whose minzoom is

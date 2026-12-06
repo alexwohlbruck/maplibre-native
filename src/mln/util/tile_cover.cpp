@@ -10,6 +10,7 @@
 
 #include <algorithm>
 #include <functional>
+#include <limits>
 #include <list>
 
 using namespace std::numbers;
@@ -310,9 +311,23 @@ std::vector<OverscaledTileID> tileCover(const TileCoverParameters& state,
         Node node;
     };
     std::vector<QueueItem> queue;
+    // GL JS's per-tile zoom (createCalculateTileZoomFunction), measured on the flat box: gl-js distanceToTile2d
+    // takes only x and y, so elevation decides what is visible, not how finely it is subdivided.
+    const auto desiredZoomOf = [&](const Node& node) {
+        const vec3 camToTile = node.aabb.distanceXYZ(cameraCoord);
+        const double distanceToTile2d = std::hypot(camToTile[0], camToTile[1]) / numTiles;
+        const double rawZoom = tileZoom(requestedCenterZoom, distanceToTile2d, distanceToCenterZ, distanceToCenter3d);
+        return std::clamp(state.roundZoom ? std::round(rawZoom) : std::floor(rawZoom),
+                          0.0,
+                          static_cast<double>(std::numeric_limits<uint8_t>::max()));
+    };
+    const auto overscaledZoomOf = [&](const Node& node) -> uint8_t {
+        if (node.zoom != maxZoom) return node.zoom;
+        if (!state.overscaledZoomPerTile) return overscaledZoom;
+        return std::max(node.zoom, static_cast<uint8_t>(desiredZoomOf(node)));
+    };
     const auto tileIdOf = [&](const Node& node) {
-        return OverscaledTileID{
-            node.zoom == maxZoom ? overscaledZoom : node.zoom, node.wrap, node.zoom, node.x, node.y};
+        return OverscaledTileID{overscaledZoomOf(node), node.wrap, node.zoom, node.x, node.y};
     };
     // Distance from the origin to a tile's center, in normalized web-mercator.
     const auto tileKey = [&](const Node& node) {
@@ -391,15 +406,7 @@ std::vector<OverscaledTileID> tileCover(const TileCoverParameters& state,
 
         bool shouldSplitTile;
         if (adaptiveLod) {
-            // gl-js distanceToTile2d takes only x and y - elevation decides what is visible,
-            // not how finely it is subdivided - so this reads the flat box, like the branches
-            // below, rather than elevatedAABB.
-            const vec3 camToTile = node.aabb.distanceXYZ(cameraCoord);
-            const double distanceToTile2d = std::hypot(camToTile[0], camToTile[1]) / numTiles;
-            const double rawZoom = tileZoom(
-                requestedCenterZoom, distanceToTile2d, distanceToCenterZ, distanceToCenter3d);
-            const double desiredZoom = state.roundZoom ? std::round(rawZoom) : std::floor(rawZoom);
-            shouldSplitTile = node.zoom < std::clamp(desiredZoom, 0.0, static_cast<double>(maxZoom));
+            shouldSplitTile = node.zoom < std::min(desiredZoomOf(node), static_cast<double>(maxZoom));
         } else if (state.tileLodMode == TileLodMode::Distance) {
             const vec3 camToTileMercator = vec3Scale(node.aabb.distanceXYZ(cameraCoord), 1.0 / worldSize);
             const double distanceToTileMercator = vec3Length(camToTileMercator);
@@ -440,8 +447,7 @@ std::vector<OverscaledTileID> tileCover(const TileCoverParameters& state,
             const bool visible = node.fullyVisible || elevated ||
                                  frustum.intersectsPrecise(node.aabb, true) != IntersectionResult::Separate;
             if (visible) {
-                const OverscaledTileID id = {
-                    node.zoom == maxZoom ? overscaledZoom : node.zoom, node.wrap, node.zoom, node.x, node.y};
+                const OverscaledTileID id = tileIdOf(node);
                 vec3 coordToLoadFirst = (state.tileLodMode == TileLodMode::Distance) ? cameraCoord : centerCoord;
                 const double dx = node.wrap * numTiles + node.x + 0.5 - coordToLoadFirst[0];
                 const double dy = node.y + 0.5 - coordToLoadFirst[1];

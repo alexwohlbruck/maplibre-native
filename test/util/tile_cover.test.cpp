@@ -981,6 +981,33 @@ TEST(TileCover, MinZoomReachLeavesTheCoverAloneUnderThePitchThreshold) {
     EXPECT_EQ(util::tileCover(params, 14, Range<uint8_t>{10, 14}, std::optional<uint8_t>{14}), cover);
 }
 
+// GL JS lays a vector tile past the source's max zoom out at the zoom its distance asks for, under terrain: the
+// layout under the camera is evaluated finer than at the centre, toward the horizon coarser. The Brooklyn Bridge at
+// z16.5 over a z14 source, where Parchment's road labels turn to capitals at 17. The tiles covered do not change.
+TEST(TileCover, OverscaledZoomPerTileKeepsTheTilesAndVariesTheirZoom) {
+    Transform transform;
+    transform.resize({402, 874});
+    transform.jumpTo(
+        CameraOptions().withCenter(LatLng{40.7061, -73.9969}).withZoom(16.5).withPitch(60.0).withBearing(-30.0));
+    util::TileCoverParameters params{transform.getState()};
+
+    const auto nominal = util::tileCover(params, 14, Range<uint8_t>{0, 14}, std::optional<uint8_t>{16});
+    ASSERT_FALSE(nominal.empty());
+    for (const auto& id : nominal) EXPECT_EQ(id.overscaledZ, 16);
+
+    params.overscaledZoomPerTile = true;
+    const auto perTile = util::tileCover(params, 14, Range<uint8_t>{0, 14}, std::optional<uint8_t>{16});
+    ASSERT_EQ(perTile.size(), nominal.size());
+    std::set<uint8_t> zooms;
+    for (size_t i = 0; i < perTile.size(); ++i) {
+        EXPECT_EQ(perTile[i].canonical, nominal[i].canonical);
+        EXPECT_GE(perTile[i].overscaledZ, perTile[i].canonical.z);
+        zooms.insert(perTile[i].overscaledZ);
+    }
+    EXPECT_TRUE(zooms.contains(17)) << "the tiles under the camera are laid out at 17";
+    EXPECT_LT(*zooms.begin(), 16) << "the tiles toward the horizon are laid out coarser than the centre";
+}
+
 TEST(TileCover, KeepNearestTilesKeepsThoseNearestTheOrigin) {
     // z3 row 4: columns 0..7 run west to east; the origin sits on column 2.
     std::vector<OverscaledTileID> tiles;

@@ -121,6 +121,11 @@ void TilePyramid::update(const std::vector<Immutable<style::LayerProperties>>& l
         .tileLodPitchThreshold = parameters.tileLodPitchThreshold,
         .tileLodMode = parameters.tileLodMode,
         .roundZoom = type == SourceType::Raster || type == SourceType::Video,
+        // A vector source's layout follows the tile's zoom, which GL JS picks per tile under terrain (and Native's
+        // Adaptive cover picks per tile always); raster drapes and the DEM keep the nominal zoom.
+        .overscaledZoomPerTile = (type == SourceType::Vector || type == SourceType::GeoJSON ||
+                                  type == SourceType::Annotations || type == SourceType::CustomVector) &&
+                                 (parameters.elevationProvider || parameters.tileLodMode == TileLodMode::Adaptive),
         .elevationProvider = parameters.elevationProvider,
         .tileLodOrigin = parameters.tileLodOrigin,
         .minZoomReach = parameters.coverMinZoomReach};
