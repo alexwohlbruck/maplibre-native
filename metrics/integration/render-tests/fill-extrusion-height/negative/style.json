@@ -2,7 +2,8 @@
   "version": 8,
   "metadata": {
     "test": {
-      "height": 256
+      "height": 256,
+      "description": "A feature with a negative height is not drawn (the fork's hiding by a negative height); upstream drew it flat at its base. The image is the web fork's (v6.20.0-transit.1-terrain.7), rendered in Chromium."
     }
   },
   "sources": {

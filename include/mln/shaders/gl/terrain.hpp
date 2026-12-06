@@ -52,9 +52,8 @@ void main() {
 
     // Skirt vertices hang below the surface by u_elevation_offset, forming a
     // curtain that hides the cracks between neighbouring tiles at different zoom
-    // levels (maplibre-gl-js u_ele_delta).
-    // A skirt vertex on an edge with no neighbor tile stays on the surface, so a corner hangs only
-    // where both of its edges have one.
+    // levels (maplibre-gl-js u_ele_delta). A skirt vertex on an edge with no neighbor tile stays on
+    // the surface, so a corner hangs only where both of its edges have one.
     int edges = int(u_skirt_edges);
     bool bare = (pos.y == 0.0 && (edges & 1) == 0) || (pos.x == 8192.0 && (edges & 2) == 0) ||
                 (pos.y == 8192.0 && (edges & 4) == 0) || (pos.x == 0.0 && (edges & 8) == 0);

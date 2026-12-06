@@ -89,6 +89,12 @@ highp vec4 color = unpack_mix_color(a_color, u_color_t);
 highp vec4 color = u_color;
 #endif
 
+    // A negative height hides the feature: every vertex lands outside clip space
+    if (height < 0.0) {
+        gl_Position = vec4(-2.0, -2.0, -2.0, 1.0);
+        return;
+    }
+
     vec3 normal = vec3(a_normal2d / 16384.0, a_normal2d.x == 0.0 && a_normal2d.y == 0.0 ? 1.0 : 0.0);
 
     base = max(0.0, base);
