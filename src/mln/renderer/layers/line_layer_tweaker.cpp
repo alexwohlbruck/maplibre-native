@@ -160,7 +160,10 @@ void LineLayerTweaker::execute(LayerGroupBase& layerGroup, const PaintParameters
                                                                             : evaluate<LineFloorWidth>(parameters),
             .expressionMask = expressionMask,
             .viewport_aligned = viewportAligned,
-            .horizon_fade = horizonFade};
+            .horizon_fade = horizonFade,
+            .pad1 = 0.0f,
+            .pad2 = 0.0f,
+            .pad3 = 0.0f};
 #elif MLN_RENDER_BACKEND_WEBGPU
         expressionMask = LineExpressionMask::None;
         if (evaluated.get<LineColor>().isConstant()) {
@@ -195,7 +198,10 @@ void LineLayerTweaker::execute(LayerGroupBase& layerGroup, const PaintParameters
             .floorwidth = evaluated.get<LineFloorWidth>().constantOr(LineFloorWidth::defaultValue()),
             .expressionMask = expressionMask,
             .viewport_aligned = viewportAligned,
-            .horizon_fade = horizonFade};
+            .horizon_fade = horizonFade,
+            .pad1 = 0.0f,
+            .pad2 = 0.0f,
+            .pad3 = 0.0f};
 #else
         const LineEvaluatedPropsUBO propsUBO{.color = evaluate<LineColor>(parameters),
                                              .blur = evaluate<LineBlur>(parameters),
@@ -206,7 +212,10 @@ void LineLayerTweaker::execute(LayerGroupBase& layerGroup, const PaintParameters
                                              .floorwidth = evaluate<LineFloorWidth>(parameters),
                                              .expressionMask = LineExpressionMask::None,
                                              .viewport_aligned = viewportAligned,
-                                             .horizon_fade = horizonFade};
+                                             .horizon_fade = horizonFade,
+            .pad1 = 0.0f,
+            .pad2 = 0.0f,
+            .pad3 = 0.0f};
 #endif // MLN_RENDER_BACKEND_METAL
 
         context.emplaceOrUpdateUniformBuffer(evaluatedPropsUniformBuffer, &propsUBO);
@@ -292,7 +301,10 @@ void LineLayerTweaker::execute(LayerGroupBase& layerGroup, const PaintParameters
                     .width_t = std::get<0>(binders->get<LineWidth>()->interpolationFactor(zoom)),
                     .pad1 = renderingToTerrain ? 1.0f : 0.0f,
                     .elevation = elevationUBO,
-                    .tile_fade_remaining = tileFadeRemaining
+                    .tile_fade_remaining = tileFadeRemaining,
+                    .pad2 = 0.0f,
+                    .pad3 = 0.0f,
+                    .pad4 = 0.0f
                 };
 
 #if !MLN_UBO_CONSOLIDATION

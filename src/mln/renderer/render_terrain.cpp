@@ -1948,7 +1948,8 @@ void RenderTerrain::updateInstancedDepthUBO(PaintParameters& parameters) {
                                                         .haze_color = {0.0f, 0.0f, 0.0f, 0.0f},
                                                         .haze_ramp = {0.0f, 0.0f},
                                                         .pad3 = 0.0f,
-                                                        .pad4 = 0.0f};
+                                                        .pad4 = 0.0f,
+                                                        .horizon_haze_color = {0.0f, 0.0f, 0.0f, 0.0f}};
 
     depthLg->visitDrawables([&](gfx::Drawable& drawable) {
         auto& u = drawable.mutableUniformBuffers();
