@@ -1399,9 +1399,15 @@ this section records what the merge changed and what the apps must do.
   and the four existing tests whose expectations upstream redrew for those fixes
   (`text-variable-anchor{,-offset}/{pitched,rotated}-with-map`, `text-pitch-alignment/map-text-rotation-alignment-viewport`,
   `debug/collision-icon-text-line-translate`) keep the fork's earlier `expected.png`, since Mercator symbols behave as
-  before. `projection/globe/antimeridian-overdraw/line-gradient-dasharray` stays ignored as upstream ships it.
+  before. `projection/globe/antimeridian-overdraw/line-gradient-dasharray` stays ignored as upstream ships it. On the
+  Android emulator's OpenGL ES (`render-test/android`, `assembleOpenglDebug`) the 11 globe tests upstream runs there
+  pass (it ignores the other 61 for want of GL expectations), with the decks, tunnels, shading and terrain-relief tests.
+- **Render-test runner memory.** Each frame autoreleases Metal objects and a test process has no run loop to drain
+  them, so a single run of the whole suite grew to about 3 GB before the globe (on `parchment/main` alone) and ran
+  out of GPU memory with it. `render-test/render_test.cpp` now drains an `NS::AutoreleasePool` per test on Metal; the
+  default build runs the full suite (1,574 passed) under 0.5 GB. The core's `MLN_CREATE_AUTORELEASEPOOL` stays off.
 
-**What the apps call.**
+**What the apps must call.**
 
 - Turn the globe on by writing the root `"projection": {"type": "globe"}` into the style JSON they load, as the web's
   `MapLibreStrategy` does (`builtStyle`). Upstream exposes no runtime setter on iOS or Android; switching to Mercator is a
@@ -1462,7 +1468,7 @@ redraws (the web also repaints each minute on satellite). Metal's `fract` in the
 pixel.
 
 **Render tests.** `render-tests/globe-sky/world-day` (unlit) and `world-lighting` (`lighting`, 2026-06-21 12:00 UTC),
-set with the render-test operation `setGlobeSky` (options plus `images`, fixture paths under `image/globe-sky/`, also in
+on Metal and the Android emulator's OpenGL ES, set with the render-test operation `setGlobeSky` (options plus `images`, fixture paths under `image/globe-sky/`, also in
 `cache-style.db`). Their `expected.png` are the web app's `GlobeSky` drawn by the web fork through
 `scripts/parchment/render-web-reference.mjs --bundle scripts/parchment/reference/globe-sky.ts`. `world-day` allows
 0.002: on the limb the halo adds light, so a pixel's premultiplied colour exceeds its alpha, and the native harness's

@@ -17,6 +17,10 @@
 
 #if MLN_RENDER_BACKEND_METAL
 #include <mln/gfx/backend.hpp>
+#include <Foundation/Foundation.hpp>
+// Objective-C's BOOL macros clash with TestRunner::UpdateResults
+#undef NO
+#undef YES
 #endif // MLN_RENDER_BACKEND_METAL
 
 #ifdef SHOW_ANSI_COLORS
@@ -234,6 +238,11 @@ int runRenderTests(int argc,
     uint32_t completedTests = 0;
 
     for (auto& testPath : testPaths) {
+#if MLN_RENDER_BACKEND_METAL
+        // Every frame autoreleases Metal objects, and a test process has no run loop to drain them: over the whole
+        // suite they fill the GPU's memory.
+        const NS::SharedPtr<NS::AutoreleasePool> pool = NS::TransferPtr(NS::AutoreleasePool::alloc()->init());
+#endif
         TestMetadata metadata = parseTestMetadata(testPath, transformStyle);
 
         if (!recycleMap) {
