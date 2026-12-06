@@ -1,0 +1,130 @@
+{
+    "version": 8,
+    "metadata": {
+        "test": {
+            "width": 512,
+            "height": 256,
+            "description": "Three lines 120, 160 and 260 px long, each with a label, its text-size a zoom function: 18 px at the layout zoom (14 + 1), 24 px at zoom 18. Anchors are measured with the zoom 18 size, as in GL JS, so only the 260 px line takes its label; measured with the layout zoom's size (Native before the fork's change) the 160 px line took one too."
+        }
+    },
+    "center": [
+        0.010986328125,
+        0.010986328057677354
+    ],
+    "zoom": 14,
+    "glyphs": "local://glyphs/{fontstack}/{range}.pbf",
+    "sources": {
+        "lines": {
+            "type": "geojson",
+            "data": {
+                "type": "FeatureCollection",
+                "features": [
+                    {
+                        "type": "Feature",
+                        "properties": {
+                            "name": "Label on line A"
+                        },
+                        "geometry": {
+                            "type": "LineString",
+                            "coordinates": [
+                                [
+                                    0.008411407470703125,
+                                    0.013486328057677355
+                                ],
+                                [
+                                    0.013561248779296875,
+                                    0.013486328057677355
+                                ]
+                            ]
+                        }
+                    },
+                    {
+                        "type": "Feature",
+                        "properties": {
+                            "name": "Label on line B"
+                        },
+                        "geometry": {
+                            "type": "LineString",
+                            "coordinates": [
+                                [
+                                    0.0075531005859375,
+                                    0.010986328057677354
+                                ],
+                                [
+                                    0.0144195556640625,
+                                    0.010986328057677354
+                                ]
+                            ]
+                        }
+                    },
+                    {
+                        "type": "Feature",
+                        "properties": {
+                            "name": "Label on line C"
+                        },
+                        "geometry": {
+                            "type": "LineString",
+                            "coordinates": [
+                                [
+                                    0.0054073333740234375,
+                                    0.008486328057677354
+                                ],
+                                [
+                                    0.016565322875976562,
+                                    0.008486328057677354
+                                ]
+                            ]
+                        }
+                    }
+                ]
+            }
+        }
+    },
+    "layers": [
+        {
+            "id": "background",
+            "type": "background",
+            "paint": {
+                "background-color": "white"
+            }
+        },
+        {
+            "id": "line",
+            "type": "line",
+            "source": "lines",
+            "paint": {
+                "line-color": "#ccc",
+                "line-width": 2
+            }
+        },
+        {
+            "id": "text",
+            "type": "symbol",
+            "source": "lines",
+            "layout": {
+                "symbol-placement": "line",
+                "text-field": [
+                    "get",
+                    "name"
+                ],
+                "text-font": [
+                    "Open Sans Semibold",
+                    "Arial Unicode MS Bold"
+                ],
+                "text-size": [
+                    "interpolate",
+                    [
+                        "linear"
+                    ],
+                    [
+                        "zoom"
+                    ],
+                    10,
+                    8,
+                    18,
+                    24
+                ]
+            }
+        }
+    ]
+}

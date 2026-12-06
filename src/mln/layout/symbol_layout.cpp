@@ -4,6 +4,7 @@
 #include <mln/layout/merge_lines.hpp>
 #include <mln/math/angles.hpp>
 #include <mln/renderer/bucket_parameters.hpp>
+#include <mln/renderer/data_driven_property_evaluator.hpp>
 #include <mln/renderer/layers/render_symbol_layer.hpp>
 #include <mln/renderer/render_static_data.hpp>
 #include <mln/text/get_anchors.hpp>
@@ -139,6 +140,7 @@ SymbolLayout::SymbolLayout(const BucketParameters& parameters,
       pixelRatio(parameters.pixelRatio),
       tileSize(static_cast<uint32_t>(util::tileSize_D * overscaling)),
       tilePixelRatio(static_cast<float>(util::EXTENT) / tileSize),
+      globalState(parameters.globalState),
       layout(createLayout(toSymbolLayerProperties(layers.at(0)).layerImpl().layout, zoom, parameters.globalState)),
       retainFeaturesById(parameters.retainFeaturesById) {
     const SymbolLayer::Impl& leader = toSymbolLayerProperties(layers.at(0)).layerImpl();
@@ -623,9 +625,9 @@ void SymbolLayout::prepareSymbols(const GlyphMap& glyphMap,
         ShapedTextOrientations shapedTextOrientations;
         std::optional<PositionedIcon> shapedIcon;
         std::array<float, 2> textOffset{{0.0f, 0.0f}};
-        const float layoutTextSize = layout->evaluate<TextSize>(zoom + 1, feature, canonicalID);
+        const float layoutTextSize = evaluateSize(textSize, zoom + 1, feature, TextSize::defaultValue());
         const float layoutTextSizeAtBucketZoomLevel = layout->evaluate<TextSize>(zoom, feature, canonicalID);
-        const float layoutIconSize = layout->evaluate<IconSize>(zoom + 1, feature, canonicalID);
+        const float layoutIconSize = evaluateSize(iconSize, zoom + 1, feature, IconSize::defaultValue());
 
         // if feature has text, shape the text
         if (feature.formattedText && layoutTextSize > 0.0f) {
@@ -790,6 +792,16 @@ void SymbolLayout::prepareSymbols(const GlyphMap& glyphMap,
     compareText.clear();
 }
 
+float SymbolLayout::evaluateSize(const style::PropertyValue<float>& value,
+                                 float atZoom,
+                                 const SymbolFeature& feature,
+                                 float defaultValue) const {
+    PropertyEvaluationParameters parameters(atZoom);
+    parameters.globalState = globalState;
+    return value.evaluate(DataDrivenPropertyEvaluator<float>(parameters, defaultValue))
+        .evaluate(feature, atZoom, canonicalID, defaultValue);
+}
+
 void SymbolLayout::addFeature(const std::size_t layoutFeatureIndex,
                               const SymbolFeature& feature,
                               const ShapedTextOrientations& shapedTextOrientations,
@@ -808,7 +820,7 @@ void SymbolLayout::addFeature(const std::size_t layoutFeatureIndex,
     // to use a text-size value that is the same for all zoom levels.
     // This calculates text-size at a high zoom level so that all tiles can
     // use the same value when calculating anchor positions.
-    const float textMaxSize = layout->evaluate<TextSize>(18, feature, canonicalID);
+    const float textMaxSize = evaluateSize(textSize, 18, feature, TextSize::defaultValue());
 
     const float fontScale = layoutTextSize / glyphSize;
     const float textBoxScale = tilePixelRatio * fontScale;

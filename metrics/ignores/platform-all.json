@@ -76,6 +76,7 @@
     "render-tests/fill-pattern/update-feature-state": "https://github.com/mapbox/mapbox-gl-native/issues/15895",
     "render-tests/geojson/inline-linestring-fill": "current behavior is arbitrary",
     "render-tests/icon-text-fit/text-variable-anchor-overlap": "https://github.com/mapbox/mapbox-gl-native/issues/15809",
+    "render-tests/map-mode/tile-avoid-edges": "Parchment fork: line-label anchors are measured with text-size at zoom 18, as in GL JS, which moves this Chicago style's road labels; GL JS has no tile mode to render a reference image in.",
     "render-tests/mixed-zoom/z10-z11": "https://github.com/mapbox/mapbox-gl-native/issues/10397",
     "render-tests/raster-masking/overlapping-zoom": "https://github.com/mapbox/mapbox-gl-native/issues/10195",
     "render-tests/real-world/bangkok": "https://github.com/mapbox/mapbox-gl-native/issues/10412",

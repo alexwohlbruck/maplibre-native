@@ -121,6 +121,13 @@ private:
     // Offset values converted from EMs to PXs.
     std::optional<VariableAnchorOffsetCollection> getTextVariableAnchorOffset(const SymbolFeature&);
 
+    // A size property at any zoom, from its unevaluated value: `layout` holds zoom functions evaluated at the tile's
+    // zoom, where GL JS lays sizes out at zoom + 1 and measures anchors with the size at zoom 18.
+    float evaluateSize(const style::PropertyValue<float>&,
+                       float atZoom,
+                       const SymbolFeature&,
+                       float defaultValue) const;
+
     // Stores the layer so that we can hold on to GeometryTileFeature instances
     // in SymbolFeature, which may reference data from this object.
     const std::unique_ptr<GeometryTileLayer> sourceLayer;
@@ -140,6 +147,7 @@ private:
     bool iconsInText = false;
     std::vector<style::TextWritingModeType> placementModes;
 
+    std::shared_ptr<const GlobalStateMap> globalState;
     style::TextSize::UnevaluatedType textSize;
     style::IconSize::UnevaluatedType iconSize;
     style::TextRadialOffset::UnevaluatedType textRadialOffset;
