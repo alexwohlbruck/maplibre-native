@@ -1,0 +1,138 @@
+{
+  "version": 8,
+  "metadata": {
+    "test": {
+      "width": 512,
+      "height": 384,
+      "centerClampedToGround": true,
+      "description": "A line with an absolute run at 250 m crosses the escarpment above the Dead Sea: on the plateau it lies on the ground, past the cliff it stands hundreds of metres over the valley. The grey line is draped for comparison."
+    }
+  },
+  "center": [
+    35.387,
+    31.548
+  ],
+  "zoom": 14.4,
+  "pitch": 45,
+  "bearing": 0,
+  "sources": {
+    "lines": {
+      "type": "geojson",
+      "data": {
+        "type": "FeatureCollection",
+        "features": [
+          {
+            "type": "Feature",
+            "properties": {
+              "kind": "deck",
+              "elevation": "353600000,315505000,2500,450000,0,2500"
+            },
+            "geometry": {
+              "type": "LineString",
+              "coordinates": [
+                [
+                  35.35,
+                  31.5505
+                ],
+                [
+                  35.412,
+                  31.5505
+                ]
+              ]
+            }
+          },
+          {
+            "type": "Feature",
+            "properties": {
+              "kind": "ground"
+            },
+            "geometry": {
+              "type": "LineString",
+              "coordinates": [
+                [
+                  35.35,
+                  31.546499999999998
+                ],
+                [
+                  35.412,
+                  31.546499999999998
+                ]
+              ]
+            }
+          }
+        ]
+      }
+    },
+    "terrain": {
+      "type": "raster-dem",
+      "tiles": [
+        "local://tiles/terrain/{z}-{x}-{y}.terrain.png"
+      ],
+      "minzoom": 7,
+      "maxzoom": 12,
+      "tileSize": 256
+    }
+  },
+  "layers": [
+    {
+      "id": "background",
+      "type": "background",
+      "paint": {
+        "background-color": "#e8ecdf"
+      }
+    },
+    {
+      "id": "ground",
+      "type": "line",
+      "source": "lines",
+      "filter": [
+        "==",
+        [
+          "get",
+          "kind"
+        ],
+        "ground"
+      ],
+      "layout": {
+        "line-cap": "round"
+      },
+      "paint": {
+        "line-color": "#7a8b99",
+        "line-width": 3
+      }
+    },
+    {
+      "id": "deck",
+      "type": "line",
+      "source": "lines",
+      "layout": {
+        "line-elevation-profile": [
+          "coalesce",
+          [
+            "get",
+            "elevation"
+          ],
+          ""
+        ],
+        "line-cap": "round",
+        "line-join": "round"
+      },
+      "paint": {
+        "line-color": "#d04020",
+        "line-width": 5
+      },
+      "filter": [
+        "==",
+        [
+          "get",
+          "kind"
+        ],
+        "deck"
+      ]
+    }
+  ],
+  "terrain": {
+    "source": "terrain",
+    "exaggeration": 1
+  }
+}
