@@ -46,8 +46,8 @@
           "wait"
         ]
       ],
-      "allowed": 0.001,
-      "nativeAllowedReason": "The image is the web fork's (v6.20.0-transit.1-terrain.7), rendered with its own Map.setShading and the web app's facade wall shader in headless Chromium. Metal and WebGL rasterise the extrusions' edges a pixel apart in places (0.08% of the pixels), as they do with the shading off."
+      "allowed": 0.025,
+      "nativeAllowedReason": "The image is the web fork's (v6.20.0-transit.1-terrain.7), rendered with its own Map.setShading in headless Chromium and the web app's facade wall shader. Metal differs at extrusion edges (0.08% of the pixels). Which buildings are lit comes from the web's facade hash of each building's seed, which turns on the GPU's float rounding near its threshold: SwiftShader (the Android emulator's OpenGL ES) leaves one building's windows dark (1.9%)."
     }
   },
   "center": [

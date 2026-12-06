@@ -22,7 +22,9 @@
         [
           "wait"
         ]
-      ]
+      ],
+      "allowed": 0.001,
+      "nativeAllowedReason": "The image is the web fork's (v6.20.0-transit.1-terrain.7), rendered with its own Map.setShading in headless Chromium. Metal matches it to 0.01% of the pixels; OpenGL ES on the Android emulator rasterises the extrusions' edges a pixel apart in places (0.02%)."
     }
   },
   "center": [
