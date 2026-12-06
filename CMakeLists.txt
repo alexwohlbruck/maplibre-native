@@ -893,6 +893,22 @@ list(APPEND SRC_FILES
     ${PROJECT_SOURCE_DIR}/src/mln/style/layers/custom_layer_impl.hpp
     ${PROJECT_SOURCE_DIR}/src/mln/renderer/layers/render_custom_layer.cpp
     ${PROJECT_SOURCE_DIR}/src/mln/renderer/layers/render_custom_layer.hpp
+    ${PROJECT_SOURCE_DIR}/src/mln/terrain/carving.cpp
+    ${PROJECT_SOURCE_DIR}/src/mln/terrain/carving.hpp
+    ${PROJECT_SOURCE_DIR}/src/mln/terrain/fine_terrain.cpp
+    ${PROJECT_SOURCE_DIR}/src/mln/terrain/fine_terrain.hpp
+    ${PROJECT_SOURCE_DIR}/src/mln/terrain/footprint_carve.cpp
+    ${PROJECT_SOURCE_DIR}/src/mln/terrain/footprint_carve.hpp
+    ${PROJECT_SOURCE_DIR}/src/mln/terrain/ground_fill.cpp
+    ${PROJECT_SOURCE_DIR}/src/mln/terrain/ground_fill.hpp
+    ${PROJECT_SOURCE_DIR}/src/mln/terrain/ground_sampler.cpp
+    ${PROJECT_SOURCE_DIR}/src/mln/terrain/ground_sampler.hpp
+    ${PROJECT_SOURCE_DIR}/src/mln/terrain/heights.cpp
+    ${PROJECT_SOURCE_DIR}/src/mln/terrain/heights.hpp
+    ${PROJECT_SOURCE_DIR}/src/mln/terrain/pad.cpp
+    ${PROJECT_SOURCE_DIR}/src/mln/terrain/pad.hpp
+    ${PROJECT_SOURCE_DIR}/src/mln/terrain/terrain_carver.cpp
+    ${PROJECT_SOURCE_DIR}/src/mln/terrain/terrain_carver.hpp
     ${PROJECT_SOURCE_DIR}/src/mln/text/bidi.hpp
     ${PROJECT_SOURCE_DIR}/src/mln/text/check_max_angle.cpp
     ${PROJECT_SOURCE_DIR}/src/mln/text/check_max_angle.hpp
