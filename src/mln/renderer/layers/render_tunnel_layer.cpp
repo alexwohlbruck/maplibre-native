@@ -109,12 +109,16 @@ void RenderTunnelLayer::layerRemoved(UniqueChangeRequestVec& changes) {
     RenderLayer::layerRemoved(changes);
 }
 
+void RenderTunnelLayer::markLayerRenderable(bool willRender, UniqueChangeRequestVec& changes) {
+    if (!willRender) release();
+    RenderLayer::markLayerRenderable(willRender, changes);
+}
+
 void RenderTunnelLayer::release() {
     if (carver) carver->clear(tunnels::carverOwner);
     removeAllDrawables();
     builtKey.clear();
     built = {};
-    exposed.clear();
     exposedKey.reset();
     stale = true;
 }
@@ -228,12 +232,12 @@ void RenderTunnelLayer::update(gfx::ShaderRegistry& shaders,
     for (const auto& id : parameters.terrain->carvedTiles(tunnels::carvedZoom, carver->getCarvings()->getRevision())) {
         carved.push_back(terrain::tileBounds(id));
     }
-    auto nowExposed = tunnels::exposedFloors(built.floors, carved);
+    const auto exposed = tunnels::exposedFloors(built.floors, carved);
     std::string nowKey;
-    for (const auto& range : nowExposed) nowKey += std::to_string(range.from) + " ";
+    for (const auto& range : exposed) nowKey += std::to_string(range.from) + " ";
     if (nowKey != exposedKey) {
         exposedKey = nowKey;
-        buildExposedFloors(context, nowExposed);
+        buildExposedFloors(context, exposed);
     }
 }
 

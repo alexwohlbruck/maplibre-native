@@ -990,7 +990,8 @@ inside the portal (the sill), carved 0.5 m past the walls and banking up by 4 m,
 ground over the first 6 m of bore (all of it with `cover`) filled to the crown, falling away 4.5 m behind the face. Each
 joined headwall fills the ground behind it (`backfill`). They go to P2's `TerrainCarver` as owner `tunnels`, rank 1,
 with focus, so the fine DEM zooms are served under them. `PaintParameters::terrainCarver` hands the layer the
-renderer's carver; it clears its owner when the layer is removed or the terrain goes.
+renderer's carver; it clears its owner, and its drawables, when the layer is removed, stops being drawn (below zoom
+15, hidden) or the terrain goes, so the ground goes back as it does when the web's layer builds nothing.
 
 **Drawing** (`RenderTunnelLayer`, `is3D()`, Translucent pass). One plain `LayerGroup` with `setClearsStencil(true)`,
 one drawable per step, in draw priority order, each with P0's depth and stencil overrides (so neither backend falls
@@ -1043,7 +1044,8 @@ the layer extent Native's reader needs; the road-bed case checks the beds are no
 `test/fixtures/parchment/tunnels/flat_layers.json`, the web style's 148 line layers with the web's verdict on each,
 through Native's own filters), `TunnelBuild.*` (carving, exaggeration, joined headwalls, exposed floors) and
 `Map.TunnelsFollowTheTerrainAndMuteTheFlatTunnels` (source and layer placement, muting and restoring, gating on
-terrain and objects, a new style). iOS `MLNMapViewTunnelsTests`; Android `MapLibreMapTest.testSetTunnelsForwardsAndReadsBack`.
+terrain and objects, a new style) and `Map.TunnelsCarveTheirCutsFromStreetZoom` (the render tests' cut tile carves
+two footprints at zoom 18 and none at 14). iOS `MLNMapViewTunnelsTests`; Android `MapLibreMapTest.testSetTunnelsForwardsAndReadsBack`.
 Render tests, macOS Metal: `tunnels/{portal, bore-through-mouth}`, on a synthetic fixture written by
 `scripts/parchment/make-tunnel-fixture.mjs` (one handwritten `tunnel_cuts` z14 tile with the web's portal-mesh test
 cut, and a generated terrarium DEM, zooms 12-15 at 512 px with the fine zooms to 18; the files are in

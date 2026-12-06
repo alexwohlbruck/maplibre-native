@@ -48,6 +48,8 @@ public:
                       const Immutable<style::Layer::Impl>&,
                       UniqueChangeRequestVec&) override;
     void layerRemoved(UniqueChangeRequestVec&) override;
+    /// Out of its zoom range or hidden, the layer is not updated: the ground it carved goes back as the web's does
+    void markLayerRenderable(bool willRender, UniqueChangeRequestVec&) override;
 
     /// One draw of the stencil sequence
     struct Step {
@@ -90,7 +92,6 @@ private:
     bool stale = true;
     tunnels::BuiltTunnels built;
     MeshBuffers walls, mouth, lid, floor, bore;
-    std::vector<tunnels::FloorRange> exposed;
     std::optional<std::string> exposedKey;
 };
 

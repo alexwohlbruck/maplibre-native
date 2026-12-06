@@ -898,6 +898,48 @@ std::string lineOpacity(const style::Style& style, const std::string& id) {
 
 } // namespace
 
+// The cut of the tunnels render tests, carved from street zoom only
+TEST(Map, TunnelsCarveTheirCutsFromStreetZoom) {
+    MapTest<> test;
+    const std::string dem = uniformDEMTile(512, 10);
+    const std::string cuts = util::read_file("metrics/integration/tiles/tunnels/14-2620-6332.mvt");
+    test.fileSource->tileResponse = [&](const Resource& resource) {
+        Response response;
+        if (resource.url.ends_with(".png")) {
+            response.data = std::make_shared<std::string>(dem);
+        } else if (resource.url == "http://example.com/cuts/14/2620/6332") {
+            response.data = std::make_shared<std::string>(cuts);
+        } else {
+            response.noContent = true;
+        }
+        return response;
+    };
+    test.map.getStyle().loadJSON(R"STYLE({
+      "version": 8,
+      "sources": {
+        "dem": {"type": "raster-dem", "tiles": ["http://example.com/{z}-{x}-{y}.png"], "encoding": "terrarium",
+                "tileSize": 512, "maxzoom": 15}
+      },
+      "terrain": {"source": "dem"},
+      "layers": [{"id": "background", "type": "background", "paint": {"background-color": "#ffffff"}}]
+    })STYLE");
+    test.map.setTunnels(TunnelOptions{.tunnelCutsURL = "http://example.com/cuts/{z}/{x}/{y}",
+                                      .beforeLayerID = std::nullopt,
+                                      .palette = {},
+                                      .objects = true});
+    const LatLng portal{37.779398571318765, -122.420654296875};
+    auto& carver = test.frontend.getRenderer()->getTerrainCarver();
+
+    test.map.jumpTo(CameraOptions().withCenter(portal).withZoom(18).withPitch(45));
+    test.frontend.render(test.map);
+    test.frontend.render(test.map);
+    EXPECT_EQ(2u, carver.size()) << "its floor, and the ground filled over its bore";
+
+    test.map.jumpTo(CameraOptions().withZoom(14));
+    test.frontend.render(test.map);
+    EXPECT_EQ(0u, carver.size()) << "below street zoom, the ground is as it was";
+}
+
 TEST(Map, TunnelsFollowTheTerrainAndMuteTheFlatTunnels) {
     MapTest<> test;
     const std::string terrain = R"("terrain": {"source": "dem"},)";
