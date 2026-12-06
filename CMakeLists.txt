@@ -513,6 +513,13 @@ list(APPEND SRC_FILES
     ${PROJECT_SOURCE_DIR}/src/mln/annotation/shape_annotation_impl.hpp
     ${PROJECT_SOURCE_DIR}/src/mln/annotation/symbol_annotation_impl.cpp
     ${PROJECT_SOURCE_DIR}/src/mln/annotation/symbol_annotation_impl.hpp
+    ${PROJECT_SOURCE_DIR}/src/mln/decks/deck_cover.hpp
+    ${PROJECT_SOURCE_DIR}/src/mln/decks/deck_tile.cpp
+    ${PROJECT_SOURCE_DIR}/src/mln/decks/deck_tile.hpp
+    ${PROJECT_SOURCE_DIR}/src/mln/decks/mesh_file.cpp
+    ${PROJECT_SOURCE_DIR}/src/mln/decks/mesh_file.hpp
+    ${PROJECT_SOURCE_DIR}/src/mln/decks/tile_pieces.cpp
+    ${PROJECT_SOURCE_DIR}/src/mln/decks/tile_pieces.hpp
     ${PROJECT_SOURCE_DIR}/src/mln/geometry/anchor.hpp
     ${PROJECT_SOURCE_DIR}/src/mln/geometry/debug_font_data.hpp
     ${PROJECT_SOURCE_DIR}/src/mln/geometry/dem_data.cpp
