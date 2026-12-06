@@ -6,6 +6,8 @@
 #include <mln/gfx/backend.hpp>
 #include <mln/gfx/headless_frontend.hpp>
 #include <mln/shading/shading_json.hpp>
+#include <mln/renderer/renderer.hpp>
+#include <mln/style/layer.hpp>
 #include <mln/style/style.hpp>
 
 #include <args.hxx>
@@ -51,6 +53,10 @@ int main(int argc, char* argv[]) {
     args::ValueFlag<uint32_t> heightValue(argumentParser, "pixels", "Image height", {'h', "height"});
     args::ValueFlag<std::string> shadingValue(
         argumentParser, "file", "Shading: a JSON file of the web fork's ShadingOptions", {"shading"});
+    args::ValueFlagList<std::string> isolatedValue(
+        argumentParser, "layer", "A symbol layer that collides only with itself (repeatable)", {"isolated"});
+    args::Flag collisionFlag(argumentParser, "collision", "Draw the collision boxes", {"collision"});
+    args::Flag labelsFlag(argumentParser, "labels", "Print the placed symbols as layer<TAB>name lines", {"labels"});
 
     args::ValueFlag<std::string> mapModeValue(
         argumentParser, "MapMode", "Map mode (e.g. 'static', 'tile', 'continuous')", {'m', "mode"});
@@ -142,6 +148,9 @@ int main(int argc, char* argv[]) {
         }
         map.setShading(shading);
     }
+    if (isolatedValue) {
+        map.setIsolatedCollisionLayers(args::get(isolatedValue));
+    }
     std::vector<double> bounds = args::get(boundsValue);
     if (bounds.size() == 4) {
         LatLngBounds boundingBox = LatLngBounds::hull(LatLng(bounds[0], bounds[1]), LatLng(bounds[2], bounds[3]));
@@ -157,6 +166,9 @@ int main(int argc, char* argv[]) {
                        .withFov(fov));
     }
 
+    if (collisionFlag) {
+        map.setDebug(mln::MapDebugOptions::Collision);
+    }
     if (debug) {
         map.setDebug(debug ? mln::MapDebugOptions::TileBorders | mln::MapDebugOptions::ParseStatus
                            : mln::MapDebugOptions::NoDebug);
@@ -170,6 +182,21 @@ int main(int argc, char* argv[]) {
             std::ofstream out(output, std::ios::binary);
             out << png;
             out.close();
+        }
+        if (labelsFlag) {
+            std::vector<std::string> symbolLayers;
+            for (const auto* layer : map.getStyle().getLayers()) {
+                if (layer->getTypeInfo()->type == std::string_view("symbol")) symbolLayers.push_back(layer->getID());
+            }
+            const auto size = frontend.getSize();
+            const ScreenBox box{{0, 0}, {double(size.width), double(size.height)}};
+            for (const auto& id : symbolLayers) {
+                for (const auto& feature : frontend.getRenderer()->queryRenderedFeatures(box, {{{id}}, {}})) {
+                    const auto name = feature.properties.find("name");
+                    const auto* text = name != feature.properties.end() ? name->second.getString() : nullptr;
+                    std::cout << id << "\t" << (text ? *text : "") << "\n";
+                }
+            }
         }
     } catch (std::exception& e) {
         std::cout << "Error: " << e.what() << std::endl;
