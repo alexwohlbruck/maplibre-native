@@ -3,6 +3,7 @@
 import { TunnelLayer } from '../../../../parchment/web/src/lib/map-tunnels/tunnel-layer'
 import { TerrainCarver } from '../../../../parchment/web/src/lib/map-terrain/terrain-carver'
 import { FineTerrain } from '../../../../parchment/web/src/lib/map-style/fine-terrain'
+import { DECK_PALETTE } from '../../../../parchment/web/src/lib/map-decks/deck-palette'
 import { FINE_TERRAIN_PROTOCOL, FINE_TERRAIN_TILES, TERRAIN_TILES } from '../../../../parchment/web/src/lib/map-style/terrain'
 
 const fineTerrain = new FineTerrain()
@@ -39,10 +40,15 @@ export function operation(map: any, [name, options]: [string, any]) {
   if (tunnels && map.getLayer(tunnels.id)) map.removeLayer(tunnels.id)
   tunnels = null
   if (!options) return true
-  const rgb = (c: number[]) => c.slice(0, 3)
-  const palette = { surface: rgb(options.palette.surface), concrete: rgb(options.palette.concrete), parapet: rgb(options.palette.parapet) }
+  // Each colour unset takes the style's deck palette, then the light one, as the engine does
+  const metadata = map.getStyle()?.metadata ?? {}
+  const styled = { ...DECK_PALETTE.light, ...metadata['parchment:deck-palette'] }
+  const color = (name: string) => (options.palette?.[name] ?? styled[name]).slice(0, 3)
+  const palette = { surface: color('surface'), concrete: color('concrete'), parapet: color('parapet') }
   tunnels = new TunnelLayer({ tiles: options.tunnelCutsURL }, palette as any, { terrain: fineTerrain, carver: carver! })
-  map.addLayer(tunnels as any, options.beforeLayerID && map.getLayer(options.beforeLayerID) ? options.beforeLayerID : undefined)
+  const anchor = metadata['parchment:object-anchor']
+  const before = [options.beforeLayerID, anchor].find(id => id && map.getLayer(id))
+  map.addLayer(tunnels as any, before)
   return true
 }
 

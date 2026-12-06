@@ -1482,6 +1482,7 @@ void NativeMapView::setTunnels(JNIEnv& env,
                                jni::jboolean enabled,
                                const jni::String& tunnelCutsUrl,
                                const jni::String& beforeLayerId,
+                               jni::jint colorsSet,
                                jni::jint surfaceColor,
                                jni::jint concreteColor,
                                jni::jint parapetColor,
@@ -1491,12 +1492,16 @@ void NativeMapView::setTunnels(JNIEnv& env,
         return;
     }
     const auto before = jni::Make<std::string>(env, beforeLayerId);
+    // Bits 0-2 say which of surface, concrete and parapet were given; the rest take the style's deck palette
+    const auto color = [&](int bit, jni::jint argb) {
+        return colorsSet & (1 << bit) ? std::optional(colorFromArgb(argb)) : std::nullopt;
+    };
     map->setTunnels(mln::TunnelOptions{
         .tunnelCutsURL = jni::Make<std::string>(env, tunnelCutsUrl),
         .beforeLayerID = before.empty() ? std::nullopt : std::optional<std::string>(before),
-        .palette = {.surface = colorFromArgb(surfaceColor),
-                    .concrete = colorFromArgb(concreteColor),
-                    .parapet = colorFromArgb(parapetColor)},
+        .palette = {.surface = color(0, surfaceColor),
+                    .concrete = color(1, concreteColor),
+                    .parapet = color(2, parapetColor)},
         .objects = objectsDrawn != 0,
     });
 }

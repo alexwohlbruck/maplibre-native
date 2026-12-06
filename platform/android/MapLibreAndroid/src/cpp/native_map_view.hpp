@@ -388,6 +388,7 @@ public:
                     jni::jboolean enabled,
                     const jni::String& tunnelCutsUrl,
                     const jni::String& beforeLayerId,
+                    jni::jint colorsSet,
                     jni::jint surfaceColor,
                     jni::jint concreteColor,
                     jni::jint parapetColor,

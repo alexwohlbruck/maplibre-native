@@ -8,12 +8,14 @@
 #include <mln/style/rapidjson_conversion.hpp>
 #include <mln/style/sources/vector_source.hpp>
 #include <mln/style/style.hpp>
+#include <mln/style/style_impl.hpp>
 #include <mln/tunnels/cut_tile.hpp>
 #include <mln/tunnels/flat_tunnels.hpp>
 #include <mln/util/logging.hpp>
 #include <mln/util/rapidjson.hpp>
 #include <mln/util/tileset.hpp>
 
+#include <algorithm>
 #include <utility>
 
 namespace mln {
@@ -23,12 +25,17 @@ namespace {
 
 constexpr const char* opacityProperty = "line-opacity";
 
-Rgb rgb(const Color& color) {
-    return {color.r, color.g, color.b};
+/// The colour set, or the style's deck material of the same name
+Rgb colorOf(const std::optional<Color>& color, const DeckPalette& style, std::string_view material) {
+    if (color) return {color->r, color->g, color->b};
+    const auto& rgb = style.colors[std::ranges::find(deckMaterials, material) - deckMaterials.begin()];
+    return {rgb[0], rgb[1], rgb[2]};
 }
 
-TunnelColors colorsOf(const TunnelPalette& palette) {
-    return {.surface = rgb(palette.surface), .concrete = rgb(palette.concrete), .parapet = rgb(palette.parapet)};
+TunnelColors colorsOf(const TunnelPalette& palette, const DeckPalette& style) {
+    return {.surface = colorOf(palette.surface, style, "surface"),
+            .concrete = colorOf(palette.concrete, style, "concrete"),
+            .parapet = colorOf(palette.parapet, style, "parapet")};
 }
 
 void setOpacity(style::Layer& layer, const std::optional<Value>& opacity) {
@@ -67,6 +74,8 @@ void TunnelController::apply(style::Style& style) {
     } done{applying};
     const bool active = options && options->objects && !options->tunnelCutsURL.empty() && style.getTerrain();
     auto* layer = style.getLayer(layerID);
+    const auto styled = style.impl->getDeckPalette().value_or(DeckPalette::light());
+    const auto colors = options ? colorsOf(options->palette, styled) : TunnelColors{};
     if (active && sourceURL && *sourceURL != options->tunnelCutsURL) {
         if (layer) style.removeLayer(layerID);
         style.removeSource(sourceID);
@@ -83,11 +92,12 @@ void TunnelController::apply(style::Style& style) {
             auto tunnels = std::make_unique<style::TunnelLayer>(layerID, sourceID);
             tunnels->setSourceLayer(cutsSourceLayer);
             tunnels->setMinZoom(minZoom);
-            tunnels->setColors(colorsOf(options->palette));
+            tunnels->setColors(colors);
             const auto& before = options->beforeLayerID;
-            style.addLayer(std::move(tunnels), before && style.getLayer(*before) ? before : std::nullopt);
+            style.addLayer(std::move(tunnels),
+                           before && style.getLayer(*before) ? before : style.impl->getObjectAnchor());
         } else if (layer->getTypeInfo() == style::TunnelLayerImpl::staticTypeInfo()) {
-            static_cast<style::TunnelLayer*>(layer)->setColors(colorsOf(options->palette));
+            static_cast<style::TunnelLayer*>(layer)->setColors(colors);
         }
         mute(style);
     } else {

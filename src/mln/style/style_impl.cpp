@@ -121,6 +121,7 @@ void Style::Impl::parse(const std::string& json_) {
 
     name = parser.name;
     deckPalette = parser.deckPalette;
+    objectAnchor = parser.objectAnchor;
     defaultCamera.center = parser.latLng;
     defaultCamera.centerAltitude = parser.centerAltitude;
     defaultCamera.zoom = parser.zoom;

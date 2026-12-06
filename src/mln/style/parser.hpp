@@ -45,6 +45,8 @@ public:
     std::optional<Terrain> terrain;
     /// The root metadata's `parchment:deck-palette`.
     std::optional<DeckPalette> deckPalette;
+    /// The root metadata's `parchment:object-anchor`.
+    std::optional<std::string> objectAnchor;
 
     // Default values of the root "state" property, keyed by state property
     // name, used by the "global-state" expression.

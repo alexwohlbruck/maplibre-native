@@ -4185,9 +4185,12 @@ static void *windowScreenContext = &windowScreenContext;
   MLNTunnelOptions *tunnels =
       [[MLNTunnelOptions alloc] initWithTunnelCutsURLTemplate:@(options->tunnelCutsURL.c_str())];
   tunnels.beforeLayerIdentifier = options->beforeLayerID ? @(options->beforeLayerID->c_str()) : nil;
-  tunnels.surfaceColor = [UIColor mgl_colorWithColor:options->palette.surface];
-  tunnels.concreteColor = [UIColor mgl_colorWithColor:options->palette.concrete];
-  tunnels.parapetColor = [UIColor mgl_colorWithColor:options->palette.parapet];
+  const auto color = [](const std::optional<mln::Color> &color) {
+    return color ? [UIColor mgl_colorWithColor:*color] : nil;
+  };
+  tunnels.surfaceColor = color(options->palette.surface);
+  tunnels.concreteColor = color(options->palette.concrete);
+  tunnels.parapetColor = color(options->palette.parapet);
   tunnels.objectsDrawn = options->objects;
   return tunnels;
 }
@@ -4202,9 +4205,12 @@ static void *windowScreenContext = &windowScreenContext;
   if (tunnels.beforeLayerIdentifier) {
     options.beforeLayerID = std::string(tunnels.beforeLayerIdentifier.UTF8String);
   }
-  options.palette = {.surface = tunnels.surfaceColor.mgl_color,
-                     .concrete = tunnels.concreteColor.mgl_color,
-                     .parapet = tunnels.parapetColor.mgl_color};
+  const auto color = [](UIColor *color) {
+    return color ? std::optional(color.mgl_color) : std::nullopt;
+  };
+  options.palette = {.surface = color(tunnels.surfaceColor),
+                     .concrete = color(tunnels.concreteColor),
+                     .parapet = color(tunnels.parapetColor)};
   options.objects = tunnels.objectsDrawn;
   self.mbglMap.setTunnels(options);
 }

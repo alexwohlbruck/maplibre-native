@@ -93,6 +93,10 @@ public:
     Terrain* getTerrain() const;
     /// The deck palette the style's root metadata names, if any.
     const std::optional<DeckPalette>& getDeckPalette() const { return deckPalette; }
+    /// The layer the root metadata puts the 3D objects under, while the style has it.
+    std::optional<std::string> getObjectAnchor() const {
+        return objectAnchor && getLayer(*objectAnchor) ? objectAnchor : std::nullopt;
+    }
     /// Set a global state property. A null value resets the property to the
     /// default defined in the style's root "state" property (or null).
     void setGlobalStateProperty(const std::string& property, const Value& value);
@@ -141,6 +145,7 @@ private:
     std::unique_ptr<Light> light;
     std::unique_ptr<Terrain> terrain;
     std::optional<DeckPalette> deckPalette;
+    std::optional<std::string> objectAnchor;
     std::unordered_map<std::string, bool> spritesLoadingStatus;
 
     // Global state for the "global-state" expression. The map itself is

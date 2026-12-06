@@ -48,6 +48,8 @@ void DecksController::syncLayer(style::Style& style, bool active) {
         std::optional<std::string> before;
         if (!options->beforeLayerID.empty() && style.getLayer(options->beforeLayerID)) {
             before = options->beforeLayerID;
+        } else if (const auto anchor = style.impl->getObjectAnchor()) {
+            before = anchor;
         } else {
             const auto layers = style.getLayers();
             const auto symbol = std::ranges::find_if(

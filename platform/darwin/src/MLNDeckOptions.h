@@ -20,7 +20,8 @@ MLN_EXPORT
 /** The source layer listing the decks. The default is `bridge_decks`. */
 @property (nonatomic, copy) NSString *deckSourceLayerIdentifier;
 
-/** The layer the decks are drawn under; the first symbol layer when `nil` or missing. */
+/** The layer the decks are drawn under. `nil` or missing: the layer the style's `parchment:object-anchor`
+ * metadata names, or the first symbol layer without it. */
 @property (nonatomic, copy, nullable) NSString *beforeLayerIdentifier;
 
 /** When `NO`, the decks still mute the flat bridges they cover but draw nothing. The default is

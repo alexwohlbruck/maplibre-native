@@ -52,7 +52,10 @@ public final class DeckOptions {
     return this;
   }
 
-  /** The layer the decks are drawn under; the first symbol layer when null or missing. */
+  /**
+   * The layer the decks are drawn under. Null or missing: the layer the style's {@code parchment:object-anchor}
+   * metadata names, or the first symbol layer without it.
+   */
   @NonNull
   public DeckOptions withBeforeLayerId(@Nullable String beforeLayerId) {
     this.beforeLayerId = beforeLayerId;

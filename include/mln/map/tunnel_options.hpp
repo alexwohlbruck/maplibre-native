@@ -7,14 +7,15 @@
 
 namespace mln {
 
-/// The colours the tunnel portals are drawn in; the defaults are the web's light theme
+/// The colours the tunnel portals are drawn in. Each one unset takes the deck material of the same name from the
+/// style's `parchment:deck-palette` metadata, or the web's light palette without it.
 struct TunnelPalette {
     /// A road's floor
-    Color surface{0.47f, 0.492f, 0.53f, 1.0f};
+    std::optional<Color> surface;
     /// The walls, the headwall and the bore; a path's floor, and a rail's at 80%
-    Color concrete{0.88f, 0.88f, 0.9f, 1.0f};
+    std::optional<Color> concrete;
     /// The tops of the walls and the headwall
-    Color parapet{0.96f, 0.96f, 0.97f, 1.0f};
+    std::optional<Color> parapet;
 
     bool operator==(const TunnelPalette&) const = default;
 };
@@ -24,7 +25,8 @@ struct TunnelPalette {
 struct TunnelOptions {
     /// Barrelman's `tunnel_cuts` tiles, `{z}/{x}/{y}` filled in; read at zoom 14
     std::string tunnelCutsURL;
-    /// The layer the tunnels are drawn under; the top of the style when unset or missing
+    /// The layer the tunnels are drawn under. Unset or missing: the style's `parchment:object-anchor` metadata, or
+    /// the top of the style without it
     std::optional<std::string> beforeLayerID;
     TunnelPalette palette;
     /// Whether the map's 3D objects are drawn: the tunnels are drawn with them, as on the web

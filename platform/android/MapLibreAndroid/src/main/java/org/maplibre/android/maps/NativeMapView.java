@@ -1046,11 +1046,16 @@ final class NativeMapView implements NativeMap {
       return;
     }
     if (tunnels == null) {
-      nativeSetTunnels(false, "", "", 0, 0, 0, false);
+      nativeSetTunnels(false, "", "", 0, 0, 0, 0, false);
       return;
     }
+    Integer surface = tunnels.surfaceColor;
+    Integer concrete = tunnels.concreteColor;
+    Integer parapet = tunnels.parapetColor;
+    int colorsSet = (surface != null ? 1 : 0) | (concrete != null ? 2 : 0) | (parapet != null ? 4 : 0);
     nativeSetTunnels(true, tunnels.tunnelCutsUrl, tunnels.beforeLayerId != null ? tunnels.beforeLayerId : "",
-      tunnels.surfaceColor, tunnels.concreteColor, tunnels.parapetColor, tunnels.objectsDrawn);
+      colorsSet, surface != null ? surface : 0, concrete != null ? concrete : 0, parapet != null ? parapet : 0,
+      tunnels.objectsDrawn);
   }
 
   @Override
@@ -2190,7 +2195,7 @@ final class NativeMapView implements NativeMap {
 
   @Keep
   private native void nativeSetTunnels(boolean enabled, String tunnelCutsUrl, String beforeLayerId,
-                                       int surfaceColor, int concreteColor, int parapetColor,
+                                       int colorsSet, int surfaceColor, int concreteColor, int parapetColor,
                                        boolean objectsDrawn);
 
   @Keep

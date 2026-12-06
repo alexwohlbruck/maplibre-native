@@ -60,6 +60,7 @@
     [self.mapView.tunnels.surfaceColor getRed:&red green:&green blue:&blue alpha:&alpha];
     XCTAssertEqual(red, 1);
     XCTAssertEqual(green, 0);
+    XCTAssertNil(self.mapView.tunnels.concreteColor, @"a color left unset takes the style's");
 
     self.mapView.tunnels = nil;
     XCTAssertNil(self.mapView.tunnels);

@@ -57,6 +57,10 @@ StyleParseResult Parser::parse(const std::string& json) {
         const JSValue& metadata = document["metadata"];
         const auto palette = metadata.FindMember(std::string(decks::paletteMetadataKey));
         if (palette != metadata.MemberEnd()) deckPalette = decks::parsePalette(palette->value);
+        const auto anchor = metadata.FindMember(std::string(decks::objectAnchorMetadataKey));
+        if (anchor != metadata.MemberEnd() && anchor->value.IsString()) {
+            objectAnchor = std::string(anchor->value.GetString(), anchor->value.GetStringLength());
+        }
     }
 
     if (document.HasMember("name")) {

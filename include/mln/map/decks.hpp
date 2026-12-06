@@ -47,7 +47,8 @@ struct DeckOptions {
     std::string detailSourceID;
     /// The source layer listing the decks, and whether each has a baked mesh.
     std::string deckSourceLayer = "bridge_decks";
-    /// The layer the decks are drawn under; the first symbol layer when empty or missing.
+    /// The layer the decks are drawn under. Empty or missing: the style's `parchment:object-anchor` metadata, or the
+    /// first symbol layer without it.
     std::string beforeLayerID;
     /// Off, the decks still decide whether they cover the flat bridges, but draw nothing.
     bool drawn = true;

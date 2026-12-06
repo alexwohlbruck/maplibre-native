@@ -45,6 +45,7 @@
 #include <mln/style/sources/image_source.hpp>
 #include <mln/style/sources/vector_source.hpp>
 #include <mln/style/style_impl.hpp>
+#include <mln/style/layers/tunnel_layer_impl.hpp>
 #include <mln/style/style.hpp>
 #include <mln/terrain/footprint_carve.hpp>
 #include <mln/terrain/terrain_carver.hpp>
@@ -3058,4 +3059,90 @@ TEST(Map, TileDrawsItsMissingTextOnceTheGlyphRangeLoads) {
     };
     EXPECT_EQ(drawn("b"), 1u);
     EXPECT_EQ(drawn("a"), 1u);
+}
+
+namespace {
+
+std::string objectStyle(const std::string& metadata) {
+    return R"STYLE({
+      "version": 8,
+      "metadata": {)STYLE" +
+           metadata + R"STYLE(},
+      "sources": {
+        "dem": {"type": "raster-dem", "tiles": ["http://example.com/{z}-{x}-{y}.png"], "encoding": "terrarium"},
+        "detail": {"type": "vector", "tiles": ["http://example.com/{z}/{x}/{y}.mvt"]}
+      },
+      "terrain": {"source": "dem"},
+      "layers": [
+        {"id": "Road", "type": "line", "source": "detail", "source-layer": "transportation"},
+        {"id": "Road glyph", "type": "symbol", "source": "detail", "source-layer": "transportation"},
+        {"id": "Trees", "type": "fill-extrusion", "source": "detail", "source-layer": "trees"},
+        {"id": "Labels", "type": "symbol", "source": "detail", "source-layer": "place"}
+      ]
+    })STYLE";
+}
+
+std::vector<std::string> styleLayerIDs(style::Style& style) {
+    std::vector<std::string> ids;
+    for (const auto* layer : style.getLayers()) {
+        if (layer->getSourceID() != "org.maplibre.annotations") ids.push_back(layer->getID());
+    }
+    return ids;
+}
+
+} // namespace
+
+TEST(Map, DecksAndTunnelsGoUnderTheObjectAnchor) {
+    MapTest<> test;
+    auto& map = test.map;
+    map.getStyle().loadJSON(objectStyle(R"("parchment:object-anchor": "Labels")"));
+    map.setDecks(DeckOptions{.detailSourceID = "detail"});
+    map.setTunnels(TunnelOptions{.tunnelCutsURL = "http://example.com/cuts/{z}/{x}/{y}"});
+    EXPECT_EQ(
+        (std::vector<std::string>{"Road", "Road glyph", "Trees", "parchment-decks", "parchment-tunnels", "Labels"}),
+        styleLayerIDs(map.getStyle()));
+
+    // An anchor the style lacks, and a style without one: decks under the first symbol layer, tunnels on top
+    for (const auto* metadata : {R"("parchment:object-anchor": "Gone")", R"("other": 1)"}) {
+        map.setDecks(std::nullopt);
+        map.setTunnels(std::nullopt);
+        map.getStyle().loadJSON(objectStyle(metadata));
+        map.setDecks(DeckOptions{.detailSourceID = "detail"});
+        map.setTunnels(TunnelOptions{.tunnelCutsURL = "http://example.com/cuts/{z}/{x}/{y}"});
+        EXPECT_EQ(
+            (std::vector<std::string>{"Road", "parchment-decks", "Road glyph", "Trees", "Labels", "parchment-tunnels"}),
+            styleLayerIDs(map.getStyle()))
+            << metadata;
+    }
+}
+
+TEST(Map, TunnelsTakeTheirColoursFromTheDeckPalette) {
+    MapTest<> test;
+    auto& map = test.map;
+    map.getStyle().loadJSON(objectStyle(R"("parchment:deck-palette": {"surface": [0.1, 0.2, 0.3],)"
+                                        R"("concrete": [0.4, 0.5, 0.6], "parapet": [0.7, 0.8, 0.9]})"));
+    TunnelOptions options{.tunnelCutsURL = "http://example.com/cuts/{z}/{x}/{y}"};
+    map.setTunnels(options);
+    const auto colors = [&] {
+        return static_cast<style::TunnelLayer*>(map.getStyle().getLayer("parchment-tunnels"))->getColors();
+    };
+    const auto near = [](const tunnels::Rgb& rgb, std::array<double, 3> expected) {
+        for (std::size_t i = 0; i < 3; i++) EXPECT_NEAR(expected[i], rgb[i], 1e-6);
+    };
+    near(colors().surface, {0.1, 0.2, 0.3});
+    near(colors().concrete, {0.4, 0.5, 0.6});
+    near(colors().parapet, {0.7, 0.8, 0.9});
+
+    // A colour set overrides the style's
+    options.palette.concrete = Color{1, 0, 0, 1};
+    map.setTunnels(options);
+    near(colors().surface, {0.1, 0.2, 0.3});
+    near(colors().concrete, {1, 0, 0});
+
+    // Without the metadata, the light palette
+    map.setTunnels(std::nullopt);
+    map.getStyle().loadJSON(objectStyle(R"("other": 1)"));
+    map.setTunnels(TunnelOptions{.tunnelCutsURL = "http://example.com/cuts/{z}/{x}/{y}"});
+    near(colors().surface, {0.47, 0.492, 0.53});
+    near(colors().parapet, {0.96, 0.96, 0.97});
 }

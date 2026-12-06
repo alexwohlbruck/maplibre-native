@@ -1061,10 +1061,10 @@ TestOperations parseTestOperations(TestMetadata& metadata) {
                 if (spec.HasMember("objects")) options->objects = spec["objects"].GetBool();
                 if (spec.HasMember("palette")) {
                     const auto& palette = spec["palette"];
-                    const auto color = [&](const char* name, mln::Color& out) {
+                    const auto color = [&](const char* name, std::optional<mln::Color>& out) {
                         if (!palette.HasMember(name)) return;
                         const auto& rgb = palette[name];
-                        out = {rgb[0].GetFloat(), rgb[1].GetFloat(), rgb[2].GetFloat(), 1.0f};
+                        out = mln::Color{rgb[0].GetFloat(), rgb[1].GetFloat(), rgb[2].GetFloat(), 1.0f};
                     };
                     color("surface", options->palette.surface);
                     color("concrete", options->palette.concrete);
