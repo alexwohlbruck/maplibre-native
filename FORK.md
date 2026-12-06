@@ -384,3 +384,7 @@ follows the bearing but not pitch foreshortening.
   0.01% of the pixels.
 - Not ported: `projection/globe/symbol-height-offset-{behind-horizon,tile-retention}`, which need the globe (B7) and,
   for the second, the tile retention above.
+
+## GLSL uniform block check
+
+OpenGL ES won't link a program whose vertex and fragment shaders declare a shared uniform block with different members, and Metal never checks, so a mismatch only shows on Android, as missing symbols. `scripts/parchment/check-glsl-ubo.mjs` compares every block shared by a `.vertex.glsl` and `.fragment.glsl` pair. `build-android.sh` runs it first; run it yourself after editing a shader's uniform block.
