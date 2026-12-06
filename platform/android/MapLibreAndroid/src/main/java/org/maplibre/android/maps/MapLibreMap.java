@@ -576,7 +576,8 @@ public final class MapLibreMap {
    * <p>
    * The map keeps its center, zoom, tilt and bearing: the scale at the center stays the same, and a
    * wider field of view moves the camera closer to the center, so a tilted map shows more of the
-   * distance, as a wide-angle lens does. The change is immediate.
+   * distance, as a wide-angle lens does. The change is immediate, and a running camera animation
+   * carries on to its target.
    * <p>
    * The value is limited to the range from 0.1 to 150 degrees. The default is about 36.87 degrees.
    * {@link CameraPosition#fov} reports the field of view of the camera.
@@ -584,7 +585,6 @@ public final class MapLibreMap {
    * @param degrees the vertical field of view in degrees
    */
   public void setFieldOfView(double degrees) {
-    notifyDeveloperAnimationListeners();
     transform.setFieldOfView(degrees);
   }
 

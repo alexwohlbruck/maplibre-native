@@ -1369,7 +1369,7 @@ jni::jdouble NativeMapView::getCenterAltitude(JNIEnv&) {
 }
 
 void NativeMapView::setFieldOfView(JNIEnv&, jni::jdouble degrees) {
-    map->jumpTo(mln::CameraOptions().withFov(degrees));
+    map->setFieldOfView(degrees);
 }
 
 jni::jdouble NativeMapView::getFieldOfView(JNIEnv&) {

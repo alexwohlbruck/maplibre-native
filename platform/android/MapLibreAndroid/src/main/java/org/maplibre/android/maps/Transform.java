@@ -334,7 +334,8 @@ public class Transform implements MapView.OnCameraDidChangeListener {
 
   @UiThread
   void setFieldOfView(double degrees) {
-    jumpCamera(() -> nativeMap.setFieldOfView(degrees));
+    nativeMap.setFieldOfView(degrees);
+    invalidateCameraPosition();
   }
 
   double getFieldOfView() {
