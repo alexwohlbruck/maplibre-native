@@ -216,6 +216,7 @@ struct VertexStage {
 struct OutlineInstance {
     short2 pos;
     ushort2 decimals_ed;
+    char4 wall_normals;
 };
 
 struct FragmentStage {
@@ -260,7 +261,10 @@ FragmentStage vertex vertexMain(thread const VertexStage vertx [[stage_in]],
     const float2 p2 = float2(outline[instanceID + 1].pos) + unpack_float(float(outline[instanceID + 1].decimals_ed.x / 2)) / 128.0;
     const float2 edgevector = normalize(p2 - p1);
 
-    const float3 normal = float3(-edgevector.y, edgevector.x, 0.0);
+    // A rounded corner's walls carry their normals at both ends, blended so the arc is lit as one curve.
+    const char4 wallNormals = outline[instanceID].wall_normals;
+    const float2 wallNormal = float2(vertx.pos.x == 0.0 ? wallNormals.xy : wallNormals.zw) / 127.0;
+    const float3 normal = any(wallNormals != 0) ? float3(wallNormal, 0.0) : float3(-edgevector.y, edgevector.x, 0.0);
     const float t = float(vertx.pos.y);
     const float z = (t != 0.0) ? height : base;     // TODO: This would come out wrong on GL for negative values, check it...
 
@@ -546,6 +550,7 @@ struct VertexStage {
 struct OutlineInstance {
     short2 pos;
     ushort2 decimals_ed;
+    char4 wall_normals;
 };
 
 struct FragmentStage {
@@ -611,7 +616,10 @@ FragmentStage vertex vertexMain(thread const VertexStage vertx [[stage_in]],
     const float2 p2 = float2(outline[instanceID + 1].pos) + unpack_float(float(outline[instanceID + 1].decimals_ed.x / 2)) / 128.0;
     const float2 edgevector = normalize(p2 - p1);
 
-    const float3 normal = float3(-edgevector.y, edgevector.x, 0.0);
+    // A rounded corner's walls carry their normals at both ends, blended so the arc is lit as one curve.
+    const char4 wallNormals = outline[instanceID].wall_normals;
+    const float2 wallNormal = float2(vertx.pos.x == 0.0 ? wallNormals.xy : wallNormals.zw) / 127.0;
+    const float3 normal = any(wallNormals != 0) ? float3(wallNormal, 0.0) : float3(-edgevector.y, edgevector.x, 0.0);
     const float edgedistance = outline[instanceID + 1 - vertx.pos.x].decimals_ed.y;
     const float t = float(vertx.pos.y);
     const float z = (t != 0.0) ? height : base;     // TODO: This would come out wrong on GL for negative values, check it...

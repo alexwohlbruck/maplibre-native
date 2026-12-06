@@ -1,7 +1,9 @@
 #include <mln/test/util.hpp>
 #include <mln/tile/geometry_tile_data.hpp>
+#include <mln/tile/tile_id.hpp>
 
 #include <algorithm>
+#include <numbers>
 
 using namespace mln;
 
@@ -149,4 +151,40 @@ TEST(GeometryTileData, PolygonPastTheRangeIsClamped) {
     const auto rings = fitToCoordinateRange(wide({{{0, 0}, {40000, 0}, {40000, 10}, {0, 0}}}), FeatureType::Polygon);
     ASSERT_EQ(1u, rings.size());
     EXPECT_EQ((GeometryCoordinates{{0, 0}, {32767, 0}, {32767, 10}, {0, 0}}), rings[0]);
+}
+
+TEST(GeometryTileData, TileUnitsForMeters) {
+    // The z0 tile's centre is on the equator, where its 8192 units span the earth's circumference.
+    EXPECT_NEAR(8192.0 / (2 * std::numbers::pi * 6371008.8), tileUnitsForMeters(1, CanonicalTileID(0, 0, 0)), 1e-12);
+}
+
+TEST(GeometryTileData, RoundPolygonCorners) {
+    const GeometryCollection square{{{0, 0}, {4096, 0}, {4096, 4096}, {0, 4096}, {0, 0}}};
+    const auto rounded = roundPolygonCorners(square, tileUnitsForMeters(1.5, CanonicalTileID(16, 0, 0)));
+    ASSERT_EQ(1u, rounded.size());
+    EXPECT_GT(rounded[0].size(), 5u);
+    EXPECT_EQ(rounded[0].front(), rounded[0].back());
+
+    EXPECT_EQ(square[0], roundPolygonCorners(square, 0)[0]);
+}
+
+TEST(GeometryTileData, RoundPolygonCornersKeepsTileCutsSharp) {
+    // The left edge runs along a cut outside the tile, so both of its corners stay where they are.
+    const GeometryCollection cut{{{-100, 0}, {4096, 0}, {4096, 4096}, {-100, 4096}, {-100, 0}}};
+    const auto rounded = roundPolygonCorners(cut, 500)[0];
+    EXPECT_NE(rounded.end(), std::ranges::find(rounded, GeometryCoordinate{-100, 0}));
+    EXPECT_NE(rounded.end(), std::ranges::find(rounded, GeometryCoordinate{-100, 4096}));
+    EXPECT_EQ(rounded.end(), std::ranges::find(rounded, GeometryCoordinate{4096, 4096}));
+}
+
+TEST(GeometryTileData, RoundedWallNormalsBlendShallowTurns) {
+    // Two walls of equal length turning by 30 degrees share their averaged normal where they meet.
+    const GeometryCoordinates ring{{0, 0}, {1000, 0}, {1866, 500}};
+    const auto normals = roundedWallNormals(ring);
+    ASSERT_EQ(3u, normals.size());
+    EXPECT_FALSE(normals[0]);
+    ASSERT_TRUE(normals[1] && normals[2]);
+    EXPECT_NEAR(normals[1]->end.x, normals[2]->start.x, 1e-9);
+    EXPECT_NEAR(normals[1]->end.y, normals[2]->start.y, 1e-9);
+    EXPECT_NEAR(0.0, normals[1]->start.x, 1e-9);
 }

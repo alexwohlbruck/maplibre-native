@@ -26,6 +26,7 @@ MBGL_DEFINE_ATTRIBUTE(uint16_t, 3, size);
 MBGL_DEFINE_ATTRIBUTE(float, 1, offset);
 MBGL_DEFINE_ATTRIBUTE(float, 2, shift);
 MBGL_DEFINE_ATTRIBUTE(uint16_t, 2, decimals_ed);
+MBGL_DEFINE_ATTRIBUTE(int8_t, 4, wall_normals);
 MBGL_DEFINE_ATTRIBUTE(int16_t, 2, normal2d);
 
 MBGL_DEFINE_ATTRIBUTE(uint32_t, 3, triangle_indices);

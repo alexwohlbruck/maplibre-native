@@ -18,7 +18,9 @@ using FillExtrusionBinders = PaintPropertyBinders<style::FillExtrusionPaintPrope
 using FillExtrusionStaticVertex = gfx::Vertex<TypeList<attributes::pos>>;
 
 #if MLN_USE_FILL_EXTRUSION_INSTANCING
-using FillExtrusionLayoutVertex = gfx::Vertex<TypeList<attributes::pos, attributes::decimals_ed>>;
+// wall_normals holds the normals at the start and end of the wall to the next vertex, or zeros for its own normal.
+using FillExtrusionLayoutVertex =
+    gfx::Vertex<TypeList<attributes::pos, attributes::decimals_ed, attributes::wall_normals>>;
 #else
 using FillExtrusionLayoutVertex = gfx::Vertex<TypeList<attributes::pos, attributes::decimals_ed, attributes::normal2d>>;
 #endif
@@ -50,18 +52,29 @@ public:
     void update(const FeatureStates&, const GeometryTileLayer&, const std::string&, const ImagePositions&) override;
 
 #if MLN_USE_FILL_EXTRUSION_INSTANCING
-    static FillExtrusionLayoutVertex layoutVertex(const Point<double>& p, uint16_t edgeDistance, bool isDiscarded) {
+    static FillExtrusionLayoutVertex layoutVertex(const Point<double>& p,
+                                                  uint16_t edgeDistance,
+                                                  bool isDiscarded,
+                                                  const std::optional<WallNormals>& normals = std::nullopt) {
         auto intPart = Point<double>(std::floor(p.x), std::floor(p.y));
         // Multiply factional part by 2^7 to pack them into integers [0..127]
         auto fracPart = convertPoint<uint8_t>((p - intPart) * 128.0);
+        const auto pack = [](double n) {
+            return static_cast<int8_t>(::round(n * 127.0));
+        };
 
         return FillExtrusionLayoutVertex{
             .a1 = {static_cast<int16_t>(intPart.x), static_cast<int16_t>(intPart.y)},
-            .a2 = { // We pack a bool (`isDiscarded`) indicating whether this instance is discarded
-                static_cast<uint16_t>((fracPart.x * 256 + fracPart.y) * 2 + (isDiscarded ? 1 : 0)),
-                // The edgeDistance attribute is used for wrapping fill_extrusion patterns
-                edgeDistance
-            }};
+            .a2 =
+                {// We pack a bool (`isDiscarded`) indicating whether this instance is discarded
+                 static_cast<uint16_t>((fracPart.x * 256 + fracPart.y) * 2 + (isDiscarded ? 1 : 0)),
+                 // The edgeDistance attribute is used for wrapping fill_extrusion patterns
+                 edgeDistance},
+            .a3 = normals ? std::array<int8_t, 4>{pack(normals->start.x),
+                                                  pack(normals->start.y),
+                                                  pack(normals->end.x),
+                                                  pack(normals->end.y)}
+                          : std::array<int8_t, 4>{0, 0, 0, 0}};
     }
 #else
     static FillExtrusionLayoutVertex layoutVertex(

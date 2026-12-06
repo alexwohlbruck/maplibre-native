@@ -8,8 +8,6 @@
 #include <mln/util/constants.hpp>
 #include <mln/util/math.hpp>
 
-#include <variant>
-
 #ifdef _MSC_VER
 #pragma warning(push)
 #pragma warning(disable : 4244)
@@ -35,15 +33,6 @@ struct nth<1, mln::GeometryCoordinate> {
     static int64_t get(const mln::GeometryCoordinate& t) { return t.y; };
 };
 
-template <>
-struct nth<0, mln::GeometryCoordinateFloat> {
-    static float get(const mln::GeometryCoordinateFloat& t) { return t.x; };
-};
-
-template <>
-struct nth<1, mln::GeometryCoordinateFloat> {
-    static float get(const mln::GeometryCoordinateFloat& t) { return t.y; };
-};
 } // namespace util
 } // namespace mapbox
 
@@ -77,29 +66,28 @@ void FillExtrusionBucket::addFeature(const GeometryTileFeature& feature,
                                      const PatternLayerMap& patternDependencies,
                                      std::size_t index,
                                      const CanonicalTileID& canonical) {
-    double roundedCornerDistance = layout.get<FillExtrusionRoundedCornerDistance>();
+    const float roundedCornerMeters = layout.get<FillExtrusionRoundedCornerDistance>();
+    const double roundedCornerDistance = roundedCornerMeters > 0 ? tileUnitsForMeters(roundedCornerMeters, canonical)
+                                                                 : 0;
 
     const auto vertexOffset = vertices.elements();
 
-    for (auto& polygon : classifyRings(geometry)) {
+    for (auto& rawPolygon : classifyRings(geometry)) {
         // Optimize polygons with many interior rings for earcut tessellation.
-        limitHoles(polygon, 500);
+        limitHoles(rawPolygon, 500);
 
-        std::variant<GeometryCollection, GeometryCollectionFloat> polyVariant = polygon;
-        if (roundedCornerDistance > 0) {
-            polyVariant = roundPolygonCorners(polygon, roundedCornerDistance);
-        }
+        // Rounded corners differ between tiles where a tile cut the polygon, so with rounding each polygon is drawn
+        // only by the tiles it reaches, and without the walls along the cuts.
+        const bool rounded = roundedCornerDistance > 0;
+        if (rawPolygon.empty() || (rounded && isEntirelyOutside(rawPolygon[0]))) continue;
+
+        const GeometryCollection polygon = roundPolygonCorners(rawPolygon, roundedCornerDistance);
 
         std::size_t totalVertices = 0;
-
-        std::visit(
-            [&totalVertices](const auto& poly) {
-                for (const auto& ring : poly) {
-                    totalVertices += ring.size();
-                    if (totalVertices > std::numeric_limits<uint16_t>::max()) throw GeometryTooLongException();
-                }
-            },
-            polyVariant);
+        for (const auto& ring : polygon) {
+            totalVertices += ring.size();
+            if (totalVertices > std::numeric_limits<uint16_t>::max()) throw GeometryTooLongException();
+        }
 
         if (totalVertices == 0) continue;
 
@@ -119,80 +107,84 @@ void FillExtrusionBucket::addFeature(const GeometryTileFeature& feature,
 
         assert(triangleIndex + (5 * (totalVertices - 1) + 1) <= std::numeric_limits<uint16_t>::max());
 
-        const auto processRingPoints =
-            [&](const Point<double>& p1, const std::optional<Point<double>>& p2, std::size_t& edgeDistance) {
+        // p2 is unset for the last vertex of a ring, and for a wall that is not drawn.
+        const auto processRingPoints = [&](const Point<double>& p1,
+                                           const std::optional<Point<double>>& p2,
+                                           const std::optional<WallNormals>& normals,
+                                           std::size_t& edgeDistance) {
 #if MLN_USE_FILL_EXTRUSION_INSTANCING
-                vertices.emplace_back(layoutVertex(p1, edgeDistance, !p2));
-                flatIndices.emplace_back(triangleIndex);
-                triangleIndex++;
+            vertices.emplace_back(layoutVertex(p1, edgeDistance, !p2, normals));
+            flatIndices.emplace_back(triangleIndex);
+            triangleIndex++;
 
-                if (p2) {
-                    const size_t dist = util::dist<uint16_t>(p1, *p2);
-                    if (edgeDistance + dist > static_cast<size_t>(std::numeric_limits<uint16_t>::max())) {
-                        edgeDistance = 0;
-                    }
-
-                    edgeDistance += dist;
+            if (p2) {
+                const size_t dist = util::dist<uint16_t>(p1, *p2);
+                if (edgeDistance + dist > static_cast<size_t>(std::numeric_limits<uint16_t>::max())) {
+                    edgeDistance = 0;
                 }
+
+                edgeDistance += dist;
+            }
 #else
-                vertices.emplace_back(FillExtrusionBucket::layoutVertex(p1, 0, 0, 1, edgeDistance));
-                flatIndices.emplace_back(triangleIndex);
-                triangleIndex++;
+            vertices.emplace_back(FillExtrusionBucket::layoutVertex(p1, 0, 0, 1, edgeDistance));
+            flatIndices.emplace_back(triangleIndex);
+            triangleIndex++;
 
-                if (p2) {
-                    const Point<double> perp = util::unit(util::perp(*p2 - p1));
+            if (p2) {
+                const Point<double> perp = util::unit(util::perp(*p2 - p1));
+                const Point<double> start = normals ? normals->start : perp;
+                const Point<double> end = normals ? normals->end : perp;
 
-                    const size_t dist = util::dist<uint16_t>(p1, *p2);
-                    if (edgeDistance + dist > static_cast<size_t>(std::numeric_limits<uint16_t>::max())) {
-                        edgeDistance = 0;
-                    }
-
-                    vertices.emplace_back(FillExtrusionBucket::layoutVertex(*p2, perp.x, perp.y, 0, edgeDistance));
-                    vertices.emplace_back(FillExtrusionBucket::layoutVertex(*p2, perp.x, perp.y, 1, edgeDistance));
-
-                    edgeDistance += dist;
-
-                    vertices.emplace_back(FillExtrusionBucket::layoutVertex(p1, perp.x, perp.y, 0, edgeDistance));
-                    vertices.emplace_back(FillExtrusionBucket::layoutVertex(p1, perp.x, perp.y, 1, edgeDistance));
-
-                    // ┌──────┐
-                    // │ 0  1 │ Counter-Clockwise winding order.
-                    // │      │ Triangle 1: 0 => 2 => 1
-                    // │ 2  3 │ Triangle 2: 1 => 2 => 3
-                    // └──────┘
-                    triangles.emplace_back(triangleIndex, triangleIndex + 2, triangleIndex + 1);
-                    triangles.emplace_back(triangleIndex + 1, triangleIndex + 2, triangleIndex + 3);
-                    triangleIndex += 4;
-                    triangleSegment.vertexLength += 4;
-                    triangleSegment.indexLength += 6;
+                const size_t dist = util::dist<uint16_t>(p1, *p2);
+                if (edgeDistance + dist > static_cast<size_t>(std::numeric_limits<uint16_t>::max())) {
+                    edgeDistance = 0;
                 }
+
+                vertices.emplace_back(FillExtrusionBucket::layoutVertex(*p2, end.x, end.y, 0, edgeDistance));
+                vertices.emplace_back(FillExtrusionBucket::layoutVertex(*p2, end.x, end.y, 1, edgeDistance));
+
+                edgeDistance += dist;
+
+                vertices.emplace_back(FillExtrusionBucket::layoutVertex(p1, start.x, start.y, 0, edgeDistance));
+                vertices.emplace_back(FillExtrusionBucket::layoutVertex(p1, start.x, start.y, 1, edgeDistance));
+
+                // ┌──────┐
+                // │ 0  1 │ Counter-Clockwise winding order.
+                // │      │ Triangle 1: 0 => 2 => 1
+                // │ 2  3 │ Triangle 2: 1 => 2 => 3
+                // └──────┘
+                triangles.emplace_back(triangleIndex, triangleIndex + 2, triangleIndex + 1);
+                triangles.emplace_back(triangleIndex + 1, triangleIndex + 2, triangleIndex + 3);
+                triangleIndex += 4;
+                triangleSegment.vertexLength += 4;
+                triangleSegment.indexLength += 6;
+            }
 #endif
-            };
+        };
 
-        std::vector<uint32_t> indices;
-        std::visit(
-            [&indices, processRingPoints](const auto& poly) {
-                for (const auto& ring : poly) {
-                    std::size_t nVertices = ring.size();
+        for (const auto& ring : polygon) {
+            const std::size_t nVertices = ring.size();
+            if (nVertices == 0) continue;
 
-                    if (nVertices == 0) continue;
-
-                    std::size_t edgeDistance = 0;
-
-                    for (std::size_t i = 0; i < nVertices; i++) {
-                        const auto p1 = convertPoint<double>(ring[i]);
-
-                        std::optional<Point<double>> p2 = std::nullopt;
-                        if (i < nVertices - 1) {
-                            p2 = convertPoint<double>(ring[i + 1]);
-                        }
-                        processRingPoints(p1, p2, edgeDistance);
+            const bool hasWalls = !rounded || !isEntirelyOutside(ring);
+            const auto wallNormals = rounded && hasWalls ? roundedWallNormals(ring)
+                                                         : std::vector<std::optional<WallNormals>>();
+            std::size_t edgeDistance = 0;
+            for (std::size_t i = 0; i < nVertices; i++) {
+                const auto p1 = convertPoint<double>(ring[i]);
+                std::optional<Point<double>> p2;
+                std::optional<WallNormals> normals;
+                if (i < nVertices - 1 && hasWalls && (!rounded || wallNormals[i + 1])) {
+                    p2 = convertPoint<double>(ring[i + 1]);
+                    if (rounded) {
+                        normals = wallNormals[i + 1];
                     }
                 }
+                processRingPoints(p1, p2, normals, edgeDistance);
+            }
+        }
 
-                indices = mapbox::earcut(poly);
-            },
-            polyVariant);
+        const std::vector<uint32_t> indices = mapbox::earcut(polygon);
 
         std::size_t nIndices = indices.size();
         assert(nIndices % 3 == 0);

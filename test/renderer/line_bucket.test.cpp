@@ -115,3 +115,19 @@ TEST(LineBucket, OffsetDistancesOnlyForDashedOffsetLines) {
     EXPECT_FALSE(makeBucket(PropertyValue<float>(4))->sharedOffsetDistances);
     EXPECT_TRUE(makeBucket(PropertyValue<float>(4), true)->sharedOffsetDistances);
 }
+
+TEST(LineBucket, RoundsPolygonOutlines) {
+    const auto vertexCount = [](float distance, FeatureType type) {
+        LineLayer layer("line", "source");
+        layer.setLineRoundedCornerDistance(distance);
+        auto bucket = makeBucket(layer, 16);
+
+        const GeometryCollection square{{{0, 0}, {4096, 0}, {4096, 4096}, {0, 4096}, {0, 0}}};
+        const StubGeometryTileFeature feature{{}, type, square.clone(), {}};
+        bucket->addFeature(feature, square, {}, PatternLayerMap(), 0, CanonicalTileID(16, 0, 0));
+        return bucket->vertices.elements();
+    };
+
+    EXPECT_GT(vertexCount(1.5f, FeatureType::Polygon), vertexCount(0, FeatureType::Polygon));
+    EXPECT_EQ(vertexCount(1.5f, FeatureType::LineString), vertexCount(0, FeatureType::LineString));
+}

@@ -5,6 +5,7 @@
 
 #include <cstdint>
 #include <memory>
+#include <optional>
 #include <span>
 #include <string>
 #include <vector>
@@ -157,10 +158,26 @@ public:
 GeometryCollection fitToCoordinateRange(const WideGeometryCollection&, FeatureType);
 GeometryCollection fitToCoordinateRange(GeometryCollection&&, FeatureType);
 
-using GeometryCoordinateFloat = Point<float>;
-using GeometryCoordinatesFloat = std::vector<GeometryCoordinateFloat>;
-using GeometryCollectionFloat = std::vector<GeometryCoordinatesFloat>;
+/// Tile units per metre at the centre of a tile, as GL JS's `getTileUnitsForMeters` converts them.
+double tileUnitsForMeters(double meters, const CanonicalTileID&);
 
-GeometryCollectionFloat roundPolygonCorners(GeometryCollection& polygon, double desiredCornerDistance);
+/// Whether an edge lies on a line the tile was cut along, outside the tile, rather than on the feature.
+bool isBoundaryEdge(const GeometryCoordinate&, const GeometryCoordinate&);
+
+/// Whether every point of a ring lies beyond the same edge of the tile.
+bool isEntirelyOutside(const GeometryCoordinates& ring);
+
+/// Rounds each corner of each ring by `distance` tile units, on the integer grid; zero or less leaves it as is.
+/// Corners next to a tile cut stay sharp so neighbouring tiles agree.
+GeometryCollection roundPolygonCorners(const GeometryCollection& polygon, double distance);
+
+struct WallNormals {
+    Point<double> start;
+    Point<double> end;
+};
+
+/// The normals at both ends of each wall of a rounded ring, indexed by the wall's end vertex, blended across
+/// shallow turns so a rounded corner is lit as one curve. Boundary and zero-length walls get none.
+std::vector<std::optional<WallNormals>> roundedWallNormals(const GeometryCoordinates& ring);
 
 } // namespace mln

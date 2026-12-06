@@ -56,7 +56,14 @@ void LineBucket::addFeature(const GeometryTileFeature& feature,
                             const CanonicalTileID& canonical) {
     const auto vertexOffset = vertices.elements();
 
-    for (auto& line : geometryCollection) {
+    const float roundedCornerMeters = layout.get<LineRoundedCornerDistance>();
+    std::optional<GeometryCollection> rounded;
+    if (roundedCornerMeters > 0 && feature.getType() == FeatureType::Polygon) {
+        rounded = roundPolygonCorners(geometryCollection, tileUnitsForMeters(roundedCornerMeters, canonical));
+    }
+    const GeometryCollection& lines = rounded ? *rounded : geometryCollection;
+
+    for (auto& line : lines) {
         addGeometry(line, feature, canonical);
     }
 
