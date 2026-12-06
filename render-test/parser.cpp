@@ -24,6 +24,8 @@
 #include <mln/style/light.hpp>
 #include <mln/style/source.hpp>
 #include <mln/style/terrain.hpp>
+#include <mln/terrain/footprint_carve.hpp>
+#include <mln/terrain/terrain_carver.hpp>
 #include <mln/style/style.hpp>
 #include <mln/util/compression.hpp>
 #include <mln/util/io.hpp>
@@ -33,6 +35,9 @@
 #include <mln/util/run_loop.hpp>
 #include <mln/util/string.hpp>
 #include <mln/util/timer.hpp>
+
+#include <cmath>
+#include <numbers>
 
 #include <rapidjson/prettywriter.h>
 #include <rapidjson/stringbuffer.h>
@@ -664,6 +669,7 @@ const std::string setNearFarZOp("setNearFarZ");
 const std::string setLayerMutedOp("setLayerMuted");
 const std::string setSymbolClipOp("setSymbolClip");
 const std::string setIsolatedCollisionLayersOp("setIsolatedCollisionLayers");
+const std::string setTerrainCarvingOp("setTerrainCarving");
 const std::string setCenterAltitudeOp("setCenterElevation");
 const std::string setCenterClampedToGroundOp("setCenterClampedToGround");
 const std::string setTerrainOp("setTerrain");
@@ -964,6 +970,51 @@ TestOperations parseTestOperations(TestMetadata& metadata) {
             }
             result.emplace_back([layerIDs, area](TestContext& ctx) {
                 ctx.getMap().setSymbolClip(layerIDs, area);
+                return true;
+            });
+        } else if (operationArray[0].GetString() == setTerrainCarvingOp) {
+            // setTerrainCarving, test only: an owner and {"rank", "focus", "cuts": [...]}, each cut
+            // {"key", "points": [[lng, lat], ...], "floor", "top": [left, right], "inner", "shoulder", "outer", "fill"}
+            // in metres, as the web's footprint(); no cuts clears the owner
+            assert(operationArray.Size() >= 3u);
+            assert(operationArray[1].IsString());
+            assert(operationArray[2].IsObject());
+            const std::string owner = operationArray[1].GetString();
+            const auto& spec = operationArray[2];
+            const auto numbers = [](const auto& array) {
+                std::vector<double> out;
+                for (const auto& value : array.GetArray()) out.push_back(value.GetDouble());
+                return out;
+            };
+            const auto sides = [](const auto& array) {
+                return mln::terrain::Sides{array[0].GetDouble(), array[1].GetDouble()};
+            };
+            mln::terrain::TerrainCarver::Carvings cuts;
+            if (spec.HasMember("cuts")) {
+                for (const auto& cut : spec["cuts"].GetArray()) {
+                    std::vector<mln::terrain::Point> points;
+                    for (const auto& p : cut["points"].GetArray()) {
+                        const double lat = p[1].GetDouble() * std::numbers::pi / 180;
+                        points.push_back({(p[0].GetDouble() + 180) / 360,
+                                          (1 - std::log(std::tan(lat) + 1 / std::cos(lat)) / std::numbers::pi) / 2});
+                    }
+                    cuts.emplace_back(cut["key"].GetString(),
+                                      mln::terrain::cutCarving(
+                                          mln::terrain::footprint(std::move(points),
+                                                                  numbers(cut["floor"]),
+                                                                  {numbers(cut["top"][0]), numbers(cut["top"][1])},
+                                                                  sides(cut["inner"]),
+                                                                  sides(cut["shoulder"]),
+                                                                  sides(cut["outer"]),
+                                                                  cut.HasMember("fill") && cut["fill"].GetBool())));
+                }
+            }
+            const mln::terrain::TerrainCarver::Options options{
+                .rank = spec.HasMember("rank") ? spec["rank"].GetInt() : 0,
+                .focus = spec.HasMember("focus") && spec["focus"].GetBool(),
+                .widens = false};
+            result.emplace_back([owner, cuts, options](TestContext& ctx) {
+                ctx.getFrontend().getRenderer()->getTerrainCarver().set(owner, cuts, options);
                 return true;
             });
         } else if (operationArray[0].GetString() == setIsolatedCollisionLayersOp) {

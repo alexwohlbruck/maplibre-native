@@ -1,13 +1,20 @@
 #include <mln/geometry/dem_data.hpp>
 #include <mln/math/clamp.hpp>
+#include <mln/terrain/heights.hpp>
 
 #include <algorithm>
+#include <atomic>
 
 namespace mln {
 
 namespace {
 // Terrarium encodes "no data" as RGB(0, 0, 0), which unpacks to this elevation.
 constexpr int32_t terrariumNoData = -32768;
+
+uint64_t nextContentRevision() {
+    static std::atomic<uint64_t> revision{0};
+    return ++revision;
+}
 } // namespace
 
 DEMData::DEMData(const PremultipliedImage& _image, Tileset::RasterEncoding _encoding)
@@ -17,7 +24,8 @@ DEMData::DEMData(const PremultipliedImage& _image, Tileset::RasterEncoding _enco
       // hillshade prepare pass can derive a 1px ring outside the tile, which needs DEM
       // samples two pixels out. Matches maplibre-gl-js #8302.
       stride(dim + 4),
-      encoding(_encoding) {
+      encoding(_encoding),
+      contentRevision(nextContentRevision()) {
     image = std::make_shared<PremultipliedImage>(Size(static_cast<uint32_t>(stride), static_cast<uint32_t>(stride)));
     if (_image.size.height != _image.size.width) {
         throw std::runtime_error("raster-dem tiles must be square.");
@@ -110,6 +118,20 @@ void DEMData::backfillBorder(const DEMData& borderTileData, int8_t dx, int8_t dy
         for (int32_t x = xMin; x < xMax; x++) {
             dest[idx(x, y)] = source[idx(x + ox, y + oy)];
         }
+    }
+}
+
+void DEMData::set(const int32_t x, const int32_t y, const double meters) {
+    const auto rgb = terrain::packDEM(meters, getUnpackVector());
+    uint8_t* value = image->data.get() + idx(x, y) * 4;
+    value[0] = rgb[0];
+    value[1] = rgb[1];
+    value[2] = rgb[2];
+    contentRevision = nextContentRevision();
+    if (x >= 0 && x < dim && y >= 0 && y < dim) {
+        const int32_t stored = get(x, y);
+        minElevation = std::min(minElevation, stored);
+        maxElevation = std::max(maxElevation, stored);
     }
 }
 

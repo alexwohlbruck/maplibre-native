@@ -2,6 +2,7 @@
 
 #include <mln/renderer/sources/render_tile_source.hpp>
 #include <mln/style/sources/tile_source_impl.hpp>
+#include <mln/terrain/terrain_carver.hpp>
 #include <mln/util/range.hpp>
 
 #include <optional>
@@ -55,6 +56,11 @@ private:
 
     void onTileChanged(Tile&) override;
 
+    /// The zooms tiles are made for: the tileset's, through its fine zooms
+    Range<uint8_t> tileZoomRange() const;
+    /// Hand the tiles a new set of carvings, parsing again those whose ground it changes
+    void updateCarvings(const terrain::CarvingSetPtr&);
+
     void addElevationRange(const CanonicalTileID&, Range<int32_t>);
     /// Forget the ranges of tiles the pyramid no longer holds, in use or in its cache.
     void keepElevationRangesOfHeldTiles();
@@ -70,6 +76,9 @@ private:
     /// ranges rebuilt from those it does. Far more than one view loads, ancestors included, so a
     /// still camera cannot cause a second drop.
     static constexpr std::size_t maxElevationRangeEntries = 8192;
+
+    /// The carvings the tiles were last handed
+    terrain::CarvingSetPtr carvings;
 };
 
 } // namespace mln

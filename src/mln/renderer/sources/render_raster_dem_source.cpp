@@ -47,18 +47,43 @@ void RenderRasterDEMSource::updateInternal(const Tileset& tileset,
                                            const bool needsRendering,
                                            const bool needsRelayout,
                                            const TileParameters& parameters) {
+    updateCarvings(parameters.carvings);
+    Range<uint8_t> zoomRange = tileset.zoomRange;
+    if (tileset.fineMaxZoom) {
+        zoomRange.max = std::max(zoomRange.max, *tileset.fineMaxZoom);
+    }
     tilePyramid.update(layers,
                        needsRendering,
                        needsRelayout,
                        parameters,
                        *baseImpl,
                        resolveTileSize(impl().getTileSize()),
-                       tileset.zoomRange,
+                       zoomRange,
                        tileset.bounds,
                        [&](const OverscaledTileID& tileID, TileObserver* observer_) {
                            return std::make_unique<RasterDEMTile>(tileID, baseImpl->id, parameters, tileset, observer_);
                        });
     algorithm::updateTileMasks(tilePyramid.getRenderedTiles());
+}
+
+Range<uint8_t> RenderRasterDEMSource::tileZoomRange() const {
+    const auto& tileset = *getCachedTileset();
+    return {tileset.zoomRange.min, std::max(tileset.zoomRange.max, tileset.fineMaxZoom.value_or(0))};
+}
+
+void RenderRasterDEMSource::updateCarvings(const terrain::CarvingSetPtr& next) {
+    if (next == carvings) {
+        return;
+    }
+    const auto changed = next ? next->changedSince(carvings.get()) : carvings->changedSince(nullptr);
+    carvings = next;
+    const auto hand = [&](const std::map<OverscaledTileID, std::unique_ptr<Tile>>& tiles) {
+        for (const auto& [id, tile] : tiles) {
+            static_cast<RasterDEMTile&>(*tile).setCarvings(carvings, terrain::tileUnder(id.canonical, changed));
+        }
+    };
+    hand(tilePyramid.getTiles());
+    hand(tilePyramid.getCache().getTiles());
 }
 
 void RenderRasterDEMSource::onTilesetChanged() {
@@ -72,7 +97,7 @@ std::optional<Range<int32_t>> RenderRasterDEMSource::getElevationRange(const Can
         return std::nullopt;
     }
     // Ranges are only ever kept for tiles of the tileset's zoom range.
-    const auto& zoomRange = getCachedTileset()->zoomRange;
+    const auto zoomRange = tileZoomRange();
     for (int z = std::min(id.z, zoomRange.max); std::cmp_greater_equal(z, zoomRange.min); --z) {
         const int dz = id.z - z;
         const auto it = elevationRanges.find(CanonicalTileID(static_cast<uint8_t>(z), id.x >> dz, id.y >> dz));
@@ -94,7 +119,7 @@ std::optional<Range<int32_t>> RenderRasterDEMSource::getNearbyElevationRange(con
         return std::nullopt;
     }
     // Only tiles of a zoom below the tileset's max have loaded descendants.
-    const int maxZoom = getCachedTileset()->zoomRange.max;
+    const int maxZoom = tileZoomRange().max;
     for (int z = std::min<int>(id.z, maxZoom - 1); z >= 0; --z) {
         const int dz = id.z - z;
         const auto it = descendantElevationRanges.find(
@@ -152,6 +177,9 @@ void RenderRasterDEMSource::onTileChanged(Tile& tile) {
         {DEMTileNeighbors::BottomCenter, DEMTileNeighbors::TopCenter},
         {DEMTileNeighbors::BottomLeft, DEMTileNeighbors::TopRight}};
 
+    // A tile parsed again (its carvings changed) has a fresh DEM: its border is the stand-in again, and its
+    // neighbours' borders hold its old edge, so both are copied afresh
+    const bool replaced = demtile.takeReplacedDEM();
     if (tile.isRenderable() && demtile.neighboringTiles != DEMTileNeighbors::Complete) {
         const CanonicalTileID canonical = tile.id.canonical;
         const auto dim = static_cast<uint32_t>(std::pow(2, canonical.z));
@@ -196,7 +224,7 @@ void RenderRasterDEMSource::onTileChanged(Tile& tile) {
                     // instance of the main tile, backfill its corresponding
                     // neighbor as well.
                     const DEMTileNeighbors& borderMask = opposites[mask];
-                    if ((borderTile.neighboringTiles & borderMask) != borderMask) {
+                    if (replaced || (borderTile.neighboringTiles & borderMask) != borderMask) {
                         borderTile.backfillBorder(demtile, borderMask);
                     }
                 }

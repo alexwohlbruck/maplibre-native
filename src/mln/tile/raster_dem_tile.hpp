@@ -4,6 +4,9 @@
 #include <mln/tile/tile_loader.hpp>
 #include <mln/tile/raster_dem_tile_worker.hpp>
 #include <mln/actor/actor.hpp>
+#include <mln/terrain/terrain_carver.hpp>
+
+#include <optional>
 
 namespace mln {
 
@@ -84,6 +87,13 @@ public:
 
     void setMask(TileMask&&) override;
 
+    /// The carvings for the tile's next parse. With `reparse`, the tile is parsed again now from the bytes it keeps,
+    /// with no request: the carvings reach it, or have left it.
+    void setCarvings(terrain::CarvingSetPtr, bool reparse);
+    /// Whether a parse has replaced the tile's DEM since this was last asked, so the borders it shares with its
+    /// neighbours are copied again both ways
+    bool takeReplacedDEM();
+
     void onParsed(std::unique_ptr<HillshadeBucket> result, uint64_t correlationID);
     void onError(std::exception_ptr, uint64_t correlationID);
 
@@ -91,6 +101,8 @@ public:
 
 private:
     void markObsolete();
+    void parse();
+    DEMTileNeighbors initialNeighbors() const;
 
     TileLoader<RasterDEMTile> loader;
 
@@ -106,6 +118,13 @@ private:
     std::shared_ptr<HillshadeBucket> bucket;
 
     bool obsolete = false;
+
+    /// The tile's bytes as they arrived, which a change of carvings parses again
+    std::shared_ptr<const std::string> data;
+    terrain::CarvingSetPtr carvings;
+    /// For a fine tile, past the source's most detailed zoom: the ancestor its data is upsampled from
+    std::optional<CanonicalTileID> fineFrom;
+    bool replacedDEM = false;
 };
 
 } // namespace mln

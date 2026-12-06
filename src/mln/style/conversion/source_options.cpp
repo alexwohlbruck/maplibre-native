@@ -60,7 +60,11 @@ std::optional<SourceOptions> Converter<SourceOptions>::operator()(const Converti
     if (invalid) {
         return std::nullopt;
     }
-    any = any || options.minzoom || options.maxzoom;
+    options.fineMaxzoom = zoomMember(value, "parchment:fine-maxzoom", error, invalid);
+    if (invalid) {
+        return std::nullopt;
+    }
+    any = any || options.minzoom || options.maxzoom || options.fineMaxzoom;
 
     if (!any) {
         return {};

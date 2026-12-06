@@ -20,6 +20,10 @@ namespace gfx {
 class RendererBackend;
 } // namespace gfx
 
+namespace terrain {
+class TerrainCarver;
+} // namespace terrain
+
 struct PlacedSymbolData {
     /// Contents of the label
     std::u16string key;
@@ -111,6 +115,10 @@ public:
     const std::vector<PlacedSymbolData>& getPlacedSymbolsData() const;
 
     // Memory
+    /// What is carved into the terrain's DEM tiles (src/mln/terrain/terrain_carver.hpp). For engine features and
+    /// tests, on the render thread.
+    terrain::TerrainCarver& getTerrainCarver();
+
     void setTileCacheEnabled(bool);
     bool getTileCacheEnabled() const;
     void reduceMemoryUse();

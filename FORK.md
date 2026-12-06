@@ -177,6 +177,7 @@ done (iOS/Android). Done features have a section under [Ported features](#ported
 | Symbols and fading | [Horizon fade for lines, symbols and circles (`parchment:horizon-fade`)](https://github.com/alexwohlbruck/maplibre-gl-js/blob/v6.20.0-transit.1-terrain.7/FORK.md#horizon-fade-for-lines-symbols-and-circles-parchmenthorizon-fade) | done (iOS; see [Symbols and fading](#symbols-and-fading)) |
 | Symbols and fading | [Tile fade-in (`parchment:tile-fade`)](https://github.com/alexwohlbruck/maplibre-gl-js/blob/v6.20.0-transit.1-terrain.7/FORK.md#tile-fade-in-parchmenttile-fade) | done without terrain (iOS); with terrain on, tiles draw whole until the drape cache carries the fade (B4). See [Symbols and fading](#symbols-and-fading) |
 | Symbols and fading | [Terrain haze over the horizon-fade band](https://github.com/alexwohlbruck/maplibre-gl-js/blob/v6.20.0-transit.1-terrain.7/FORK.md#terrain-haze-over-the-horizon-fade-band) | done (iOS; see [Symbols and fading](#symbols-and-fading)) |
+| Terrain and draping | Terrain carving: `TerrainCarver`, carving on parse, fine DEM zooms, `GroundSampler` (web `lib/map-terrain`; decks and tunnels P2) | done (core; owners arrive with P4/P5, no app API; see [Terrain carving](#terrain-carving)) |
 | Terrain and draping | [Drape beneath (`drapeBeneath` map option)](https://github.com/alexwohlbruck/maplibre-gl-js/blob/v6.20.0-transit.1-terrain.7/FORK.md#drape-beneath-drapebeneath-map-option) | not started |
 | Terrain and draping | [Terrain worker (DEM decodes on a dedicated worker)](https://github.com/alexwohlbruck/maplibre-gl-js/blob/v6.20.0-transit.1-terrain.7/FORK.md#terrain-worker-dem-decodes-on-a-dedicated-worker) | not started |
 | Terrain and draping | [Per-frame elevation-range cache](https://github.com/alexwohlbruck/maplibre-gl-js/blob/v6.20.0-transit.1-terrain.7/FORK.md#per-frame-elevation-range-cache) | not started |
@@ -842,6 +843,87 @@ worker; `mesh-index` belongs to the per-mesh path, which is not ported). Golden 
 version 2 one as its test does, and four tiles; `DeckMeshFile.MatchesTheWebDecoderForEveryVersion` and the `DeckTile`
 cases compare every stream, index and surface field within a relative 1e-6. `DeckBucket.*` runs the tile worker on
 vector tiles with and without a `bridge_decks` layer, an unreadable payload, and two tiles sharing bytes.
+
+### Terrain carving
+
+Phase P2 of the decks and tunnels plan (Parchment `docs/native/features/04b-decks-tunnels.md`): the web's
+`lib/map-terrain` (`terrain-carver.ts`, `footprint-carve.ts`, `fill.ts`, `pad.ts`), its fine terrain
+(`lib/map-style/fine-terrain.ts`) and its ground sampler (`lib/map-decks/ground.ts`), in core. `road-beds.ts` waits
+for P5. Nothing in core sets carvings yet: the tunnel layer (P4), road beds and roofed decks (P5), and landmark fills
+and indoor pads (B9) become its owners.
+
+**Carver** (`src/mln/terrain/terrain_carver.hpp`). `RenderOrchestrator` owns one `terrain::TerrainCarver`
+(`Renderer::getTerrainCarver()`, render thread). `set(owner, carvings, {rank, focus, widens})` and `clear(owner)`
+as on the web: owners are kept apart, carved lowest rank first (equal ranks in the order owners first set carvings, as
+the web's `Map` keeps them), and a set with the same keys as the last is no change. Each change publishes an
+immutable `CarvingSet` (`shared_ptr<const>`, entries in carving order, focus areas, a revision) and asks for a frame.
+`CarvingSet::changedSince(previous)` gives the bounds of every carving that came or went, or gained or lost its
+owner's focus. `widens` is accepted for parity: the web uses it to carve over a widened pad instead of reloading,
+and here every change parses the tiles it reaches again anyway, so it changes nothing.
+
+**Carving on parse.**
+- `TileParameters::carvings` hands the set to the terrain's DEM source only (`isDemSource`). A raster-dem source that
+  only draws hillshade or colour relief is never carved, as on the web, where the carver touches the terrain's own
+  tiles; one source drawing both terrain and hillshade shares its tiles, so its hillshade shows the carving.
+- `RasterDEMTile` keeps the bytes it was given and the carvings it was handed. `RasterDEMTileWorker::parse` decodes,
+  then `CarvingSet::carve` runs every carving whose bounds meet the tile on the `DEMData`, border included.
+- `DEMData::set(x, y, metres)` packs the height with GL JS's `packDEMData` (round to the encoding's step), widens the
+  elevation range for a pixel inside the tile, and changes `getContentRevision()`. Content revisions come from one
+  process-wide counter, so a new `DEMData` never shares one with the image it replaced, even at the same address.
+  Carvings read heights through `getElevation` (terrarium no-data reads 0).
+- `RenderRasterDEMSource::updateCarvings`, at the start of each update, hands a new set to every tile in the pyramid
+  and its cache, and those under `changedSince` bounds parse again from their bytes: no request, and a carving
+  that went is gone with it.
+- **Borders.** A parse that replaces a tile's DEM resets its backfill mask (`RasterDEMTile::takeReplacedDEM`), and
+  `onTileChanged` then copies borders both ways for every loaded neighbour, even those whose own mask says they
+  already have this tile's edge. The web's `backfillAround` copies only the arriving tile's edge into its neighbours.
+- **Revisions.** `RenderTerrain`'s DEM textures (`DEMTextureEntry`) and the elevation index's grid copies
+  (`ElevationGridCopy`) key on the content revision as well as the border revision, so the mesh, elevated layers, the
+  camera clamp and `Map::getTerrainElevation` all see the carved ground.
+
+**Differences from the web.** GL JS carves tiles a few at a time on the main thread inside a 16 ms frame budget, and
+tops a tile carved last round with only the new carvings when an owner ranked last adds some; here the DEM worker
+carves the whole set while it parses, and a change always parses the tiles it reaches again (one image decode each).
+The web's frame-loop machinery (`carveTiles`, `recarveAround`, `current`, `round`) has no counterpart.
+
+**Fine DEM zooms.** The raster-dem source option `"parchment:fine-maxzoom"` (`SourceOptions::fineMaxzoom`,
+`Tileset::fineMaxZoom`; read from an inline source and from a TileJSON's overrides) extends the DEM source's tile
+pyramid past `maxzoom`. A fine tile (`RasterDEMTile::fineFrom`) requests its ancestor at `maxzoom`, whose bytes the
+`FileSource` usually holds already, and its worker builds it only where the carving set's focus areas meet it: the ancestor's
+heights decoded, `terrain::upsample`d (bilinear, each pixel at its top-left corner, clamped at the ancestor's edge; the
+web's `upsample`), packed again (`encodeHeights`: the web's `encodeTerrarium`, or `packDEM` for Terrain-RGB), and
+carved. Elsewhere a fine tile parses empty and the mesh falls back to its parent. Its dimension is the ancestor's, so
+borders backfill between fine and source tiles alike. The source's `getMaxZoom()` stays `maxzoom`, so the mesh
+cover's coarsening is unchanged; `getElevationRange` reads the fine zooms too. Differences: no 10 s hold (the web
+holds a fine tile outside every focus area until the cuts in view are known; here it parses empty and parses again
+when a focus reaches it), and no fallback past the `maxzoom` ancestor (the web tries five zooms up for sparse
+sources).
+
+**Ground sampler** (`terrain::GroundSampler`, `ground_sampler.hpp`): the web's `GroundSampler`, uncarved heights at
+one zoom, falling back to parents down to `minZoom`, nullopt while a tile loads, NaN where none has data, an LRU of
+`capacity` tiles that never evicts what was read in this run-loop pass or the last (the web's microtask pass; here the
+roll is a task on the current scheduler). `fileSourceHeights(fileSource, tileset)` loads tiles through `FileSource`
+and decodes them on the background scheduler; a failed load is asked for again. `decodeHeights`/`sampleHeights`
+(`heights.hpp`) are the web's.
+
+**Shapes** (`footprint_carve`, `ground_fill`, `pad`): `footprint`/`carvedAt`/`carveTile`/`tileUnder`,
+`groundFill`/`fillAt`/`fillTile` and `pad`/`paddedAt`/`padSamples`/`padHeight`/`carvePads`, line for line, with
+the web's single-precision scratch buffers. `cutCarving`, `fillCarving` and `padCarving` wrap them as `Carving`s.
+`groundFill` runs in one call where the web steps it a millisecond at a time; the caller picks the thread. The
+landmark coverage it reads (`Coverage`) is built by the caller (`planCoverage` is not ported).
+
+**Tests.** Unit: `FootprintCarve.*`, `GroundFill.*`, `Pad.*` and `TerrainCarver.*` (the vitest suites; the
+carver's frame-loop cases become set and `changedSince` cases, plus encoding, revision and focus cases),
+`CarveGoldens.*` (`test/fixtures/terrain_carving/carve_tile.json`: the web's `carveTile` and `carvePads` run on one
+sample tile, every changed pixel matched within 1 mm), `FineTerrain.*`, `GroundSampler.*`; engine:
+`Map.TerrainCarverRecarves` (heights through `getTerrainElevation`, draped lines bending into the cut, the ground
+back after a move, pixels identical after a clear) and `Map.FineDEMZoomsOnlyWhereCarvingsFocus` (a cut too narrow
+for the source's pixels shows only through focused fine tiles, which never request their own zoom). Render tests,
+macOS Metal: `terrain-carve/{cut, recarve-on-change}` over the Dead Sea DEM, with a test-only operation
+`["setTerrainCarving", owner, {"rank", "focus", "cuts": [{"key", "points": [[lng, lat], ...], "floor", "top",
+"inner", "shoulder", "outer", "fill"}]}]` (no cuts clears the owner). Their `expected.png` are the web fork's
+(`v6.20.0-transit.1-terrain.7`) with the web's own `TerrainCarver` in headless Chromium, from the `cache-style.db`
+fixtures; both allow 0.35% for the far-field draped grid lines, which differ by 0.22% with nothing carved.
 
 ## GLSL uniform block check
 

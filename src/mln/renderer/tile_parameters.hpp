@@ -31,6 +31,10 @@ namespace util {
 class TileElevationProvider;
 } // namespace util
 
+namespace terrain {
+class CarvingSet;
+} // namespace terrain
+
 class TileParameters {
 public:
     const float pixelRatio;
@@ -90,6 +94,8 @@ public:
     bool leaveOutEmptyTiles = false;
     /// With terrain on: util::TileCoverParameters::minZoomReach for the source's covers.
     std::optional<uint8_t> coverMinZoomReach = std::nullopt;
+    /// For the terrain's DEM source: what is carved into its tiles as they are parsed (terrain::TerrainCarver).
+    std::shared_ptr<const terrain::CarvingSet> carvings = nullptr;
 };
 
 } // namespace mln
