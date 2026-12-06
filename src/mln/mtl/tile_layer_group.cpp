@@ -48,6 +48,8 @@ void TileLayerGroup::render(RenderOrchestrator&, PaintParameters& parameters) {
     auto& renderPass = static_cast<RenderPass&>(*parameters.renderPass);
     const auto& renderable = renderPass.getDescriptor().renderable;
 
+    clearStencilIfAsked(parameters);
+
     // `stencilModeFor3D` uses a different stencil mask value each time its called, so if the
     // drawables in this layer use 3D stencil mode, we need to set it up here so that all the
     // drawables end up using the same mode value.
@@ -154,14 +156,16 @@ void TileLayerGroup::render(RenderOrchestrator&, PaintParameters& parameters) {
                 const auto& state = getDepthStencilState(drawable.getEnableDepth(), drawable.getEnableStencil());
                 renderPass.setDepthStencilState(state);
             }
-        }
-
             // A drawable with a stencil override leaves its own reference behind
             if (drawable.getEnableStencil()) {
                 renderPass.setStencilReference(stencilMode3d.ref);
             }
+        }
+
         drawable.draw(parameters);
     });
+
+    clearStencilIfAsked(parameters);
 }
 
 } // namespace mtl

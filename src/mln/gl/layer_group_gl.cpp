@@ -68,6 +68,7 @@ void TileLayerGroupGL::render(RenderOrchestrator&, PaintParameters& parameters) 
     gfx::StencilMode stencilMode3d;
 
     parameters.stencilClippingAvailable = parameters.renderTargetHasStencilBuffer;
+    clearStencilIfAsked(parameters);
 
     if (getDrawableCount() && parameters.stencilClippingAvailable) {
         MLN_TRACE_ZONE(clip masks);
@@ -148,6 +149,7 @@ void TileLayerGroupGL::render(RenderOrchestrator&, PaintParameters& parameters) 
     if (bindUBOs) {
         uniformBuffers.unbind();
     }
+    clearStencilIfAsked(parameters);
 }
 
 LayerGroupGL::LayerGroupGL(int32_t layerIndex_, std::size_t initialCapacity, std::string name_, bool renderToTerrain_)
@@ -183,6 +185,7 @@ void LayerGroupGL::render(RenderOrchestrator&, PaintParameters& parameters) {
     if (!parameters.stencilClippingAvailable) {
         context.setStencilMode(gfx::StencilMode::disabled());
     }
+    clearStencilIfAsked(parameters);
 
     bool bindUBOs = false;
     visitDrawables([&](gfx::Drawable& drawable) {
@@ -215,6 +218,7 @@ void LayerGroupGL::render(RenderOrchestrator&, PaintParameters& parameters) {
     if (bindUBOs) {
         uniformBuffers.unbind();
     }
+    clearStencilIfAsked(parameters);
 }
 
 } // namespace gl

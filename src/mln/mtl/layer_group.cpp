@@ -47,6 +47,8 @@ void LayerGroup::render(RenderOrchestrator&, PaintParameters& parameters) {
     auto& renderPass = static_cast<RenderPass&>(*parameters.renderPass);
     const auto& renderable = renderPass.getDescriptor().renderable;
 
+    clearStencilIfAsked(parameters);
+
     // mtl::Drawable::draw sets no depth-stencil state for 3D drawables - the layer
     // group owns it, so all its 3D drawables share one stencilModeFor3D value (see
     // TileLayerGroup::render, which has always done this). This plain layer group
@@ -104,13 +106,15 @@ void LayerGroup::render(RenderOrchestrator&, PaintParameters& parameters) {
         if (features3d && drawable.getIs3D()) {
             renderPass.setDepthStencilState(
                 getDepthStencilState(drawable.getEnableDepth(), drawable.getEnableStencil()));
-        }
-
             if (drawable.getEnableStencil()) {
                 renderPass.setStencilReference(stencilMode3d.ref);
             }
+        }
+
         drawable.draw(parameters);
     });
+
+    clearStencilIfAsked(parameters);
 }
 
 } // namespace mtl

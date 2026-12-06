@@ -1,6 +1,7 @@
 #include <mln/renderer/layer_group.hpp>
 
 #include <mln/gfx/upload_pass.hpp>
+#include <mln/renderer/paint_parameters.hpp>
 
 #include <algorithm>
 #include <unordered_map>
@@ -13,6 +14,19 @@ LayerGroupBase::LayerGroupBase(int32_t layerIndex_, std::string name_, Type type
       layerIndex(layerIndex_),
       name(std::move(name_)),
       renderToTerrain(renderToTerrain_) {}
+
+void LayerGroupBase::clearStencilIfAsked(PaintParameters& parameters) {
+    if (!clearsStencil || !enabled) {
+        return;
+    }
+    bool draws = false;
+    visitLayerGroupDrawables(*this, [&](const gfx::Drawable& drawable) {
+        draws = draws || (drawable.getEnabled() && drawable.hasRenderPass(parameters.pass));
+    });
+    if (draws) {
+        parameters.clearStencil();
+    }
+}
 
 TileLayerGroup::TileLayerGroup(int32_t layerIndex_,
                                std::size_t initialCapacity,

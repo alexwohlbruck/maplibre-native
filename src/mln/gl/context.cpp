@@ -1029,6 +1029,8 @@ void Context::clearStencilBuffer(const int32_t bits) {
     MLN_TRACE_FUNC();
     MLN_TRACE_FUNC_GL();
 
+    // glClear writes only the stencil bits the write mask lets through
+    stencilMask = 0b11111111;
     MBGL_CHECK_ERROR(glClearStencil(bits));
     MBGL_CHECK_ERROR(glClear(GL_STENCIL_BUFFER_BIT));
 
