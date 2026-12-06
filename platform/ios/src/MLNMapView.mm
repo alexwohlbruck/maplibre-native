@@ -4223,7 +4223,7 @@ static void *windowScreenContext = &windowScreenContext;
 }
 
 - (void)setShading:(nullable MLNShadingOptions *)shading {
-  self.mbglMap.setShading(shading ? std::optional(shading.mlnShadingOptions) : std::nullopt);
+  self.mbglMap.setShading(shading ? std::optional<mln::ShadingOptions>(shading.mlnShadingOptions) : std::nullopt);
 }
 
 - (void)setNearFarZ:(MLNNearFarZ)nearFarZ {

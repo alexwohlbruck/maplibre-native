@@ -20,7 +20,11 @@ struct FacadeOptions {
     /// Multiplies every kind's share of lit buildings.
     float litScale = 0.0f;
 
-    bool operator==(const FacadeOptions&) const = default;
+    bool operator==(const FacadeOptions& other) const {
+        return glass == other.glass && glassMix == other.glassMix && night == other.night &&
+               windowLight == other.windowLight && windowGlow == other.windowGlow && litScale == other.litScale;
+    }
+    bool operator!=(const FacadeOptions& other) const { return !(*this == other); }
 };
 
 /// The map's shading of the extrusions that cast (`fill-extrusion-cast-shadows`): a sun shadow map, a ground occlusion
@@ -80,7 +84,20 @@ struct ShadingOptions {
     float lightBlur = 3.0f;
     float lightHeight = 6.0f;
 
-    bool operator==(const ShadingOptions&) const = default;
+    bool operator==(const ShadingOptions& o) const {
+        return enabled == o.enabled && minZoom == o.minZoom && maxZoom == o.maxZoom && strength == o.strength &&
+               band == o.band && edge == o.edge && edgeWidth == o.edgeWidth && facades == o.facades &&
+               sunShadows == o.sunShadows && groundOcclusion == o.groundOcclusion && visibility == o.visibility &&
+               visibilityPitchRamp == o.visibilityPitchRamp && opacity == o.opacity && sunCeiling == o.sunCeiling &&
+               heightScale == o.heightScale && shadowAlpha == o.shadowAlpha && shadowOffset == o.shadowOffset &&
+               shadowColor == o.shadowColor && sunTint == o.sunTint && skyTint == o.skyTint &&
+               wallRise == o.wallRise && roofLift == o.roofLift && fadeZoom == o.fadeZoom &&
+               topDownOpacity == o.topDownOpacity && topDownPitch == o.topDownPitch &&
+               aoRadiusMin == o.aoRadiusMin && aoRadiusMax == o.aoRadiusMax && aoIntensity == o.aoIntensity &&
+               shadowMapSize == o.shadowMapSize && lightIntensity == o.lightIntensity &&
+               spillColor == o.spillColor && lightBlur == o.lightBlur && lightHeight == o.lightHeight;
+    }
+    bool operator!=(const ShadingOptions& other) const { return !(*this == other); }
 };
 
 } // namespace mln
