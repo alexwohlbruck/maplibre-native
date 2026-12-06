@@ -5,6 +5,9 @@
 #include <mln/style/transition_options.hpp>
 #include <mln/text/collision_index.hpp>
 #include <mln/util/chrono.hpp>
+#include <map>
+#include <memory>
+#include <set>
 #include <string>
 #include <unordered_map>
 #include <unordered_set>
@@ -81,15 +84,19 @@ public:
     using Predicate = std::function<bool(const RefIndexedSubfeature&)>;
     using CollisionGroup = std::pair<uint16_t, std::optional<Predicate>>;
 
-    CollisionGroups(const bool crossSourceCollisions_)
-        : maxGroupID(0),
-          crossSourceCollisions(crossSourceCollisions_) {}
+    /// Each of `isolatedLayers` gets a group of its own, and the shared group then ignores theirs
+    CollisionGroups(bool crossSourceCollisions, std::shared_ptr<const std::set<std::string>> isolatedLayers = {});
 
-    const CollisionGroup& get(const std::string& sourceID);
+    const CollisionGroup& get(const std::string& sourceID, const std::string& layerID = {});
 
 private:
+    CollisionGroup next();
+
     std::map<std::string, CollisionGroup> collisionGroups;
-    uint16_t maxGroupID;
+    std::map<std::string, CollisionGroup> isolatedGroups;
+    std::shared_ptr<const std::set<std::string>> isolatedLayers;
+    CollisionGroup shared;
+    uint16_t maxGroupID = 0;
     bool crossSourceCollisions;
 };
 
@@ -154,6 +161,10 @@ protected:
     friend SymbolBucket;
     virtual void placeSymbolBucket(const BucketPlacementData&, std::set<uint32_t>& seenCrossTileIDs);
     JointPlacement placeSymbol(const SymbolInstance& symbolInstance, const PlacementContext&);
+    /// Records a symbol the symbol clip leaves out as unplaced, before any collision test
+    bool clipSymbol(const SymbolInstance&, const PlacementContext&);
+    std::function<bool(const std::vector<Point<double>>&)> symbolClipTester(const SymbolBucket&,
+                                                                            const RenderTile&) const;
     void placeLayer(const RenderLayer&, std::set<uint32_t>&);
     virtual void commit();
     virtual void newSymbolPlaced(const SymbolInstance&,

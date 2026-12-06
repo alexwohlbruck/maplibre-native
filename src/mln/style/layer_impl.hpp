@@ -85,6 +85,7 @@ public:
     float maxZoom = std::numeric_limits<float>::infinity();
     VisibilityType visibility = VisibilityType::Visible;
     LayerMetadata metadata;
+    bool muted = false;
 
 protected:
     Impl(const Impl&) = default;

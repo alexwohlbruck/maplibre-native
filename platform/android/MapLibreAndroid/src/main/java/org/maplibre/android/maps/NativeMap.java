@@ -308,6 +308,17 @@ interface NativeMap {
   @Nullable
   NearFarZ getNearFarZ();
 
+  void setLayerMuted(@NonNull String layerId, boolean muted);
+
+  boolean isLayerMuted(@NonNull String layerId);
+
+  void setSymbolClip(@NonNull String[] layerIds, @Nullable Geometry area);
+
+  void setIsolatedCollisionLayers(@NonNull String[] layerIds);
+
+  @NonNull
+  String[] getIsolatedCollisionLayers();
+
   void setCenterFromEye(double centerLatitude, double centerLongitude, double centerAltitude,
                         double eyeLatitude, double eyeLongitude, double eyeAltitude);
 

@@ -1,0 +1,270 @@
+{
+    "version": 8,
+    "metadata": {
+        "test": {
+            "width": 384,
+            "height": 256,
+            "centerClampedToGround": true,
+            "allowed": 0.003,
+            "nativeAllowedReason": "Native filters the edges of the draped fill from its drape texture a pixel differently from GL JS (0.23% of pixels differ, all on the fill's outline); the muted fill and extrusion are absent in both.",
+            "description": "Over terrain: two draped fills and two extrusion layers. One of each is muted, so the drape and the 3D pass both leave it out.",
+            "operations": [
+                [
+                    "setLayerMuted",
+                    "fill-muted",
+                    true
+                ],
+                [
+                    "setLayerMuted",
+                    "extrusion-muted",
+                    true
+                ]
+            ]
+        }
+    },
+    "center": [
+        35.384566,
+        31.556437
+    ],
+    "zoom": 16,
+    "bearing": 0,
+    "pitch": 30,
+    "terrain": {
+        "source": "terrain",
+        "exaggeration": 1
+    },
+    "sources": {
+        "terrain": {
+            "type": "raster-dem",
+            "tiles": [
+                "local://tiles/terrain/{z}-{x}-{y}.terrain.png"
+            ],
+            "minzoom": 7,
+            "maxzoom": 12,
+            "tileSize": 256
+        },
+        "fills": {
+            "type": "geojson",
+            "data": {
+                "type": "FeatureCollection",
+                "features": [
+                    {
+                        "type": "Feature",
+                        "properties": {
+                            "kind": "kept"
+                        },
+                        "geometry": {
+                            "type": "Polygon",
+                            "coordinates": [
+                                [
+                                    [
+                                        35.383366,
+                                        31.555597
+                                    ],
+                                    [
+                                        35.384446,
+                                        31.555597
+                                    ],
+                                    [
+                                        35.384446,
+                                        31.557277
+                                    ],
+                                    [
+                                        35.383366,
+                                        31.557277
+                                    ],
+                                    [
+                                        35.383366,
+                                        31.555597
+                                    ]
+                                ]
+                            ]
+                        }
+                    },
+                    {
+                        "type": "Feature",
+                        "properties": {
+                            "kind": "muted"
+                        },
+                        "geometry": {
+                            "type": "Polygon",
+                            "coordinates": [
+                                [
+                                    [
+                                        35.384686,
+                                        31.555597
+                                    ],
+                                    [
+                                        35.385766,
+                                        31.555597
+                                    ],
+                                    [
+                                        35.385766,
+                                        31.557277
+                                    ],
+                                    [
+                                        35.384686,
+                                        31.557277
+                                    ],
+                                    [
+                                        35.384686,
+                                        31.555597
+                                    ]
+                                ]
+                            ]
+                        }
+                    }
+                ]
+            }
+        },
+        "buildings": {
+            "type": "geojson",
+            "data": {
+                "type": "FeatureCollection",
+                "features": [
+                    {
+                        "type": "Feature",
+                        "properties": {
+                            "kind": "kept"
+                        },
+                        "geometry": {
+                            "type": "Polygon",
+                            "coordinates": [
+                                [
+                                    [
+                                        35.383726,
+                                        31.556196999999997
+                                    ],
+                                    [
+                                        35.384085999999996,
+                                        31.556196999999997
+                                    ],
+                                    [
+                                        35.384085999999996,
+                                        31.556677
+                                    ],
+                                    [
+                                        35.383726,
+                                        31.556677
+                                    ],
+                                    [
+                                        35.383726,
+                                        31.556196999999997
+                                    ]
+                                ]
+                            ]
+                        }
+                    },
+                    {
+                        "type": "Feature",
+                        "properties": {
+                            "kind": "muted"
+                        },
+                        "geometry": {
+                            "type": "Polygon",
+                            "coordinates": [
+                                [
+                                    [
+                                        35.385046,
+                                        31.556196999999997
+                                    ],
+                                    [
+                                        35.385405999999996,
+                                        31.556196999999997
+                                    ],
+                                    [
+                                        35.385405999999996,
+                                        31.556677
+                                    ],
+                                    [
+                                        35.385046,
+                                        31.556677
+                                    ],
+                                    [
+                                        35.385046,
+                                        31.556196999999997
+                                    ]
+                                ]
+                            ]
+                        }
+                    }
+                ]
+            }
+        }
+    },
+    "layers": [
+        {
+            "id": "background",
+            "type": "background",
+            "paint": {
+                "background-color": "white"
+            }
+        },
+        {
+            "id": "fill-kept",
+            "type": "fill",
+            "source": "fills",
+            "filter": [
+                "==",
+                [
+                    "get",
+                    "kind"
+                ],
+                "kept"
+            ],
+            "paint": {
+                "fill-color": "#3b6fd6"
+            }
+        },
+        {
+            "id": "fill-muted",
+            "type": "fill",
+            "source": "fills",
+            "filter": [
+                "==",
+                [
+                    "get",
+                    "kind"
+                ],
+                "muted"
+            ],
+            "paint": {
+                "fill-color": "#d63b3b"
+            }
+        },
+        {
+            "id": "extrusion-kept",
+            "type": "fill-extrusion",
+            "source": "buildings",
+            "filter": [
+                "==",
+                [
+                    "get",
+                    "kind"
+                ],
+                "kept"
+            ],
+            "paint": {
+                "fill-extrusion-color": "#f0c419",
+                "fill-extrusion-height": 40
+            }
+        },
+        {
+            "id": "extrusion-muted",
+            "type": "fill-extrusion",
+            "source": "buildings",
+            "filter": [
+                "==",
+                [
+                    "get",
+                    "kind"
+                ],
+                "muted"
+            ],
+            "paint": {
+                "fill-extrusion-color": "#2a9d4b",
+                "fill-extrusion-height": 40
+            }
+        }
+    ]
+}

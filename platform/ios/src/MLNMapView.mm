@@ -4139,6 +4139,35 @@ static void *windowScreenContext = &windowScreenContext;
   return nearFarZ ? MLNNearFarZ{nearFarZ->nearZ, nearFarZ->farZ} : MLNNearFarZ{0, 0};
 }
 
+- (void)setSymbolClipArea:(nullable MLNShape *)area
+      forLayerIdentifiers:(NSArray<NSString *> *)layerIdentifiers {
+  std::vector<std::string> layerIDs;
+  for (NSString *identifier in layerIdentifiers) {
+    layerIDs.emplace_back(identifier.UTF8String);
+  }
+  std::optional<mln::Geometry<double>> geometry;
+  if (area) {
+    geometry = area.geometryObject;
+  }
+  self.mbglMap.setSymbolClip(layerIDs, geometry);
+}
+
+- (NSArray<NSString *> *)isolatedCollisionLayerIdentifiers {
+  NSMutableArray<NSString *> *identifiers = [NSMutableArray array];
+  for (const auto &layerID : self.mbglMap.getIsolatedCollisionLayers()) {
+    [identifiers addObject:@(layerID.c_str())];
+  }
+  return identifiers;
+}
+
+- (void)setIsolatedCollisionLayerIdentifiers:(NSArray<NSString *> *)identifiers {
+  std::vector<std::string> layerIDs;
+  for (NSString *identifier in identifiers) {
+    layerIDs.emplace_back(identifier.UTF8String);
+  }
+  self.mbglMap.setIsolatedCollisionLayers(layerIDs);
+}
+
 - (void)setNearFarZ:(MLNNearFarZ)nearFarZ {
   MLNLogDebug(@"Setting nearFarZ: %f, %f", nearFarZ.nearZ, nearFarZ.farZ);
   if (nearFarZ.nearZ == 0 && nearFarZ.farZ == 0) {

@@ -15,6 +15,7 @@
 #include <mln/storage/response.hpp>
 #include <mln/style/observer.hpp>
 #include <mln/style/style_impl.hpp>
+#include <mln/text/symbol_clip.hpp>
 #include <mln/util/constants.hpp>
 #include <mln/util/exception.hpp>
 #include <mln/util/logging.hpp>
@@ -749,6 +750,35 @@ Color Map::getTerrainHazeColor() const {
 
 float Map::getTerrainHazeRange() const {
     return impl->terrainHazeRange;
+}
+
+void Map::setLayerMuted(const std::string& layerID, bool muted) {
+    if (auto* layer = impl->style->getLayer(layerID)) {
+        layer->setMuted(muted);
+    } else {
+        Log::Error(Event::General, "Cannot mute non-existing layer \"" + layerID + "\".");
+    }
+}
+
+void Map::setSymbolClip(const std::vector<std::string>& layerIDs, const std::optional<Geometry<double>>& area) {
+    if (area && !area->is<Polygon<double>>() && !area->is<MultiPolygon<double>>()) {
+        Log::Warning(Event::General, "Ignoring a symbol clip that is not a Polygon or MultiPolygon");
+        return;
+    }
+    if (!area && !impl->symbolClip) return;
+    impl->symbolClip = area ? std::make_shared<const SymbolClip>(layerIDs, *area) : nullptr;
+    impl->onUpdate();
+}
+
+void Map::setIsolatedCollisionLayers(const std::vector<std::string>& layerIDs) {
+    auto layers = std::make_shared<const std::set<std::string>>(layerIDs.begin(), layerIDs.end());
+    if (*layers == *impl->isolatedCollisionLayers) return;
+    impl->isolatedCollisionLayers = std::move(layers);
+    impl->onUpdate();
+}
+
+std::vector<std::string> Map::getIsolatedCollisionLayers() const {
+    return {impl->isolatedCollisionLayers->begin(), impl->isolatedCollisionLayers->end()};
 }
 
 void Map::anchorCenterOnTerrain() {

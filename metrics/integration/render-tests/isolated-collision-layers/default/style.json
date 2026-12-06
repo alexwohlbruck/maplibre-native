@@ -1,0 +1,218 @@
+{
+    "version": 8,
+    "metadata": {
+        "test": {
+            "width": 256,
+            "height": 256,
+            "description": "The same rows with no isolated layers: the labels, placed first, hide the dots under them."
+        }
+    },
+    "center": [
+        0,
+        0
+    ],
+    "zoom": 18,
+    "bearing": 0,
+    "pitch": 0,
+    "glyphs": "local://glyphs/{fontstack}/{range}.pbf",
+    "sprite": "local://sprites/emerald",
+    "sources": {
+        "dots": {
+            "type": "geojson",
+            "data": {
+                "type": "FeatureCollection",
+                "features": [
+                    {
+                        "type": "Feature",
+                        "properties": {},
+                        "geometry": {
+                            "type": "Point",
+                            "coordinates": [
+                                -0.0003,
+                                0
+                            ]
+                        }
+                    },
+                    {
+                        "type": "Feature",
+                        "properties": {},
+                        "geometry": {
+                            "type": "Point",
+                            "coordinates": [
+                                -0.00023999999999999998,
+                                0
+                            ]
+                        }
+                    },
+                    {
+                        "type": "Feature",
+                        "properties": {},
+                        "geometry": {
+                            "type": "Point",
+                            "coordinates": [
+                                -0.00017999999999999998,
+                                0
+                            ]
+                        }
+                    },
+                    {
+                        "type": "Feature",
+                        "properties": {},
+                        "geometry": {
+                            "type": "Point",
+                            "coordinates": [
+                                -0.00011999999999999999,
+                                0
+                            ]
+                        }
+                    },
+                    {
+                        "type": "Feature",
+                        "properties": {},
+                        "geometry": {
+                            "type": "Point",
+                            "coordinates": [
+                                -5.999999999999997e-05,
+                                0
+                            ]
+                        }
+                    },
+                    {
+                        "type": "Feature",
+                        "properties": {},
+                        "geometry": {
+                            "type": "Point",
+                            "coordinates": [
+                                0.0,
+                                0
+                            ]
+                        }
+                    },
+                    {
+                        "type": "Feature",
+                        "properties": {},
+                        "geometry": {
+                            "type": "Point",
+                            "coordinates": [
+                                5.9999999999999995e-05,
+                                0
+                            ]
+                        }
+                    },
+                    {
+                        "type": "Feature",
+                        "properties": {},
+                        "geometry": {
+                            "type": "Point",
+                            "coordinates": [
+                                0.00012000000000000004,
+                                0
+                            ]
+                        }
+                    },
+                    {
+                        "type": "Feature",
+                        "properties": {},
+                        "geometry": {
+                            "type": "Point",
+                            "coordinates": [
+                                0.00018000000000000004,
+                                0
+                            ]
+                        }
+                    },
+                    {
+                        "type": "Feature",
+                        "properties": {},
+                        "geometry": {
+                            "type": "Point",
+                            "coordinates": [
+                                0.00024000000000000003,
+                                0
+                            ]
+                        }
+                    },
+                    {
+                        "type": "Feature",
+                        "properties": {},
+                        "geometry": {
+                            "type": "Point",
+                            "coordinates": [
+                                0.0003,
+                                0
+                            ]
+                        }
+                    }
+                ]
+            }
+        },
+        "labels": {
+            "type": "geojson",
+            "data": {
+                "type": "FeatureCollection",
+                "features": [
+                    {
+                        "type": "Feature",
+                        "properties": {
+                            "label": "Alpha"
+                        },
+                        "geometry": {
+                            "type": "Point",
+                            "coordinates": [
+                                -0.00015,
+                                0
+                            ]
+                        }
+                    },
+                    {
+                        "type": "Feature",
+                        "properties": {
+                            "label": "Beta"
+                        },
+                        "geometry": {
+                            "type": "Point",
+                            "coordinates": [
+                                0.00015,
+                                0
+                            ]
+                        }
+                    }
+                ]
+            }
+        }
+    },
+    "layers": [
+        {
+            "id": "background",
+            "type": "background",
+            "paint": {
+                "background-color": "white"
+            }
+        },
+        {
+            "id": "dots",
+            "type": "symbol",
+            "source": "dots",
+            "layout": {
+                "icon-image": "dot",
+                "icon-size": 2
+            }
+        },
+        {
+            "id": "labels",
+            "type": "symbol",
+            "source": "labels",
+            "layout": {
+                "text-field": [
+                    "get",
+                    "label"
+                ],
+                "text-font": [
+                    "Open Sans Semibold",
+                    "Arial Unicode MS Bold"
+                ],
+                "text-size": 16
+            }
+        }
+    ]
+}

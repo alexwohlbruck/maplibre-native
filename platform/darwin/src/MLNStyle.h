@@ -267,6 +267,27 @@ MLN_EXPORT
  */
 - (void)removeLayer:(MLNStyleLayer *)layer;
 
+/**
+ Stops drawing the layer with the given identifier, or draws it again, at the
+ cost of a repaint.
+
+ Unlike hiding it with ``MLNStyleLayer/visible``, muting a layer keeps its
+ source loading and its tiles laid out: its features can still be queried, and
+ its symbols are still placed, so they keep taking up collision space. Muting is
+ not part of the style: a layer added again starts unmuted.
+
+ @param muted Whether the layer is muted.
+ @param identifier The identifier of the layer. Nothing happens, apart from an
+    error in the log, if the style has no such layer.
+ */
+- (void)setLayerMuted:(BOOL)muted forLayerWithIdentifier:(NSString *)identifier;
+
+/**
+ Returns whether the layer with the given identifier is muted, or `NO` if the
+ style has no such layer.
+ */
+- (BOOL)isLayerMutedWithIdentifier:(NSString *)identifier;
+
 // MARK: Managing a Style’s Images
 
 /**

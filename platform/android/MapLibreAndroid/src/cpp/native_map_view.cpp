@@ -1404,6 +1404,38 @@ jni::Local<jni::Array<jni::jdouble>> NativeMapView::getNearFarZ(JNIEnv& env) {
     return result;
 }
 
+void NativeMapView::setLayerMuted(JNIEnv& env, const jni::String& layerId, jni::jboolean muted) {
+    map->setLayerMuted(jni::Make<std::string>(env, layerId), muted);
+}
+
+jni::jboolean NativeMapView::isLayerMuted(JNIEnv& env, const jni::String& layerId) {
+    const auto* layer = map->getStyle().getLayer(jni::Make<std::string>(env, layerId));
+    return layer && layer->isMuted();
+}
+
+void NativeMapView::setSymbolClip(JNIEnv& env,
+                                  const jni::Array<jni::String>& layerIds,
+                                  const jni::Object<geojson::Geometry>& area) {
+    std::optional<mln::Geometry<double>> geometry;
+    if (area) {
+        geometry = geojson::Geometry::convert(env, area);
+    }
+    map->setSymbolClip(android::conversion::toVector(env, layerIds), geometry);
+}
+
+void NativeMapView::setIsolatedCollisionLayers(JNIEnv& env, const jni::Array<jni::String>& layerIds) {
+    map->setIsolatedCollisionLayers(android::conversion::toVector(env, layerIds));
+}
+
+jni::Local<jni::Array<jni::String>> NativeMapView::getIsolatedCollisionLayers(JNIEnv& env) {
+    const auto layers = map->getIsolatedCollisionLayers();
+    auto result = jni::Array<jni::String>::New(env, layers.size());
+    for (std::size_t i = 0; i < layers.size(); ++i) {
+        result.Set(env, i, jni::Make<jni::String>(env, layers[i]));
+    }
+    return result;
+}
+
 void NativeMapView::setCenterFromEye(JNIEnv&,
                                      jni::jdouble centerLatitude,
                                      jni::jdouble centerLongitude,
@@ -1697,6 +1729,11 @@ void NativeMapView::registerNative(jni::JNIEnv& env) {
         METHOD(&NativeMapView::setNearFarZ, "nativeSetNearFarZ"),
         METHOD(&NativeMapView::resetNearFarZ, "nativeResetNearFarZ"),
         METHOD(&NativeMapView::getNearFarZ, "nativeGetNearFarZ"),
+        METHOD(&NativeMapView::setLayerMuted, "nativeSetLayerMuted"),
+        METHOD(&NativeMapView::isLayerMuted, "nativeIsLayerMuted"),
+        METHOD(&NativeMapView::setSymbolClip, "nativeSetSymbolClip"),
+        METHOD(&NativeMapView::setIsolatedCollisionLayers, "nativeSetIsolatedCollisionLayers"),
+        METHOD(&NativeMapView::getIsolatedCollisionLayers, "nativeGetIsolatedCollisionLayers"),
         METHOD(&NativeMapView::setCenterFromEye, "nativeSetCenterFromEye"),
         METHOD(&NativeMapView::getTerrainElevation, "nativeGetTerrainElevation"),
         METHOD(&NativeMapView::setTerrainSkirtLength, "nativeSetTerrainSkirtLength"),

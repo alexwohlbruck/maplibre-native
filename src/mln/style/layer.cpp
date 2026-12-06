@@ -96,6 +96,18 @@ void Layer::setVisibility(VisibilityType value) {
     observer->onLayerChanged(*this);
 }
 
+bool Layer::isMuted() const {
+    return baseImpl->muted;
+}
+
+void Layer::setMuted(bool value) {
+    if (value == baseImpl->muted) return;
+    auto impl_ = mutableBaseImpl();
+    impl_->muted = value;
+    baseImpl = std::move(impl_);
+    observer->onLayerChanged(*this);
+}
+
 namespace {
 
 VisibilityType evaluateVisibilityExpression(const expression::Expression& expression,

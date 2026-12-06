@@ -1312,6 +1312,33 @@ of north, the map will automatically snap to exact north.
 @property (nonatomic) MLNNearFarZ nearFarZ;
 
 /**
+ Leaves unplaced every symbol of the given layers whose anchor lies in an area,
+ as a `within` filter would, but at the cost of a new placement instead of
+ reloading the layers' tiles.
+
+ A clipped symbol takes up no collision space and fades out. One clip applies at
+ a time: each call replaces the last. A layer drawing the same symbols as a
+ named layer (the same source and layout) is clipped with it.
+
+ @param area An ``MLNPolygon`` or ``MLNMultiPolygon``, or `nil` to clear the
+    clip. Any other shape is ignored.
+ @param layerIdentifiers The identifiers of the symbol layers to clip.
+ */
+- (void)setSymbolClipArea:(nullable MLNShape *)area
+      forLayerIdentifiers:(NSArray<NSString *> *)layerIdentifiers;
+
+/**
+ The identifiers of the symbol layers that collide only among themselves.
+
+ Their symbols neither hide nor are hidden by any other layer's, and each of
+ these layers declutters only against itself. Layers are looked up by
+ identifier at each placement, so identifiers of layers not added yet are kept.
+ The default value of this property is an empty array: every layer collides
+ with every other.
+ */
+@property (nonatomic, copy) NSArray<NSString *> *isolatedCollisionLayerIdentifiers;
+
+/**
  Resets the map rotation to a northern heading — a `direction` of `0` degrees.
  */
 - (IBAction)resetNorth;

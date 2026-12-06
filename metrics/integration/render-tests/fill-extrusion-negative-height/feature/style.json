@@ -1,0 +1,210 @@
+{
+    "version": 8,
+    "metadata": {
+        "test": {
+            "width": 256,
+            "height": 256,
+            "allowed": 0.001,
+            "nativeAllowedReason": "Metal rasterises the edge between a roof and its wall a pixel differently from WebGL (0.05% of pixels differ, all on that edge).",
+            "description": "Four extrusions: the second has a height of -1 in its data, and the fourth is given -1 through feature state. Neither is drawn; a negative height used to draw below the base.",
+            "operations": [
+                [
+                    "setFeatureState",
+                    {
+                        "source": "blocks",
+                        "id": 4
+                    },
+                    {
+                        "hidden": true
+                    }
+                ]
+            ]
+        }
+    },
+    "center": [
+        0,
+        0
+    ],
+    "zoom": 17,
+    "bearing": 0,
+    "pitch": 50,
+    "sources": {
+        "blocks": {
+            "type": "geojson",
+            "data": {
+                "type": "FeatureCollection",
+                "features": [
+                    {
+                        "type": "Feature",
+                        "properties": {
+                            "h": 30
+                        },
+                        "geometry": {
+                            "type": "Polygon",
+                            "coordinates": [
+                                [
+                                    [
+                                        -0.00045000000000000004,
+                                        -0.0001
+                                    ],
+                                    [
+                                        -0.00030000000000000003,
+                                        -0.0001
+                                    ],
+                                    [
+                                        -0.00030000000000000003,
+                                        0.0001
+                                    ],
+                                    [
+                                        -0.00045000000000000004,
+                                        0.0001
+                                    ],
+                                    [
+                                        -0.00045000000000000004,
+                                        -0.0001
+                                    ]
+                                ]
+                            ]
+                        },
+                        "id": 1
+                    },
+                    {
+                        "type": "Feature",
+                        "properties": {
+                            "h": -1
+                        },
+                        "geometry": {
+                            "type": "Polygon",
+                            "coordinates": [
+                                [
+                                    [
+                                        -0.00020000000000000004,
+                                        -0.0001
+                                    ],
+                                    [
+                                        -5.000000000000005e-05,
+                                        -0.0001
+                                    ],
+                                    [
+                                        -5.000000000000005e-05,
+                                        0.0001
+                                    ],
+                                    [
+                                        -0.00020000000000000004,
+                                        0.0001
+                                    ],
+                                    [
+                                        -0.00020000000000000004,
+                                        -0.0001
+                                    ]
+                                ]
+                            ]
+                        },
+                        "id": 2
+                    },
+                    {
+                        "type": "Feature",
+                        "properties": {
+                            "h": 50
+                        },
+                        "geometry": {
+                            "type": "Polygon",
+                            "coordinates": [
+                                [
+                                    [
+                                        4.999999999999997e-05,
+                                        -0.0001
+                                    ],
+                                    [
+                                        0.00019999999999999996,
+                                        -0.0001
+                                    ],
+                                    [
+                                        0.00019999999999999996,
+                                        0.0001
+                                    ],
+                                    [
+                                        4.999999999999997e-05,
+                                        0.0001
+                                    ],
+                                    [
+                                        4.999999999999997e-05,
+                                        -0.0001
+                                    ]
+                                ]
+                            ]
+                        },
+                        "id": 3
+                    },
+                    {
+                        "type": "Feature",
+                        "properties": {
+                            "h": 40
+                        },
+                        "geometry": {
+                            "type": "Polygon",
+                            "coordinates": [
+                                [
+                                    [
+                                        0.0003,
+                                        -0.0001
+                                    ],
+                                    [
+                                        0.00045,
+                                        -0.0001
+                                    ],
+                                    [
+                                        0.00045,
+                                        0.0001
+                                    ],
+                                    [
+                                        0.0003,
+                                        0.0001
+                                    ],
+                                    [
+                                        0.0003,
+                                        -0.0001
+                                    ]
+                                ]
+                            ]
+                        },
+                        "id": 4
+                    }
+                ]
+            }
+        }
+    },
+    "layers": [
+        {
+            "id": "background",
+            "type": "background",
+            "paint": {
+                "background-color": "white"
+            }
+        },
+        {
+            "id": "blocks",
+            "type": "fill-extrusion",
+            "source": "blocks",
+            "paint": {
+                "fill-extrusion-color": "#4a7bd0",
+                "fill-extrusion-height": [
+                    "case",
+                    [
+                        "boolean",
+                        [
+                            "feature-state",
+                            "hidden"
+                        ],
+                        false
+                    ],
+                    -1,
+                    [
+                        "get",
+                        "h"
+                    ]
+                ]
+            }
+        }
+    ]
+}

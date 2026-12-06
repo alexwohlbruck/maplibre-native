@@ -364,6 +364,16 @@ public:
 
     jni::Local<jni::Array<jni::jdouble>> getNearFarZ(JNIEnv&);
 
+    void setLayerMuted(JNIEnv&, const jni::String&, jni::jboolean);
+
+    jni::jboolean isLayerMuted(JNIEnv&, const jni::String&);
+
+    void setSymbolClip(JNIEnv&, const jni::Array<jni::String>&, const jni::Object<geojson::Geometry>&);
+
+    void setIsolatedCollisionLayers(JNIEnv&, const jni::Array<jni::String>&);
+
+    jni::Local<jni::Array<jni::String>> getIsolatedCollisionLayers(JNIEnv&);
+
     void setCenterFromEye(JNIEnv&, jni::jdouble, jni::jdouble, jni::jdouble, jni::jdouble, jni::jdouble, jni::jdouble);
 
     jni::jdouble getTerrainElevation(JNIEnv&, jni::jdouble, jni::jdouble);

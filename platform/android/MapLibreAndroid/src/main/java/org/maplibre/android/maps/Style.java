@@ -284,6 +284,29 @@ public class Style {
   }
 
   /**
+   * Stops drawing a layer, or draws it again, at the cost of a repaint: its source keeps loading,
+   * its tiles keep their data, its features can still be queried and its symbols are still placed,
+   * so they keep taking collision space. Muting is not part of the style: a layer added again starts
+   * unmuted. Logs an error for a layer that does not exist.
+   *
+   * @param layerId the layer to mute or unmute
+   * @param muted   whether the layer is muted
+   */
+  public void setLayerMuted(@NonNull String layerId, boolean muted) {
+    validateState("setLayerMuted");
+    nativeMap.setLayerMuted(layerId, muted);
+  }
+
+  /**
+   * @param layerId the layer
+   * @return whether the layer is muted, false for a layer that does not exist
+   */
+  public boolean isLayerMuted(@NonNull String layerId) {
+    validateState("isLayerMuted");
+    return nativeMap.isLayerMuted(layerId);
+  }
+
+  /**
    * Removes the layer. Any references to the layer become invalid and should not be used anymore
    *
    * @param layerId the layer to remove

@@ -127,10 +127,17 @@ FragmentStage vertex vertexMain(thread const VertexStage vertx [[stage_in]],
     auto base   = max(unpack_mix_float(vertx.base, drawable.base_t), 0.0);
 #endif
 #if defined(HAS_UNIFORM_u_height)
-    auto height = props.height;
+    const float rawHeight = props.height;
 #else
-    auto height = max(unpack_mix_float(vertx.height, drawable.height_t), 0.0);
+    const float rawHeight = unpack_mix_float(vertx.height, drawable.height_t);
 #endif
+    // A negative height hides the feature: every vertex lands outside clip space
+    if (rawHeight < 0.0) {
+        FragmentStage hidden = {};
+        hidden.position = float4(-2.0, -2.0, -2.0, 1.0);
+        return hidden;
+    }
+    auto height = max(rawHeight, 0.0);
 
     // Raise the whole extrusion by the terrain elevation sampled once at the
     // polygon centroid (so it doesn't shear across a slope), and drop
@@ -282,10 +289,17 @@ FragmentStage vertex vertexMain(thread const VertexStage vertx [[stage_in]],
     auto base   = max(unpack_mix_float(vertx.base, drawable.base_t), 0.0);
 #endif
 #if defined(HAS_UNIFORM_u_height)
-    auto height = props.height;
+    const float rawHeight = props.height;
 #else
-    auto height = max(unpack_mix_float(vertx.height, drawable.height_t), 0.0);
+    const float rawHeight = unpack_mix_float(vertx.height, drawable.height_t);
 #endif
+    // A negative height hides the feature: every vertex lands outside clip space
+    if (rawHeight < 0.0) {
+        FragmentStage hidden = {};
+        hidden.position = float4(-2.0, -2.0, -2.0, 1.0);
+        return hidden;
+    }
+    auto height = max(rawHeight, 0.0);
 
     // Same rigid whole-building lift as the roof shader: elevation at the
     // polygon centroid (from the aliased instance record), so walls and roof
@@ -440,10 +454,17 @@ FragmentStage vertex vertexMain(thread const VertexStage vertx [[stage_in]],
     const auto base   = max(unpack_mix_float(vertx.base, drawable.base_t), 0.0);
 #endif
 #if defined(HAS_UNIFORM_u_height)
-    const auto height = props.height;
+    const float rawHeight = props.height;
 #else
-    const auto height = max(unpack_mix_float(vertx.height, drawable.height_t), 0.0);
+    const float rawHeight = unpack_mix_float(vertx.height, drawable.height_t);
 #endif
+    // A negative height hides the feature: every vertex lands outside clip space
+    if (rawHeight < 0.0) {
+        FragmentStage hidden = {};
+        hidden.position = float4(-2.0, -2.0, -2.0, 1.0);
+        return hidden;
+    }
+    const auto height = max(rawHeight, 0.0);
 
     const float3 normal = float3(0.0, 0.0, 1.0);
     const float t = 1.0;
@@ -667,10 +688,17 @@ FragmentStage vertex vertexMain(thread const VertexStage vertx [[stage_in]],
     const auto base   = max(unpack_mix_float(vertx.base, drawable.base_t), 0.0);
 #endif
 #if defined(HAS_UNIFORM_u_height)
-    const auto height = props.height;
+    const float rawHeight = props.height;
 #else
-    const auto height = max(unpack_mix_float(vertx.height, drawable.height_t), 0.0);
+    const float rawHeight = unpack_mix_float(vertx.height, drawable.height_t);
 #endif
+    // A negative height hides the feature: every vertex lands outside clip space
+    if (rawHeight < 0.0) {
+        FragmentStage hidden = {};
+        hidden.position = float4(-2.0, -2.0, -2.0, 1.0);
+        return hidden;
+    }
+    const auto height = max(rawHeight, 0.0);
 
     const float2 p1 = float2(outline[instanceID + 0].pos) + unpack_float(float(outline[instanceID + 0].decimals_ed.x / 2)) / 128.0;
     const float2 p2 = float2(outline[instanceID + 1].pos) + unpack_float(float(outline[instanceID + 1].decimals_ed.x / 2)) / 128.0;

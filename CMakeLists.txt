@@ -917,6 +917,8 @@ list(APPEND SRC_FILES
     ${PROJECT_SOURCE_DIR}/src/mln/text/placement.hpp
     ${PROJECT_SOURCE_DIR}/src/mln/text/quads.cpp
     ${PROJECT_SOURCE_DIR}/src/mln/text/quads.hpp
+    ${PROJECT_SOURCE_DIR}/src/mln/text/symbol_clip.cpp
+    ${PROJECT_SOURCE_DIR}/src/mln/text/symbol_clip.hpp
     ${PROJECT_SOURCE_DIR}/src/mln/text/shaping.cpp
     ${PROJECT_SOURCE_DIR}/src/mln/text/shaping.hpp
     ${PROJECT_SOURCE_DIR}/src/mln/text/tagged_string.cpp

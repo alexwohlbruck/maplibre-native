@@ -1,0 +1,140 @@
+{
+    "version": 8,
+    "metadata": {
+        "test": {
+            "width": 256,
+            "height": 256,
+            "description": "Two label layers at the same point: the clip leaves the upper one out before collision, so the lower one is placed in its place.",
+            "operations": [
+                [
+                    "setSymbolClip",
+                    [
+                        "upper"
+                    ],
+                    {
+                        "type": "MultiPolygon",
+                        "coordinates": [
+                            [
+                                [
+                                    [
+                                        -0.000175,
+                                        -0.0005
+                                    ],
+                                    [
+                                        0.000175,
+                                        -0.0005
+                                    ],
+                                    [
+                                        0.000175,
+                                        0.0005
+                                    ],
+                                    [
+                                        -0.000175,
+                                        0.0005
+                                    ],
+                                    [
+                                        -0.000175,
+                                        -0.0005
+                                    ]
+                                ]
+                            ]
+                        ]
+                    }
+                ]
+            ]
+        }
+    },
+    "center": [
+        0,
+        0
+    ],
+    "zoom": 17,
+    "bearing": 0,
+    "pitch": 0,
+    "glyphs": "local://glyphs/{fontstack}/{range}.pbf",
+    "sources": {
+        "upper": {
+            "type": "geojson",
+            "data": {
+                "type": "FeatureCollection",
+                "features": [
+                    {
+                        "type": "Feature",
+                        "properties": {
+                            "label": "Upper"
+                        },
+                        "geometry": {
+                            "type": "Point",
+                            "coordinates": [
+                                0,
+                                0
+                            ]
+                        }
+                    }
+                ]
+            }
+        },
+        "lower": {
+            "type": "geojson",
+            "data": {
+                "type": "FeatureCollection",
+                "features": [
+                    {
+                        "type": "Feature",
+                        "properties": {
+                            "label": "Lower"
+                        },
+                        "geometry": {
+                            "type": "Point",
+                            "coordinates": [
+                                0,
+                                0
+                            ]
+                        }
+                    }
+                ]
+            }
+        }
+    },
+    "layers": [
+        {
+            "id": "background",
+            "type": "background",
+            "paint": {
+                "background-color": "white"
+            }
+        },
+        {
+            "id": "lower",
+            "type": "symbol",
+            "source": "lower",
+            "layout": {
+                "text-field": [
+                    "get",
+                    "label"
+                ],
+                "text-font": [
+                    "Open Sans Semibold",
+                    "Arial Unicode MS Bold"
+                ],
+                "text-size": 18
+            }
+        },
+        {
+            "id": "upper",
+            "type": "symbol",
+            "source": "upper",
+            "layout": {
+                "text-field": [
+                    "get",
+                    "label"
+                ],
+                "text-font": [
+                    "Open Sans Semibold",
+                    "Arial Unicode MS Bold"
+                ],
+                "text-size": 18
+            }
+        }
+    ]
+}
