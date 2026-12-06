@@ -7,6 +7,7 @@
 #include <mln/style/image_impl.hpp>
 #include <mln/style/layers/line_layer_properties.hpp>
 #include <mln/gfx/polyline_generator.hpp>
+#include <mln/util/elevation_profile.hpp>
 
 #include <limits>
 #include <optional>
@@ -19,8 +20,9 @@ class RenderLineLayer;
 using LineBinders = PaintPropertyBinders<style::LinePaintProperties::DataDrivenProperties>;
 using LineLayoutVertex =
     gfx::Vertex<TypeList<attributes::pos_normal, attributes::data<uint8_t, 4>, attributes::offset_normal>>;
-// The second per-vertex buffer: `line-offset` evaluated at the vertex's progress along the line.
-using LineExtLayoutVertex = gfx::Vertex<TypeList<attributes::line_offset>>;
+// The second per-vertex buffer: `line-offset` evaluated at the vertex's progress along the line, and where an
+// elevated line's vertex is drawn: `[metres, share of the terrain, direction x, direction y]`.
+using LineExtLayoutVertex = gfx::Vertex<TypeList<attributes::line_offset, attributes::elevation>>;
 // How much longer the `line-offset` line is than the line up to the vertex, per unit of offset.
 using LineOffsetDistanceVertex = gfx::Vertex<TypeList<attributes::offset_distance>>;
 
@@ -104,8 +106,11 @@ public:
 
     SegmentVector segments;
 
-    /// Filled only when a layer's `line-offset` reads `line-progress`; one entry per vertex.
+    /// Filled only when a layer's `line-offset` reads `line-progress` or the bucket is elevated; one entry per vertex.
     std::shared_ptr<gfx::VertexVector<LineExtLayoutVertex>> sharedExtVertices;
+
+    /// Whether the layers draw off the ground with `line-elevation-profile`.
+    bool isElevated() const { return elevated; }
 
     /// Filled only when a layer draws dashes along a `line-offset` line; one entry per vertex.
     std::shared_ptr<gfx::VertexVector<LineOffsetDistanceVertex>> sharedOffsetDistances;
@@ -113,12 +118,16 @@ public:
     std::map<std::string, LineBinders> paintPropertyBinders;
 
 private:
-    void addGeometry(const GeometryCoordinates&, const GeometryTileFeature&, const CanonicalTileID&);
+    void addGeometry(const GeometryCoordinates&,
+                     const GeometryTileFeature&,
+                     const CanonicalTileID&,
+                     const std::vector<util::ElevationRun>& runs);
     void addOffsetDistances(std::size_t startVertex, const std::optional<gfx::PolylineGeneratorDistances>& clips);
     float variableOffsetAt(const GeometryTileFeature&, const CanonicalTileID&, double progress);
 
     const float zoom;
     const uint32_t overscaling;
+    bool elevated = false;
 
     // One layer's `line-progress` offset, baked for every layer that shares the bucket.
     std::optional<style::PropertyExpression<float>> variableOffset;

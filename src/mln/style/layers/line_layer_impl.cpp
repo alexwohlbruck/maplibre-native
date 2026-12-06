@@ -26,5 +26,10 @@ const PropertyExpression<float>* LineLayer::Impl::variableOffset() const {
     return expression::isGlobalPropertyConstant(expression.getExpression(), lineProgress) ? nullptr : &expression;
 }
 
+bool LineLayer::Impl::isElevated() const {
+    const auto& profile = layout.get<LineElevationProfile>();
+    return profile.isExpression() || (profile.isConstant() && !profile.asConstant().empty());
+}
+
 } // namespace style
 } // namespace mln

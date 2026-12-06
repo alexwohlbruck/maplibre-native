@@ -30,6 +30,9 @@ public:
     /// The `line-offset` expression when it reads `line-progress`, so the offset has to be evaluated per vertex.
     const PropertyExpression<float>* variableOffset() const;
 
+    /// Whether `line-elevation-profile` can raise the line off the terrain, which then draws it in 3D.
+    bool isElevated() const;
+
     LineLayoutProperties::Unevaluated layout;
     LinePaintProperties::Transitionable paint;
 
