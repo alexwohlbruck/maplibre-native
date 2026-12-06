@@ -111,14 +111,15 @@ done (iOS/Android). Order follows the web doc's
 | Transit lines | [Variable `line-offset` along `line-progress`](https://github.com/alexwohlbruck/maplibre-gl-js/blob/v6.20.0-transit.1-terrain.7/FORK.md#variable-line-offset-along-line-progress) | not started |
 | Transit lines | [Eased `line-offset` on vector tiles, and lines clipped rather than clamped](https://github.com/alexwohlbruck/maplibre-gl-js/blob/v6.20.0-transit.1-terrain.7/FORK.md#eased-line-offset-on-vector-tiles-and-lines-clipped-rather-than-clamped) | not started |
 | Transit lines | [`line-rounded-corner-distance`](https://github.com/alexwohlbruck/maplibre-gl-js/blob/v6.20.0-transit.1-terrain.7/FORK.md#line-rounded-corner-distance) | parsed, not rendered |
-| Transit lines | [`symbol-anchor-offset` and `symbol-anchor-offset-alignment`](https://github.com/alexwohlbruck/maplibre-gl-js/blob/v6.20.0-transit.1-terrain.7/FORK.md#symbol-anchor-offset-and-symbol-anchor-offset-alignment) | parsed, not rendered |
+| Transit lines | [`symbol-anchor-offset` and `symbol-anchor-offset-alignment`](https://github.com/alexwohlbruck/maplibre-gl-js/blob/v6.20.0-transit.1-terrain.7/FORK.md#symbol-anchor-offset-and-symbol-anchor-offset-alignment) | done (iOS; see [Symbol attributes](#symbol-attributes)) |
 | Transit lines | [Isolated collision layers](https://github.com/alexwohlbruck/maplibre-gl-js/blob/v6.20.0-transit.1-terrain.7/FORK.md#isolated-collision-layers) | not started |
 | Line elevation | [Elevation profiles (`line-elevation-profile`)](https://github.com/alexwohlbruck/maplibre-gl-js/blob/v6.20.0-transit.1-terrain.7/FORK.md#elevation-profiles-line-elevation-profile) | parsed, not rendered |
 | Line elevation | [Datum heights and `line-pitch-alignment`](https://github.com/alexwohlbruck/maplibre-gl-js/blob/v6.20.0-transit.1-terrain.7/FORK.md#datum-heights-and-line-pitch-alignment) | parsed, not rendered |
 | Line elevation | [Draw order: underground in place, overground after the last 3D layer](https://github.com/alexwohlbruck/maplibre-gl-js/blob/v6.20.0-transit.1-terrain.7/FORK.md#draw-order-underground-in-place-overground-after-the-last-3d-layer) | not started |
 | Line elevation | [Profile point snapping and run paths](https://github.com/alexwohlbruck/maplibre-gl-js/blob/v6.20.0-transit.1-terrain.7/FORK.md#profile-point-snapping-and-run-paths) | not started |
-| Line elevation | [symbol-height-anchor per feature](https://github.com/alexwohlbruck/maplibre-gl-js/blob/v6.20.0-transit.1-terrain.7/FORK.md#symbol-height-anchor-per-feature) | parsed, not rendered (with `symbol-height-offset`) |
-| Line elevation | [Symbol elevation profiles (`symbol-elevation-profile`)](https://github.com/alexwohlbruck/maplibre-gl-js/blob/v6.20.0-transit.1-terrain.7/FORK.md#symbol-elevation-profiles-symbol-elevation-profile) | parsed, not rendered |
+| Line elevation | Upstream GL JS `symbol-height-offset` and `symbol-height-anchor` ([#7827](https://github.com/maplibre/maplibre-gl-js/pull/7827)) | done (iOS; see [Symbol attributes](#symbol-attributes)) |
+| Line elevation | [symbol-height-anchor per feature](https://github.com/alexwohlbruck/maplibre-gl-js/blob/v6.20.0-transit.1-terrain.7/FORK.md#symbol-height-anchor-per-feature) | done (iOS; see [Symbol attributes](#symbol-attributes)) |
+| Line elevation | [Symbol elevation profiles (`symbol-elevation-profile`)](https://github.com/alexwohlbruck/maplibre-gl-js/blob/v6.20.0-transit.1-terrain.7/FORK.md#symbol-elevation-profiles-symbol-elevation-profile) | done (iOS; see [Symbol attributes](#symbol-attributes)) |
 | Symbols and fading | [Distant label gamma precision](https://github.com/alexwohlbruck/maplibre-gl-js/blob/v6.20.0-transit.1-terrain.7/FORK.md#distant-label-gamma-precision) | not started |
 | Symbols and fading | [Decal icons (`parchment:decal`)](https://github.com/alexwohlbruck/maplibre-gl-js/blob/v6.20.0-transit.1-terrain.7/FORK.md#decal-icons-parchmentdecal) | not started |
 | Symbols and fading | [Horizon fade for lines, symbols and circles (`parchment:horizon-fade`)](https://github.com/alexwohlbruck/maplibre-gl-js/blob/v6.20.0-transit.1-terrain.7/FORK.md#horizon-fade-for-lines-symbols-and-circles-parchmenthorizon-fade) | not started |
@@ -149,3 +150,91 @@ done (iOS/Android). Order follows the web doc's
 | Shading | [Ground occlusion handed to casters; shading textures on their own unit](https://github.com/alexwohlbruck/maplibre-gl-js/blob/v6.20.0-transit.1-terrain.7/FORK.md#ground-occlusion-handed-to-casters-shading-textures-on-their-own-unit) | not started |
 | Shading | [Lamplight (light map from overhead, building spill)](https://github.com/alexwohlbruck/maplibre-gl-js/blob/v6.20.0-transit.1-terrain.7/FORK.md#lamplight-light-map-from-overhead-building-spill) | not started |
 | Shading | [Terrain relief shading](https://github.com/alexwohlbruck/maplibre-gl-js/blob/v6.20.0-transit.1-terrain.7/FORK.md#terrain-relief-shading) | parsed, not rendered (`terrain.shading` on `style::Terrain`) |
+
+## Symbol attributes
+
+Upstream GL JS's `symbol-height-offset` and `symbol-height-anchor` (#7827), with the web fork's per-feature
+`symbol-height-anchor`, its `symbol-elevation-profile` and its `symbol-anchor-offset` (+ `-alignment`). "done (iOS)":
+Metal is run by the render tests; the OpenGL ES shaders are written alongside and pass `glslc`, but no Android render
+has been checked yet.
+
+**Layout.** `SymbolLayout::addFeature` evaluates per feature, at the tile zoom: `symbol-height-offset`,
+`symbol-height-anchor` (`ground` → 1, `absolute` → 0), `symbol-anchor-offset` and `symbol-elevation-profile`. A profile
+is parsed with `util::parseElevationProfile` (`src/mln/util/elevation_profile.cpp`, the `line-elevation-profile` format;
+line elevation should reuse it rather than parse its own). For each anchor, `util::nearestOnRun` takes the run passing
+within 16 tile units (`profileReach`); on a run the symbol's height is the run's height interpolated there, ground for a
+`~` run, and the layer's two height properties are not read. `SymbolInstance` keeps the result as a `SymbolHeight
+{offset, ground}` and the anchor offset in pixels; every `PlacedSymbol` copies the height.
+
+**Vertex layout.** Two attributes are appended to the symbol layout vertex, after the existing ones:
+
+| Attribute | Type | Value |
+|---|---|---|
+| `a_height_offset` (`attributes::height_offset`) | `float ×2` | `[metres, 1 over the terrain / 0 over sea level]` |
+| `a_anchor_offset` (`attributes::anchor_offset`) | `int16 ×2` | `round(symbol-anchor-offset × 16)`, 1/16 px |
+
+- OpenGL (one vertex per corner): `pos_offset, data, pixeloffset, height_offset, anchor_offset`, 36 bytes; GLSL
+  locations 5 and 6 in `symbol_icon`/`symbol_sdf`, 4 and 5 in `symbol_text_and_icon` (bound by name in
+  `gl/shader_info.cpp`).
+- Metal and Vulkan (one instance per quad): `pos_scale, offset_tltr, offset_blbr, texture_rect, pixeloffset, size_sdf,
+  height_offset, anchor_offset`, 56 bytes. The Metal shaders read the buffer as a struct (`float height_offset[2];
+  short2 anchor_offset;`, arrays so the `float2` does not align to 8); the Vulkan struct grows to the same stride but
+  its shaders do not read the new fields. `gfx::VertexType` takes up to eight attributes for this.
+- The collision debug vertex gains `height_offset` too (`collision_box`/`collision_circle`), so the debug boxes are
+  drawn at the symbol's offset. They still ignore the terrain under them, as before.
+
+**Uniform.** `symbol-anchor-offset-alignment: map` is `SymbolEvaluatedPropsUBO.anchor_offset_is_map`, in the slot that
+was `pad1` (same size, so Vulkan and WebGPU, which still call it `pad1`, keep their layout). The tweaker evaluates the
+property at the current zoom and rebuilds the buffer when it changes. The Metal vertex functions now bind that buffer.
+
+**Shaders** (`shaders/symbol_*.vertex.glsl`, `include/mln/shaders/mtl/symbol.hpp`, all three programs):
+
+```glsl
+float ground_ele = get_elevation(a_pos, ...);                     // 0 without terrain
+float ele = a_height_offset.x + a_height_offset.y * ground_ele;
+// projectedPoint, the rotation probe and the label-plane position all use ele
+visibility = calculate_visibility(ele < ground_ele ? u_matrix * vec4(a_pos, ground_ele, 1) : projectedPoint, ...);
+vec2 anchor_shift = a_anchor_offset / 16.0;
+if (u_anchor_offset_is_map && !u_pitch_with_map && length(anchor_shift) > 0) {
+    // probe one tile unit along the vector at the anchor's height, keep the length in pixels
+    angle = atan((sb.y - sa.y) / u_aspect_ratio, sb.x - sa.x);
+    anchor_shift = vec2(cos(angle), -sin(angle)) * length(anchor_shift);
+}
+gl_Position = u_coord_matrix * vec4(label_plane_anchor + rotation_matrix * glyph_offset + anchor_shift, z, 1);
+```
+
+`u_matrix` already carries `text-translate`, so the probe starts at the translated anchor as in GL JS. The Metal
+`symbol_text_and_icon` vertex function also now reads the DEM and depth textures from slots 2 and 3, where the shader
+binds them (it read slots 1 and 2, the icon atlas and the DEM).
+
+**Placement** (`text/placement.cpp`, `layout/symbol_projection.cpp`). `SymbolElevation` (`layout/symbol_height.hpp`)
+is GL JS's `getSymbolElevation` as a function pointer for the existing `const SymbolElevationFn*` parameters: null at sea
+level, the terrain sampler for a symbol on the ground, otherwise a sampler adding the offset (or the offset alone when
+absolute). `Placement::placeSymbol`, the variable-anchor update and `reprojectLineLabels` build one per symbol, so
+collision boxes, variable anchors and glyphs along a line are projected at the symbol's height. For a non-zero anchor
+offset, `SymbolShift` translates the tile matrix (and the text and icon label-plane matrices) by the offset in tile
+units at the camera zoom, turned by the bearing for viewport alignment (`RenderTile::translateVtxMatrix`, the
+`text-translate` math GL JS's placement uses), and samples the terrain under the shifted anchor. As in GL JS, this
+follows the bearing but not pitch foreshortening.
+
+**Differences from GL JS.**
+- GL JS also keeps tiles under raised symbols from being culled near the horizon (#8319, #8424, `maxHeightOffset`).
+  Native's tile cover does not, so a symbol raised high over a tile that drops out of the cover disappears with it.
+- Debug collision boxes are drawn from the tile at the symbol's offset (GL JS draws the placed screen boxes), so they do
+  not follow the terrain or the anchor offset.
+- `RenderSymbolLayer::captureRenderedFeatures`, which mirrors the vertex shader on the CPU, adds the offset and the
+  raw viewport anchor shift, without terrain or map alignment.
+
+**Tests.** Unit: `ElevationProfile.*`, `SymbolElevation.*`. Render tests, macOS Metal:
+- From upstream GL JS: `symbol-height-offset/collision-with-grounded-symbol`, `symbol-height-offset/elevated-symbol-above-horizon`
+  (its DEM tile added to `cache-style.db`) and `terrain/symbol-height-{offset,offset-building,offset-occluded-ground,anchor-ground,anchor-absolute}`,
+  taken off `platform-all.json`'s ignores. The terrain five carry an `allowed` for the draped raster or the far horizon,
+  which native's tile cover draws differently (see each test's `description`); their symbols match pixel for pixel.
+- New, since neither upstream nor the web fork has render tests for these: `symbol-anchor-offset/{viewport,map,pitch-alignment-map,collision}`,
+  `terrain/symbol-height-anchor-per-feature` (includes a symbol below the ground) and
+  `symbol-elevation-profile/{point,line}`. Their `expected.png` were drawn by the web fork (`maplibre-gl` at
+  `v6.20.0-transit.1-terrain.7`, the copy Parchment's web app installs) in headless Chromium with the render-test
+  fixtures from `cache-style.db`; the same harness reproduces upstream's `expected.png` for the ported tests to within
+  0.01% of the pixels.
+- Not ported: `projection/globe/symbol-height-offset-{behind-horizon,tile-retention}`, which need the globe (B7) and,
+  for the second, the tile retention above.
