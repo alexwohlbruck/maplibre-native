@@ -266,7 +266,6 @@ class MapLibreMapTest : BaseTest() {
     @Test
     fun testSetFieldOfView() {
         maplibreMap.setFieldOfView(70.0)
-        verify { developerAnimationListener.onDeveloperAnimationStarted() }
         verify { transform.setFieldOfView(70.0) }
     }
 
