@@ -79,7 +79,7 @@ layout (std140) uniform SymbolEvaluatedPropsUBO {
 };
 
 out vec4 v_data0;
-out vec4 v_data1;
+out highp vec4 v_data1;
 
 #pragma mapbox: define highp vec4 fill_color
 #pragma mapbox: define highp vec4 halo_color

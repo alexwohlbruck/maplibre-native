@@ -25,7 +25,7 @@ layout (std140) uniform SymbolEvaluatedPropsUBO {
 uniform sampler2D u_texture;
 
 in vec2 v_data0;
-in vec3 v_data1;
+in highp vec3 v_data1;
 
 #pragma mapbox: define highp vec4 fill_color
 #pragma mapbox: define highp vec4 halo_color
@@ -49,7 +49,7 @@ void main() {
     float EDGE_GAMMA = 0.105 / DEVICE_PIXEL_RATIO;
 
     vec2 tex = v_data0.xy;
-    float gamma_scale = v_data1.x;
+    highp float gamma_scale = v_data1.x;
     float size = v_data1.y;
     float fade_opacity = v_data1[2];
 
@@ -57,7 +57,7 @@ void main() {
 
     lowp vec4 color = fill_color;
     highp float gamma = EDGE_GAMMA / (fontScale * u_gamma_scale);
-    lowp float inner_edge = (256.0 - 64.0) / 256.0;
+    highp float inner_edge = (256.0 - 64.0) / 256.0;
     if (u_is_halo) {
         color = halo_color;
         gamma = (halo_blur * 1.19 / SDF_PX + EDGE_GAMMA) / (fontScale * u_gamma_scale);

@@ -371,7 +371,7 @@ struct FragmentStage {
 #endif
 
     half2 tex;
-    half gamma_scale;
+    float gamma_scale;
     half fontScale;
     half fade_opacity;
 
@@ -529,7 +529,7 @@ FragmentStage vertex vertexMain(thread const VertexStage vertx [[stage_in]],
         .opacity      = half(unpack_mix_float(data.opacity, drawable.opacity_t)),
 #endif
         .tex          = half2(a_tex / drawable.texsize),
-        .gamma_scale  = half(position.w),
+        .gamma_scale  = position.w,
         .fontScale    = half(fontScale),
         .fade_opacity = fo * vis,
     };
@@ -680,7 +680,7 @@ struct FragmentStage {
     half halo_blur;
 #endif
 
-    half gamma_scale;
+    float gamma_scale;
     half fontScale;
     half fade_opacity;
     bool is_icon;
@@ -817,7 +817,7 @@ FragmentStage vertex vertexMain(thread const VertexStage vertx [[stage_in]],
     return {
         .position     = position,
         .tex          = half2(a_tex / (is_icon ? drawable.texsize_icon : drawable.texsize)),
-        .gamma_scale  = half(gamma_scale),
+        .gamma_scale  = gamma_scale,
         .fontScale    = half(fontScale),
         .fade_opacity = fo * vis,
         .is_icon      = is_icon,
