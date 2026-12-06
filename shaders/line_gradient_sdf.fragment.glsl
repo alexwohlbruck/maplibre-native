@@ -15,6 +15,10 @@ layout (std140) uniform LineEvaluatedPropsUBO {
     lowp float u_floorwidth;
     lowp float props_pad1;
     lowp float u_viewport_aligned;
+    lowp float u_horizon_fade;
+    lowp float props_pad2;
+    lowp float props_pad3;
+    lowp float props_pad4;
 };
 
 uniform sampler2D u_image;
@@ -30,6 +34,8 @@ in vec2 v_width2;
 in highp vec2 v_tex_a;
 in highp vec2 v_tex_b;
 in float v_gamma_scale;
+in highp float v_horizon_distance;
+in lowp float v_tile_fade;
 in highp float v_lineprogress;
 
 #pragma mapbox: define lowp float blur
@@ -65,6 +71,8 @@ void main() {
     vec4 color = texture(u_image, vec2(v_lineprogress, 0.5));
 
     fragColor = color * (alpha * opacity);
+
+    fragColor *= horizon_fade(v_horizon_distance) * v_tile_fade;
 
 #ifdef OVERDRAW_INSPECTOR
     fragColor = vec4(1.0);

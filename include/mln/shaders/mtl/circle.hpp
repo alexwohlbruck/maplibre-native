@@ -53,7 +53,7 @@ struct alignas(16) CircleEvaluatedPropsUBO {
     /* 48 */ float stroke_opacity;
     /* 52 */ int scale_with_map;
     /* 56 */ int pitch_with_map;
-    /* 60 */ float pad1;
+    /* 60 */ /*bool*/ int horizon_fade; // fade toward the horizon (`parchment:horizon-fade`)
     /* 64 */
 };
 static_assert(sizeof(CircleEvaluatedPropsUBO) == 4 * 16, "wrong size");
@@ -169,11 +169,15 @@ FragmentStage vertex vertexMain(thread const VertexStage vertx [[stage_in]],
                                     drawable.dem_enabled);
 
     // Hidden where the terrain covers the circle's centre, as maplibre-gl-js does (and as symbols are)
-    const float visibility = calculate_visibility(drawable.matrix * float4(circle_center, ele, 1),
-                                                  depthTexture,
-                                                  depthSampler,
-                                                  drawable.depth_enabled,
-                                                  paintParams.units_to_pixels.y);
+    const float4 projected_circle_center = drawable.matrix * float4(circle_center, ele, 1);
+    float visibility = calculate_visibility(projected_circle_center,
+                                            depthTexture,
+                                            depthSampler,
+                                            drawable.depth_enabled,
+                                            paintParams.units_to_pixels.y);
+    if (props.horizon_fade) {
+        visibility *= horizon_fade(projected_circle_center.w / paintParams.camera_to_center_distance);
+    }
 
     float4 position;
     if (props.pitch_with_map) {

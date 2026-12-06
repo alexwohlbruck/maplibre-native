@@ -387,6 +387,7 @@ list(APPEND INCLUDE_FILES
     ${PROJECT_SOURCE_DIR}/include/mln/style/image.hpp
     ${PROJECT_SOURCE_DIR}/include/mln/style/layer_properties.hpp
     ${PROJECT_SOURCE_DIR}/include/mln/style/layer.hpp
+    ${PROJECT_SOURCE_DIR}/include/mln/style/layer_metadata.hpp
     ${PROJECT_SOURCE_DIR}/include/mln/style/layers/background_layer.hpp
     ${PROJECT_SOURCE_DIR}/include/mln/style/layers/circle_layer.hpp
     ${PROJECT_SOURCE_DIR}/include/mln/style/layers/custom_layer_host.hpp
@@ -686,6 +687,8 @@ list(APPEND SRC_FILES
     ${PROJECT_SOURCE_DIR}/src/mln/renderer/style_diff.hpp
     ${PROJECT_SOURCE_DIR}/src/mln/renderer/tile_mask.hpp
     ${PROJECT_SOURCE_DIR}/src/mln/renderer/tile_parameters.hpp
+    ${PROJECT_SOURCE_DIR}/src/mln/renderer/tile_fades.cpp
+    ${PROJECT_SOURCE_DIR}/src/mln/renderer/tile_fades.hpp
     ${PROJECT_SOURCE_DIR}/src/mln/renderer/tile_pyramid.cpp
     ${PROJECT_SOURCE_DIR}/src/mln/renderer/tile_pyramid.hpp
     ${PROJECT_SOURCE_DIR}/src/mln/renderer/tile_render_data.cpp

@@ -31,7 +31,7 @@ layout (std140) uniform FillOutlinePatternDrawableUBO {
     highp float u_pattern_to_t;
     highp float u_opacity_t;
     highp float u_color_t;
-    lowp float drawable_pad1;
+    lowp float u_tile_fade_remaining;
     lowp float drawable_pad2;
     lowp float drawable_pad3;
 };
@@ -80,6 +80,8 @@ layout (location = 4) in lowp vec4 a_pattern_to;
 out lowp vec4 pattern_to;
 #endif
 
+out lowp float v_tile_fade;
+
 void main() {
     #ifndef HAS_UNIFORM_u_color
 color = unpack_mix_color(a_color, u_color_t);
@@ -122,6 +124,7 @@ mediump vec4 pattern_to = u_pattern_to;
     v_pos_b = get_pattern_pos(u_pixel_coord_upper, u_pixel_coord_lower, toScale * display_size_b, tileRatio, a_pos);
 
     v_pos = (gl_Position.xy / gl_Position.w + 1.0) / 2.0 * u_world_size;
+    v_tile_fade = 1.0 - u_tile_fade_remaining;
 }
 )";
     static constexpr const char* fragment = R"(layout (std140) uniform FillOutlinePatternTilePropsUBO {
@@ -163,6 +166,8 @@ in lowp vec4 pattern_from;
 #ifndef HAS_UNIFORM_u_pattern_to
 in lowp vec4 pattern_to;
 #endif
+
+in lowp float v_tile_fade;
 
 void main() {
     #ifdef HAS_UNIFORM_u_color
@@ -207,6 +212,8 @@ mediump vec4 pattern_to = u_pattern_to;
     } else {
         fragColor = mix(color1, color2, u_fade) * alpha * opacity;
     }
+
+    fragColor *= v_tile_fade;
 
 #ifdef OVERDRAW_INSPECTOR
     fragColor = vec4(1.0);

@@ -43,9 +43,13 @@ struct alignas(16) LineDrawableUBO {
     /* 88 */ float width_t;
     /* 92 */ float pad1; // Reused padding slot to flag terrain render-to-texture tiles
     /* 96 */ LineElevationUBO elevation;
-    /* 144 */
+    /* 144 */ float tile_fade_remaining; // share still hidden by the tile's fade-in (`parchment:tile-fade`)
+    /* 148 */ float pad2;
+    /* 152 */ float pad3;
+    /* 156 */ float pad4;
+    /* 160 */
 };
-static_assert(sizeof(LineDrawableUBO) == 9 * 16);
+static_assert(sizeof(LineDrawableUBO) == 10 * 16);
 
 //
 // Line gradient
@@ -60,8 +64,8 @@ struct alignas(16) LineGradientDrawableUBO {
     /* 76 */ float gapwidth_t;
     /* 80 */ float offset_t;
     /* 84 */ float width_t;
-    /* 88 */ float pad1; // Reused padding slot to flag terrain render-to-texture tiles
-    /* 92 */ float pad2;
+    /* 88 */ float pad1;                // Reused padding slot to flag terrain render-to-texture tiles
+    /* 92 */ float tile_fade_remaining; // share still hidden by the tile's fade-in (`parchment:tile-fade`)
     /* 96 */ LineElevationUBO elevation;
     /* 144 */
 };
@@ -83,8 +87,8 @@ struct alignas(16) LinePatternDrawableUBO {
     /* 88 */ float pattern_from_t;
     /* 92 */ float pattern_to_t;
     /* 96 */ float floorwidth_t;
-    /* 100 */ float pad1; // Reused padding slot to flag terrain render-to-texture tiles
-    /* 104 */ float pad2;
+    /* 100 */ float pad1;                // Reused padding slot to flag terrain render-to-texture tiles
+    /* 104 */ float tile_fade_remaining; // share still hidden by the tile's fade-in (`parchment:tile-fade`)
     /* 108 */ float pad3;
     /* 112 */ LineElevationUBO elevation;
     /* 160 */
@@ -121,8 +125,8 @@ struct alignas(16) LineSDFDrawableUBO {
     /* 108 */ float offset_t;
     /* 112 */ float width_t;
     /* 116 */ float floorwidth_t;
-    /* 120 */ float pad1; // Reused padding slot to flag terrain render-to-texture tiles
-    /* 124 */ float pad2;
+    /* 120 */ float pad1;                // Reused padding slot to flag terrain render-to-texture tiles
+    /* 124 */ float tile_fade_remaining; // share still hidden by the tile's fade-in (`parchment:tile-fade`)
     /* 128 */ LineElevationUBO elevation;
     /* 176 */
 };
@@ -171,9 +175,13 @@ struct alignas(16) LineEvaluatedPropsUBO {
     /* 36 */ float floorwidth;
     /* 40 */ LineExpressionMask expressionMask;
     /* 44 */ float viewport_aligned; // `line-pitch-alignment: viewport`, read by elevated lines
-    /* 48 */
+    /* 48 */ float horizon_fade;     // 1 to fade toward the horizon (`parchment:horizon-fade`)
+    /* 52 */ float pad1;
+    /* 56 */ float pad2;
+    /* 60 */ float pad3;
+    /* 64 */
 };
-static_assert(sizeof(LineEvaluatedPropsUBO) == 3 * 16);
+static_assert(sizeof(LineEvaluatedPropsUBO) == 4 * 16);
 
 #if MLN_UBO_CONSOLIDATION
 

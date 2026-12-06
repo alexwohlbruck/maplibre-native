@@ -677,7 +677,9 @@ std::unique_ptr<RenderTree> RenderOrchestrator::createRenderTree(
                              .patternAtlas = *patternAtlas,
                              .lineAtlas = *lineAtlas,
                              .state = updateParameters->transformState,
-                             .terrain = terrainEnabled});
+                             .terrain = terrainEnabled,
+                             .timePoint = updateParameters->timePoint,
+                             .mode = updateParameters->mode});
         if (renderLayer.needsPlacement()) {
             layersNeedPlacement.emplace_back(renderLayer);
         }
@@ -1071,7 +1073,7 @@ bool RenderOrchestrator::hasTransitions(TimePoint timePoint) const {
     }
 
     for (const auto& entry : renderLayers) {
-        if (entry.second->hasTransition()) {
+        if (entry.second->hasTransition() || entry.second->isFadingTiles()) {
             return true;
         }
     }

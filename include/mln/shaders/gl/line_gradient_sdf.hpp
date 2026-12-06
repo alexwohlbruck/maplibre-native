@@ -62,7 +62,7 @@ layout (std140) uniform LineSDFDrawableUBO {
     lowp float u_width_t;
     lowp float u_floorwidth_t;
     lowp float drawable_pad1;
-    lowp float drawable_pad2;
+    lowp float u_tile_fade_remaining;
     // Elevated lines
     highp vec4 u_dem_coords;
     highp vec4 u_dem_unpack;
@@ -82,6 +82,10 @@ layout (std140) uniform LineEvaluatedPropsUBO {
     lowp float u_floorwidth;
     lowp float props_pad1;
     lowp float u_viewport_aligned;
+    lowp float u_horizon_fade;
+    lowp float props_pad2;
+    lowp float props_pad3;
+    lowp float props_pad4;
 };
 
 #ifndef HAS_UNIFORM_u_elevation
@@ -95,6 +99,8 @@ out vec2 v_width2;
 out highp vec2 v_tex_a;
 out highp vec2 v_tex_b;
 out float v_gamma_scale;
+out highp float v_horizon_distance;
+out lowp float v_tile_fade;
 out highp float v_lineprogress;
 
 #ifndef HAS_UNIFORM_u_blur
@@ -230,6 +236,9 @@ lowp float floorwidth = u_floorwidth;
     v_tex_b = vec2(linesofar * u_patternscale_b.x / floorwidth, normal.y * u_patternscale_b.y + u_tex_y_b);
 
     v_width2 = vec2(outset, inset);
+
+    v_horizon_distance = u_horizon_fade != 0.0 ? gl_Position.w / u_camera_to_center_distance : 0.0;
+    v_tile_fade = 1.0 - u_tile_fade_remaining;
 }
 )";
     static constexpr const char* fragment = R"(layout (std140) uniform LineSDFTilePropsUBO {
@@ -249,6 +258,10 @@ layout (std140) uniform LineEvaluatedPropsUBO {
     lowp float u_floorwidth;
     lowp float props_pad1;
     lowp float u_viewport_aligned;
+    lowp float u_horizon_fade;
+    lowp float props_pad2;
+    lowp float props_pad3;
+    lowp float props_pad4;
 };
 
 uniform sampler2D u_image;
@@ -264,6 +277,8 @@ in vec2 v_width2;
 in highp vec2 v_tex_a;
 in highp vec2 v_tex_b;
 in float v_gamma_scale;
+in highp float v_horizon_distance;
+in lowp float v_tile_fade;
 in highp float v_lineprogress;
 
 #ifndef HAS_UNIFORM_u_blur
@@ -315,6 +330,8 @@ lowp float floorwidth = u_floorwidth;
     vec4 color = texture(u_image, vec2(v_lineprogress, 0.5));
 
     fragColor = color * (alpha * opacity);
+
+    fragColor *= horizon_fade(v_horizon_distance) * v_tile_fade;
 
 #ifdef OVERDRAW_INSPECTOR
     fragColor = vec4(1.0);

@@ -255,3 +255,9 @@ float calculate_visibility(vec4 pos, sampler2D depth_texture, float depth_enable
     // a label whose anchor is just behind a ridge still shows if its glyphs poke above it
     return (d + depth_opacity(frag + vec3(0.0, 0.01, 0.0), depth_texture, depth_ramp)) / 2.0;
 }
+
+// 1 near the camera, easing to 0 between 2.5 and 5 times the map centre's distance, which only steep pitches reach.
+// `distance` is the camera-to-point distance (clip w) over the camera-to-centre distance.
+float horizon_fade(highp float distance) {
+    return 1.0 - smoothstep(2.5, 5.0, distance);
+}

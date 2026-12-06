@@ -127,6 +127,8 @@ public:
     // "holdForFade" is used to keep tiles in the render tree after they're no
     // longer ideal tiles in order to allow symbols to fade out
     virtual bool holdForFade() const { return false; }
+    // Whether the tile has laid out a bucket for the layer
+    virtual bool hasBucket(const style::Layer::Impl&) const { return false; }
     // Set whenever this tile is used as an ideal tile
     virtual void markRenderedIdeal() {}
     // Set when the tile is removed from the ideal render set but may still be held for fading

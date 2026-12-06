@@ -26,7 +26,7 @@ layout (std140) uniform FillDrawableUBO {
     // Interpolations
     highp float u_color_t;
     highp float u_opacity_t;
-    lowp float drawable_pad1;
+    lowp float u_tile_fade_remaining;
     lowp float drawable_pad2;
 };
 
@@ -54,6 +54,8 @@ layout (location = 2) in lowp vec2 a_opacity;
 out lowp float opacity;
 #endif
 
+out lowp float v_tile_fade;
+
 void main() {
     #ifndef HAS_UNIFORM_u_color
 color = unpack_mix_color(a_color, u_color_t);
@@ -68,6 +70,7 @@ lowp float opacity = u_opacity;
 
     gl_Position = u_matrix * vec4(a_pos, 0, 1);
     gl_Position = apply_drape_transform(gl_Position, u_matrix, u_drape_tile);
+    v_tile_fade = 1.0 - u_tile_fade_remaining;
 }
 )";
     static constexpr const char* fragment = R"(layout (std140) uniform FillEvaluatedPropsUBO {
@@ -90,6 +93,8 @@ in highp vec4 color;
 in lowp float opacity;
 #endif
 
+in lowp float v_tile_fade;
+
 void main() {
     #ifdef HAS_UNIFORM_u_color
 highp vec4 color = u_color;
@@ -99,6 +104,8 @@ lowp float opacity = u_opacity;
 #endif
 
     fragColor = color * opacity;
+
+    fragColor *= v_tile_fade;
 
 #ifdef OVERDRAW_INSPECTOR
     fragColor = vec4(1.0);

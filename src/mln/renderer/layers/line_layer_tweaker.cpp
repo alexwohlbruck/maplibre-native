@@ -121,6 +121,7 @@ void LineLayerTweaker::execute(LayerGroupBase& layerGroup, const PaintParameters
 
     if (!evaluatedPropsUniformBuffer || propertiesUpdated) {
         const float viewportAligned = evaluated.get<LinePitchAlignment>() == AlignmentType::Viewport ? 1.0f : 0.0f;
+        const float horizonFade = evaluatedProperties->baseImpl->metadata.horizonFade ? 1.0f : 0.0f;
 #if MLN_RENDER_BACKEND_METAL
         expressionMask =
             !gfx::Backend::getEnableGPUExpressionEval()
@@ -158,7 +159,8 @@ void LineLayerTweaker::execute(LayerGroupBase& layerGroup, const PaintParameters
             .floorwidth = (expressionMask & LineExpressionMask::FloorWidth) ? LineFloorWidth::defaultValue()
                                                                             : evaluate<LineFloorWidth>(parameters),
             .expressionMask = expressionMask,
-            .viewport_aligned = viewportAligned};
+            .viewport_aligned = viewportAligned,
+            .horizon_fade = horizonFade};
 #elif MLN_RENDER_BACKEND_WEBGPU
         expressionMask = LineExpressionMask::None;
         if (evaluated.get<LineColor>().isConstant()) {
@@ -192,7 +194,8 @@ void LineLayerTweaker::execute(LayerGroupBase& layerGroup, const PaintParameters
             .width = evaluated.get<LineWidth>().constantOr(LineWidth::defaultValue()),
             .floorwidth = evaluated.get<LineFloorWidth>().constantOr(LineFloorWidth::defaultValue()),
             .expressionMask = expressionMask,
-            .viewport_aligned = viewportAligned};
+            .viewport_aligned = viewportAligned,
+            .horizon_fade = horizonFade};
 #else
         const LineEvaluatedPropsUBO propsUBO{.color = evaluate<LineColor>(parameters),
                                              .blur = evaluate<LineBlur>(parameters),
@@ -202,7 +205,8 @@ void LineLayerTweaker::execute(LayerGroupBase& layerGroup, const PaintParameters
                                              .width = evaluate<LineWidth>(parameters),
                                              .floorwidth = evaluate<LineFloorWidth>(parameters),
                                              .expressionMask = LineExpressionMask::None,
-                                             .viewport_aligned = viewportAligned};
+                                             .viewport_aligned = viewportAligned,
+                                             .horizon_fade = horizonFade};
 #endif // MLN_RENDER_BACKEND_METAL
 
         context.emplaceOrUpdateUniformBuffer(evaluatedPropsUniformBuffer, &propsUBO);
@@ -229,6 +233,7 @@ void LineLayerTweaker::execute(LayerGroupBase& layerGroup, const PaintParameters
         }
 
         const UnwrappedTileID tileID = drawable.getTileID()->toUnwrapped();
+        const float tileFadeRemaining = tileFades ? 1.0f - tileFades->lastFactor(*drawable.getTileID()) : 0.0f;
 
         auto* binders = static_cast<LineBinders*>(drawable.getBinders());
         const auto* tile = drawable.getRenderTile();
@@ -286,7 +291,8 @@ void LineLayerTweaker::execute(LayerGroupBase& layerGroup, const PaintParameters
                     .offset_t = std::get<0>(binders->get<LineOffset>()->interpolationFactor(zoom)),
                     .width_t = std::get<0>(binders->get<LineWidth>()->interpolationFactor(zoom)),
                     .pad1 = renderingToTerrain ? 1.0f : 0.0f,
-                    .elevation = elevationUBO
+                    .elevation = elevationUBO,
+                    .tile_fade_remaining = tileFadeRemaining
                 };
 
 #if !MLN_UBO_CONSOLIDATION
@@ -310,7 +316,7 @@ void LineLayerTweaker::execute(LayerGroupBase& layerGroup, const PaintParameters
                     .offset_t = std::get<0>(binders->get<LineOffset>()->interpolationFactor(zoom)),
                     .width_t = std::get<0>(binders->get<LineWidth>()->interpolationFactor(zoom)),
                     .pad1 = renderingToTerrain ? 1.0f : 0.0f,
-                    .pad2 = 0,
+                    .tile_fade_remaining = tileFadeRemaining,
                     .elevation = elevationUBO
                 };
 
@@ -341,7 +347,7 @@ void LineLayerTweaker::execute(LayerGroupBase& layerGroup, const PaintParameters
                     .pattern_to_t = std::get<1>(binders->get<LinePattern>()->interpolationFactor(zoom)),
                     .floorwidth_t = std::get<0>(binders->get<LineFloorWidth>()->interpolationFactor(zoom)),
                     .pad1 = renderingToTerrain ? 1.0f : 0.0f,
-                    .pad2 = 0,
+                    .tile_fade_remaining = tileFadeRemaining,
                     .pad3 = 0,
                     .elevation = elevationUBO
                 };
@@ -416,7 +422,7 @@ void LineLayerTweaker::execute(LayerGroupBase& layerGroup, const PaintParameters
                         .width_t = std::get<0>(binders->get<LineWidth>()->interpolationFactor(zoom)),
                         .floorwidth_t = std::get<0>(binders->get<LineFloorWidth>()->interpolationFactor(zoom)),
                         .pad1 = renderingToTerrain ? 1.0f : 0.0f,
-                        .pad2 = 0,
+                        .tile_fade_remaining = tileFadeRemaining,
                         .elevation = elevationUBO
                     };
 

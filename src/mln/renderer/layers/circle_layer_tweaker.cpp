@@ -52,7 +52,7 @@ void CircleLayerTweaker::execute(LayerGroupBase& layerGroup, const PaintParamete
             .stroke_opacity = constOrDefault<CircleStrokeOpacity>(evaluated),
             .scale_with_map = scaleWithMap,
             .pitch_with_map = pitchWithMap,
-            .pad1 = 0};
+            .horizon_fade = evaluatedProperties->baseImpl->metadata.horizonFade};
         context.emplaceOrUpdateUniformBuffer(evaluatedPropsUniformBuffer, &evaluatedPropsUBO);
         propertiesUpdated = false;
     }

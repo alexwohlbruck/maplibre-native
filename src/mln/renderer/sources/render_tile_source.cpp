@@ -526,6 +526,16 @@ RenderTiles RenderTileSource::getRenderTilesSortedByYPosition() const {
     return renderTilesSortedByY;
 }
 
+std::set<OverscaledTileID> RenderTileSource::getLoadedTilesWithBucket(const style::Layer::Impl& layer) const {
+    std::set<OverscaledTileID> loaded;
+    for (const auto& [id, tile] : tilePyramid.getTiles()) {
+        if (tile->isRenderable() && tile->hasBucket(layer)) {
+            loaded.insert(id);
+        }
+    }
+    return loaded;
+}
+
 const Tile* RenderTileSource::getRenderedTile(const UnwrappedTileID& tileID) const {
     return tilePyramid.getRenderedTile(tileID);
 }

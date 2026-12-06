@@ -47,6 +47,10 @@ layout (std140) uniform LineDrawableUBO {
     highp float u_dem_exaggeration;
     lowp float u_dem_enabled;
     lowp float u_elevation_pass;
+    lowp float u_tile_fade_remaining;
+    lowp float drawable_pad2;
+    lowp float drawable_pad3;
+    lowp float drawable_pad4;
 };
 
 layout (std140) uniform LineEvaluatedPropsUBO {
@@ -59,6 +63,10 @@ layout (std140) uniform LineEvaluatedPropsUBO {
     lowp float u_floorwidth;
     lowp float props_pad1;
     lowp float u_viewport_aligned;
+    lowp float u_horizon_fade;
+    lowp float props_pad2;
+    lowp float props_pad3;
+    lowp float props_pad4;
 };
 
 #ifndef HAS_UNIFORM_u_elevation
@@ -70,6 +78,8 @@ out float v_elevation_pass;
 out vec2 v_normal;
 out vec2 v_width2;
 out float v_gamma_scale;
+out highp float v_horizon_distance;
+out lowp float v_tile_fade;
 out highp float v_linesofar;
 
 #pragma mapbox: define highp vec4 color
@@ -158,4 +168,7 @@ void main() {
 #endif
 
     v_width2 = vec2(outset, inset);
+
+    v_horizon_distance = u_horizon_fade != 0.0 ? gl_Position.w / u_camera_to_center_distance : 0.0;
+    v_tile_fade = 1.0 - u_tile_fade_remaining;
 }

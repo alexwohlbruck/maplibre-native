@@ -6,7 +6,7 @@
     "test": {
       "centerClampedToGround": true,
       "allowed": 0.019,
-      "description": "The allowance covers only the far ridgelines: native's tile cover asks for DEM tiles beyond those gl-js loads, which the fixtures do not have, so the horizon differs on 0.017 of the pixels; the symbol matches gl-js pixel for pixel, and one displaced label adds at least 0.005.",
+      "description": "The allowance covers only the far ridgelines: native's tile cover asks for DEM tiles beyond those gl-js loads, which the fixtures do not have, so the horizon differs on 0.017 of the pixels; the symbol matches gl-js pixel for pixel, and one displaced label adds at least 0.005. The image is the web fork's (v6.20.0-transit.1-terrain.7), whose ground hazes out toward the horizon.",
       "height": 512,
       "width": 512,
       "maxPitch": 85,

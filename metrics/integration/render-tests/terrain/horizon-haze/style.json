@@ -1,0 +1,43 @@
+{
+  "version": 8,
+  "metadata": {
+    "test": {
+      "width": 512,
+      "height": 384,
+      "maxPitch": 70,
+      "centerClampedToGround": true,
+      "description": "Terrain at 70 degrees of pitch over the Dead Sea escarpment. Past 2.5 times the camera-to-centre distance the draped ground hazes into the fog colour, which is clear in a style without a sky (Map::setTerrainHaze unset in Native), and are gone from 5 times."
+    }
+  },
+  "center": [
+    35.387,
+    31.548
+  ],
+  "zoom": 12.5,
+  "pitch": 70,
+  "bearing": 0,
+  "sources": {
+    "terrain": {
+      "type": "raster-dem",
+      "tiles": [
+        "local://tiles/terrain/{z}-{x}-{y}.terrain.png"
+      ],
+      "minzoom": 7,
+      "maxzoom": 12,
+      "tileSize": 256
+    }
+  },
+  "terrain": {
+    "source": "terrain",
+    "exaggeration": 1
+  },
+  "layers": [
+    {
+      "id": "background",
+      "type": "background",
+      "paint": {
+        "background-color": "#7f9a65"
+      }
+    }
+  ]
+}

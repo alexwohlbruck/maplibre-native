@@ -101,7 +101,7 @@ and it is part of equality. Tests: `MLNTerrainTests` (`testShadingReadsBack`,
 `testTerrainsDifferingOnlyInShadingAreNotEqual`), Android `TerrainTest`. The root `projection` and `sky` keys are skipped without a warning, so they never drop a layer.
 
 Layer metadata keys (`parchment:decal`, `parchment:horizon-fade`, `parchment:tile-fade`) are read from the layer's
-`metadata`, not the spec.
+`metadata`, not the spec: see [Symbols and fading](#symbols-and-fading).
 
 ## Plan view: field of view and clip distances
 
@@ -173,10 +173,10 @@ done (iOS/Android). Done features have a section under [Ported features](#ported
 | Line elevation | [symbol-height-anchor per feature](https://github.com/alexwohlbruck/maplibre-gl-js/blob/v6.20.0-transit.1-terrain.7/FORK.md#symbol-height-anchor-per-feature) | done (iOS; see [Symbol attributes](#symbol-attributes)) |
 | Line elevation | [Symbol elevation profiles (`symbol-elevation-profile`)](https://github.com/alexwohlbruck/maplibre-gl-js/blob/v6.20.0-transit.1-terrain.7/FORK.md#symbol-elevation-profiles-symbol-elevation-profile) | done (iOS; see [Symbol attributes](#symbol-attributes)) |
 | Symbols and fading | [Distant label gamma precision](https://github.com/alexwohlbruck/maplibre-gl-js/blob/v6.20.0-transit.1-terrain.7/FORK.md#distant-label-gamma-precision) | done (iOS; the GLSL is written but no Android render checked; see [Plan view](#plan-view-field-of-view-and-clip-distances)) |
-| Symbols and fading | [Decal icons (`parchment:decal`)](https://github.com/alexwohlbruck/maplibre-gl-js/blob/v6.20.0-transit.1-terrain.7/FORK.md#decal-icons-parchmentdecal) | not started |
-| Symbols and fading | [Horizon fade for lines, symbols and circles (`parchment:horizon-fade`)](https://github.com/alexwohlbruck/maplibre-gl-js/blob/v6.20.0-transit.1-terrain.7/FORK.md#horizon-fade-for-lines-symbols-and-circles-parchmenthorizon-fade) | not started |
-| Symbols and fading | [Tile fade-in (`parchment:tile-fade`)](https://github.com/alexwohlbruck/maplibre-gl-js/blob/v6.20.0-transit.1-terrain.7/FORK.md#tile-fade-in-parchmenttile-fade) | not started |
-| Symbols and fading | [Terrain haze over the horizon-fade band](https://github.com/alexwohlbruck/maplibre-gl-js/blob/v6.20.0-transit.1-terrain.7/FORK.md#terrain-haze-over-the-horizon-fade-band) | not started |
+| Symbols and fading | [Decal icons (`parchment:decal`)](https://github.com/alexwohlbruck/maplibre-gl-js/blob/v6.20.0-transit.1-terrain.7/FORK.md#decal-icons-parchmentdecal) | done (iOS; see [Symbols and fading](#symbols-and-fading)) |
+| Symbols and fading | [Horizon fade for lines, symbols and circles (`parchment:horizon-fade`)](https://github.com/alexwohlbruck/maplibre-gl-js/blob/v6.20.0-transit.1-terrain.7/FORK.md#horizon-fade-for-lines-symbols-and-circles-parchmenthorizon-fade) | done (iOS; see [Symbols and fading](#symbols-and-fading)) |
+| Symbols and fading | [Tile fade-in (`parchment:tile-fade`)](https://github.com/alexwohlbruck/maplibre-gl-js/blob/v6.20.0-transit.1-terrain.7/FORK.md#tile-fade-in-parchmenttile-fade) | done without terrain (iOS); with terrain on, tiles draw whole until the drape cache carries the fade (B4). See [Symbols and fading](#symbols-and-fading) |
+| Symbols and fading | [Terrain haze over the horizon-fade band](https://github.com/alexwohlbruck/maplibre-gl-js/blob/v6.20.0-transit.1-terrain.7/FORK.md#terrain-haze-over-the-horizon-fade-band) | done (iOS; see [Symbols and fading](#symbols-and-fading)) |
 | Terrain and draping | [Drape beneath (`drapeBeneath` map option)](https://github.com/alexwohlbruck/maplibre-gl-js/blob/v6.20.0-transit.1-terrain.7/FORK.md#drape-beneath-drapebeneath-map-option) | not started |
 | Terrain and draping | [Terrain worker (DEM decodes on a dedicated worker)](https://github.com/alexwohlbruck/maplibre-gl-js/blob/v6.20.0-transit.1-terrain.7/FORK.md#terrain-worker-dem-decodes-on-a-dedicated-worker) | not started |
 | Terrain and draping | [Per-frame elevation-range cache](https://github.com/alexwohlbruck/maplibre-gl-js/blob/v6.20.0-transit.1-terrain.7/FORK.md#per-frame-elevation-range-cache) | not started |
@@ -524,6 +524,99 @@ zoom, pitch and bearing unchanged, the eye back where it started).
   projected path, where Native tests circles laid on the original line. The `Ferry` layer's 0.8 em offset shows both
   (letters spread on the outside of curves, `D U MBO`). Not ported.
 - On curving waterways (`River labels`), Native finds anchors GL JS rejects at layout. Not investigated further.
+
+### Symbols and fading
+
+The web doc's horizon fade, terrain haze, decal icons and tile fade-in (its fourth, distant label gamma precision, is
+under [Plan view](#plan-view-field-of-view-and-clip-distances)). "done (iOS)": Metal is run by the render tests; the
+OpenGL ES shaders are written alongside and pass `check-glsl-ubo.mjs`, but no Android render has been checked yet.
+
+**Metadata.** Native dropped a layer's `metadata`. The layer conversion now passes it to `Layer::setProperty("metadata",
+…)`, which keeps the three keys as `style::LayerMetadata` (`include/mln/style/layer_metadata.hpp`) on `Layer::Impl`;
+`Layer::getMetadata`/`setMetadata` read and set it, and a change reaches the renderer like any other layer change. Other
+keys are ignored and the object is not kept, so `Layer::serialize` leaves it out. Values as GL JS reads them:
+`parchment:decal` is JavaScript truthiness (`true`, a non-zero number, a non-empty string, an object or array);
+`parchment:horizon-fade` turns the fade off only for exactly `false`; `parchment:tile-fade` is a duration in
+milliseconds when it is a positive number, otherwise off.
+
+**Horizon fade** (lines, symbols, circles; on unless `parchment:horizon-fade: false`). Every stage uses
+`horizon_fade(distance) = 1 - smoothstep(2.5, 5.0, distance)`, `distance` being clip w over the camera-to-centre
+distance (`GlobalPaintParamsUBO.camera_to_center_distance`), defined in `_prelude.{vertex,fragment}.glsl` and
+`mtl/common.hpp`. GL JS compiles a `HORIZON_FADE` variant per layer; here the layer's evaluated-properties UBO carries a
+flag, so no program count grows:
+- `LineEvaluatedPropsUBO` grows from 48 to 64 bytes: `horizon_fade` (float) and three pads. All five line programs pass
+  `v_horizon_distance` (`highp`; Metal `horizon_distance`) from the vertex stage, clip w over the centre distance or 0
+  for a layer that does not fade, and multiply the premultiplied colour by `horizon_fade` of it last, before
+  `OVERDRAW_INSPECTOR`. Clip w is affine in the vertex, so the interpolated varying is the per-fragment value GL JS
+  takes from `1 / gl_FragCoord.w`. A draped line is drawn with an orthographic matrix (w = 1) and does not fade, as in
+  GL JS; the terrain haze covers it. The debug tile-border lines leave the flag 0.
+- `SymbolEvaluatedPropsUBO.pad2` is `horizon_fade` (int, same size; Vulkan and WebGPU keep `pad2`). The three symbol
+  programs multiply the fade opacity by `horizon_fade` of the anchor's projected w, and, with the fade on, move a
+  symbol whose `opacity × fade × visibility × horizon` is under 0.1 out of clip space, as GL JS does (GL JS does so
+  for every symbol, #7364; Native never had the cut-off, and a layer that opts out keeps Native's behaviour). The fade
+  does not touch placement or collision.
+- `CircleEvaluatedPropsUBO.pad1` is `horizon_fade` (int); the circle's visibility is multiplied by `horizon_fade` of
+  its projected centre's w.
+
+**Terrain haze.** The terrain colour pass mixes the drape toward a haze colour after the existing distance haze:
+`color = mix(horizon_haze_color, color, horizon_fade(distance))`, in gamma space with alpha, `distance` passed from the
+vertex stage (`v_horizon_distance`). `TerrainEvaluatedPropsUBO` grows from 64 to 80 bytes with `horizon_haze_color`
+(premultiplied); the terrain program now binds `GlobalPaintParamsUBO` in both backends (GLSL declares it in
+`terrain.vertex.glsl`, listed in `shader_info.cpp`). The depth pass declares the old 64 bytes and is unchanged. The
+colour is the map's haze colour (`Map::setTerrainHaze`, upstream's stand-in for GL JS's sky `fog-color`, which Native's
+style does not parse), whatever its range, so the apps pass the theme's fog colour there. Unset it is clear, and the
+ground fades out over the band: that is what the web fork draws for a style without a `sky` too (its doc says white,
+but `fog-color` evaluates to clear there), which the render test checks. Where the terrain mesh ends, Native draws the
+background in the sky where GL JS leaves it clear; with Parchment's fog colour equal to its background, that does not
+show.
+
+**Decal icons.** `is_offset` (no perspective size boost) is set for a layer with `icon-offset` or `parchment:decal`, in
+`SymbolLayerTweaker` from the layer's metadata at draw time, and in `captureRenderedFeatures`'s CPU copy of the
+shader. No shader change.
+
+**Tile fade-in** (fills and lines with `parchment:tile-fade`). `TileFades` (`renderer/tile_fades.{hpp,cpp}`), one per
+fill and line layer, is GL JS's `TileFades` without the drape stamp:
+- `RenderFillLayer`/`RenderLineLayer::prepare` call `TileFades::update` each frame with the layer's render tiles. The
+  first time a tile with a bucket for the layer draws, it fades from now unless a loaded tile stands in for it
+  (`isStoodInFor`): a parent up to 4 levels up, or any child, among the source's loaded tiles with a bucket for the
+  layer (`RenderSource::getLoadedTilesWithBucket`, the pyramid's retained and held tiles, the counterpart of GL JS's
+  in-view tiles; `Tile::hasBucket`). Factor `t² (3 − 2t)`, `t = (now − start) / duration`, at the frame's
+  `UpdateParameters::timePoint`. A record undrawn for 3 s is dropped (checked every 3 s); a tile reloaded in place keeps
+  its ID and does not fade again.
+- `RenderLayer::isFadingTiles` keeps `RenderOrchestrator::hasTransitions` true, so the map draws another frame, while
+  any tile is mid-fade.
+- The tweakers write `1 − factor` per drawable as `tile_fade_remaining`, so a drawable built elsewhere (debug lines)
+  draws whole: `FillDrawableUBO`, `FillOutlineDrawableUBO`, `FillPatternDrawableUBO`, `FillOutlinePatternDrawableUBO`
+  and `FillOutlineTriangulatedDrawableUBO` reuse `pad1`; `LineGradientDrawableUBO`, `LinePatternDrawableUBO` and
+  `LineSDFDrawableUBO` reuse `pad2`; `LineDrawableUBO` grows from 144 to 160 bytes (still within the 176-byte
+  union Metal and Vulkan stride by). The vertex stage passes `v_tile_fade = 1 − tile_fade_remaining` (the drawable
+  UBOs are vertex-only on Metal), and the fragment multiplies the premultiplied colour by it last, after the horizon
+  fade.
+- GL JS moves a fading opaque fill out of the opaque pass. Native's drawables draw every fill in the translucent pass,
+  bottom-up with blending (an opaque one only writes depth), so there is nothing to move.
+- Not ported: the drape. Native caches each drape and re-renders it only when its content signature changes, so a
+  fading tile would be baked at whatever opacity it had. With terrain on (`LayerPrepareParameters::terrain`) every tile
+  draws whole until B4 adds the fade to the drape's signature, as GL JS's fade stamp does. A still image (static or
+  tile mode) also draws whole.
+
+**Tests.** The web fork has render tests for none of these, so their `expected.png` are drawn by the web fork
+(`maplibre-gl` at `v6.20.0-transit.1-terrain.7`) in headless Chromium from the `cache-style.db` fixtures; all pass on the
+macOS Metal runner:
+- `horizon-fade/{line,circle,symbol}`: rows at 68° of pitch, the left half fading, the right half with
+  `parchment:horizon-fade: false`. `circle` allows 0.03% for Metal's antialiasing of circle rims (0.02% differ).
+- `terrain/horizon-haze`: the drape at 70° over the Dead Sea escarpment hazing out (clear, no haze colour set).
+- `decal/pitch-alignment-map`: map-pitched icons at 60°, decal and not.
+- The haze changes upstream tests at steep pitch. `terrain/center-clamped-to-ground` (and its `platform-ios-metal`
+  expectation), `terrain/symbol-height-offset-occluded-ground` and `symbol-height-offset/elevated-symbol-above-horizon`
+  now hold the web fork's image; `center-clamped-to-ground` allows 0.25% for outline rasterisation.
+  `terrain/fill-extrusion-multipolygon` keeps upstream's image with 0.018 allowed, since the web fork's also sinks the
+  extrusions (`fill-extrusion-ground`, B4).
+- Unit: `StyleConversion.ParchmentLayerMetadata`; `TileFades.*` (GL JS's `tile_fade.test.ts` cases: the fade over its
+  duration, a parent or child standing in, the record forgotten after 3 s, and a fill in a continuously rendering map
+  hidden by a long fade and whole after a short one). `TerrainHaze.*` (upstream's) now measure the range haze against
+  the same view at range 0, since the horizon haze takes the haze colour too.
+- Tile fade-in has no render test: the render runner cannot render continuously (`renderStill` refuses that mode), and
+  a still image draws every tile whole.
 
 ## GLSL uniform block check
 

@@ -7,6 +7,7 @@
 #include <mln/renderer/render_source.hpp>
 #include <mln/style/layer_properties.hpp>
 #include <mln/tile/geometry_tile_data.hpp>
+#include <mln/util/chrono.hpp>
 #include <mln/util/mat4.hpp>
 #include <mln/util/tiny_unordered_map.hpp>
 
@@ -84,6 +85,8 @@ public:
     const TransformState& state;
     // Terrain is on: the tile cover coarsens distant tiles.
     bool terrain = false;
+    TimePoint timePoint{};
+    MapMode mode = MapMode::Continuous;
 };
 
 /// Whether a tile of this zoom builds a layer whose minzoom is `layerMinZoom`. A layer's
@@ -117,6 +120,9 @@ public:
 
     /// Returns true if the layer has a pattern property and is actively crossfading.
     virtual bool hasCrossfade() const = 0;
+
+    // Whether tiles of the layer are fading in (`parchment:tile-fade`), so the map draws another frame
+    virtual bool isFadingTiles() const { return false; }
 
     /// Returns true if layer writes to depth buffer by drawing using PaintParameters::depthModeFor3D().
     virtual bool is3D() const { return false; }

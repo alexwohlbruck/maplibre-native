@@ -16,7 +16,7 @@ layout (std140) uniform FillDrawableUBO {
     // Interpolations
     highp float u_color_t;
     highp float u_opacity_t;
-    lowp float drawable_pad1;
+    lowp float u_tile_fade_remaining;
     lowp float drawable_pad2;
 };
 
@@ -38,10 +38,13 @@ layout (location = 0) in vec2 a_pos;
 #pragma mapbox: define highp vec4 color
 #pragma mapbox: define lowp float opacity
 
+out lowp float v_tile_fade;
+
 void main() {
     #pragma mapbox: initialize highp vec4 color
     #pragma mapbox: initialize lowp float opacity
 
     gl_Position = u_matrix * vec4(a_pos, 0, 1);
     gl_Position = apply_drape_transform(gl_Position, u_matrix, u_drape_tile);
+    v_tile_fade = 1.0 - u_tile_fade_remaining;
 }

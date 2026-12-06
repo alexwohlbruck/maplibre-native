@@ -1,6 +1,19 @@
 out vec2 v_uv;
 out float v_elevation;
 out highp float v_depth;
+out highp float v_horizon_distance;
+
+layout (std140) uniform GlobalPaintParamsUBO {
+    highp vec2 u_pattern_atlas_texsize;
+    highp vec2 u_units_to_pixels;
+    highp vec2 u_world_size;
+    highp float u_camera_to_center_distance;
+    highp float u_symbol_fade_change;
+    highp float u_aspect_ratio;
+    highp float u_pixel_ratio;
+    highp float u_map_zoom;
+    lowp float global_pad1;
+};
 
 layout (std140) uniform TerrainDrawableUBO {
     highp mat4 u_matrix;
@@ -21,6 +34,7 @@ layout (std140) uniform TerrainEvaluatedPropsUBO {
     highp vec2 u_haze_ramp; // haze = clamp(x - y / view depth, 0, 1)^2
     lowp float props_pad3;
     lowp float props_pad4;
+    highp vec4 u_horizon_haze_color; // premultiplied; the ground hazes into it toward the horizon
 };
 
 layout (location = 0) in vec4 a_pos; // xy = tile position, z = skirt flag (1 = skirt vertex)
@@ -51,4 +65,5 @@ void main() {
     gl_Position = u_matrix * vec4(pos.x, pos.y, v_elevation - ele_delta, 1.0);
     // The view depth, for the distance haze
     v_depth = gl_Position.w;
+    v_horizon_distance = gl_Position.w / u_camera_to_center_distance;
 }

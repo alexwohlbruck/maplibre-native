@@ -151,6 +151,12 @@ inline float haze_visibility(float view_depth, float haze_alpha, float2 haze_ram
     return 1.0 - haze_alpha * haze * haze;
 }
 
+// 1 near the camera, easing to 0 between 2.5 and 5 times the map centre's distance, which only steep pitches reach.
+// `distance` is the camera-to-point distance (clip w) over the camera-to-centre distance.
+inline float horizon_fade(float distance) {
+    return 1.0 - smoothstep(2.5, 5.0, distance);
+}
+
 // Whether a clip-space position is visible in front of the terrain, from the
 // packed terrain depth texture, matching maplibre-gl-js calculate_visibility().
 // Unlike gl-js (global terrain uniforms), the depth texture and enable flag are

@@ -583,7 +583,7 @@ void RenderSymbolLayer::captureRenderedFeatures(const RenderTile& tile,
     const auto screenSpaceProp = layoutProperties.get<SymbolScreenSpace>();
     const bool isScreenSpace = screenSpaceProp.isConstant() ? screenSpaceProp.asConstant()
                                                             : SymbolScreenSpace::defaultValue();
-    const bool isOffset = !layoutProperties.get<IconOffset>().isUndefined();
+    const bool isOffset = !layoutProperties.get<IconOffset>().isUndefined() || layerProperties.baseImpl->metadata.decal;
 
     const auto getTileMatrix = [&](const auto& translation, const auto& translationAnchor) {
         return LayerTweaker::getTileMatrix(tileID,

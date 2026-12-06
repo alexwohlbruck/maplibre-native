@@ -22,7 +22,7 @@ layout (std140) uniform SymbolEvaluatedPropsUBO {
     highp float u_icon_opacity;
     highp float u_icon_halo_width;
     highp float u_icon_halo_blur;
-    lowp float props_pad2;
+    bool u_horizon_fade;
 };
 
 uniform sampler2D u_texture;

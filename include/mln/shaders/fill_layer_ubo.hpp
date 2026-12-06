@@ -14,7 +14,7 @@ struct alignas(16) FillDrawableUBO {
     // Interpolations
     /* 64 */ float color_t;
     /* 68 */ float opacity_t;
-    /* 72 */ float pad1;
+    /* 72 */ float tile_fade_remaining; // share still hidden by the tile's fade-in (`parchment:tile-fade`)
     /* 76 */ float pad2;
     /* 80 */
 };
@@ -29,7 +29,7 @@ struct alignas(16) FillOutlineDrawableUBO {
     // Interpolations
     /* 64 */ float outline_color_t;
     /* 68 */ float opacity_t;
-    /* 72 */ float pad1;
+    /* 72 */ float tile_fade_remaining; // share still hidden by the tile's fade-in (`parchment:tile-fade`)
     /* 76 */ float pad2;
     /* 80 */
 };
@@ -49,7 +49,7 @@ struct alignas(16) FillPatternDrawableUBO {
     /* 88 */ float pattern_to_t;
     /* 92 */ float opacity_t;
     /* 96 */ float color_t;
-    /*100 */ float pad1;
+    /*100 */ float tile_fade_remaining; // share still hidden by the tile's fade-in (`parchment:tile-fade`)
     /*104 */ float pad2;
     /*108 */ float pad3;
     /*112 */
@@ -80,7 +80,7 @@ struct alignas(16) FillOutlinePatternDrawableUBO {
     /* 88 */ float pattern_to_t;
     /* 92 */ float opacity_t;
     /* 96 */ float color_t;
-    /*100 */ float pad1;
+    /*100 */ float tile_fade_remaining; // share still hidden by the tile's fade-in (`parchment:tile-fade`)
     /*104 */ float pad2;
     /*108 */ float pad3;
     /*112 */
@@ -103,7 +103,7 @@ static_assert(sizeof(FillOutlinePatternTilePropsUBO) == 3 * 16);
 struct alignas(16) FillOutlineTriangulatedDrawableUBO {
     /*  0 */ std::array<float, 4 * 4> matrix;
     /* 64 */ float ratio;
-    /* 68 */ float pad1;
+    /* 68 */ float tile_fade_remaining; // share still hidden by the tile's fade-in (`parchment:tile-fade`)
     /* 72 */ float pad2;
     /* 76 */ float pad3;
     /* 80 */

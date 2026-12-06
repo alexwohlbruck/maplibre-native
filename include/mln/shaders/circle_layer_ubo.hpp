@@ -43,7 +43,7 @@ struct alignas(16) CircleEvaluatedPropsUBO {
     /* 48 */ float stroke_opacity;
     /* 52 */ int scale_with_map;
     /* 56 */ int pitch_with_map;
-    /* 60 */ float pad1;
+    /* 60 */ /*bool*/ int horizon_fade; // fade toward the horizon (`parchment:horizon-fade`)
     /* 64 */
 };
 static_assert(sizeof(CircleEvaluatedPropsUBO) == 4 * 16);

@@ -57,6 +57,10 @@ layout (std140) uniform LineDrawableUBO {
     highp float u_dem_exaggeration;
     lowp float u_dem_enabled;
     lowp float u_elevation_pass;
+    lowp float u_tile_fade_remaining;
+    lowp float drawable_pad2;
+    lowp float drawable_pad3;
+    lowp float drawable_pad4;
 };
 
 layout (std140) uniform LineEvaluatedPropsUBO {
@@ -69,6 +73,10 @@ layout (std140) uniform LineEvaluatedPropsUBO {
     lowp float u_floorwidth;
     lowp float props_pad1;
     lowp float u_viewport_aligned;
+    lowp float u_horizon_fade;
+    lowp float props_pad2;
+    lowp float props_pad3;
+    lowp float props_pad4;
 };
 
 #ifndef HAS_UNIFORM_u_elevation
@@ -80,6 +88,8 @@ out float v_elevation_pass;
 out vec2 v_normal;
 out vec2 v_width2;
 out float v_gamma_scale;
+out highp float v_horizon_distance;
+out lowp float v_tile_fade;
 out highp float v_linesofar;
 
 #ifndef HAS_UNIFORM_u_color
@@ -207,6 +217,9 @@ mediump float width = u_width;
 #endif
 
     v_width2 = vec2(outset, inset);
+
+    v_horizon_distance = u_horizon_fade != 0.0 ? gl_Position.w / u_camera_to_center_distance : 0.0;
+    v_tile_fade = 1.0 - u_tile_fade_remaining;
 }
 )";
     static constexpr const char* fragment = R"(layout (std140) uniform LineEvaluatedPropsUBO {
@@ -219,6 +232,10 @@ mediump float width = u_width;
     lowp float u_floorwidth;
     lowp float props_pad1;
     lowp float u_viewport_aligned;
+    lowp float u_horizon_fade;
+    lowp float props_pad2;
+    lowp float props_pad3;
+    lowp float props_pad4;
 };
 
 #ifndef HAS_UNIFORM_u_elevation
@@ -229,6 +246,8 @@ in float v_elevation_pass;
 in vec2 v_width2;
 in vec2 v_normal;
 in float v_gamma_scale;
+in highp float v_horizon_distance;
+in lowp float v_tile_fade;
 
 #ifndef HAS_UNIFORM_u_color
 in highp vec4 color;
@@ -264,6 +283,8 @@ lowp float opacity = u_opacity;
     float alpha = clamp(min(dist - (v_width2.t - blur2), v_width2.s - dist) / blur2, 0.0, 1.0);
 
     fragColor = color * (alpha * opacity);
+
+    fragColor *= horizon_fade(v_horizon_distance) * v_tile_fade;
 
 #ifdef OVERDRAW_INSPECTOR
     fragColor = vec4(1.0);

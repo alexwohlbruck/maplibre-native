@@ -60,7 +60,7 @@ layout (std140) uniform CircleEvaluatedPropsUBO {
     lowp float u_stroke_opacity;
     bool u_scale_with_map;
     bool u_pitch_with_map;
-    lowp float props_pad1;
+    bool u_horizon_fade;
 };
 
 #ifndef HAS_UNIFORM_u_color
@@ -137,7 +137,11 @@ lowp float stroke_opacity = u_stroke_opacity;
     vec2 circle_center = floor(a_pos * 0.5);
     float ele = get_elevation(circle_center, u_dem, u_dem_coords, u_dem_unpack, u_dem_dim, u_dem_exaggeration, u_dem_enabled);
     // Hidden where the terrain covers the circle's centre, as maplibre-gl-js does (and as symbols are)
-    v_visibility = calculate_visibility(u_matrix * vec4(circle_center, ele, 1), u_depth, u_depth_enabled, u_units_to_pixels.y);
+    vec4 projected_circle_center = u_matrix * vec4(circle_center, ele, 1);
+    v_visibility = calculate_visibility(projected_circle_center, u_depth, u_depth_enabled, u_units_to_pixels.y);
+    if (u_horizon_fade) {
+        v_visibility *= horizon_fade(projected_circle_center.w / u_camera_to_center_distance);
+    }
     if (u_pitch_with_map) {
         vec2 corner_position = circle_center;
         if (u_scale_with_map) {
@@ -182,7 +186,7 @@ layout (std140) uniform CircleEvaluatedPropsUBO {
     lowp float u_stroke_opacity;
     bool u_scale_with_map;
     bool u_pitch_with_map;
-    lowp float props_pad1;
+    bool u_horizon_fade;
 };
 
 #ifndef HAS_UNIFORM_u_color

@@ -265,6 +265,12 @@ float calculate_visibility(vec4 pos, sampler2D depth_texture, float depth_enable
     // a label whose anchor is just behind a ridge still shows if its glyphs poke above it
     return (d + depth_opacity(frag + vec3(0.0, 0.01, 0.0), depth_texture, depth_ramp)) / 2.0;
 }
+
+// 1 near the camera, easing to 0 between 2.5 and 5 times the map centre's distance, which only steep pitches reach.
+// `distance` is the camera-to-point distance (clip w) over the camera-to-centre distance.
+float horizon_fade(highp float distance) {
+    return 1.0 - smoothstep(2.5, 5.0, distance);
+}
 )";
     static constexpr const char* fragment = R"(#ifdef GL_ES
 precision mediump float;
@@ -292,6 +298,12 @@ void elevated_line_fragment(highp vec2 tile_pos, highp float lift, float pass) {
     if (tile_pos.x < 0.0 || tile_pos.y < 0.0 || tile_pos.x > 8192.0 || tile_pos.y > 8192.0) discard;
     if (pass > 0.5 && pass < 1.5 && lift >= 0.0) discard;
     if (pass > 1.5 && lift < 0.0) discard;
+}
+
+// 1 near the camera, easing to 0 between 2.5 and 5 times the map centre's distance, which only steep pitches reach.
+// `distance` is the camera-to-point distance (clip w) over the camera-to-centre distance.
+float horizon_fade(highp float distance) {
+    return 1.0 - smoothstep(2.5, 5.0, distance);
 }
 )";
 };

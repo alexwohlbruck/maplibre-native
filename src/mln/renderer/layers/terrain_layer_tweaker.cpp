@@ -44,18 +44,23 @@ void TerrainLayerTweaker::execute(LayerGroupBase& layerGroup, const PaintParamet
     const float elevationOffset = static_cast<float>(util::M2PI * util::EARTH_RADIUS_M / std::pow(2.0, zoom) / 5.0);
 
     const RenderTerrain::Haze haze = terrain->getHaze(parameters.state);
+    // Toward the horizon the ground hazes into the map's haze color (GL JS: the sky's fog-color), clear until one is
+    // set
+    const Color& horizonHaze = terrain->getHazeColor();
 
     // Populate layer-level UBO with terrain properties
     auto& layerUniforms = layerGroup.mutableUniformBuffers();
-    const TerrainEvaluatedPropsUBO propsUBO = {.unpack = terrain->getDEMUnpackVector(),
-                                               .exaggeration = exaggeration,
-                                               .elevation_offset = elevationOffset,
-                                               .pad1 = 0.0f,
-                                               .pad2 = 0.0f,
-                                               .haze_color = {haze.color.r, haze.color.g, haze.color.b, haze.color.a},
-                                               .haze_ramp = haze.ramp,
-                                               .pad3 = 0.0f,
-                                               .pad4 = 0.0f};
+    const TerrainEvaluatedPropsUBO propsUBO = {
+        .unpack = terrain->getDEMUnpackVector(),
+        .exaggeration = exaggeration,
+        .elevation_offset = elevationOffset,
+        .pad1 = 0.0f,
+        .pad2 = 0.0f,
+        .haze_color = {haze.color.r, haze.color.g, haze.color.b, haze.color.a},
+        .haze_ramp = haze.ramp,
+        .pad3 = 0.0f,
+        .pad4 = 0.0f,
+        .horizon_haze_color = {horizonHaze.r, horizonHaze.g, horizonHaze.b, horizonHaze.a}};
     layerUniforms.createOrUpdate(idTerrainEvaluatedPropsUBO, &propsUBO, context);
 
 #if MLN_UBO_CONSOLIDATION
