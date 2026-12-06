@@ -11,6 +11,19 @@ struct ShaderSource<BuiltIn::TerrainShader, gfx::Backend::Type::OpenGL> {
     static constexpr const char* vertex = R"(out vec2 v_uv;
 out float v_elevation;
 out highp float v_depth;
+out highp float v_horizon_distance;
+
+layout (std140) uniform GlobalPaintParamsUBO {
+    highp vec2 u_pattern_atlas_texsize;
+    highp vec2 u_units_to_pixels;
+    highp vec2 u_world_size;
+    highp float u_camera_to_center_distance;
+    highp float u_symbol_fade_change;
+    highp float u_aspect_ratio;
+    highp float u_pixel_ratio;
+    highp float u_map_zoom;
+    lowp float global_pad1;
+};
 
 layout (std140) uniform TerrainDrawableUBO {
     highp mat4 u_matrix;
@@ -31,6 +44,7 @@ layout (std140) uniform TerrainEvaluatedPropsUBO {
     highp vec2 u_haze_ramp; // haze = clamp(x - y / view depth, 0, 1)^2
     lowp float props_pad3;
     lowp float props_pad4;
+    highp vec4 u_horizon_haze_color; // premultiplied; the ground hazes into it toward the horizon
 };
 
 layout (location = 0) in vec4 a_pos; // xy = tile position, z = skirt flag (1 = skirt vertex)
@@ -52,9 +66,8 @@ void main() {
 
     // Skirt vertices hang below the surface by u_elevation_offset, forming a
     // curtain that hides the cracks between neighbouring tiles at different zoom
-    // levels (maplibre-gl-js u_ele_delta).
-    // A skirt vertex on an edge with no neighbor tile stays on the surface, so a corner hangs only
-    // where both of its edges have one.
+    // levels (maplibre-gl-js u_ele_delta). A skirt vertex on an edge with no neighbor tile stays on
+    // the surface, so a corner hangs only where both of its edges have one.
     int edges = int(u_skirt_edges);
     bool bare = (pos.y == 0.0 && (edges & 1) == 0) || (pos.x == 8192.0 && (edges & 2) == 0) ||
                 (pos.y == 8192.0 && (edges & 4) == 0) || (pos.x == 0.0 && (edges & 8) == 0);
@@ -62,11 +75,13 @@ void main() {
     gl_Position = u_matrix * vec4(pos.x, pos.y, v_elevation - ele_delta, 1.0);
     // The view depth, for the distance haze
     v_depth = gl_Position.w;
+    v_horizon_distance = gl_Position.w / u_camera_to_center_distance;
 }
 )";
     static constexpr const char* fragment = R"(in vec2 v_uv;
 in float v_elevation;
 in highp float v_depth;
+in highp float v_horizon_distance;
 
 layout (std140) uniform TerrainEvaluatedPropsUBO {
     highp vec4 u_unpack;
@@ -78,6 +93,7 @@ layout (std140) uniform TerrainEvaluatedPropsUBO {
     highp vec2 u_haze_ramp; // haze = clamp(x - y / view depth, 0, 1)^2
     lowp float props_pad3;
     lowp float props_pad4;
+    highp vec4 u_horizon_haze_color; // premultiplied; the ground hazes into it toward the horizon
 };
 
 uniform sampler2D u_map;
@@ -93,6 +109,9 @@ void main() {
     highp float haze = clamp(u_haze_ramp.x - u_haze_ramp.y / max(v_depth, 1e-6), 0.0, 1.0);
     haze *= haze;
     fragColor.rgb = fragColor.rgb * (1.0 - u_haze_color.a * haze) + u_haze_color.rgb * (fragColor.a * haze);
+
+    // The draped ground carries flat lines, which cannot fade on their own: the whole surface hazes instead
+    fragColor = mix(u_horizon_haze_color, fragColor, horizon_fade(v_horizon_distance));
 
 #if defined(OVERDRAW_INSPECTOR)
     fragColor = vec4(1.0);

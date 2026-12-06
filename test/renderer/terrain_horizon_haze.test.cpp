@@ -150,10 +150,12 @@ int blue(const PremultipliedImage& image, uint32_t top, uint32_t bottom) {
 }
 
 // The reddest pixel up the middle of the view.
-const uint8_t* reddestInTheMiddle(const PremultipliedImage& image) {
+// The reddest pixel up the middle of the view, leaving out the ground the horizon haze (the image at a range of 0) has
+// already reddened.
+const uint8_t* reddestInTheMiddle(const PremultipliedImage& image, const PremultipliedImage& horizonOnly) {
     const uint8_t* reddest = pixel(image, 256, 511);
     for (uint32_t y = 0; y < 512; ++y) {
-        if (pixel(image, 256, y)[0] > reddest[0]) reddest = pixel(image, 256, y);
+        if (pixel(horizonOnly, 256, y)[0] == 0 && pixel(image, 256, y)[0] > reddest[0]) reddest = pixel(image, 256, y);
     }
     return reddest;
 }
@@ -196,24 +198,27 @@ TEST(TerrainHaze, TheHazeFadesInBetweenPitches60And70) {
     HazeView view;
     EXPECT_EQ(reddened(view.render(1.5f, 55.0)), 0);
 
+    const PremultipliedImage horizonAt65 = view.render(0.0f, 65.0);
     const PremultipliedImage at65 = view.render(1.5f, 65.0);
-    const uint8_t* half = reddestInTheMiddle(at65);
+    const uint8_t* half = reddestInTheMiddle(at65, horizonAt65);
     EXPECT_NEAR(half[0], 127.5, 1.0);
     EXPECT_NEAR(half[1], 100.0, 1.0);
 
+    const PremultipliedImage horizonAt70 = view.render(0.0f, 70.0);
     const PremultipliedImage at70 = view.render(1.5f, 70.0);
-    const uint8_t* full = reddestInTheMiddle(at70);
+    const uint8_t* full = reddestInTheMiddle(at70, horizonAt70);
     EXPECT_EQ(full[0], 255);
     EXPECT_EQ(full[1], 0);
 }
 
-// A range of 1 or less is no haze, 0 (the default) included.
+// A range of 1 or less is no haze, 0 (the default) included: only the horizon haze, past 2.5 times the centre's
+// distance, takes the color then.
 TEST(TerrainHaze, NoHazeAtARangeOf1OrLess) {
     HazeView view;
-    EXPECT_EQ(reddened(view.render(0.0f, 70.0)), 0);
-    EXPECT_EQ(reddened(view.render(0.5f, 70.0)), 0);
-    EXPECT_EQ(reddened(view.render(1.0f, 70.0)), 0);
-    EXPECT_GT(reddened(view.render(1.5f, 70.0)), 1000);
+    const int horizonOnly = reddened(view.render(0.0f, 70.0));
+    EXPECT_EQ(reddened(view.render(0.5f, 70.0)), horizonOnly);
+    EXPECT_EQ(reddened(view.render(1.0f, 70.0)), horizonOnly);
+    EXPECT_GT(reddened(view.render(1.5f, 70.0)), horizonOnly + 1000);
 }
 
 // An icon stands on the ground, and where the haze has taken the ground it has taken the icon: one

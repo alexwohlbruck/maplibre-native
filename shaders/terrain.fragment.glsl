@@ -1,6 +1,7 @@
 in vec2 v_uv;
 in float v_elevation;
 in highp float v_depth;
+in highp float v_horizon_distance;
 
 layout (std140) uniform TerrainEvaluatedPropsUBO {
     highp vec4 u_unpack;
@@ -12,6 +13,7 @@ layout (std140) uniform TerrainEvaluatedPropsUBO {
     highp vec2 u_haze_ramp; // haze = clamp(x - y / view depth, 0, 1)^2
     lowp float props_pad3;
     lowp float props_pad4;
+    highp vec4 u_horizon_haze_color; // premultiplied; the ground hazes into it toward the horizon
 };
 
 uniform sampler2D u_map;
@@ -27,6 +29,9 @@ void main() {
     highp float haze = clamp(u_haze_ramp.x - u_haze_ramp.y / max(v_depth, 1e-6), 0.0, 1.0);
     haze *= haze;
     fragColor.rgb = fragColor.rgb * (1.0 - u_haze_color.a * haze) + u_haze_color.rgb * (fragColor.a * haze);
+
+    // The draped ground carries flat lines, which cannot fade on their own: the whole surface hazes instead
+    fragColor = mix(u_horizon_haze_color, fragColor, horizon_fade(v_horizon_distance));
 
 #if defined(OVERDRAW_INSPECTOR)
     fragColor = vec4(1.0);

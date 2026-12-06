@@ -46,9 +46,10 @@ struct alignas(16) TerrainEvaluatedPropsUBO {
     /* 48 */ float2 haze_ramp;  // haze = clamp(x - y / view depth, 0, 1)^2
     /* 56 */ float pad3;
     /* 60 */ float pad4;
-    /* 64 */
+    /* 64 */ float4 horizon_haze_color; // premultiplied; the ground hazes into it toward the horizon
+    /* 80 */
 };
-static_assert(sizeof(TerrainEvaluatedPropsUBO) == 64, "wrong size");
+static_assert(sizeof(TerrainEvaluatedPropsUBO) == 80, "wrong size");
 
 )";
 
@@ -74,9 +75,11 @@ struct FragmentStage {
     float2 uv;
     float elevation;
     float depth; // view depth, for the distance haze
+    float horizon_distance; // over the camera-to-centre distance
 };
 
 FragmentStage vertex vertexMain(thread const VertexStage vertx [[stage_in]],
+                                device const GlobalPaintParamsUBO& paintParams [[buffer(idGlobalPaintParamsUBO)]],
                                 device const uint32_t& uboIndex [[buffer(idGlobalUBOIndex)]],
                                 device const TerrainDrawableUBO* drawableVector [[buffer(idTerrainDrawableUBO)]],
                                 device const TerrainEvaluatedPropsUBO& props [[buffer(idTerrainEvaluatedPropsUBO)]],
@@ -112,6 +115,7 @@ FragmentStage vertex vertexMain(thread const VertexStage vertx [[stage_in]],
         .uv        = uv,
         .elevation = elevation,
         .depth     = position.w,
+        .horizon_distance = position.w / paintParams.camera_to_center_distance,
     };
 }
 
@@ -137,6 +141,9 @@ half4 fragment fragmentMain(FragmentStage in [[stage_in]],
     float haze = clamp(props.haze_ramp.x - props.haze_ramp.y / max(in.depth, 1e-6), 0.0, 1.0);
     haze *= haze;
     color.rgb = color.rgb * (1.0 - props.haze_color.a * haze) + props.haze_color.rgb * (color.a * haze);
+
+    // The draped ground carries flat lines, which cannot fade on their own: the whole surface hazes instead
+    color = mix(props.horizon_haze_color, color, horizon_fade(in.horizon_distance));
     return half4(color);
 }
 )";

@@ -4,7 +4,8 @@
     "test": {
       "height": 256,
       "width": 256,
-      "allowed": 0.001,
+      "allowed": 0.0025,
+      "nativeAllowedReason": "The image is the web fork's (v6.20.0-transit.1-terrain.7), whose far ridges haze out toward the horizon; Metal and WebGL rasterise the fill outlines a pixel apart in places (0.2% of the pixels).",
       "centerClampedToGround": true,
       "description": "A still image of a pitched view over high ground, with the center clamped to the ground: it is drawn with the center on the ground (as gl-js draws terrain/fill-outline), not at sea level with the camera low over the slope."
     }

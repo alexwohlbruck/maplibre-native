@@ -50,9 +50,10 @@ struct alignas(16) TerrainEvaluatedPropsUBO {
     /* 48 */ std::array<float, 2> haze_ramp;  // haze = clamp(x - y / view depth, 0, 1)^2 (TerrainLayerTweaker)
     /* 56 */ float pad3;
     /* 60 */ float pad4;
-    /* 64 */
+    /* 64 */ std::array<float, 4> horizon_haze_color; // premultiplied; the ground hazes into it toward the horizon
+    /* 80 */
 };
-static_assert(sizeof(TerrainEvaluatedPropsUBO) == 64);
+static_assert(sizeof(TerrainEvaluatedPropsUBO) == 80);
 
 } // namespace shaders
 } // namespace mln
