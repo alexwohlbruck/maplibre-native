@@ -157,6 +157,12 @@ inline float horizon_fade(float distance) {
     return 1.0 - smoothstep(2.5, 5.0, distance);
 }
 
+// A clip-space position moved toward the camera by `bias` of the depth range, in place of a polygon offset: what lies
+// on a surface stays in front of it at any distance. Metal's clip z spans [0, 1], so the bias is taken as is.
+inline float4 clip_z_bias(float4 position, float bias) {
+    return float4(position.xy, position.z - bias * position.w, position.w);
+}
+
 // Whether a clip-space position is visible in front of the terrain, from the
 // packed terrain depth texture, matching maplibre-gl-js calculate_visibility().
 // Unlike gl-js (global terrain uniforms), the depth texture and enable flag are
