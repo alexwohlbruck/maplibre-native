@@ -280,6 +280,9 @@ void Texture2D::updateSamplerConfiguration() {
     samplerDescriptor->setTAddressMode(samplerState.wrapV == gfx::TextureWrapType::Clamp
                                            ? MTL::SamplerAddressModeClampToEdge
                                            : MTL::SamplerAddressModeRepeat);
+    if (depthCompare) {
+        samplerDescriptor->setCompareFunction(MTL::CompareFunctionLessEqual);
+    }
     metalSamplerState = context.createMetalSamplerState(samplerDescriptor);
     if (!metalSamplerState) {
         throw std::bad_alloc();

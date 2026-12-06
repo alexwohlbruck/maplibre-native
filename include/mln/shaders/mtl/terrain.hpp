@@ -3,16 +3,18 @@
 #include <mln/shaders/terrain_layer_ubo.hpp>
 #include <mln/shaders/shader_source.hpp>
 #include <mln/shaders/mtl/shader_program.hpp>
+#include <mln/shaders/mtl/shading.hpp>
 
 namespace mln {
 namespace shaders {
 
-constexpr auto terrainShaderPrelude = R"(
+constexpr auto terrainShaderPrelude = MLN_SHADING_MSL_PRELUDE R"(
 
 enum {
     idTerrainDrawableUBO = idDrawableReservedVertexOnlyUBO,
     idTerrainTilePropsUBO = idDrawableReservedFragmentOnlyUBO,
     idTerrainEvaluatedPropsUBO = drawableReservedUBOCount,
+    idTerrainShadingUBO,
     terrainUBOCount
 };
 
@@ -24,9 +26,11 @@ struct alignas(16) TerrainDrawableUBO {
     /* 88 */ float relief_intensity;
     /* 92 */ float pad1;
     /* 96 */ float4 relief; // the light's unit direction in tile space, and the relief's strength
-    /* 112 */
+    /* 112 */ float4x4 sun_matrix; // the shading's sun view, and its ground texture, from the tile
+    /* 176 */ float4x4 occlusion_matrix;
+    /* 240 */
 };
-static_assert(sizeof(TerrainDrawableUBO) == 7 * 16, "wrong size");
+static_assert(sizeof(TerrainDrawableUBO) == 15 * 16, "wrong size");
 
 struct alignas(16) TerrainTilePropsUBO {
     /*  0 */ float2 dem_tl;
@@ -78,7 +82,7 @@ struct ShaderSource<BuiltIn::TerrainShader, gfx::Backend::Type::Metal> {
 
     static const std::array<AttributeInfo, 1> attributes;
     static constexpr std::array<AttributeInfo, 0> instanceAttributes{};
-    static const std::array<TextureInfo, 2> textures;
+    static const std::array<TextureInfo, 5> textures;
 
     static constexpr auto prelude = terrainShaderPrelude;
     static constexpr auto source = R"(
@@ -94,6 +98,8 @@ struct FragmentStage {
     float depth; // view depth, for the distance haze
     float horizon_distance; // over the camera-to-centre distance
     float relief;
+    float4 sun;
+    float2 occlusion;
 };
 
 FragmentStage vertex vertexMain(thread const VertexStage vertx [[stage_in]],
@@ -135,13 +141,22 @@ FragmentStage vertex vertexMain(thread const VertexStage vertx [[stage_in]],
         .depth     = position.w,
         .horizon_distance = position.w / paintParams.camera_to_center_distance,
         .relief = drawable.relief.w > 0.0 ? relief_shade(pos, demTexture, demSampler, drawable, props) : 1.0,
+        .sun = drawable.sun_matrix * float4(pos, elevation, 1.0),
+        .occlusion = (drawable.occlusion_matrix * float4(pos, 0.0, 1.0)).xy,
     };
 }
 
 half4 fragment fragmentMain(FragmentStage in [[stage_in]],
                             device const TerrainEvaluatedPropsUBO& props [[buffer(idTerrainEvaluatedPropsUBO)]],
+                            device const ShadingUBO& shading [[buffer(idTerrainShadingUBO)]],
                             texture2d<float, access::sample> mapTexture [[texture(1)]],
-                            sampler mapSampler [[sampler(1)]]) {
+                            sampler mapSampler [[sampler(1)]],
+                            depth2d<float, access::sample> sunMap [[texture(2)]],
+                            sampler sunSampler [[sampler(2)]],
+                            texture2d<float, access::sample> occlusionMap [[texture(3)]],
+                            sampler occlusionSampler [[sampler(3)]],
+                            texture2d<float, access::sample> lightsMap [[texture(4)]],
+                            sampler lightsSampler [[sampler(4)]]) {
 #if defined(OVERDRAW_INSPECTOR)
     return half4(1.0);
 #endif
@@ -154,6 +169,10 @@ half4 fragment fragmentMain(FragmentStage in [[stage_in]],
     // swapped about the view). Sample uv.y directly on Metal.
     float4 color = mapTexture.sample(mapSampler, float2(in.uv.x, in.uv.y));
     color.rgb *= in.relief;
+    // Laid over the drape as over everything draped on it: the drape is premultiplied
+    const float4 shade = ground_shade(in.sun, in.occlusion, shading, sunMap, sunSampler, occlusionMap, occlusionSampler,
+                                      lightsMap, lightsSampler);
+    color.rgb = color.rgb * (1.0 - shade.a) + shade.rgb * color.a;
 
     // Distance haze: past where it begins the ground fades toward the haze color, as gl-js's terrain fog
     // does, to the full color (its alpha) where it ends (the ramp is TerrainLayerTweaker's). A zero

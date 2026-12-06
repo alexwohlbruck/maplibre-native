@@ -14,11 +14,17 @@
 #include <mln/renderer/paint_parameters.hpp>
 #include <mln/renderer/render_static_data.hpp>
 #include <mln/renderer/render_tile.hpp>
+#include <mln/renderer/render_orchestrator.hpp>
+#include <mln/renderer/render_terrain.hpp>
 #include <mln/renderer/render_tree.hpp>
 #include <mln/renderer/tile_render_data.hpp>
 #include <mln/renderer/update_parameters.hpp>
 #include <mln/shaders/fill_extrusion_layer_ubo.hpp>
 #include <mln/shaders/shader_program_base.hpp>
+#include <mln/shaders/shading_ubo.hpp>
+#include <mln/shading/shading_frame.hpp>
+#include <mln/util/convert.hpp>
+#include <mln/util/hash.hpp>
 #include <mln/style/expression/image.hpp>
 #include <mln/style/layers/fill_extrusion_layer_impl.hpp>
 #include <mln/tile/geometry_tile.hpp>
@@ -189,6 +195,7 @@ void RenderFillExtrusionLayer::update(gfx::ShaderRegistry& shaders,
         removeAllDrawables();
         return;
     }
+    updateCasts(shaders, context, updateParameters);
 
     // Set up a layer group
     if (!layerGroup) {
@@ -318,7 +325,10 @@ void RenderFillExtrusionLayer::update(gfx::ShaderRegistry& shaders,
         vertexAttrs->readDataDrivenPaintProperties<FillExtrusionBase,
                                                    FillExtrusionColor,
                                                    FillExtrusionHeight,
-                                                   FillExtrusionPattern>(
+                                                   FillExtrusionPattern,
+                                                   FillExtrusionRoofColor,
+                                                   FillExtrusionFacadeStyle,
+                                                   FillExtrusionFacadeSeed>(
             binders, evaluated, propertiesAsUniforms, idFillExtrusionBaseVertexAttribute);
 
         const auto shader = std::static_pointer_cast<gfx::ShaderProgramBase>(
@@ -342,7 +352,10 @@ void RenderFillExtrusionLayer::update(gfx::ShaderRegistry& shaders,
         instanceAttrs->readDataDrivenPaintProperties<FillExtrusionBase,
                                                      FillExtrusionColor,
                                                      FillExtrusionHeight,
-                                                     FillExtrusionPattern>(
+                                                     FillExtrusionPattern,
+                                                     FillExtrusionRoofColor,
+                                                     FillExtrusionFacadeStyle,
+                                                     FillExtrusionFacadeSeed>(
             binders, evaluated, instancePropertiesAsUniforms, idFillExtrusionBaseVertexAttribute);
 
         const auto instancedShader = std::static_pointer_cast<gfx::ShaderProgramBase>(
@@ -581,6 +594,302 @@ void RenderFillExtrusionLayer::update(gfx::ShaderRegistry& shaders,
         }
         finishInstance(*instancedColorBuilder);
 #endif
+    }
+}
+
+bool RenderFillExtrusionLayer::castsShadows() const {
+    const auto& evaluated = static_cast<const FillExtrusionLayerProperties&>(*evaluatedProperties).evaluated;
+    return passes != RenderPass::None && evaluated.get<FillExtrusionCastShadows>();
+}
+
+std::size_t RenderFillExtrusionLayer::removeAllDrawables() {
+    clearCasts();
+    return RenderLayer::removeAllDrawables();
+}
+
+void RenderFillExtrusionLayer::clearCasts() {
+    for (auto& group : castGroups) {
+        if (group) {
+            stats.drawablesRemoved += group->getDrawableCount();
+            group->clearDrawables();
+        }
+    }
+    castBuckets.clear();
+}
+
+bool RenderFillExtrusionLayer::hasCasts() const {
+    return castGroups[0] && !castGroups[0]->empty();
+}
+
+void RenderFillExtrusionLayer::updateCasts(gfx::ShaderRegistry& shaders,
+                                           gfx::Context& context,
+                                           const std::shared_ptr<UpdateParameters>& updateParameters) {
+    const bool casts = updateParameters && updateParameters->shading && castsShadows() &&
+                       unevaluated.get<FillExtrusionPattern>().isUndefined();
+    if (!casts) {
+        clearCasts();
+        return;
+    }
+    for (auto& group : castGroups) {
+        if (!group) {
+            group = context.createLayerGroup(layerIndex, /*initialCapacity=*/16, getID() + "/cast", false);
+            if (!group) return;
+        }
+    }
+    if (!castShaderGroup) castShaderGroup = shaders.getShaderGroup("ShadingCastShader");
+#if MLN_USE_FILL_EXTRUSION_INSTANCING
+    if (!castInstancedShaderGroup) castInstancedShaderGroup = shaders.getShaderGroup("ShadingCastInstancedShader");
+    if (!castInstancedShaderGroup) return;
+    if (!staticDataVertices) {
+        staticDataVertices = std::make_shared<FillExtrusionVertexVector>(RenderStaticData::fillExtrusionVertices());
+    }
+    if (!staticDataIndices) {
+        staticDataIndices = std::make_shared<TriangleIndexVector>(RenderStaticData::fillExtrusionTriangleIndices());
+    }
+#endif
+    if (!castShaderGroup) return;
+
+    constexpr auto drawPass = RenderPass::Translucent;
+    const auto& evaluated = static_cast<const FillExtrusionLayerProperties&>(*evaluatedProperties).evaluated;
+
+    // Tiles that left the cover, or whose bucket was replaced, are cast again
+    std::map<OverscaledTileID, util::SimpleIdentity> current;
+    for (const RenderTile& tile : *renderTiles) {
+        const auto* data = getRenderDataForPass(tile, drawPass);
+        if (data && data->bucket && data->bucket->hasData()) {
+            current.emplace(tile.getOverscaledTileID(), data->bucket->getID());
+        }
+    }
+    const auto stale = [&](gfx::Drawable& drawable) {
+        const auto& tileID = drawable.getTileID();
+        if (!tileID) return true;
+        const auto now = current.find(*tileID);
+        const auto built = castBuckets.find(*tileID);
+        return now == current.end() || built == castBuckets.end() || now->second != built->second;
+    };
+    for (auto& group : castGroups) {
+        stats.drawablesRemoved += static_cast<LayerGroup&>(*group).removeDrawablesIf(stale);
+    }
+    std::erase_if(castBuckets, [&](const auto& entry) {
+        const auto now = current.find(entry.first);
+        return now == current.end() || now->second != entry.second;
+    });
+
+    for (const RenderTile& tile : *renderTiles) {
+        const auto& tileID = tile.getOverscaledTileID();
+        if (!current.contains(tileID) || castBuckets.contains(tileID)) continue;
+        const auto& renderData = *getRenderDataForPass(tile, drawPass);
+        auto& bucket = static_cast<FillExtrusionBucket&>(*renderData.bucket);
+        auto& binders = bucket.paintPropertyBinders.at(getID());
+        if (!bucket.sharedTriangles->elements()) continue;
+
+        StringIDSetsPair propertiesAsUniforms;
+        auto attributes = context.createVertexAttributeArray();
+        attributes->readDataDrivenPaintProperties<FillExtrusionBase,
+                                                  FillExtrusionHeight,
+                                                  FillExtrusionFacadeStyle,
+                                                  FillExtrusionFacadeSeed>(
+            binders, evaluated, propertiesAsUniforms, idShadingCastBaseVertexAttribute);
+        const auto shader = std::static_pointer_cast<gfx::ShaderProgramBase>(
+            castShaderGroup->getOrCreateShader(context, propertiesAsUniforms));
+        if (!shader) continue;
+
+        const auto share = [&](gfx::VertexAttributeArray& array, std::size_t id, std::size_t offset, auto type) {
+            if (const auto& attr = array.set(id)) {
+                attr->setSharedRawData(
+                    bucket.sharedVertices, offset, /*vertexOffset=*/0, sizeof(FillExtrusionLayoutVertex), type);
+            }
+        };
+        share(*attributes, idShadingCastPosVertexAttribute, offsetof(FillExtrusionLayoutVertex, a1), gfx::AttributeDataType::Short2);
+        share(*attributes, idShadingCastDecimalsEdAttribute, offsetof(FillExtrusionLayoutVertex, a2), gfx::AttributeDataType::UShort2);
+#if MLN_USE_FILL_EXTRUSION_INSTANCING
+        share(*attributes, idShadingCastCentroidVertexAttribute, offsetof(FillExtrusionLayoutVertex, a3), gfx::AttributeDataType::Short2);
+#else
+        share(*attributes, idShadingCastCentroidVertexAttribute, offsetof(FillExtrusionLayoutVertex, a4), gfx::AttributeDataType::Short2);
+#endif
+
+        const auto add = [&](CastPass pass,
+                             const gfx::ShaderProgramBasePtr& program,
+                             const gfx::VertexAttributeArrayPtr& vertices,
+                             const gfx::VertexAttributeArrayPtr& instances,
+                             std::size_t vertexCount,
+                             const std::shared_ptr<gfx::IndexVector<gfx::Triangles>>& indices,
+                             const SegmentVector& segments,
+                             const std::string& name) {
+            auto builder = context.createDrawableBuilder(getID() + "/" + name);
+            builder->setShader(program);
+            builder->setIs3D(true);
+            builder->setRenderPass(drawPass);
+            builder->setEnableStencil(false);
+            builder->setCullFaceMode(gfx::CullFaceMode::disabled());
+            if (pass == CastPass::Sun) {
+                builder->setEnableColor(false);
+                builder->setEnableDepth(true);
+                builder->setDepthType(gfx::DepthMaskType::ReadWrite);
+            } else {
+                builder->setEnableColor(true);
+                builder->setEnableDepth(false);
+                builder->setColorMode(gfx::ColorMode::unblended());
+            }
+            builder->setRawVertices({}, vertexCount, gfx::AttributeDataType::Short2);
+            builder->setVertexAttributes(vertices);
+            if (instances) builder->setInstanceAttributes(instances);
+            builder->setSegments(gfx::Triangles(), indices, segments.data(), segments.size());
+            builder->flush(context);
+            for (auto& drawable : builder->clearDrawables()) {
+                drawable->setTileID(tileID);
+                drawable->setBinders(renderData.bucket, &binders);
+                drawable->setRenderTile(renderTilesOwner, &tile);
+                drawable->setType(static_cast<std::size_t>(pass));
+                if (pass == CastPass::Sun) {
+                    // Each surface pushed back from the sun, so it does not shadow itself
+                    drawable->setDepthBias(gfx::Drawable::DepthBias{.slope = 1.5f, .constant = 2.0f});
+                    drawable->setDepthModeOverride(gfx::DepthMode{
+                        .func = gfx::DepthFunctionType::Less, .mask = gfx::DepthMaskType::ReadWrite, .range = {0, 1}});
+                }
+                static_cast<LayerGroup&>(*castGroups[static_cast<std::size_t>(pass)]).addDrawable(std::move(drawable));
+                ++stats.drawablesAdded;
+            }
+        };
+
+        const auto vertexCount = bucket.vertices.elements();
+        // The roofs (and, without instancing, the walls) from the bucket's triangles
+        for (const auto pass : {CastPass::Sun, CastPass::Occlusion, CastPass::Lit}) {
+            add(pass, shader, attributes, nullptr, vertexCount, bucket.sharedTriangles, bucket.triangleSegments, "cast");
+        }
+#if MLN_USE_FILL_EXTRUSION_INSTANCING
+        // The walls, one instance per outline edge, cast from the sun; from overhead they are lines
+        StringIDSetsPair instanceProperties;
+        auto instances = context.createVertexAttributeArray();
+        instances->readDataDrivenPaintProperties<FillExtrusionBase,
+                                                 FillExtrusionHeight,
+                                                 FillExtrusionFacadeStyle,
+                                                 FillExtrusionFacadeSeed>(
+            binders, evaluated, instanceProperties, idShadingCastBaseVertexAttribute);
+        share(*instances, idShadingCastOutlinePosAttribute, offsetof(FillExtrusionLayoutVertex, a1), gfx::AttributeDataType::Short2);
+        share(*instances, idShadingCastDecimalsEdAttribute, offsetof(FillExtrusionLayoutVertex, a2), gfx::AttributeDataType::UShort2);
+        const auto wallShader = std::static_pointer_cast<gfx::ShaderProgramBase>(
+            castInstancedShaderGroup->getOrCreateShader(context, instanceProperties));
+        if (wallShader && staticDataIndices->elements()) {
+            auto quad = context.createVertexAttributeArray();
+            if (const auto& attr = quad->set(idShadingCastPosVertexAttribute)) {
+                attr->setSharedRawData(staticDataVertices,
+                                       offsetof(FillExtrusionStaticVertex, a1),
+                                       /*vertexOffset=*/0,
+                                       sizeof(FillExtrusionStaticVertex),
+                                       gfx::AttributeDataType::Short2);
+            }
+            add(CastPass::Sun, wallShader, quad, instances, staticDataVertices->elements(), staticDataIndices,
+                bucket.instanceSegments, "cast-walls");
+        }
+#endif
+        castBuckets.emplace(tileID, bucket.getID());
+    }
+}
+
+void RenderFillExtrusionLayer::castKey(std::vector<double>& key, double zoom, const PaintParameters& parameters) const {
+    if (!renderTiles) return;
+    const auto& evaluated = static_cast<const FillExtrusionLayerProperties&>(*evaluatedProperties).evaluated;
+    // A height that still depends on the zoom is drawn again as the zoom moves through its tile's level
+    const auto grows = [&](const auto& value, double tileZoom) {
+        return value.match([](const auto&) { return false; },
+                           [&](const style::PropertyExpression<float>& expression) {
+                               if (expression.isZoomConstant()) return false;
+                               const auto stops = expression.getCoveringStops(static_cast<float>(tileZoom),
+                                                                               static_cast<float>(tileZoom + 1));
+                               return shading::changesOverTileZoom(tileZoom, {stops.min, stops.max});
+                           });
+    };
+    for (const RenderTile& tile : *renderTiles) {
+        const auto& id = tile.getOverscaledTileID();
+        const auto built = castBuckets.find(id);
+        if (built == castBuckets.end()) continue;
+        const auto* data = getRenderDataForPass(tile, RenderPass::Translucent);
+        if (!data || !data->bucket) continue;
+        const auto& bucket = static_cast<const FillExtrusionBucket&>(*data->bucket);
+        const double tileZoom = id.overscaledZ;
+        const bool zoomed = grows(evaluated.get<FillExtrusionHeight>(), tileZoom) ||
+                            grows(evaluated.get<FillExtrusionBase>(), tileZoom);
+        key.insert(key.end(),
+                   {static_cast<double>(built->second.id()),
+                    static_cast<double>(id.canonical.z),
+                    static_cast<double>(id.canonical.x),
+                    static_cast<double>(id.canonical.y),
+                    static_cast<double>(id.wrap),
+                    static_cast<double>(bucket.paintRevision),
+                    zoomed ? std::clamp(zoom - tileZoom, 0.0, 1.0) : 0.0});
+        // Standing on the terrain: the DEM it stands on
+        if (parameters.terrain && parameters.terrain->isEnabled()) {
+            if (const auto data_ = parameters.terrain->getTerrainData(id.toUnwrapped())) {
+                key.insert(key.end(),
+                           {static_cast<double>(reinterpret_cast<std::uintptr_t>(data_->demTexture.get())),
+                            data_->demCoords[0],
+                            data_->demCoords[1],
+                            data_->demCoords[2],
+                            parameters.terrain->getExaggeration()});
+            } else {
+                key.push_back(-1);
+            }
+        }
+    }
+}
+
+void RenderFillExtrusionLayer::drawCast(CastPass pass,
+                                        RenderOrchestrator& orchestrator,
+                                        PaintParameters& parameters,
+                                        const TileMatrix& tileMatrix,
+                                        const gfx::UniformBufferPtr& shading) {
+    auto& group = castGroups[static_cast<std::size_t>(pass)];
+    if (!group || group->empty()) return;
+    auto& context = parameters.context;
+    const auto& evaluated = static_cast<const FillExtrusionLayerProperties&>(*evaluatedProperties).evaluated;
+    const auto zoom = static_cast<float>(parameters.state.getZoom());
+    group->mutableUniformBuffers().set(idShadingCastShadingUBO, shading);
+    static_cast<LayerGroup&>(*group).visitDrawables([&](gfx::Drawable& drawable) {
+        const auto& tileID = drawable.getTileID();
+        auto* binders = static_cast<FillExtrusionBinders*>(drawable.getBinders());
+        if (!tileID || !binders) return;
+        auto matrix = util::cast<float>(tileMatrix(*tileID));
+#if !MLN_RENDER_BACKEND_OPENGL
+        // Metal and the others clip z to [0, 1]: the depth the receivers compare is the GL clip z, halved and lifted
+        for (int c = 0; c < 4; c++) {
+            matrix[c * 4 + 2] = (matrix[c * 4 + 2] + matrix[c * 4 + 3]) * 0.5f;
+        }
+#endif
+        std::optional<RenderTerrain::TerrainData> terrainData;
+        if (parameters.terrain && parameters.terrain->isEnabled()) {
+            terrainData = parameters.terrain->getTerrainData(tileID->toUnwrapped());
+        }
+        if (parameters.terrain) {
+            drawable.setTexture(
+                terrainData ? terrainData->demTexture : parameters.terrain->getPlaceholderDEMTexture(context),
+                idShadingCastDEMTexture);
+        }
+        const shaders::ShadingCastDrawableUBO ubo{
+            .matrix = matrix,
+            .dem_coords = terrainData ? terrainData->demCoords : std::array<float, 4>{{0, 0, 0, 0}},
+            .dem_unpack = parameters.terrain ? parameters.terrain->getDEMUnpackVector()
+                                             : std::array<float, 4>{{0, 0, 0, 0}},
+            .dem_dim = terrainData ? terrainData->demDim : 0.0f,
+            .dem_exaggeration = parameters.terrain ? parameters.terrain->getExaggeration() : 0.0f,
+            .dem_enabled = terrainData ? 1.0f : 0.0f,
+            .lit = pass == CastPass::Lit ? 1.0f : 0.0f,
+            .base_t = std::get<0>(binders->get<FillExtrusionBase>()->interpolationFactor(zoom)),
+            .height_t = std::get<0>(binders->get<FillExtrusionHeight>()->interpolationFactor(zoom)),
+            .facade_style_t = std::get<0>(binders->get<FillExtrusionFacadeStyle>()->interpolationFactor(zoom)),
+            .facade_seed_t = std::get<0>(binders->get<FillExtrusionFacadeSeed>()->interpolationFactor(zoom)),
+            .base = constOrDefault<FillExtrusionBase>(evaluated),
+            .height = constOrDefault<FillExtrusionHeight>(evaluated),
+            .facade_style = constOrDefault<FillExtrusionFacadeStyle>(evaluated),
+            .facade_seed = constOrDefault<FillExtrusionFacadeSeed>(evaluated)};
+        drawable.mutableUniformBuffers().createOrUpdate(idShadingCastDrawableUBO, &ubo, context);
+    });
+    group->render(orchestrator, parameters);
+}
+
+void RenderFillExtrusionLayer::uploadCasts(gfx::UploadPass& uploadPass) {
+    for (auto& group : castGroups) {
+        if (group) group->upload(uploadPass);
     }
 }
 

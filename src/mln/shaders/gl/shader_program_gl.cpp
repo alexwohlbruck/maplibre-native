@@ -159,9 +159,12 @@ std::shared_ptr<ShaderProgramGL> ShaderProgramGL::create(
         for (const auto& textureInfo : texturesInfo) {
             // NOLINTNEXTLINE(bugprone-suspicious-stringview-data-usage)
             GLint location = MBGL_CHECK_ERROR(glGetUniformLocation(program, textureInfo.name.data()));
-            assert(location != -1);
+            // A sampler the compiler found unused has no location; its texture is left unbound
             if (location != -1) {
                 samplerLocations[textureInfo.id] = location;
+                // Each sampler on a unit of its own, the one DrawableGL binds its texture to
+                context.program = program;
+                MBGL_CHECK_ERROR(glUniform1i(location, static_cast<GLint>(textureInfo.id)));
             }
         }
 

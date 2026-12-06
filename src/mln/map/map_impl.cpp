@@ -208,7 +208,8 @@ void Map::Impl::onUpdate() {
                                                              ? transform.getTransitionTargetCenter()
                                                              : std::nullopt,
                                .symbolClip = symbolClip,
-                               .isolatedCollisionLayers = isolatedCollisionLayers};
+                               .isolatedCollisionLayers = isolatedCollisionLayers,
+                               .shading = shadingForRenderer};
 
     rendererFrontend.update(std::make_shared<UpdateParameters>(std::move(params)));
 }

@@ -412,6 +412,8 @@ platform::GLenum Enum<gfx::TexturePixelType>::sizedFor<>(const gfx::TexturePixel
             switch (value) {
                 case gfx::TexturePixelType::RGBA:
                     return GL_RGBA32F;
+                case gfx::TexturePixelType::Depth:
+                    return GL_DEPTH_COMPONENT32F;
                 default:
                     break;
             }

@@ -10,6 +10,7 @@
 #undef GetObject
 #endif
 
+#include <mln/shading/shading_json.hpp>
 #include <mln/map/map.hpp>
 #include <mln/renderer/renderer.hpp>
 #include <mln/storage/resource.hpp>
@@ -668,6 +669,7 @@ const std::string setVerticalFieldOfViewOp("setVerticalFieldOfView");
 const std::string setNearFarZOp("setNearFarZ");
 const std::string setLayerMutedOp("setLayerMuted");
 const std::string setDecksOp("setDecks");
+const std::string setShadingOp("setShading");
 const std::string setSymbolClipOp("setSymbolClip");
 const std::string setIsolatedCollisionLayersOp("setIsolatedCollisionLayers");
 const std::string setTerrainCarvingOp("setTerrainCarving");
@@ -977,6 +979,20 @@ TestOperations parseTestOperations(TestMetadata& metadata) {
             }
             result.emplace_back([options](TestContext& ctx) {
                 ctx.getMap().setDecks(options);
+                return true;
+            });
+        } else if (operationArray[0].GetString() == setShadingOp) {
+            // setShading, with the web fork's ShadingOptions fields (shading::shadingFromJSON) or null
+            assert(operationArray.Size() >= 2u);
+            std::optional<mln::ShadingOptions> options;
+            if (operationArray[1].IsObject()) {
+                rapidjson::StringBuffer buffer;
+                rapidjson::Writer<rapidjson::StringBuffer> writer(buffer);
+                operationArray[1].Accept(writer);
+                options = mln::shading::shadingFromJSON(buffer.GetString());
+            }
+            result.emplace_back([options](TestContext& ctx) {
+                ctx.getMap().setShading(options);
                 return true;
             });
         } else if (operationArray[0].GetString() == setSymbolClipOp) {

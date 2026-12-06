@@ -125,5 +125,59 @@ const gfx::Texture2DPtr& OffscreenTexture::getTexture() {
     return getResource<OffscreenTextureResource>().getTexture();
 }
 
+class ShadowMapTextureResource final : public gl::RenderableResource {
+public:
+    ShadowMapTextureResource(gl::Context& context_, const Size size_)
+        : context(context_),
+          size(size_) {
+        assert(!size.isEmpty());
+        texture = context.createTexture2D();
+        texture->setSize(size);
+        texture->setFormat(gfx::TexturePixelType::Depth, gfx::TextureChannelDataType::Float);
+        texture->setSamplerConfiguration({.filter = gfx::TextureFilterType::Linear,
+                                          .wrapU = gfx::TextureWrapType::Clamp,
+                                          .wrapV = gfx::TextureWrapType::Clamp,
+                                          .maxAnisotropy = 1,
+                                          .mipmapped = false});
+        static_cast<gl::Texture2D&>(*texture).setDepthCompare(true);
+    }
+
+    void bind() override {
+        if (!framebuffer) {
+            texture->create();
+            framebuffer = context.createDepthFramebuffer(*texture);
+        } else {
+            context.bindFramebuffer = framebuffer->framebuffer;
+        }
+        context.activeTextureUnit = 0;
+        context.scissorTest = {.x = 0, .y = 0, .width = 0, .height = 0};
+        context.viewport = {.x = 0, .y = 0, .size = size};
+    }
+
+    gfx::Texture2DPtr& getTexture() { return texture; }
+
+private:
+    gl::Context& context;
+    const Size size;
+    gfx::Texture2DPtr texture;
+    std::optional<gl::Framebuffer> framebuffer;
+};
+
+ShadowMapTexture::ShadowMapTexture(gl::Context& context, const Size size_)
+    : gfx::OffscreenTexture(size_, std::make_unique<ShadowMapTextureResource>(context, size_)) {}
+
+bool ShadowMapTexture::isRenderable() {
+    try {
+        getResource<ShadowMapTextureResource>().bind();
+        return true;
+    } catch (const std::runtime_error&) {
+        return false;
+    }
+}
+
+const gfx::Texture2DPtr& ShadowMapTexture::getTexture() {
+    return getResource<ShadowMapTextureResource>().getTexture();
+}
+
 } // namespace gl
 } // namespace mln

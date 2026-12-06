@@ -12,12 +12,14 @@ const blocks = src => {
   return out
 }
 
+const read = file => fs.readFileSync(path.join(dir, file), 'utf8').replace(/^#include "([\w.]+)".*$/gm, (m, f) => read(f))
+
 let failures = 0
 for (const file of fs.readdirSync(dir).filter(f => f.endsWith('.vertex.glsl'))) {
   const fragFile = file.replace('.vertex.glsl', '.fragment.glsl')
   if (!fs.existsSync(path.join(dir, fragFile))) continue
-  const vert = blocks(fs.readFileSync(path.join(dir, file), 'utf8'))
-  const frag = blocks(fs.readFileSync(path.join(dir, fragFile), 'utf8'))
+  const vert = blocks(read(file))
+  const frag = blocks(read(fragFile))
   for (const [name, members] of vert) {
     const other = frag.get(name)
     if (other && other.join(';') !== members.join(';')) {

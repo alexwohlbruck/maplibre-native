@@ -254,6 +254,7 @@ void Renderer::Impl::render(const RenderTree& renderTree, const std::shared_ptr<
     parameters.opaquePassCutoff = renderTreeParameters.opaquePassCutOff;
     parameters.terrain = orchestrator.getRenderTerrain();
     parameters.terrainCarver = &orchestrator.getTerrainCarver();
+    parameters.shading = &orchestrator.getRenderShading();
     const auto& sourceRenderItems = renderTree.getSourceRenderItems();
 
     const auto& layerRenderItems = renderTree.getLayerRenderItemMap();
@@ -348,6 +349,11 @@ void Renderer::Impl::render(const RenderTree& renderTree, const std::shared_ptr<
 
     orchestrator.processChanges();
     orchestrator.addRenderTargets(texturePool);
+
+    // The shading reads the layers just updated, and its receivers' tweakers read it
+    if (staticData && staticData->shaders) {
+        orchestrator.getRenderShading().prepare(context, *staticData->shaders, parameters, renderTree);
+    }
 
     // Create the terrain occlusion depth target before the upload phase, so the
     // symbol tweaker binds the real depth texture for THIS frame instead of the
@@ -540,6 +546,7 @@ void Renderer::Impl::render(const RenderTree& renderTree, const std::shared_ptr<
 
         // Give the render targets a chance to upload
         orchestrator.visitRenderTargets([&](RenderTarget& renderTarget) { renderTarget.upload(*uploadPass); });
+        orchestrator.getRenderShading().upload(*uploadPass);
 
         // Upload the Debug layer group
         orchestrator.visitDebugLayerGroups([&](LayerGroupBase& layerGroup) { layerGroup.upload(*uploadPass); });
@@ -755,10 +762,15 @@ void Renderer::Impl::render(const RenderTree& renderTree, const std::shared_ptr<
 
         // draw layer groups, translucent pass; draped groups render only into the
         // terrain render targets (RenderTarget::renderDrapedLayerGroups)
+        auto& shading = orchestrator.getRenderShading();
         parameters.currentLayer = static_cast<uint32_t>(orchestrator.numLayerGroups()) - 1;
         orchestrator.visitLayerGroups([&](LayerGroupBase& layerGroup) {
             if (!parameters.terrain || layerGroup.getType() != LayerGroupBase::Type::TileLayerGroup ||
                 !layerGroup.shouldRenderToTerrain()) {
+                // The flat ground's shading goes under the bottom-most casting layer
+                if (layerGroup.getName() == shading.getGroundLayer()) {
+                    shading.drawGround(parameters);
+                }
                 layerGroup.render(orchestrator, parameters);
                 if (layerGroup.drawsOverground() && parameters.terrain) {
                     if (last3D) {
@@ -814,6 +826,7 @@ void Renderer::Impl::render(const RenderTree& renderTree, const std::shared_ptr<
     if (auto* terrain = orchestrator.getRenderTerrain()) {
         terrain->renderDepth(orchestrator, renderTree, parameters);
     }
+    orchestrator.getRenderShading().renderMaps(orchestrator, parameters);
     drawableTargetsPass();
     commonClearPass();
     context.bindGlobalUniformBuffers(*parameters.renderPass);

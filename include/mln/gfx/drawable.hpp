@@ -172,6 +172,15 @@ public:
     /// The depth mode the drawable is drawn with: its own, or the override
     DepthMode resolveDepthMode(const PaintParameters&) const;
 
+    /// Polygon offset: the depth written is pushed away by `slope` times the polygon's depth slope plus `constant`
+    /// units of the smallest resolvable depth difference (GL's `polygonOffset(slope, constant)`).
+    struct DepthBias {
+        float slope = 0;
+        float constant = 0;
+    };
+    const std::optional<DepthBias>& getDepthBias() const { return depthBias; }
+    void setDepthBias(std::optional<DepthBias> value) { depthBias = value; }
+
     /// Depth writability for 2D drawables
     DepthMaskType getDepthType() const { return depthType; }
 
@@ -318,6 +327,7 @@ protected:
     DepthMaskType depthType; // = DepthMaskType::ReadOnly;
     std::optional<StencilMode> stencilModeOverride;
     std::optional<DepthMode> depthModeOverride;
+    std::optional<DepthBias> depthBias;
     UniqueDrawableData drawableData{};
     gfx::VertexAttributeArrayPtr vertexAttributes;
     gfx::VertexAttributeArrayPtr instanceAttributes;

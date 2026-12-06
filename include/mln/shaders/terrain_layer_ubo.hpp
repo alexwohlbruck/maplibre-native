@@ -14,9 +14,11 @@ struct alignas(16) TerrainDrawableUBO {
     /* 88 */ float relief_intensity;          // the style light's intensity
     /* 92 */ float pad1;
     /* 96 */ std::array<float, 4> relief;     // the light's unit direction in tile space, and the relief's strength
-    /* 112 */
+    /* 112 */ std::array<float, 4 * 4> sun_matrix;       // the shading's sun view from the tile (RenderShading)
+    /* 176 */ std::array<float, 4 * 4> occlusion_matrix; // and its ground texture
+    /* 240 */
 };
-static_assert(sizeof(TerrainDrawableUBO) == 7 * 16);
+static_assert(sizeof(TerrainDrawableUBO) == 15 * 16);
 
 // One entry per instance of the instanced GL terrain depth pass. The whole array is bound as
 // the TerrainDrawableUBO block and indexed by gl_InstanceID in terrain_depth.vertex. Kept

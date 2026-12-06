@@ -23,5 +23,16 @@ public:
     void setMipmapped(bool mipmapped, uint8_t maxAnisotropy) override;
 };
 
+/// A depth-only framebuffer over a depth texture sampled with a comparison: a shadow map.
+class ShadowMapTexture final : public gfx::OffscreenTexture {
+public:
+    ShadowMapTexture(gl::Context&, Size size);
+
+    bool isRenderable() override;
+
+    PremultipliedImage readStillImage() override { return {}; }
+    const gfx::Texture2DPtr& getTexture() override;
+};
+
 } // namespace gl
 } // namespace mln

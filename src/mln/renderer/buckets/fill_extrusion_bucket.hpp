@@ -130,6 +130,9 @@ public:
     SegmentVector instanceSegments;
 
     std::unordered_map<std::string, FillExtrusionBinders> paintPropertyBinders;
+
+    /// Counts the feature-state repaints, which the shading's maps must be drawn again for
+    uint64_t paintRevision = 0;
 };
 
 } // namespace mln

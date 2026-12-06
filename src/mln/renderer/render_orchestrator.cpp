@@ -279,6 +279,8 @@ std::unique_ptr<RenderTree> RenderOrchestrator::createRenderTree(
         renderTerrain.reset();
     };
 
+    renderShading.setOptions(updateParameters->shading);
+
     if (updateParameters->terrain) {
         const auto& terrainImpl = *updateParameters->terrain;
         const auto sourceImpl = [&](const auto& sources) -> const style::Source::Impl* {

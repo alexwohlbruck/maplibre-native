@@ -314,6 +314,9 @@ void Drawable::draw(PaintParameters& parameters) const {
         renderPass.setDepthRange(parameters.depthModeFor3D().range);
     }
 
+    if (depthBias) {
+        encoder->setDepthBias(depthBias->constant, depthBias->slope, 0);
+    }
     for (const auto& seg_ : impl->segments) {
         const auto& segment = static_cast<DrawSegment&>(*seg_);
         const auto& mlSegment = segment.getSegment();
@@ -372,6 +375,9 @@ void Drawable::draw(PaintParameters& parameters) const {
         }
     }
 
+    if (depthBias) {
+        encoder->setDepthBias(0, 0, 0);
+    }
     unbindTextures(renderPass);
     unbindAttributes(renderPass);
 }

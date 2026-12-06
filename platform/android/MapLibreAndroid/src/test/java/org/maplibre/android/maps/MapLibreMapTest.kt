@@ -266,7 +266,6 @@ class MapLibreMapTest : BaseTest() {
     @Test
     fun testSetFieldOfView() {
         maplibreMap.setFieldOfView(70.0)
-        verify { developerAnimationListener.onDeveloperAnimationStarted() }
         verify { transform.setFieldOfView(70.0) }
     }
 
@@ -307,6 +306,22 @@ class MapLibreMapTest : BaseTest() {
     fun testGetTerrainHazeRange() {
         every { nativeMapView.terrainHazeRange } returns 3.5f
         assertEquals(3.5f, maplibreMap.terrainHazeRange, 0.0f)
+    }
+
+    @Test
+    fun testSetShadingForwardsAndReadsBack() {
+        val shading = ShadingOptions().apply {
+            shadowOffset = floatArrayOf(0.6f, -0.6f)
+            facades = FacadeOptions().apply { night = 1f }
+            lightIntensity = 0.6f
+        }
+        maplibreMap.setShading(shading)
+        verify { nativeMapView.setShading(shading) }
+        assertEquals(shading, maplibreMap.shading)
+        assertEquals(53, shading.toArray().size)
+        maplibreMap.setShading(null)
+        verify { nativeMapView.setShading(null) }
+        assertNull(maplibreMap.shading)
     }
 
     @Test

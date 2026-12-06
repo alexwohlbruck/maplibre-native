@@ -184,6 +184,10 @@ ${precision} ${type} ${name} = u_${name};
     });
 };
 
+// `#include "file.glsl"` lines are replaced by that file of shaders/, so blocks several shaders share are written once
+const inlineIncludes = (source, dir) =>
+    source.replace(/^#include "([\w.]+)"[^\n]*$/gm, (match, file) => inlineIncludes(fs.readFileSync(path.join(dir, file), {encoding: "utf8"}), dir));
+
 const strip = (source) => {
     return source
         .replace(/^\s+/gm, "\n") // indentation, leading whitespace
@@ -231,8 +235,8 @@ console.log("Writing shaders to ", outputRoot);
 JSON.parse(fs.readFileSync(path.join(shaderRoot, "manifest.json")))
     .filter(it => typeof it == "object")
     .forEach((elem) => {
-        const fragmentSource = fs.readFileSync(path.join(shaderRoot, elem.glsl_frag), {encoding: "utf8"});
-        const vertexSource = fs.readFileSync(path.join(shaderRoot, elem.glsl_vert), {encoding: "utf8"});
+        const fragmentSource = inlineIncludes(fs.readFileSync(path.join(shaderRoot, elem.glsl_frag), {encoding: "utf8"}), shaderRoot);
+        const vertexSource = inlineIncludes(fs.readFileSync(path.join(shaderRoot, elem.glsl_vert), {encoding: "utf8"}), shaderRoot);
 
         let pragmaMap = [];
         let attribMap = newAttribLocationMapping(vertexSource);

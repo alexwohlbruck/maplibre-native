@@ -5,6 +5,7 @@
 
 #include <mln/gfx/backend.hpp>
 #include <mln/gfx/headless_frontend.hpp>
+#include <mln/shading/shading_json.hpp>
 #include <mln/style/style.hpp>
 
 #include <args.hxx>
@@ -48,6 +49,8 @@ int main(int argc, char* argv[]) {
     args::ValueFlag<double> rollValue(argumentParser, "degrees", "Roll", {'R', "roll"});
     args::ValueFlag<uint32_t> widthValue(argumentParser, "pixels", "Image width", {'w', "width"});
     args::ValueFlag<uint32_t> heightValue(argumentParser, "pixels", "Image height", {'h', "height"});
+    args::ValueFlag<std::string> shadingValue(
+        argumentParser, "file", "Shading: a JSON file of the web fork's ShadingOptions", {"shading"});
 
     args::ValueFlag<std::string> mapModeValue(
         argumentParser, "MapMode", "Map mode (e.g. 'static', 'tile', 'continuous')", {'m', "mode"});
@@ -128,6 +131,16 @@ int main(int argc, char* argv[]) {
         }
 
         map.getStyle().loadURL(style);
+    }
+    if (shadingValue) {
+        std::ifstream file(args::get(shadingValue));
+        const std::string text((std::istreambuf_iterator<char>(file)), std::istreambuf_iterator<char>());
+        const auto shading = shading::shadingFromJSON(text);
+        if (!shading) {
+            std::cerr << "Could not read the shading " << args::get(shadingValue) << std::endl;
+            exit(1);
+        }
+        map.setShading(shading);
     }
     std::vector<double> bounds = args::get(boundsValue);
     if (bounds.size() == 4) {

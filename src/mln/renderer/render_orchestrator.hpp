@@ -1,5 +1,6 @@
 #pragma once
 
+#include <mln/renderer/render_shading.hpp>
 #include <mln/renderer/layer_group.hpp>
 #include <mln/actor/scheduler.hpp>
 #include <mln/renderer/renderer.hpp>
@@ -178,6 +179,7 @@ public:
     RenderSource* getRenderSource(const std::string& id) const;
 
     RenderTerrain* getRenderTerrain() const { return renderTerrain.get(); }
+    RenderShading& getRenderShading() { return renderShading; }
 
     gfx::RenderingStats::FrameRenderedFeaturesMap&& moveFrameRenderedFeatures() {
         return std::move(frameRenderedFeatures);
@@ -237,6 +239,7 @@ private:
     std::unordered_map<std::string, std::unique_ptr<RenderLayer>> renderLayers;
     RenderLight renderLight;
     std::unique_ptr<RenderTerrain> renderTerrain;
+    RenderShading renderShading;
     terrain::TerrainCarver terrainCarver;
 
     CrossTileSymbolIndex crossTileSymbolIndex;

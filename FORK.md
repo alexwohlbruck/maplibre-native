@@ -200,9 +200,9 @@ done (iOS/Android). Done features have a section under [Ported features](#ported
 | Hiding without reload | [Muted layers](https://github.com/alexwohlbruck/maplibre-gl-js/blob/v6.20.0-transit.1-terrain.7/FORK.md#muted-layers) | done (iOS/Android; see [Hiding without reload](#hiding-without-reload)) |
 | Hiding without reload | [Symbol clip at placement](https://github.com/alexwohlbruck/maplibre-gl-js/blob/v6.20.0-transit.1-terrain.7/FORK.md#symbol-clip-at-placement) | done (iOS/Android; see [Hiding without reload](#hiding-without-reload)) |
 | Hiding without reload | [Extrusions dropped by a negative height](https://github.com/alexwohlbruck/maplibre-gl-js/blob/v6.20.0-transit.1-terrain.7/FORK.md#extrusions-dropped-by-a-negative-height) | done (iOS/Android; see [Hiding without reload](#hiding-without-reload)) |
-| Shading | [Sun shadows and ground occlusion](https://github.com/alexwohlbruck/maplibre-gl-js/blob/v6.20.0-transit.1-terrain.7/FORK.md#sun-shadows-and-ground-occlusion) | parsed, not rendered (`fill-extrusion-cast-shadows`, `-roof-color`, `-facade-style`, `-facade-seed`) |
-| Shading | [Ground occlusion handed to casters; shading textures on their own unit](https://github.com/alexwohlbruck/maplibre-gl-js/blob/v6.20.0-transit.1-terrain.7/FORK.md#ground-occlusion-handed-to-casters-shading-textures-on-their-own-unit) | not started |
-| Shading | [Lamplight (light map from overhead, building spill)](https://github.com/alexwohlbruck/maplibre-gl-js/blob/v6.20.0-transit.1-terrain.7/FORK.md#lamplight-light-map-from-overhead-building-spill) | not started |
+| Shading | [Sun shadows and ground occlusion](https://github.com/alexwohlbruck/maplibre-gl-js/blob/v6.20.0-transit.1-terrain.7/FORK.md#sun-shadows-and-ground-occlusion) | done (iOS/Android; see [Shading](#shading)); no custom-layer casters, the wall shader is the built-in facades |
+| Shading | [Ground occlusion handed to casters; shading textures on their own unit](https://github.com/alexwohlbruck/maplibre-gl-js/blob/v6.20.0-transit.1-terrain.7/FORK.md#ground-occlusion-handed-to-casters-shading-textures-on-their-own-unit) | textures bound per draw by sampler slot (done); handing the occlusion to casters waits for casters (decks P9, B9) |
+| Shading | [Lamplight (light map from overhead, building spill)](https://github.com/alexwohlbruck/maplibre-gl-js/blob/v6.20.0-transit.1-terrain.7/FORK.md#lamplight-light-map-from-overhead-building-spill) | done for lit buildings' spill (iOS/Android; see [Shading](#shading)); lamps come with casters |
 | Shading | [Terrain relief shading](https://github.com/alexwohlbruck/maplibre-gl-js/blob/v6.20.0-transit.1-terrain.7/FORK.md#terrain-relief-shading) | done (iOS/Android; see [Terrain relief shading](#terrain-relief-shading)) |
 | Bridge decks and tunnels | Deck data in: `BRM1`/`BDT1` decoding, field-20 pieces, the deck bucket (B9a phase P1; not a web fork feature, the web draws decks app-side) | done (P1) |
 | Bridge decks and tunnels | The `parchment-decks` layer, deck shader, `Map::setDecks`, flat-bridge muting, palette from style metadata (B9a phase P3) | done (core, iOS/Android APIs; render-tested on Metal and on the Android emulator's OpenGL ES). See [Bridge decks](#bridge-decks) |
@@ -1225,6 +1225,122 @@ Android emulator: `terrain-relief/{map-light, viewport-light, exaggerated}` over
 `expected.png` the web fork's (`v6.20.0-transit.1-terrain.7`) from `render-web-reference.mjs`. `map-light` and
 `viewport-light` allow 2.5% and 0.8% for the far slopes past the ridges (the cover difference above), `exaggerated`
 0.1% for a few slope edges; with `shading` 0 the same view matches the web exactly.
+
+### Shading
+
+The web fork's `Shading` (its `shading.ts`, `sun_light.ts` and shaders): a sun shadow map, a ground occlusion and a
+lamplight map, drawn from the fill-extrusion layers marked `fill-extrusion-cast-shadows` and read by those layers, the
+terrain and the flat ground. Off until the app sets it.
+
+**API.** The options are the web's `ShadingOptions`, field for field with its defaults (`include/mln/map/shading_options.hpp`),
+with two changes: `visibility` is a number and an optional `visibilityPitchRamp` `[from, to]` degrees (smoothstep), in
+place of the web's `visibility(pitch)` function; and `wallShader` is `facades`, the web app's `facadeWallShader` built
+in (`FacadeOptions`: `glass`, `glassMix`, `night`, `windowLight`, `windowGlow`, `litScale`, its `FacadeFlavor`).
+
+| Core | iOS | Android |
+|---|---|---|
+| `Map::setShading(std::optional<ShadingOptions>)`, `getShading()` | `MLNMapView.shading` (`MLNShadingOptions`, `nil` = off; `MLNFacadeOptions`; colours are `MLNShadingColor`, offsets `CGVector` (dx east, dy north); `visibilityPitchFrom`/`To`, equal = none) | `MapLibreMap.setShading(@Nullable ShadingOptions)`, `getShading()` (`ShadingOptions`, `FacadeOptions`, public fields; JNI `nativeSetShading(float[])` in `ShadingOptions.toArray()`'s order) |
+
+`shading::shadingFromJSON` (`include/mln/shading/shading_json.hpp`) reads the web's options object; the render tests'
+`["setShading", {...} | null]` and `mbgl-render --shading <file.json>` use it.
+
+**What the apps must call** (the web's `building-shade.ts` and `maplibre-strategy.ts` `applyBuildingShade` /
+`updateSunShadow` / `setShadowMode`):
+- With 3D buildings on, set the shading with `minZoom` = the `Building 3D` layer's minzoom and the web's tuning for the
+  flavor: `SHAPE`, `SHAPE_BY_FLAVOR`, `TUNING`, `DAYLIGHT` and `LAMPLIGHT` of `building-shade.ts`, the theme's
+  `themeShading(style, flavor)`, `edgeWidth` = `EDGE_WIDTH_CSS_PX[flavor]` × the screen scale (device pixels), and
+  `facades` = `FACADE_FLAVOR[flavor]`. Turn it off (nil/null) with 3D buildings off. Set `opacity` to the buildings' opacity.
+- The sun: `castShadow(now, centre)` (sun by day, moon or sky glow at night): `shadowOffset` = its `offset`,
+  `heightScale` = its `heightScale`, `shadowAlpha` = the flavor's `shadowAlpha` × its `strength`. Recompute on camera
+  idle and on a timer, and set the shading again.
+- The walls are lit by the style light: set it to `shadeLight(offset, altitude)` (`anchor` map, `position` [1.2,
+  azimuth, polar clamped to 12–58°], `intensity` `LIGHT_INTENSITY[flavor]`) each time the sun moves and after a style
+  change.
+- Shadow mode: "off" = `visibility` 0; "when tilted" = `visibilityPitchRamp` [2, 8]; "always" = neither.
+- Terrain: `terrain.shading` = `TERRAIN_SHADING` (2.5), as `terrainSpec()` sets it ([Terrain relief shading](#terrain-relief-shading)).
+
+**Renderer** (`RenderShading`, `src/mln/renderer/render_shading.{hpp,cpp}`, owned by the orchestrator, on
+`PaintParameters::shading`):
+- *prepare*, after the layers update and before their tweakers: active = enabled and zoom ≥ `minZoom`; cast layers
+  are the fill-extrusion render items in style order that are not muted and have `fill-extrusion-cast-shadows`
+  (`castsShadows()`: drawn and casting); the ground layer is the bottom-most. Fade = visibility at the pitch. Then, as on
+  the web, the occlusion (`overhead()` region per half zoom, radius, sigma), the sun (`sunRegion` of the view's
+  corners, unprojected onto the plane at the centre's ground height, clamped to 2,500 m × 2^(16 − zoom); floor = the
+  ground there rounded to 25 m; `sunLightMatrix`) and the lights (same region as the occlusion), each with the web's
+  key: a map is drawn again only when its key changes. The pure parts are `src/mln/shading/{sun_light,shading_frame}`.
+- *Keys:* per cast tile the bucket id, the tile, the bucket's `paintRevision` (new, bumped by feature-state updates),
+  the zoom term only while `fill-extrusion-height`/`-base` still change over the tile's level
+  (`changesOverTileZoom`, from the expression's covering stops) and, on terrain, the DEM texture and mapping bound under
+  the tile with the exaggeration (Native's stand-in for the web's `anchorElevationRevision`). The lights key adds the
+  facades' night and lit share.
+- *renderMaps*, before the render targets: each map in an offscreen pass of its own with depth range 1. Occlusion:
+  cast footprints from overhead (unblended, no depth) into a 1024² mipmapped RGBA8 target, then the two-pass blur at
+  mip `blurLevel(sigma)`. Sun: depth into the shadow map (`shadowMapSize`²), depth test `Less`, polygon offset (1.5, 2).
+  Lights: what lit buildings spill (the facades' `wall_light`) into a 1024² mipmapped target, blurred by `lightBlur`.
+  `RenderingStats::numShadingMapsDrawn` counts the maps drawn.
+- *drawGround*: with terrain off, the region quad (`shading_ground` shader: `ground_shade`, premultiplied, alpha
+  blended, no depth) just before the ground layer's group in the translucent pass.
+- *Receivers:* `ShadingUBO` (176 B: sun, occlusion/ground, shadow colour, light, wall shade, tints, flags, facades) is
+  the layer UBO `idFillExtrusionShadingUBO`/`idTerrainShadingUBO`; one copy has the "shaded" flag for casting layers,
+  one not. The sun, occlusion and lights textures (1×1 stand-ins without a map: a cleared shadow map and a transparent
+  RGBA) on their own sampler slots. Per tile, `sunMatrix` and `occlusionMatrix` (light or uv × `tileToMercator`) in
+  `FillExtrusionDrawableUBO` (now 320 B, with the roof-colour and facade interpolations and the z14 wall grid,
+  `shading::wallGrid`) and `TerrainDrawableUBO` (240 B).
+
+**Casting** (`RenderFillExtrusionLayer`): while the shading is set and the layer casts (no pattern), each tile gets cast
+drawables in three plain groups the orchestrator does not draw — sun, occlusion, lit — sharing the bucket's vertices
+and paint attributes (`base`, `height`, `facade_style`, `facade_seed`). `ShadingCastShader` draws the bucket's
+triangles; on Metal, whose walls are instanced, `ShadingCastInstancedShader` draws the walls into the sun's map too.
+They are raised by the DEM at the centroid as the extrusions are, and drop a negative height off clip. Rebuilt per
+tile when its bucket changes, and after `removeAllDrawables` (the Android emulator's mitigation).
+
+**Shaders.** GLSL: `_shading_ubo.glsl`, `_shading.glsl` (`sun_shade`, `ground_occlusion`, `lamp_light`, `ground_shade`),
+`_facade.glsl` (the facades, in highp), pulled into shaders by `#include "file"`, which `generate_shader_code.mjs` and
+`check-glsl-ubo.mjs` now inline; `shading_cast`, `shading_blur`, `shading_ground`; the `SHADING` branch of
+`fill_extrusion` (a uniform flag, not a define: Native picks shader variants by data-driven properties only) and the
+terrain's. MSL: `mtl/shading.hpp` (the same functions, `MLN_SHADING_MSL_PRELUDE`), the roof and wall extrusion shaders
+(`shade_extrusion`, `shade_extrusion_fragment`) and the terrain. Formulas, constants and taps are the web's.
+
+**Backends.** `gfx::Context::createShadowMapTexture`: GL, a depth-only framebuffer over a `DEPTH_COMPONENT32F` texture
+with `COMPARE_REF_TO_TEXTURE`/`LEQUAL`; Metal, a `Depth32Float` texture kept after the pass and sampled with a
+`LessEqual` comparison sampler, beside a memoryless colour attachment. `Drawable::setDepthBias` (GL `polygonOffset`,
+Metal `setDepthBias`). Metal draws its offscreen maps upright, so receivers and the blur read them at (u, 1 − v); the
+casts' clip z is halved and lifted to Metal's [0, 1], which receivers compare as GL's `z · 0.5 + 0.5`. On GL each sampler now sits
+on the texture unit of its texture id, set once at link (`ShaderProgramGL::create`) and used by `DrawableGL::bindTextures`
+(it used to number the bound textures from 0, and an unbound sampler stayed on unit 0): a sampler left unbound — the
+extrusion's DEM without terrain — then shared unit 0 with the shadow sampler, and OpenGL ES refuses a draw whose
+samplers of two types share a unit, so no extrusion was drawn. `Texture2D::unbind` no longer resets the sampler to unit
+0, and a sampler the compiler dropped is skipped rather than asserted on (the line shader's `u_dem` in some variants).
+
+**Differences from GL JS.**
+- No `ShadingCaster` interface yet: decks, tunnels and 3D objects neither cast nor receive (decks P9 and B9 add them,
+  with lamps into the lights map and the occlusion handed to decks). The deck relief is done.
+- Over terrain the extrusions stand on the DEM at their centroid, not the web's CPU ground anchor (web FORK.md,
+  building ground elevation; not ported), so a building can stand taller or lower than the web's and its shadow with it.
+  The shading itself does not depend on the anchor.
+- No pitch-dependent visibility function; `visibilityPitchRamp` covers the app's use. `fill-extrusion-translate` is
+  not applied to the receivers' shading coordinates.
+- Vulkan and WebGPU have no shadow-map target; the shading stays off there.
+
+**Tests.** Unit: `SunLight.*` (the web's `sun_light.test.ts`), `ShadingFrame.*` (ground fade, pitch ramp, occlusion
+radius, steady overhead region, blur level, sun reach, z14 wall grid, the web's `changesOverTileZoom` cases),
+`Shading.*` (a casting layer shadows the ground and turning it off clears it; a camera move inside the steady regions
+draws no map again, a moved sun does; nothing below `minZoom` or at visibility 0); iOS `MLNMapViewShadingTests`;
+Android `MapLibreMapTest.testSetShadingForwardsAndReadsBack`. Render tests, macOS Metal and the Android emulator:
+`shading/{sun-shadows, ground-occlusion, defaults, walls, facades, lamplight, pitch-ramp, below-min-zoom, terrain}`,
+GeoJSON buildings (source maxzoom 14, so no building straddles a tile edge, where the engines' walls differ), their
+`expected.png` rendered by the web fork's own `Map.setShading` (and the web app's facade shader) in headless Chromium:
+`node scripts/parchment/render-web-reference.mjs --bundle scripts/parchment/reference/shading.ts <tests>`. The web has
+no render tests for the shading. Seven allow 0.1% for extrusion edge pixels (Metal 0.01–0.08%, the emulator's GL
+0.02%); `lamplight` allows 2.5% because which buildings are lit turns on the web's float hash of their seed, which
+SwiftShader rounds to one building fewer (1.9%; Metal 0.08%); `terrain` allows 8.5% for the building heights above
+(the same view with the shading off already differs by 2.2%). All pass on the macOS Metal runner and on the Android
+emulator (`render-test/android`, `assembleOpenglDebug`), with the relief, deck and tunnel tests.
+
+**Engine renders.** `mbgl-render --shading <file.json>` sets the shading; the production style at Lower Manhattan by
+day and by night (`/tmp/parchment-native/engine/shading-{day,night}-metal.png`) match the web's
+(`/tmp/parchment-ref/render.mjs shading-day shading-night`) in the shading, with the options and light the web app
+computes for that moment.
 
 ## GLSL uniform block check
 
