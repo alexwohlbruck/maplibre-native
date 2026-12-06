@@ -1,0 +1,123 @@
+{
+    "version": 8,
+    "metadata": {
+        "test": {
+            "width": 256,
+            "height": 256,
+            "description": "Two label layers at the same points. The upper one is muted: it is not drawn, but still placed, so the lower one stays hidden under it. The lower layer's label away from them shows it is drawn.",
+            "operations": [
+                [
+                    "setLayerMuted",
+                    "upper",
+                    true
+                ]
+            ]
+        }
+    },
+    "center": [
+        0,
+        0
+    ],
+    "zoom": 17,
+    "bearing": 0,
+    "pitch": 0,
+    "glyphs": "local://glyphs/{fontstack}/{range}.pbf",
+    "sources": {
+        "shared": {
+            "type": "geojson",
+            "data": {
+                "type": "FeatureCollection",
+                "features": [
+                    {
+                        "type": "Feature",
+                        "properties": {
+                            "label": "Hidden"
+                        },
+                        "geometry": {
+                            "type": "Point",
+                            "coordinates": [
+                                0,
+                                0.0001
+                            ]
+                        }
+                    }
+                ]
+            }
+        },
+        "lower": {
+            "type": "geojson",
+            "data": {
+                "type": "FeatureCollection",
+                "features": [
+                    {
+                        "type": "Feature",
+                        "properties": {
+                            "label": "Hidden"
+                        },
+                        "geometry": {
+                            "type": "Point",
+                            "coordinates": [
+                                0,
+                                0.0001
+                            ]
+                        }
+                    },
+                    {
+                        "type": "Feature",
+                        "properties": {
+                            "label": "Lower"
+                        },
+                        "geometry": {
+                            "type": "Point",
+                            "coordinates": [
+                                0,
+                                -0.00025
+                            ]
+                        }
+                    }
+                ]
+            }
+        }
+    },
+    "layers": [
+        {
+            "id": "background",
+            "type": "background",
+            "paint": {
+                "background-color": "white"
+            }
+        },
+        {
+            "id": "lower",
+            "type": "symbol",
+            "source": "lower",
+            "layout": {
+                "text-field": [
+                    "get",
+                    "label"
+                ],
+                "text-font": [
+                    "Open Sans Semibold",
+                    "Arial Unicode MS Bold"
+                ],
+                "text-size": 18
+            }
+        },
+        {
+            "id": "upper",
+            "type": "symbol",
+            "source": "shared",
+            "layout": {
+                "text-field": [
+                    "get",
+                    "label"
+                ],
+                "text-font": [
+                    "Open Sans Semibold",
+                    "Arial Unicode MS Bold"
+                ],
+                "text-size": 18
+            }
+        }
+    ]
+}

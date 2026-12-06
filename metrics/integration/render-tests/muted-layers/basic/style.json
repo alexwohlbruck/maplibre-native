@@ -1,0 +1,200 @@
+{
+    "version": 8,
+    "metadata": {
+        "test": {
+            "width": 256,
+            "height": 256,
+            "description": "A fill, a line, circles and labels; all but the line are muted, and the line is muted and then unmuted. Only the line is drawn.",
+            "operations": [
+                [
+                    "setLayerMuted",
+                    "fill",
+                    true
+                ],
+                [
+                    "setLayerMuted",
+                    "circles",
+                    true
+                ],
+                [
+                    "setLayerMuted",
+                    "labels",
+                    true
+                ],
+                [
+                    "setLayerMuted",
+                    "line",
+                    true
+                ],
+                [
+                    "setLayerMuted",
+                    "line",
+                    false
+                ]
+            ]
+        }
+    },
+    "center": [
+        0,
+        0
+    ],
+    "zoom": 17,
+    "bearing": 0,
+    "pitch": 0,
+    "glyphs": "local://glyphs/{fontstack}/{range}.pbf",
+    "sources": {
+        "shapes": {
+            "type": "geojson",
+            "data": {
+                "type": "FeatureCollection",
+                "features": [
+                    {
+                        "type": "Feature",
+                        "properties": {},
+                        "geometry": {
+                            "type": "Polygon",
+                            "coordinates": [
+                                [
+                                    [
+                                        -0.0005,
+                                        -0.0005
+                                    ],
+                                    [
+                                        0.0001,
+                                        -0.0005
+                                    ],
+                                    [
+                                        0.0001,
+                                        0.0003
+                                    ],
+                                    [
+                                        -0.0005,
+                                        0.0003
+                                    ],
+                                    [
+                                        -0.0005,
+                                        -0.0005
+                                    ]
+                                ]
+                            ]
+                        }
+                    }
+                ]
+            }
+        },
+        "path": {
+            "type": "geojson",
+            "data": {
+                "type": "FeatureCollection",
+                "features": [
+                    {
+                        "type": "Feature",
+                        "properties": {},
+                        "geometry": {
+                            "type": "LineString",
+                            "coordinates": [
+                                [
+                                    -0.0005,
+                                    -0.0004
+                                ],
+                                [
+                                    0.0005,
+                                    0.0004
+                                ]
+                            ]
+                        }
+                    }
+                ]
+            }
+        },
+        "points": {
+            "type": "geojson",
+            "data": {
+                "type": "FeatureCollection",
+                "features": [
+                    {
+                        "type": "Feature",
+                        "properties": {
+                            "label": "Muted"
+                        },
+                        "geometry": {
+                            "type": "Point",
+                            "coordinates": [
+                                0.00025,
+                                -0.00025
+                            ]
+                        }
+                    },
+                    {
+                        "type": "Feature",
+                        "properties": {
+                            "label": "Muted"
+                        },
+                        "geometry": {
+                            "type": "Point",
+                            "coordinates": [
+                                -0.00025,
+                                0.00015
+                            ]
+                        }
+                    }
+                ]
+            }
+        }
+    },
+    "layers": [
+        {
+            "id": "background",
+            "type": "background",
+            "paint": {
+                "background-color": "white"
+            }
+        },
+        {
+            "id": "fill",
+            "type": "fill",
+            "source": "shapes",
+            "paint": {
+                "fill-color": "#3b6fd6"
+            }
+        },
+        {
+            "id": "line",
+            "type": "line",
+            "source": "path",
+            "paint": {
+                "line-color": "#d63b3b",
+                "line-width": 8
+            }
+        },
+        {
+            "id": "circles",
+            "type": "circle",
+            "source": "points",
+            "paint": {
+                "circle-radius": 14,
+                "circle-color": "#2a9d4b"
+            }
+        },
+        {
+            "id": "labels",
+            "type": "symbol",
+            "source": "points",
+            "layout": {
+                "text-field": [
+                    "get",
+                    "label"
+                ],
+                "text-font": [
+                    "Open Sans Semibold",
+                    "Arial Unicode MS Bold"
+                ],
+                "text-size": 16,
+                "text-offset": [
+                    0,
+                    1.5
+                ]
+            }
+        }
+    ]
+}

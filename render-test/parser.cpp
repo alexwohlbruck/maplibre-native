@@ -661,6 +661,9 @@ const std::string setPitchOp("setPitch");
 const std::string setRollOp("setRoll");
 const std::string setVerticalFieldOfViewOp("setVerticalFieldOfView");
 const std::string setNearFarZOp("setNearFarZ");
+const std::string setLayerMutedOp("setLayerMuted");
+const std::string setSymbolClipOp("setSymbolClip");
+const std::string setIsolatedCollisionLayersOp("setIsolatedCollisionLayers");
 const std::string setCenterAltitudeOp("setCenterElevation");
 const std::string setCenterClampedToGroundOp("setCenterClampedToGround");
 const std::string setTerrainOp("setTerrain");
@@ -936,6 +939,41 @@ TestOperations parseTestOperations(TestMetadata& metadata) {
             }
             result.emplace_back([nearFarZ](TestContext& ctx) {
                 ctx.getMap().setNearFarZ(nearFarZ);
+                return true;
+            });
+        } else if (operationArray[0].GetString() == setLayerMutedOp) {
+            // setLayerMuted, with the layer id and a boolean
+            assert(operationArray.Size() >= 3u);
+            assert(operationArray[1].IsString());
+            assert(operationArray[2].IsBool());
+            std::string layerID = operationArray[1].GetString();
+            bool muted = operationArray[2].GetBool();
+            result.emplace_back([layerID, muted](TestContext& ctx) {
+                ctx.getMap().setLayerMuted(layerID, muted);
+                return true;
+            });
+        } else if (operationArray[0].GetString() == setSymbolClipOp) {
+            // setSymbolClip, with an array of layer ids and a GeoJSON Polygon or MultiPolygon, or null
+            assert(operationArray.Size() >= 3u);
+            assert(operationArray[1].IsArray());
+            std::vector<std::string> layerIDs;
+            for (const auto& id : operationArray[1].GetArray()) layerIDs.emplace_back(id.GetString());
+            std::optional<mln::Geometry<double>> area;
+            if (!operationArray[2].IsNull()) {
+                area = mapbox::geojson::convert<mapbox::geojson::geometry>(operationArray[2]);
+            }
+            result.emplace_back([layerIDs, area](TestContext& ctx) {
+                ctx.getMap().setSymbolClip(layerIDs, area);
+                return true;
+            });
+        } else if (operationArray[0].GetString() == setIsolatedCollisionLayersOp) {
+            // setIsolatedCollisionLayers, with an array of layer ids
+            assert(operationArray.Size() >= 2u);
+            assert(operationArray[1].IsArray());
+            std::vector<std::string> layerIDs;
+            for (const auto& id : operationArray[1].GetArray()) layerIDs.emplace_back(id.GetString());
+            result.emplace_back([layerIDs](TestContext& ctx) {
+                ctx.getMap().setIsolatedCollisionLayers(layerIDs);
                 return true;
             });
         } else if (operationArray[0].GetString() == setCenterAltitudeOp) {

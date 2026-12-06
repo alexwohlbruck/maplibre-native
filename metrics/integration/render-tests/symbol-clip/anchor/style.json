@@ -1,0 +1,219 @@
+{
+    "version": 8,
+    "metadata": {
+        "test": {
+            "width": 256,
+            "height": 256,
+            "description": "A road name repeated along a line, and point labels, under a clip over the middle third. Each placement is judged by its anchor: the names and labels anchored inside it are left out, those outside it stay. The layer not named in the clip keeps its label inside it.",
+            "operations": [
+                [
+                    "setSymbolClip",
+                    [
+                        "road-names",
+                        "places"
+                    ],
+                    {
+                        "type": "Polygon",
+                        "coordinates": [
+                            [
+                                [
+                                    -0.000175,
+                                    -0.0005
+                                ],
+                                [
+                                    0.000175,
+                                    -0.0005
+                                ],
+                                [
+                                    0.000175,
+                                    0.0005
+                                ],
+                                [
+                                    -0.000175,
+                                    0.0005
+                                ],
+                                [
+                                    -0.000175,
+                                    -0.0005
+                                ]
+                            ]
+                        ]
+                    }
+                ]
+            ]
+        }
+    },
+    "center": [
+        0,
+        0
+    ],
+    "zoom": 17,
+    "bearing": 0,
+    "pitch": 0,
+    "glyphs": "local://glyphs/{fontstack}/{range}.pbf",
+    "sources": {
+        "road": {
+            "type": "geojson",
+            "data": {
+                "type": "FeatureCollection",
+                "features": [
+                    {
+                        "type": "Feature",
+                        "properties": {
+                            "name": "Bridge St"
+                        },
+                        "geometry": {
+                            "type": "LineString",
+                            "coordinates": [
+                                [
+                                    -0.0006,
+                                    0
+                                ],
+                                [
+                                    0.0006,
+                                    0
+                                ]
+                            ]
+                        }
+                    }
+                ]
+            }
+        },
+        "places": {
+            "type": "geojson",
+            "data": {
+                "type": "FeatureCollection",
+                "features": [
+                    {
+                        "type": "Feature",
+                        "properties": {
+                            "label": "Clipped"
+                        },
+                        "geometry": {
+                            "type": "Point",
+                            "coordinates": [
+                                0,
+                                0.00025
+                            ]
+                        }
+                    },
+                    {
+                        "type": "Feature",
+                        "properties": {
+                            "label": "West"
+                        },
+                        "geometry": {
+                            "type": "Point",
+                            "coordinates": [
+                                -0.00035,
+                                0.00025
+                            ]
+                        }
+                    },
+                    {
+                        "type": "Feature",
+                        "properties": {
+                            "label": "East"
+                        },
+                        "geometry": {
+                            "type": "Point",
+                            "coordinates": [
+                                0.00035,
+                                0.00025
+                            ]
+                        }
+                    }
+                ]
+            }
+        },
+        "other": {
+            "type": "geojson",
+            "data": {
+                "type": "FeatureCollection",
+                "features": [
+                    {
+                        "type": "Feature",
+                        "properties": {
+                            "label": "Not named"
+                        },
+                        "geometry": {
+                            "type": "Point",
+                            "coordinates": [
+                                0,
+                                -0.00025
+                            ]
+                        }
+                    }
+                ]
+            }
+        }
+    },
+    "layers": [
+        {
+            "id": "background",
+            "type": "background",
+            "paint": {
+                "background-color": "white"
+            }
+        },
+        {
+            "id": "road",
+            "type": "line",
+            "source": "road",
+            "paint": {
+                "line-color": "#cccccc",
+                "line-width": 14
+            }
+        },
+        {
+            "id": "road-names",
+            "type": "symbol",
+            "source": "road",
+            "layout": {
+                "symbol-placement": "line",
+                "symbol-spacing": 60,
+                "text-field": [
+                    "get",
+                    "name"
+                ],
+                "text-font": [
+                    "Open Sans Semibold",
+                    "Arial Unicode MS Bold"
+                ],
+                "text-size": 12
+            }
+        },
+        {
+            "id": "places",
+            "type": "symbol",
+            "source": "places",
+            "layout": {
+                "text-field": [
+                    "get",
+                    "label"
+                ],
+                "text-font": [
+                    "Open Sans Semibold",
+                    "Arial Unicode MS Bold"
+                ],
+                "text-size": 14
+            }
+        },
+        {
+            "id": "other",
+            "type": "symbol",
+            "source": "other",
+            "layout": {
+                "text-field": [
+                    "get",
+                    "label"
+                ],
+                "text-font": [
+                    "Open Sans Semibold",
+                    "Arial Unicode MS Bold"
+                ],
+                "text-size": 14
+            }
+        }
+    ]
+}
