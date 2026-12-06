@@ -225,7 +225,6 @@ const std::vector<AttributeInfo> FillExtrusionShaderInfo::attributes = {
 const std::vector<TextureInfo> FillExtrusionShaderInfo::textures = {
     TextureInfo{"u_dem", idFillExtrusionDEMTexture},
     TextureInfo{"u_sun_shadow", idFillExtrusionSunShadowTexture},
-    TextureInfo{"u_occlusion", idFillExtrusionOcclusionTexture},
     TextureInfo{"u_lights", idFillExtrusionLightsTexture},
 };
 

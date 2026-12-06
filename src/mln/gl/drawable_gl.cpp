@@ -360,18 +360,19 @@ void DrawableGL::uploadTextures() const {
 }
 
 void DrawableGL::bindTextures() const {
-    int32_t unit = 0;
+    // Each sampler takes the unit of its texture id, where ShaderProgramGL::create points it: a sampler left unbound
+    // then never shares a unit with one of another type (a shadow sampler), which would fail the draw.
     for (size_t id = 0; id < textures.size(); id++) {
         if (const auto& texture = textures[id]) {
             if (const auto& location = shader->getSamplerLocation(id)) {
-                static_cast<gl::Texture2D&>(*texture).bind(static_cast<int32_t>(*location), unit++);
+                static_cast<gl::Texture2D&>(*texture).bind(static_cast<int32_t>(*location), static_cast<int32_t>(id));
             }
         }
     }
     // Extra sampler2DArray (instanced terrain depth DEM), bound with the program active here.
     if (arrayTexture && arrayTextureSlot >= 0) {
         if (const auto& location = shader->getSamplerLocation(static_cast<size_t>(arrayTextureSlot))) {
-            arrayTexture->bind(static_cast<int32_t>(*location), unit++);
+            arrayTexture->bind(static_cast<int32_t>(*location), arrayTextureSlot);
         }
     }
 }

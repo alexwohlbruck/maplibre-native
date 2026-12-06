@@ -202,12 +202,8 @@ void Texture2D::unbind() noexcept {
         boundTextureUnit = -1;
     }
 
-    // And clear the uniform value linking a sampler to the texture unit
-    // Default back to GL_TEXTURE0
-    if (boundLocation != -1) {
-        glUniform1i(boundLocation, 0);
-        boundLocation = -1;
-    }
+    // The sampler keeps its unit: the program points each sampler at a unit of its own
+    boundLocation = -1;
 }
 
 void Texture2D::upload(const void* pixelData, const Size& size_) {
