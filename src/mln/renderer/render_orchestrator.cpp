@@ -1,6 +1,7 @@
 #include <mln/renderer/render_orchestrator.hpp>
 
 #include <mln/renderer/layers/render_deck_layer.hpp>
+#include <mln/renderer/layers/render_tunnel_layer.hpp>
 #include <mln/style/layers/raster_layer_impl.hpp>
 #include <mln/style/layers/tunnel_layer_impl.hpp>
 
@@ -655,6 +656,14 @@ std::unique_ptr<RenderTree> RenderOrchestrator::createRenderTree(
             }
         }
         addChanges(changes);
+    }
+
+    // A tunnel layer that is not drawn is not updated either: it gives back the ground it carved here
+    for (RenderLayer& layer : orderedLayers) {
+        if (layer.baseImpl->getTypeInfo() == style::TunnelLayerImpl::staticTypeInfo() && !layer.isLayerRenderable() &&
+            !layer.isMuted()) {
+            static_cast<RenderTunnelLayer&>(layer).release();
+        }
     }
 
     // Enable 3D mode if terrain is present

@@ -109,11 +109,6 @@ void RenderTunnelLayer::layerRemoved(UniqueChangeRequestVec& changes) {
     RenderLayer::layerRemoved(changes);
 }
 
-void RenderTunnelLayer::markLayerRenderable(bool willRender, UniqueChangeRequestVec& changes) {
-    if (!willRender) release();
-    RenderLayer::markLayerRenderable(willRender, changes);
-}
-
 void RenderTunnelLayer::release() {
     if (carver) carver->clear(tunnels::carverOwner);
     removeAllDrawables();

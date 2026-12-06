@@ -48,8 +48,9 @@ public:
                       const Immutable<style::Layer::Impl>&,
                       UniqueChangeRequestVec&) override;
     void layerRemoved(UniqueChangeRequestVec&) override;
-    /// Out of its zoom range or hidden, the layer is not updated: the ground it carved goes back as the web's does
-    void markLayerRenderable(bool willRender, UniqueChangeRequestVec&) override;
+    /// Stop carving the terrain and draw nothing: for a layer out of its zoom range or hidden, which is not updated,
+    /// so the ground goes back as it does when the web's layer builds nothing
+    void release();
 
     /// One draw of the stencil sequence
     struct Step {
@@ -68,8 +69,6 @@ private:
 
     /// The cuts of every cut tile in view, each once, in the order the tiles and their features give them
     std::vector<tunnels::ServedCut> served(const TransformState&) const;
-    /// Stop carving the terrain and draw nothing
-    void release();
 
     struct MeshBuffers {
         std::shared_ptr<gfx::VertexVectorBase> vertices;
