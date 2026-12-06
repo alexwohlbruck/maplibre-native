@@ -1,5 +1,11 @@
 #import "MLNDeckOptions_Private.h"
 
+#if TARGET_OS_IPHONE
+#import <UIKit/UIKit.h>
+#else
+#import <Cocoa/Cocoa.h>
+#endif
+
 @implementation MLNDeckOptions
 
 - (instancetype)initWithDetailSourceIdentifier:(NSString *)detailSourceIdentifier {
