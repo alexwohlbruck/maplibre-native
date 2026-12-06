@@ -160,7 +160,7 @@ done (iOS/Android). Done features have a section under [Ported features](#ported
 | Transit lines | [Eased `line-offset` on vector tiles, and lines clipped rather than clamped](https://github.com/alexwohlbruck/maplibre-gl-js/blob/v6.20.0-transit.1-terrain.7/FORK.md#eased-line-offset-on-vector-tiles-and-lines-clipped-rather-than-clamped) | done (iOS/Android; see [Line ext buffer](#line-ext-buffer-variable-offset-eased-offset-on-vector-tiles-clipped-lines-rounded-corners)) |
 | Transit lines | [`line-rounded-corner-distance`](https://github.com/alexwohlbruck/maplibre-gl-js/blob/v6.20.0-transit.1-terrain.7/FORK.md#line-rounded-corner-distance) | done (iOS/Android; see [Line ext buffer](#line-ext-buffer-variable-offset-eased-offset-on-vector-tiles-clipped-lines-rounded-corners)) |
 | Transit lines | [`symbol-anchor-offset` and `symbol-anchor-offset-alignment`](https://github.com/alexwohlbruck/maplibre-gl-js/blob/v6.20.0-transit.1-terrain.7/FORK.md#symbol-anchor-offset-and-symbol-anchor-offset-alignment) | done (iOS; see [Symbol attributes](#symbol-attributes)) |
-| Transit lines | [Isolated collision layers](https://github.com/alexwohlbruck/maplibre-gl-js/blob/v6.20.0-transit.1-terrain.7/FORK.md#isolated-collision-layers) | not started |
+| Transit lines | [Isolated collision layers](https://github.com/alexwohlbruck/maplibre-gl-js/blob/v6.20.0-transit.1-terrain.7/FORK.md#isolated-collision-layers) | done (iOS/Android; see [Hiding without reload](#hiding-without-reload)) |
 | Line elevation | [Elevation profiles (`line-elevation-profile`)](https://github.com/alexwohlbruck/maplibre-gl-js/blob/v6.20.0-transit.1-terrain.7/FORK.md#elevation-profiles-line-elevation-profile) | done (iOS; see [Line elevation](#line-elevation)) |
 | Line elevation | [Datum heights and `line-pitch-alignment`](https://github.com/alexwohlbruck/maplibre-gl-js/blob/v6.20.0-transit.1-terrain.7/FORK.md#datum-heights-and-line-pitch-alignment) | done (iOS; see [Line elevation](#line-elevation)) |
 | Line elevation | [Draw order: underground in place, overground after the last 3D layer](https://github.com/alexwohlbruck/maplibre-gl-js/blob/v6.20.0-transit.1-terrain.7/FORK.md#draw-order-underground-in-place-overground-after-the-last-3d-layer) | done (iOS; see [Line elevation](#line-elevation)) |
@@ -192,9 +192,9 @@ done (iOS/Android). Done features have a section under [Ported features](#ported
 | Performance | [Symbol layers indexed by source](https://github.com/alexwohlbruck/maplibre-gl-js/blob/v6.20.0-transit.1-terrain.7/FORK.md#symbol-layers-indexed-by-source) | not started |
 | Performance | [Source features read a range at a time](https://github.com/alexwohlbruck/maplibre-gl-js/blob/v6.20.0-transit.1-terrain.7/FORK.md#source-features-read-a-range-at-a-time) | not started |
 | Performance | [Layer programs link without blocking](https://github.com/alexwohlbruck/maplibre-gl-js/blob/v6.20.0-transit.1-terrain.7/FORK.md#layer-programs-link-without-blocking) | not started |
-| Hiding without reload | [Muted layers](https://github.com/alexwohlbruck/maplibre-gl-js/blob/v6.20.0-transit.1-terrain.7/FORK.md#muted-layers) | not started |
-| Hiding without reload | [Symbol clip at placement](https://github.com/alexwohlbruck/maplibre-gl-js/blob/v6.20.0-transit.1-terrain.7/FORK.md#symbol-clip-at-placement) | not started |
-| Hiding without reload | [Extrusions dropped by a negative height](https://github.com/alexwohlbruck/maplibre-gl-js/blob/v6.20.0-transit.1-terrain.7/FORK.md#extrusions-dropped-by-a-negative-height) | not started |
+| Hiding without reload | [Muted layers](https://github.com/alexwohlbruck/maplibre-gl-js/blob/v6.20.0-transit.1-terrain.7/FORK.md#muted-layers) | done (iOS/Android; see [Hiding without reload](#hiding-without-reload)) |
+| Hiding without reload | [Symbol clip at placement](https://github.com/alexwohlbruck/maplibre-gl-js/blob/v6.20.0-transit.1-terrain.7/FORK.md#symbol-clip-at-placement) | done (iOS/Android; see [Hiding without reload](#hiding-without-reload)) |
+| Hiding without reload | [Extrusions dropped by a negative height](https://github.com/alexwohlbruck/maplibre-gl-js/blob/v6.20.0-transit.1-terrain.7/FORK.md#extrusions-dropped-by-a-negative-height) | done (iOS/Android; see [Hiding without reload](#hiding-without-reload)) |
 | Shading | [Sun shadows and ground occlusion](https://github.com/alexwohlbruck/maplibre-gl-js/blob/v6.20.0-transit.1-terrain.7/FORK.md#sun-shadows-and-ground-occlusion) | parsed, not rendered (`fill-extrusion-cast-shadows`, `-roof-color`, `-facade-style`, `-facade-seed`) |
 | Shading | [Ground occlusion handed to casters; shading textures on their own unit](https://github.com/alexwohlbruck/maplibre-gl-js/blob/v6.20.0-transit.1-terrain.7/FORK.md#ground-occlusion-handed-to-casters-shading-textures-on-their-own-unit) | not started |
 | Shading | [Lamplight (light map from overhead, building spill)](https://github.com/alexwohlbruck/maplibre-gl-js/blob/v6.20.0-transit.1-terrain.7/FORK.md#lamplight-light-map-from-overhead-building-spill) | not started |
@@ -470,6 +470,92 @@ the terrain symbol tests use. All pass on the macOS Metal runner at the default 
   `line-depth-occlusion-factor/zero` (the same, drawn over both);
 - `line-elevation/run-path` (a raised piece in tiles holding none of its run's points), and the same line through the
   other programs: `line-elevation/{dasharray, gradient, gradient-dasharray, pattern}`.
+
+### Hiding without reload
+
+The web doc's three ways to hide features without reloading tiles, and isolated collision layers, which share the
+placement code with the symbol clip. "done (iOS/Android)": the core and both SDKs carry the APIs; Metal is run by the
+render tests, and the one shader change is written in GLSL too (it touches no uniform block).
+
+**APIs.**
+
+| | Core (`mln::Map`) | iOS | Android |
+|---|---|---|---|
+| Muted layers | `setLayerMuted(layerID, bool)`; `style::Layer::setMuted`/`isMuted` | `-[MLNStyle setLayerMuted:forLayerWithIdentifier:]`, `-[MLNStyle isLayerMutedWithIdentifier:]` | `Style.setLayerMuted(String, boolean)`, `Style.isLayerMuted(String)` |
+| Symbol clip | `setSymbolClip(layerIDs, std::optional<Geometry<double>>)` | `-[MLNMapView setSymbolClipArea:forLayerIdentifiers:]` (`MLNPolygon`/`MLNMultiPolygon`, `nil` clears) | `MapLibreMap.setSymbolClip(List<String>, @Nullable Geometry)` |
+| Isolated collision layers | `setIsolatedCollisionLayers(layerIDs)`, `getIsolatedCollisionLayers()` | `MLNMapView.isolatedCollisionLayerIdentifiers` | `MapLibreMap.setIsolatedCollisionLayers(List<String>)`, `getIsolatedCollisionLayers()` |
+
+The render tests take `["setLayerMuted", id, bool]`, `["setSymbolClip", [ids], geometry | null]` and
+`["setIsolatedCollisionLayers", [ids]]`.
+
+**Muted layers.** `muted` is a field of `style::Layer::Impl` that `LayerProperties`, `serialize()` and the style diff's
+`hasLayoutDifference` ignore, so muting changes the layer like a paint property does (a new `Impl`, the tweaker
+rebuilt) and never lays its tiles out again. `RenderOrchestrator::createRenderTree` keeps a muted layer among the render
+items, so its source is required, its buckets are built, `RenderLayer::update` keeps its drawables and its symbols are
+placed (and still collide), but passes `false` to `markLayerRenderable` (`RenderLayer::isMuted`). That takes every layer
+group the layer owns out of the orchestrator, along with its render target (heatmap, hillshade, color-relief), so
+neither the offscreen pass, the main passes nor the drape see it. The drape signature counts draped groups and their
+drawables, so muting a draped layer re-renders the drape textures, as GL JS's `_renderableLayerIds` fingerprint does. A
+muted first background layer is not turned into the clear colour. Unmuting registers the groups again; their drawables are
+current, so it costs one frame. `querySourceFeatures` and `queryRenderedFeatures` still find a muted layer's features,
+as in GL JS.
+
+**Symbol clip** (`text/symbol_clip.{hpp,cpp}`, GL JS's `symbol_clip.ts`). `SymbolClip` keeps the layer ids and each
+polygon's rings in mercator `0..1` with their bounding box. `SymbolClip::tester(bucketLayerIDs, canonical)` returns an
+empty function unless one of the bucket's layers (the keys of `SymbolBucket::paintProperties`, so naming one layer of a
+shared bucket clips them all) is named and a polygon's box overlaps the tile; otherwise a test of tile-unit points with
+GL JS's `holds` rule (every point inside one polygon by even-odd ray casting, holes counted, and no segment strictly
+crossing one of its edges). `Map::setSymbolClip` hands a new `shared_ptr<const SymbolClip>` to
+`UpdateParameters::symbolClip`; `Placement::placeSymbolBucket` and `TilePlacement`'s intersection pass build the tester
+into the `PlacementContext`, and `Placement::clipSymbol` tests each symbol's anchor after the cross-tile duplicate
+check, recording `JointPlacement{false, false, false}` and skipping collision, so the symbol takes no space, fades out
+and is not added to `seenCrossTileIDs`. A new clip (or a new set of isolated layers) makes the orchestrator place again
+on the next frame (`placementUpdatePeriodOverride = 0`), GL JS's `placement.setStale()`.
+
+**Isolated collision layers.** `CollisionGroups(crossSourceCollisions, isolatedLayers)` gives each isolated layer
+(looked up by the bucket leader's id, the layer GL JS places a bucket under) a group of its own, `++maxGroupID` with a
+predicate on that id, ahead of the per-source groups. With any isolated layer, the shared group's predicate becomes
+`collisionGroupId == 0`; with none it stays empty, upstream's fast path. `UpdateParameters::isolatedCollisionLayers`
+carries the set. GL JS fixes it in the map's constructor; here it is a setter on the map that applies from the next
+placement, which the apps call before the style loads.
+
+**Negative extrusion height.** `shaders/fill_extrusion{,_pattern}.vertex.glsl` return
+`gl_Position = vec4(-2, -2, -2, 1)` when the evaluated `height` is below 0, before it is clamped; the four Metal vertex
+functions in `mtl/fill_extrusion.hpp` (roofs and instanced walls, plain and pattern) do the same with the raw height,
+uniform or attribute, returning a zeroed `FragmentStage` at that position. Feature state reaches the height through
+the paint buffers as before. Vulkan and WebGPU are not changed. The upstream test `fill-extrusion-height/negative`
+drew a negative height flat at the base; its image is now the web fork's render, which leaves that feature out.
+
+**Hook points for later steps.**
+- B4 (drape beneath, terrain): a pass that draws layer groups through the orchestrator inherits muting. Anything that
+  walks the render items or layers directly (a drape-beneath layer list, a draped-content key) must skip
+  `RenderLayer::isMuted()`.
+- B6 (shading): the shadow and light-map caster list must skip `RenderLayer::isMuted()` (GL JS:
+  `layer.muted || layer.isHidden(zoom)`), and the extrusion depth shader must start with the same `height < 0.0`
+  early-out as `fill_extrusion.vertex.glsl` (GL JS adds `opacity <= 0.0`, which Native's uniform opacity does not need
+  per vertex), so a hidden building casts no shadow and gives off no lamplight.
+
+**Differences from GL JS.**
+- Muting lives on the layer's `Impl`, so loading a style again starts every layer unmuted; GL JS keeps a muted layer
+  through a diffed `setStyle` that leaves it unchanged.
+- An unknown layer logs an error rather than firing an `ErrorEvent`. `setSymbolClip` with a geometry other than a
+  Polygon or MultiPolygon is ignored with a warning (GL JS's types do not allow one).
+- Plugin layers (`RenderPluginLayer`, built with `MLN_WITH_PLUGINS`) ignore `markLayerRenderable`, so muting does not
+  hide them yet.
+
+**Tests.** Unit: `SymbolClip.*` (GL JS's `symbol_clip.test.ts` cases, plus a shared bucket and a non-polygon),
+`CollisionGroups.*` (GL JS's three cases, plus isolated layers apart from each other), `Map.LayerMuted` (pixels, the
+source still loaded, serialisation untouched, a muted background, an unknown layer), `Map.MutedSymbolsAreStillPlaced`,
+`Map.SymbolClip` and `Map.IsolatedCollisionLayers` (rendered symbols from `queryRenderedFeatures`); iOS
+`MLNMapViewHidingTests`; Android `HidingWithoutReloadTest`. The web fork has no render tests for these, so these are new,
+with `expected.png` drawn by the web fork (`v6.20.0-transit.1-terrain.7`) in headless Chromium from the `cache-style.db`
+fixtures; all pass on the macOS Metal runner:
+- `muted-layers/{basic, symbols-still-collide, terrain}` (`terrain`: a draped fill and an extrusion muted over the Dead
+  Sea DEM; allows 0.3% for the draped fill's outline);
+- `symbol-clip/{anchor, frees-collision-space}`;
+- `fill-extrusion-negative-height/{feature, pattern}` (from data and from feature state; 0.1% and 0.5% allowed for a
+  roof edge and pattern texels, each explained in the test);
+- `isolated-collision-layers/{basic, default}`.
 
 ## GLSL uniform block check
 
