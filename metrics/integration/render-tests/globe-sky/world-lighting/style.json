@@ -1,0 +1,57 @@
+{
+  "version": 8,
+  "metadata": {
+    "test": {
+      "description": "The globe sky with the Day & Night layer on (lighting): the night side darkened with its city lights, the terminator's glow and the exposure metered from the view.",
+      "width": 512,
+      "height": 512,
+      "operations": [
+        [
+          "setGlobeSky",
+          {
+            "time": 1782043200000,
+            "lighting": true,
+            "images": {
+              "nightLights": "./image/globe-sky/night-lights.webp",
+              "milkyWay": "./image/globe-sky/milky-way.webp",
+              "transmittance": "./image/globe-sky/transmittance.png",
+              "clouds": "./image/globe-sky/clouds.webp",
+              "oceanMask": "./image/globe-sky/ocean-mask.webp",
+              "moon": "./image/globe-sky/moon.webp"
+            }
+          }
+        ],
+        [
+          "wait"
+        ]
+      ]
+    }
+  },
+  "zoom": 1.5,
+  "center": [
+    60,
+    10
+  ],
+  "pitch": 0,
+  "projection": {
+    "type": "globe"
+  },
+  "sources": {},
+  "layers": [
+    {
+      "id": "background",
+      "type": "background",
+      "paint": {
+        "background-color": "#f3efe4"
+      }
+    },
+    {
+      "id": "daynight-overlay",
+      "type": "background",
+      "paint": {
+        "background-color": "#000000",
+        "background-opacity": 0
+      }
+    }
+  ]
+}

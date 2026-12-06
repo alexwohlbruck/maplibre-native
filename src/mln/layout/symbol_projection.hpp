@@ -2,12 +2,14 @@
 
 #include <mln/layout/symbol_height.hpp>
 #include <mln/util/mat4.hpp>
+#include <mln/map/tile_projector.hpp>
 #include <mln/gfx/vertex_buffer.hpp>
 #include <mln/renderer/buckets/symbol_bucket.hpp>
 
 #include <cstdint>
 #include <functional>
 #include <limits>
+#include <optional>
 #include <vector>
 
 namespace mln {
@@ -46,6 +48,14 @@ struct PlacedGlyph {
 };
 
 float evaluateSizeForFeature(const ZoomEvaluatedSize& zoomEvaluatedSize, const PlacedSymbol& placedSymbol);
+void getTileSkewVectors(const TransformState& state, vec2& vecEast, vec2& vecSouth);
+
+/// Pitched labels: tile units to the pitched map plane in pixels. Viewport labels: clip space to viewport pixels.
+mat4 getLabelPlaneMatrix(bool pitchWithMap, bool rotateWithMap, const TransformState& state, float pixelsToTileUnits);
+/// The inverse for the shader: pitched labels back to tile units, viewport labels to clip space.
+mat4 getGlCoordMatrix(bool pitchWithMap, bool rotateWithMap, const TransformState& state, float pixelsToTileUnits);
+/// The Mercator forms the fork's symbol shaders take, with the tile matrix folded in: tile units to the label plane,
+/// and the label plane to clip space.
 mat4 getLabelPlaneMatrix(
     const mat4& posMatrix, bool pitchWithMap, bool rotateWithMap, const TransformState& state, float pixelsToTileUnits);
 mat4 getGlCoordMatrix(
@@ -56,15 +66,63 @@ PointAndCameraDistance project(const Point<float>& point,
                                const mat4& matrix,
                                const SymbolElevationFn* getElevation = nullptr);
 
+/// Projects tile points to the label plane a symbol is laid out in, through the tile's projection.
+class LabelPlaneProjector {
+public:
+    LabelPlaneProjector(const TileProjector&,
+                        bool pitchWithMap,
+                        bool rotateWithMap,
+                        float pixelsToTileUnits,
+                        Point<float> translation = {0, 0},
+                        const SymbolElevationFn* getElevation = nullptr);
+
+    /// Tile units to the label plane; distance and occlusion come from the projection.
+    ProjectedTilePoint project(const Point<float>& tilePoint) const;
+    /// Label plane to clip space, for orientation checks.
+    Point<float> toClipSpace(const Point<float>& labelPlanePoint) const;
+    /// Tile units straight to clip space.
+    ProjectedTilePoint toClipSpaceFromTile(const Point<float>& tilePoint) const;
+
+private:
+    /// Metres above the projection's plane at a tile point: the terrain under a label, its height offset applied.
+    double elevationAt(const Point<float>& tilePoint) const;
+
+    TileProjector tile;
+    bool pitchWithMap;
+    Point<float> translation;
+    const SymbolElevationFn* getElevation;
+    mat4 pitchedLabelPlaneMatrix;
+    mat4 pitchedLabelPlaneMatrixInverse;
+    float width;
+    float height;
+};
+
+/// The projections of one symbol's line vertices, so each vertex is projected once however many glyphs walk it.
+class LineProjectionCache {
+public:
+    void reset(std::size_t vertexCount) {
+        points.assign(vertexCount, std::nullopt);
+        occluded = false;
+    }
+    const ProjectedTilePoint& get(std::size_t index, const GeometryCoordinates& line, const LabelPlaneProjector&);
+    /// Whether any vertex projected so far is behind the globe's horizon.
+    bool anyOccluded() const { return occluded; }
+
+private:
+    std::vector<std::optional<ProjectedTilePoint>> points;
+    bool occluded = false;
+};
+
 void reprojectLineLabels(SymbolBucket::DynamicAttributeVector&,
                          std::vector<PlacedSymbol>&,
-                         const mat4& posMatrix,
+                         const TileProjector&,
                          bool pitchWithMap,
                          bool rotateWithMap,
                          bool keepUpright,
                          const RenderTile&,
                          const SymbolSizeBinder& sizeBinder,
                          const TransformState&,
+                         Point<float> translation,
                          const SymbolElevationFn* getElevation = nullptr,
                          float maxAngle = std::numeric_limits<float>::infinity(),
                          bool cameraAtRest = true);
@@ -75,17 +133,16 @@ void reprojectLineLabels(SymbolBucket::DynamicAttributeVector&,
 /// rest the labels are those the view would show if it were loaded afresh.
 bool lineLabelCameraAtRest(std::optional<mat4>& lastMatrix, uint8_t& updatesAtRest, const mat4& matrix);
 
-std::optional<std::pair<PlacedGlyph, PlacedGlyph>> placeFirstAndLastGlyph(
-    float fontScale,
-    float lineOffsetX,
-    float lineOffsetY,
-    bool flip,
-    const Point<float>& anchorPoint,
-    const Point<float>& tileAnchorPoint,
-    const PlacedSymbol& symbol,
-    const mat4& labelPlaneMatrix,
-    bool returnTileDistance,
-    const SymbolElevationFn* getElevation = nullptr);
+std::optional<std::pair<PlacedGlyph, PlacedGlyph>> placeFirstAndLastGlyph(float fontScale,
+                                                                          float lineOffsetX,
+                                                                          float lineOffsetY,
+                                                                          bool flip,
+                                                                          const Point<float>& anchorPoint,
+                                                                          const Point<float>& tileAnchorPoint,
+                                                                          const PlacedSymbol& symbol,
+                                                                          const LabelPlaneProjector&,
+                                                                          LineProjectionCache&,
+                                                                          bool returnTileDistance);
 
 enum class PlacementResult : uint8_t {
     OK,
@@ -114,13 +171,11 @@ PlacementResult placeGlyphsAlongLine(const PlacedSymbol& symbol,
                                      float fontSize,
                                      bool flip,
                                      bool keepUpright,
-                                     const mat4& posMatrix,
-                                     const mat4& labelPlaneMatrix,
-                                     const mat4& glCoordMatrix,
+                                     const LabelPlaneProjector& labelPlane,
+                                     LineProjectionCache& projections,
                                      SymbolBucket::DynamicAttributeVector& dynamicVertexArray,
                                      const Point<float>& projectedAnchorPoint,
                                      float aspectRatio,
-                                     const SymbolElevationFn* getElevation = nullptr,
                                      float turnLimit = std::numeric_limits<float>::infinity());
 
 void hideGlyphs(std::size_t numGlyphs, SymbolBucket::DynamicAttributeVector& dynamicVertexArray);

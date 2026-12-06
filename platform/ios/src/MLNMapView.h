@@ -8,6 +8,7 @@
 #import "MLNMapOptions.h"
 #import "MLNStyle.h"
 #import "MLNShadingOptions.h"
+#import "MLNGlobeSkyOptions.h"
 #import "MLNTunnelOptions.h"
 #import "MLNTypes.h"
 
@@ -1369,6 +1370,18 @@ of north, the map will automatically snap to exact north.
 @property (nonatomic, copy, nullable) MLNDeckOptions *decks;
 
 /**
+ The globe sky drawn over every layer while the map is a globe below zoom level 6, or `nil`, the
+ default, for none. Hand it its images with ``setGlobeSkyImage:forKind:``.
+ */
+@property (nonatomic, copy, nullable) MLNGlobeSkyOptions *globeSky;
+
+/**
+ Hands the globe sky one of its images, the web's `assets/map-globe` file for `kind`. Until an
+ image is given the sky draws without it; once given it fades in over 600 ms.
+ */
+- (void)setGlobeSkyImage:(UIImage *)image forKind:(MLNGlobeSkyImage)kind;
+
+/**
  Resets the map rotation to a northern heading — a `direction` of `0` degrees.
  */
 - (IBAction)resetNorth;
@@ -1973,6 +1986,17 @@ of north, the map will automatically snap to exact north.
                toPointToView:(nullable UIView *)view;
 
 /**
+ Returns whether the globe hides a geographic coordinate from the camera, on the
+ far side of the planet. A view placed over the map with
+ `-convertCoordinate:toPointToView:` can be hidden while it does. A Mercator
+ map hides nothing.
+
+ @param coordinate The geographic coordinate to test.
+ @return `YES` if the globe hides the coordinate.
+ */
+- (BOOL)isCoordinateOccluded:(CLLocationCoordinate2D)coordinate;
+
+/**
  Converts a rectangle in the given view’s coordinate system to a geographic
  bounding box.
 
@@ -2225,6 +2249,13 @@ of north, the map will automatically snap to exact north.
 
  Note that a selection initiated by a single tap gesture is always animated.
 
+ On a globe, an annotation behind the planet is selected only when the map can bring it into view
+ (`animated` is `YES` and the annotation is of type ``MLNPointAnnotation``): the map centers on the
+ annotation, which is selected once the camera settles with it in view, after any other camera
+ change made meanwhile. Deselecting or removing it, selecting another annotation, or tapping the
+ map before then cancels the selection, as does a camera that settles with it still behind the
+ planet. The completion handler runs either way.
+
  @param annotation The annotation object to select.
  @param animated If `YES`, the annotation and callout view are animated on-screen.
  @param completion The block executed after the animation finishes.
@@ -2245,7 +2276,8 @@ of north, the map will automatically snap to exact north.
  @param annotation The annotation object to select.
  @param moveIntoView If the annotation is not visible (or is partially visible) *and* is of type
  ``MLNPointAnnotation``, the map is panned so that the annotation and its callout are brought into
- view. The annotation is *not* centered within the viewport.
+ view. The annotation is *not* centered within the viewport, except on a globe, where an annotation
+ behind the planet is centered first and selected once the camera settles with it in view.
  @param animateSelection If `YES`, the annotation's selection state and callout view's presentation
  are animated.
  @param completion The block executed after the animation finishes.

@@ -50,9 +50,18 @@ struct alignas(16) SymbolDrawableUBO {
     /* 308 */ float dem_exaggeration;
     /* 312 */ float dem_enabled;
     /* 316 */ float depth_enabled;
-    /* 320 */
+
+    // The globe's symbol path (PROJECTION_GLOBE)
+    /* 320 */ /*bool*/ int is_along_line;
+    /* 324 */ /*bool*/ int is_variable_anchor;
+    /* 328 */ float pitched_scale;
+    /* 332 */ float pad1;
+    /* 336 */ float2 translation;
+    /* 344 */ float pad2;
+    /* 348 */ float pad3;
+    /* 352 */
 };
-static_assert(sizeof(SymbolDrawableUBO) == 20 * 16, "wrong size");
+static_assert(sizeof(SymbolDrawableUBO) == 22 * 16, "wrong size");
 
 struct alignas(16) SymbolTilePropsUBO {
     /*  0 */ /*bool*/ int is_text;
@@ -149,6 +158,7 @@ FragmentStage vertex vertexMain(thread const VertexStage vertx [[stage_in]],
                                 device const uint32_t& uboIndex [[buffer(idGlobalUBOIndex)]],
                                 device const SymbolDrawableUBO* drawableVector [[buffer(idSymbolDrawableUBO)]],
                                 device const SymbolEvaluatedPropsUBO& props [[buffer(idSymbolEvaluatedPropsUBO)]],
+                                device const ProjectionUBO* projectionVector [[buffer(idProjectionUBO)]],
                                 uint instanceID [[ instance_id ]],
                                 device const SymbolInstance* symbolInstances [[buffer(symbolUBOCount + 2)]],
                                 device const DynamicInstance* dynamicInstances [[buffer(symbolUBOCount + 3)]],
@@ -166,6 +176,7 @@ FragmentStage vertex vertexMain(thread const VertexStage vertx [[stage_in]],
 #endif
 
     device const SymbolDrawableUBO& drawable = drawableVector[uboIndex];
+    device const ProjectionUBO& projection = projectionVector[uboIndex];
     device const SymbolInstance& symbol = symbolInstances[instance];
     device const DynamicInstance& dynamic = dynamicInstances[instance];
     device const OpacityInstance& opacity = opacityInstances[instance];
@@ -216,7 +227,12 @@ FragmentStage vertex vertexMain(thread const VertexStage vertx [[stage_in]],
     const float ground_ele = get_elevation(
         a_pos, demTexture, demSampler, drawable.dem_coords, drawable.dem_unpack, drawable.dem_dim, drawable.dem_exaggeration, drawable.dem_enabled);
     const float ele = symbol.height_offset[0] + symbol.height_offset[1] * ground_ele;
+#if defined(PROJECTION_GLOBE)
+    const float2 translated_a_pos = a_pos + drawable.translation;
+    const float4 projectedPoint = projectTileWithElevation(translated_a_pos, ele, projection);
+#else
     const float4 projectedPoint = drawable.matrix * float4(a_pos, ele, 1);
+#endif
     const float camera_to_anchor_distance = projectedPoint.w;
     // See comments in symbol_sdf.vertex
     const float distance_ratio = drawable.pitch_with_map ?
@@ -236,7 +252,11 @@ FragmentStage vertex vertexMain(thread const VertexStage vertx [[stage_in]],
     float symbol_rotation = 0.0;
     if (drawable.rotate_symbol) {
         // See comments in symbol_sdf.vertex
+#if defined(PROJECTION_GLOBE)
+        const float4 offsetProjectedPoint = projectTileWithElevation(translated_a_pos + float2(1, 0), ele, projection);
+#else
         const float4 offsetProjectedPoint = drawable.matrix * float4(a_pos + float2(1, 0), ele, 1);
+#endif
 
         const float2 a = projectedPoint.xy / projectedPoint.w;
         const float2 b = offsetProjectedPoint.xy / offsetProjectedPoint.w;
@@ -247,6 +267,26 @@ FragmentStage vertex vertexMain(thread const VertexStage vertx [[stage_in]],
     const float angle_cos = cos(segment_angle + symbol_rotation);
     const float2x2 rotation_matrix = float2x2(angle_cos, -1.0 * angle_sin, angle_sin, angle_cos);
 
+#if defined(PROJECTION_GLOBE)
+    const float2 projected_pos_xy = float2(dynamic.projected_pos[0], dynamic.projected_pos[1]);
+    float4 projected_pos;
+    if (drawable.is_along_line || drawable.is_variable_anchor) {
+        projected_pos = float4(projected_pos_xy, 0.0, 1.0);
+    } else if (drawable.pitch_with_map) {
+        projected_pos = drawable.label_plane_matrix * float4(projected_pos_xy + drawable.translation, 0.0, 1.0);
+    } else {
+        projected_pos = drawable.label_plane_matrix * projectTileWithElevation(projected_pos_xy + drawable.translation, ele, projection);
+    }
+
+    const float z = float(drawable.pitch_with_map) * projected_pos.z / projected_pos.w;
+
+    float projectionScaling = 1.0;
+    if (drawable.pitch_with_map) {
+        const float anchor_pos_tile_y = (drawable.coord_matrix * float4(projected_pos.xy / projected_pos.w, z, 1.0)).y;
+        projectionScaling = mix(projectionScaling, 1.0 / circumferenceRatioAtTileY(anchor_pos_tile_y, projection) * drawable.pitched_scale, projection.projection_transition);
+    }
+
+#else
     const float4 projected_pos = drawable.label_plane_matrix * float4(dynamic.projected_pos[0], dynamic.projected_pos[1], ele, 1.0);
     const float z = float(drawable.pitch_with_map) * projected_pos.z / projected_pos.w;
     const float2 pos0 = projected_pos.xy / projected_pos.w;
@@ -262,8 +302,16 @@ FragmentStage vertex vertexMain(thread const VertexStage vertx [[stage_in]],
             anchor_shift = float2(cos(anchor_shift_angle), -sin(anchor_shift_angle)) * anchor_shift_len;
         }
     }
+#endif
     const float2 posOffset = a_offset * max(a_minFontScale, fontScale) / 32.0 + a_pxoffset / 16.0;
+#if defined(PROJECTION_GLOBE)
+    float4 position = drawable.coord_matrix * float4(projected_pos.xy / projected_pos.w + rotation_matrix * posOffset * projectionScaling, z, 1.0);
+    if (drawable.pitch_with_map) {
+        position = projectTileWithElevation(position.xy, position.z, projection);
+    }
+#else
     const float4 position = drawable.coord_matrix * float4(pos0 + rotation_matrix * posOffset + anchor_shift, z, 1.0);
+#endif
     // Fade out symbols hidden behind the terrain (see calculate_visibility)
     // and symbols over ground the distance haze has taken (see haze_visibility)
     const half vis = half(calculate_visibility(ele < ground_ele ? drawable.matrix * float4(a_pos, ground_ele, 1) : projectedPoint, depthTexture, depthSampler, drawable.depth_enabled, paintParams.units_to_pixels.y) *
@@ -405,6 +453,7 @@ FragmentStage vertex vertexMain(thread const VertexStage vertx [[stage_in]],
                                 device const uint32_t& uboIndex [[buffer(idGlobalUBOIndex)]],
                                 device const SymbolDrawableUBO* drawableVector [[buffer(idSymbolDrawableUBO)]],
                                 device const SymbolEvaluatedPropsUBO& props [[buffer(idSymbolEvaluatedPropsUBO)]],
+                                device const ProjectionUBO* projectionVector [[buffer(idProjectionUBO)]],
                                 uint instanceID [[ instance_id ]],
                                 device const SymbolInstance* symbolInstances [[buffer(symbolUBOCount + 2)]],
                                 device const DynamicInstance* dynamicInstances [[buffer(symbolUBOCount + 3)]],
@@ -422,6 +471,7 @@ FragmentStage vertex vertexMain(thread const VertexStage vertx [[stage_in]],
 #endif
 
     device const SymbolDrawableUBO& drawable = drawableVector[uboIndex];
+    device const ProjectionUBO& projection = projectionVector[uboIndex];
     device const SymbolInstance& symbol = symbolInstances[instance];
     device const DynamicInstance& dynamic = dynamicInstances[instance];
     device const OpacityInstance& opacity = opacityInstances[instance];
@@ -465,7 +515,12 @@ FragmentStage vertex vertexMain(thread const VertexStage vertx [[stage_in]],
     const float ground_ele = get_elevation(
         a_pos, demTexture, demSampler, drawable.dem_coords, drawable.dem_unpack, drawable.dem_dim, drawable.dem_exaggeration, drawable.dem_enabled);
     const float ele = symbol.height_offset[0] + symbol.height_offset[1] * ground_ele;
+#if defined(PROJECTION_GLOBE)
+    const float2 translated_a_pos = a_pos + drawable.translation;
+    const float4 projectedPoint = projectTileWithElevation(translated_a_pos, ele, projection);
+#else
     const float4 projectedPoint = drawable.matrix * float4(a_pos, ele, 1);
+#endif
     const float camera_to_anchor_distance = projectedPoint.w;
     // If the label is pitched with the map, layout is done in pitched space,
     // which makes labels in the distance smaller relative to viewport space.
@@ -492,7 +547,11 @@ FragmentStage vertex vertexMain(thread const VertexStage vertx [[stage_in]],
         // Point labels with 'rotation-alignment: map' are horizontal with respect to tile units
         // To figure out that angle in projected space, we draw a short horizontal line in tile
         // space, project it, and measure its angle in projected space.
+#if defined(PROJECTION_GLOBE)
+        const float4 offsetProjectedPoint = projectTileWithElevation(translated_a_pos + float2(1, 0), ele, projection);
+#else
         const float4 offsetProjectedPoint = drawable.matrix * float4(a_pos + float2(1, 0), ele, 1);
+#endif
 
         const float2 a = projectedPoint.xy / projectedPoint.w;
         const float2 b = offsetProjectedPoint.xy / offsetProjectedPoint.w;
@@ -503,9 +562,36 @@ FragmentStage vertex vertexMain(thread const VertexStage vertx [[stage_in]],
     const float angle_sin = sin(segment_angle + symbol_rotation);
     const float angle_cos = cos(segment_angle + symbol_rotation);
     const auto rotation_matrix = float2x2(angle_cos, -1.0 * angle_sin, angle_sin, angle_cos);
+#if defined(PROJECTION_GLOBE)
+    const float2 projected_pos_xy = float2(dynamic.projected_pos[0], dynamic.projected_pos[1]);
+    float4 projected_pos;
+    if (drawable.is_along_line || drawable.is_variable_anchor) {
+        projected_pos = float4(projected_pos_xy, 0.0, 1.0);
+    } else if (drawable.pitch_with_map) {
+        projected_pos = drawable.label_plane_matrix * float4(projected_pos_xy + drawable.translation, 0.0, 1.0);
+    } else {
+        projected_pos = drawable.label_plane_matrix * projectTileWithElevation(projected_pos_xy + drawable.translation, ele, projection);
+    }
+
+    const float z = float(drawable.pitch_with_map) * projected_pos.z / projected_pos.w;
+
+    float projectionScaling = 1.0;
+    if (drawable.pitch_with_map) {
+        const float anchor_pos_tile_y = (drawable.coord_matrix * float4(projected_pos.xy / projected_pos.w, z, 1.0)).y;
+        projectionScaling = mix(projectionScaling, 1.0 / circumferenceRatioAtTileY(anchor_pos_tile_y, projection) * drawable.pitched_scale, projection.projection_transition);
+    }
+
+#else
     const float4 projected_pos = drawable.label_plane_matrix * float4(dynamic.projected_pos[0], dynamic.projected_pos[1], ele, 1.0);
     const float z = float(drawable.pitch_with_map) * projected_pos.z / projected_pos.w;
+#endif
     const float2 pos_rot = a_offset / 32.0 * fontScale + a_pxoffset;
+#if defined(PROJECTION_GLOBE)
+    float4 position = drawable.coord_matrix * float4(projected_pos.xy / projected_pos.w + rotation_matrix * pos_rot * projectionScaling, z, 1.0);
+    if (drawable.pitch_with_map) {
+        position = projectTileWithElevation(position.xy, position.z, projection);
+    }
+#else
     // symbol-anchor-offset, outside the glyph rotation (see symbol_sdf.vertex.glsl)
     float2 anchor_shift = float2(symbol.anchor_offset) / 16.0;
     if (props.anchor_offset_is_map && !drawable.pitch_with_map) {
@@ -520,6 +606,7 @@ FragmentStage vertex vertexMain(thread const VertexStage vertx [[stage_in]],
     }
     const float2 pos0 = projected_pos.xy / projected_pos.w + rotation_matrix * pos_rot + anchor_shift;
     const float4 position = drawable.coord_matrix * float4(pos0, z, 1.0);
+#endif
     // Fade out symbols hidden behind the terrain (see calculate_visibility)
     // and symbols over ground the distance haze has taken (see haze_visibility)
     const half vis = half(calculate_visibility(ele < ground_ele ? drawable.matrix * float4(a_pos, ground_ele, 1) : projectedPoint, depthTexture, depthSampler, drawable.depth_enabled, paintParams.units_to_pixels.y) *
@@ -719,6 +806,7 @@ FragmentStage vertex vertexMain(thread const VertexStage vertx [[stage_in]],
                                 device const uint32_t& uboIndex [[buffer(idGlobalUBOIndex)]],
                                 device const SymbolDrawableUBO* drawableVector [[buffer(idSymbolDrawableUBO)]],
                                 device const SymbolEvaluatedPropsUBO& props [[buffer(idSymbolEvaluatedPropsUBO)]],
+                                device const ProjectionUBO* projectionVector [[buffer(idProjectionUBO)]],
                                 uint instanceID [[ instance_id ]],
                                 device const SymbolInstance* symbolInstances [[buffer(symbolUBOCount + 2)]],
                                 device const DynamicInstance* dynamicInstances [[buffer(symbolUBOCount + 3)]],
@@ -736,6 +824,7 @@ FragmentStage vertex vertexMain(thread const VertexStage vertx [[stage_in]],
 #endif
 
     device const SymbolDrawableUBO& drawable = drawableVector[uboIndex];
+    device const ProjectionUBO& projection = projectionVector[uboIndex];
     device const SymbolInstance& symbol = symbolInstances[instance];
     device const DynamicInstance& dynamic = dynamicInstances[instance];
     device const OpacityInstance& opacity = opacityInstances[instance];
@@ -779,7 +868,12 @@ FragmentStage vertex vertexMain(thread const VertexStage vertx [[stage_in]],
     const float ground_ele = get_elevation(
         a_pos, demTexture, demSampler, drawable.dem_coords, drawable.dem_unpack, drawable.dem_dim, drawable.dem_exaggeration, drawable.dem_enabled);
     const float ele = symbol.height_offset[0] + symbol.height_offset[1] * ground_ele;
+#if defined(PROJECTION_GLOBE)
+    const float2 translated_a_pos = a_pos + drawable.translation;
+    const float4 projectedPoint = projectTileWithElevation(translated_a_pos, ele, projection);
+#else
     const float4 projectedPoint = drawable.matrix * float4(a_pos, ele, 1);
+#endif
     const float camera_to_anchor_distance = projectedPoint.w;
     // If the label is pitched with the map, layout is done in pitched space,
     // which makes labels in the distance smaller relative to viewport space.
@@ -806,7 +900,11 @@ FragmentStage vertex vertexMain(thread const VertexStage vertx [[stage_in]],
         // Point labels with 'rotation-alignment: map' are horizontal with respect to tile units
         // To figure out that angle in projected space, we draw a short horizontal line in tile
         // space, project it, and measure its angle in projected space.
+#if defined(PROJECTION_GLOBE)
+        const float4 offsetProjectedPoint = projectTileWithElevation(translated_a_pos + float2(1, 0), ele, projection);
+#else
         const float4 offsetProjectedPoint = drawable.matrix * float4(a_pos + float2(1, 0), ele, 1);
+#endif
 
         const float2 a = projectedPoint.xy / projectedPoint.w;
         const float2 b = offsetProjectedPoint.xy / offsetProjectedPoint.w;
@@ -818,9 +916,36 @@ FragmentStage vertex vertexMain(thread const VertexStage vertx [[stage_in]],
     const float angle_cos = cos(segment_angle + symbol_rotation);
     const float2x2 rotation_matrix = float2x2(angle_cos, -1.0 * angle_sin, angle_sin, angle_cos);
 
+#if defined(PROJECTION_GLOBE)
+    const float2 projected_pos_xy = float2(dynamic.projected_pos[0], dynamic.projected_pos[1]);
+    float4 projected_pos;
+    if (drawable.is_along_line || drawable.is_variable_anchor) {
+        projected_pos = float4(projected_pos_xy, 0.0, 1.0);
+    } else if (drawable.pitch_with_map) {
+        projected_pos = drawable.label_plane_matrix * float4(projected_pos_xy + drawable.translation, 0.0, 1.0);
+    } else {
+        projected_pos = drawable.label_plane_matrix * projectTileWithElevation(projected_pos_xy + drawable.translation, ele, projection);
+    }
+
+    const float z = float(drawable.pitch_with_map) * projected_pos.z / projected_pos.w;
+
+    float projectionScaling = 1.0;
+    if (drawable.pitch_with_map && !drawable.is_along_line) {
+        const float anchor_pos_tile_y = (drawable.coord_matrix * float4(projected_pos.xy / projected_pos.w, z, 1.0)).y;
+        projectionScaling = mix(projectionScaling, 1.0 / circumferenceRatioAtTileY(anchor_pos_tile_y, projection) * drawable.pitched_scale, projection.projection_transition);
+    }
+
+#else
     const float4 projected_pos = drawable.label_plane_matrix * float4(dynamic.projected_pos[0], dynamic.projected_pos[1], ele, 1.0);
     const float z = float(drawable.pitch_with_map) * projected_pos.z / projected_pos.w;
+#endif
     const float2 pos_rot = a_offset / 32.0 * fontScale;
+#if defined(PROJECTION_GLOBE)
+    float4 position = drawable.coord_matrix * float4(projected_pos.xy / projected_pos.w + rotation_matrix * pos_rot * projectionScaling, z, 1.0);
+    if (drawable.pitch_with_map) {
+        position = projectTileWithElevation(position.xy, position.z, projection);
+    }
+#else
     // symbol-anchor-offset, outside the glyph rotation (see symbol_sdf.vertex.glsl)
     float2 anchor_shift = float2(symbol.anchor_offset) / 16.0;
     if (props.anchor_offset_is_map && !drawable.pitch_with_map) {
@@ -835,6 +960,7 @@ FragmentStage vertex vertexMain(thread const VertexStage vertx [[stage_in]],
     }
     const float2 pos0 = projected_pos.xy / projected_pos.w + rotation_matrix * pos_rot + anchor_shift;
     const float4 position = drawable.coord_matrix * float4(pos0, z, 1.0);
+#endif
     const float gamma_scale = position.w;
     const bool is_icon = (is_sdf == ICON);
     // Fade out symbols hidden behind the terrain (see calculate_visibility)

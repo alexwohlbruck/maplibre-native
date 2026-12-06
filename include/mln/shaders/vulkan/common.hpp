@@ -105,13 +105,14 @@ vec2 unpack_uint(uint value) {
 #define DRAWABLE_IMAGE_SET_INDEX            3
 
 #define layerSSBOStartId                    0
-#define layerUBOStartId                     3
+#define layerUBOStartId                     4
 #define drawableSSBOStartId                 0
 #define drawableUBOStartId                  4
 
 #define idDrawableReservedVertexOnlyUBO     layerSSBOStartId
 #define idDrawableReservedFragmentOnlyUBO   idDrawableReservedVertexOnlyUBO + 1
-#define drawableReservedUBOCount            idDrawableReservedFragmentOnlyUBO + 1
+#define idProjectionUBO                     idDrawableReservedFragmentOnlyUBO + 1
+#define drawableReservedUBOCount            idProjectionUBO + 1
 
 layout(set = GLOBAL_SET_INDEX, binding = 0) uniform GlobalPaintParamsUBO {
     vec2 pattern_atlas_texsize;
@@ -301,19 +302,27 @@ float get_elevation(vec2 pos, sampler2D dem, vec4 dem_coords, vec4 dem_unpack,
 #define M_PI 3.1415926535897932384626433832795
 #define SDF_PX 8.0
 
+#ifdef PROJECTION_GLOBE
+// The line fragments beyond the zoom 0 tile's X extent; see antimeridianClipX in the vertex prelude.
+bool clippedAtAntimeridian(float tileX) {
+    return tileX < 0.0 || tileX >= 8192.0;
+}
+#endif
+
 #define GLOBAL_SET_INDEX                    0
 #define LAYER_SET_INDEX                     1
 #define DRAWABLE_UBO_SET_INDEX              2
 #define DRAWABLE_IMAGE_SET_INDEX            3
 
 #define layerSSBOStartId                    0
-#define layerUBOStartId                     3
+#define layerUBOStartId                     4
 #define drawableSSBOStartId                 0
 #define drawableUBOStartId                  4
 
 #define idDrawableReservedVertexOnlyUBO     layerSSBOStartId
 #define idDrawableReservedFragmentOnlyUBO   idDrawableReservedVertexOnlyUBO + 1
-#define drawableReservedUBOCount            idDrawableReservedFragmentOnlyUBO + 1
+#define idProjectionUBO                     idDrawableReservedFragmentOnlyUBO + 1
+#define drawableReservedUBOCount            idProjectionUBO + 1
 
 layout(set = GLOBAL_SET_INDEX, binding = 0) uniform GlobalPaintParamsUBO {
     vec2 pattern_atlas_texsize;

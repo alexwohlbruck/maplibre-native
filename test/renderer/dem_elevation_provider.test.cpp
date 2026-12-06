@@ -176,7 +176,7 @@ public:
     /// loaded.
     void loadAround(const CanonicalTileID& tile) {
         jumpTo(CameraOptions()
-                   .withCenter(Projection::unproject(
+                   .withCenter(mln::Projection::unproject(
                        {(tile.x + 0.25) * util::tileSize_D, (tile.y + 0.25) * util::tileSize_D}, std::exp2(tile.z)))
                    .withZoom(tile.z));
         frame(false);
@@ -264,7 +264,7 @@ TEST(DEMElevationProvider, UnloadedTileTakesItsParentsRangeWhetherOrNotTheParent
     const uint32_t y = 2 * 1400;
     const auto centredAt = [&](double tileX, double tileY) {
         return CameraOptions()
-            .withCenter(Projection::unproject({tileX * util::tileSize_D, tileY * util::tileSize_D}, std::exp2(12)))
+            .withCenter(mln::Projection::unproject({tileX * util::tileSize_D, tileY * util::tileSize_D}, std::exp2(12)))
             .withZoom(12.0);
     };
     const CanonicalTileID parent(11, x / 2, y / 2);
@@ -315,13 +315,13 @@ TEST(DEMElevationProvider, StillCameraSettlesOnOneCover) {
     test.transform.resize({1024, 1024});
     test.jumpTo(
         CameraOptions()
-            .withCenter(Projection::unproject({17112.5 * util::tileSize_D, 11585.74 * util::tileSize_D}, std::exp2(z)))
+            .withCenter(mln::Projection::unproject({17112.5 * util::tileSize_D, 11585.74 * util::tileSize_D}, std::exp2(z)))
             .withZoom(15.4)
             .withPitch(68.0));
     const auto& state = test.state;
 
     // A hill under the map centre, rising to most of the camera's height; sea level elsewhere.
-    const double metersPerPixel = Projection::getMetersPerPixelAtLatitude(state.getLatLng().latitude(),
+    const double metersPerPixel = mln::Projection::getMetersPerPixelAtLatitude(state.getLatLng().latitude(),
                                                                           state.getZoom());
     const double cameraHeight = state.getCameraToCenterDistance() * metersPerPixel * std::cos(state.getPitch());
     const auto peak = static_cast<int32_t>(cameraHeight * 0.8);

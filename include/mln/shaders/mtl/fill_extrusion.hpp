@@ -237,7 +237,8 @@ FragmentStage vertex vertexMain(thread const VertexStage vertx [[stage_in]],
                                 device const ShadingUBO& shading [[buffer(idFillExtrusionShadingUBO)]],
                                 device const GlobalPaintParamsUBO& paintParams [[buffer(idGlobalPaintParamsUBO)]],
                                 texture2d<float, access::sample> demTexture [[texture(0)]],
-                                sampler demSampler [[sampler(0)]]) {
+                                sampler demSampler [[sampler(0)]],
+                                device const ProjectionUBO* projectionVector [[buffer(idProjectionUBO)]]) {
 
     device const FillExtrusionDrawableUBO& drawable = drawableVector[uboIndex];
 
@@ -277,7 +278,11 @@ FragmentStage vertex vertexMain(thread const VertexStage vertx [[stage_in]],
     const float2 decimals = unpack_float(float(vertx.decimals_ed.x / 2)) / 128.0;
     const float2 pos = float2(vertx.pos) + decimals;
 
+#if defined(PROJECTION_GLOBE)
+    const float4 position = projectTileFor3D(pos, z, projectionVector[uboIndex]);
+#else
     const float4 position = drawable.matrix * float4(pos, z, 1);
+#endif
 
 #if defined(OVERDRAW_INSPECTOR)
     return {
@@ -452,6 +457,7 @@ struct FragmentOutput {
 FragmentStage vertex vertexMain(thread const VertexStage vertx [[stage_in]],
                                 device const uint32_t& uboIndex [[buffer(idGlobalUBOIndex)]],
                                 device const FillExtrusionDrawableUBO* drawableVector [[buffer(idFillExtrusionDrawableUBO)]],
+                                device const ProjectionUBO* projectionVector [[buffer(idProjectionUBO)]],
                                 device const FillExtrusionPropsUBO& props [[buffer(idFillExtrusionPropsUBO)]],
                                 device const ShadingUBO& shading [[buffer(idFillExtrusionShadingUBO)]],
                                 device const GlobalPaintParamsUBO& paintParams [[buffer(idGlobalPaintParamsUBO)]],
@@ -510,7 +516,11 @@ FragmentStage vertex vertexMain(thread const VertexStage vertx [[stage_in]],
     const float z = (t != 0.0) ? height : base;     // TODO: This would come out wrong on GL for negative values, check it...
 
     const float2 pos = vertx.pos.x == 0.0 ? p1 : p2;
+#if defined(PROJECTION_GLOBE)
+    const float4 position = projectTileFor3D(pos, z, projectionVector[uboIndex]);
+#else
     const float4 position = drawable.matrix * float4(pos, z, 1);
+#endif
 
 #if defined(OVERDRAW_INSPECTOR)
     return {
@@ -671,6 +681,7 @@ FragmentStage vertex vertexMain(thread const VertexStage vertx [[stage_in]],
                                 device const GlobalPaintParamsUBO& paintParams [[buffer(idGlobalPaintParamsUBO)]],
                                 device const uint32_t& uboIndex [[buffer(idGlobalUBOIndex)]],
                                 device const FillExtrusionDrawableUBO* drawableVector [[buffer(idFillExtrusionDrawableUBO)]],
+                                device const ProjectionUBO* projectionVector [[buffer(idProjectionUBO)]],
                                 device const FillExtrusionTilePropsUBO* tilePropsVector [[buffer(idFillExtrusionTilePropsUBO)]],
                                 device const FillExtrusionPropsUBO& props [[buffer(idFillExtrusionPropsUBO)]],
                                 texture2d<float, access::sample> demTexture [[texture(1)]],
@@ -702,6 +713,9 @@ FragmentStage vertex vertexMain(thread const VertexStage vertx [[stage_in]],
     const float z = (t != 0.0) ? height : base;     // TODO: This would come out wrong on GL for negative values, check it...
     const float2 decimals = unpack_float(float(vertx.decimals_ed.x / 2)) / 128.0;
 
+#if defined(PROJECTION_GLOBE)
+    const float4 position = projectTileFor3D(float2(vertx.pos) + decimals, z, projectionVector[uboIndex]);
+#else
     // Raise the extrusion by the terrain elevation sampled once at the polygon centroid, and
     // drop ground-level floors slightly so buildings don't hang off a slope (as the plain
     // extrusion shader does). The pattern position and the side gradient keep the height
@@ -712,6 +726,7 @@ FragmentStage vertex vertexMain(thread const VertexStage vertx [[stage_in]],
     const float lifted_z = z + ele - (t != 0.0 || base > 0.0 ? 0.0 : 10.0) * drawable.dem_enabled;
 
     const float4 position = drawable.matrix * float4(float2(vertx.pos) + decimals, lifted_z, 1);
+#endif
 
 #if defined(OVERDRAW_INSPECTOR)
     return {
@@ -886,6 +901,7 @@ FragmentStage vertex vertexMain(thread const VertexStage vertx [[stage_in]],
                                 device const GlobalPaintParamsUBO& paintParams [[buffer(idGlobalPaintParamsUBO)]],
                                 device const uint32_t& uboIndex [[buffer(idGlobalUBOIndex)]],
                                 device const FillExtrusionDrawableUBO* drawableVector [[buffer(idFillExtrusionDrawableUBO)]],
+                                device const ProjectionUBO* projectionVector [[buffer(idProjectionUBO)]],
                                 device const FillExtrusionTilePropsUBO* tilePropsVector [[buffer(idFillExtrusionTilePropsUBO)]],
                                 device const FillExtrusionPropsUBO& props [[buffer(idFillExtrusionPropsUBO)]],
                                 uint instanceID [[ instance_id ]],
@@ -943,6 +959,9 @@ FragmentStage vertex vertexMain(thread const VertexStage vertx [[stage_in]],
     const float t = float(vertx.pos.y);
     const float z = (t != 0.0) ? height : base;     // TODO: This would come out wrong on GL for negative values, check it...
 
+#if defined(PROJECTION_GLOBE)
+    const float4 position = projectTileFor3D(vertx.pos.x == 0.0 ? p1 : p2, z, projectionVector[uboIndex]);
+#else
     // Same rigid whole-building lift as the plain instanced shader: elevation at the polygon
     // centroid (from the aliased instance record). The pattern position and the side gradient
     // keep the height above the ground, so the pattern does not shift with the terrain.
@@ -952,6 +971,7 @@ FragmentStage vertex vertexMain(thread const VertexStage vertx [[stage_in]],
     const float lifted_z = z + ele - (t != 0.0 || base > 0.0 ? 0.0 : 10.0) * drawable.dem_enabled;
 
     const float4 position = drawable.matrix * float4(vertx.pos.x == 0.0 ? p1 : p2, lifted_z, 1);
+#endif
 
 #if defined(OVERDRAW_INSPECTOR)
     return {

@@ -2,6 +2,7 @@
 
 #include <mln/render_test.hpp>
 #include <mln/storage/network_status.hpp>
+#include <mln/util/constants.hpp>
 #include <mln/util/io.hpp>
 #include <mln/util/logging.hpp>
 #include <mln/util/run_loop.hpp>
@@ -16,6 +17,10 @@
 
 #if MLN_RENDER_BACKEND_METAL
 #include <mln/gfx/backend.hpp>
+#include <Foundation/Foundation.hpp>
+// Objective-C's BOOL macros clash with TestRunner::UpdateResults
+#undef NO
+#undef YES
 #endif // MLN_RENDER_BACKEND_METAL
 
 #ifdef SHOW_ANSI_COLORS
@@ -233,6 +238,11 @@ int runRenderTests(int argc,
     uint32_t completedTests = 0;
 
     for (auto& testPath : testPaths) {
+#if MLN_RENDER_BACKEND_METAL
+        // Every frame autoreleases Metal objects, and a test process has no run loop to drain them: over the whole
+        // suite they fill the GPU's memory.
+        const NS::SharedPtr<NS::AutoreleasePool> pool = NS::TransferPtr(NS::AutoreleasePool::alloc()->init());
+#endif
         TestMetadata metadata = parseTestMetadata(testPath, transformStyle);
 
         if (!recycleMap) {
@@ -259,6 +269,16 @@ int runRenderTests(int argc,
             if (ignoreReason.starts_with("skip")) {
                 printf(ANSI_COLOR_GRAY "* skipped %s (%s)" ANSI_COLOR_RESET "\n", id.c_str(), ignoreReason.c_str());
                 mln::Log::Info(mln::Event::General, "* skipped " + id + "(" + ignoreReason + ")");
+                continue;
+            }
+        }
+
+        // A build without the globe draws a globe style as Mercator, which its expectation doesn't show.
+        if (!mln::util::GLOBE_ENABLED && metadata.document.IsObject() && metadata.document.HasMember("projection")) {
+            const auto& projection = metadata.document["projection"];
+            if (!projection.IsObject() || !projection.HasMember("type") || !projection["type"].IsString() ||
+                std::string_view(projection["type"].GetString()) != "mercator") {
+                printf(ANSI_COLOR_GRAY "* skipped %s (no globe in this build)" ANSI_COLOR_RESET "\n", id.c_str());
                 continue;
             }
         }

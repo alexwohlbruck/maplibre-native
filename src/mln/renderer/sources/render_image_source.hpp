@@ -79,6 +79,8 @@ private:
     /// The corners the bucket was last filled with, in the first tile's coordinates.
     GeometryCoordinates lastGeometry;
     std::vector<UnwrappedTileID> cover;
+    GeometryCoordinates meshCorners;
+    uint32_t meshCells = 0;
 };
 
 } // namespace mln

@@ -99,6 +99,7 @@ public:
                    LineAtlas& lineAtlas_,
                    PatternAtlas& patternAtlas_,
                    RenderLayerReferences layersNeedPlacement_,
+                   RenderLayerReferences layersFollowingPlacement_,
                    Immutable<Placement> placement_,
                    bool updateSymbolOpacities_,
                    const RenderTerrain* terrain_,
@@ -109,6 +110,7 @@ public:
           lineAtlas(lineAtlas_),
           patternAtlas(patternAtlas_),
           layersNeedPlacement(std::move(layersNeedPlacement_)),
+          layersFollowingPlacement(std::move(layersFollowingPlacement_)),
           placement(std::move(placement_)),
           updateSymbolOpacities(updateSymbolOpacities_),
           terrain(terrain_) {}
@@ -118,6 +120,9 @@ public:
 
         for (auto it = layersNeedPlacement.rbegin(); it != layersNeedPlacement.rend(); ++it) {
             placement->updateLayerBuckets(*it, parameters->transformParams.state, updateSymbolOpacities, terrain);
+        }
+        for (const RenderLayer& layer : layersFollowingPlacement) {
+            placement->updateFollowerBuckets(layer, parameters->transformParams.state);
         }
     }
 
@@ -137,6 +142,7 @@ public:
     std::reference_wrapper<LineAtlas> lineAtlas;
     std::reference_wrapper<PatternAtlas> patternAtlas;
     RenderLayerReferences layersNeedPlacement;
+    RenderLayerReferences layersFollowingPlacement;
     Immutable<Placement> placement;
     bool updateSymbolOpacities;
     const RenderTerrain* terrain;
@@ -245,6 +251,7 @@ std::unique_ptr<RenderTree> RenderOrchestrator::createRenderTree(
                                   .tileLodPitchThreshold = updateParameters->tileLodPitchThreshold,
                                   .tileLodZoomShift = updateParameters->tileLodZoomShift,
                                   .tileLodMode = updateParameters->tileLodMode,
+                                  .subdivisionGranularity = updateParameters->subdivisionGranularity,
                                   .dynamicTextureAtlas = dynamicTextureAtlas,
                                   .globalState = globalState,
                                   .captureRenderedFeatures = updateParameters->captureRenderedFeatures};
@@ -279,9 +286,12 @@ std::unique_ptr<RenderTree> RenderOrchestrator::createRenderTree(
         renderTerrain.reset();
     };
 
-    renderShading.setOptions(updateParameters->shading);
+    // The globe draws the planet flat: the shading, the terrain mesh, its drape and the elevated layers are Mercator,
+    // so they stand aside until the projection has blended back to Mercator.
+    const bool globe = updateParameters->transformState.isGlobeRendering();
+    renderShading.setOptions(globe ? nullptr : updateParameters->shading);
 
-    if (updateParameters->terrain) {
+    if (updateParameters->terrain && !globe) {
         const auto& terrainImpl = *updateParameters->terrain;
         const auto sourceImpl = [&](const auto& sources) -> const style::Source::Impl* {
             const auto it = std::ranges::find_if(
@@ -531,6 +541,7 @@ std::unique_ptr<RenderTree> RenderOrchestrator::createRenderTree(
 
     std::set<LayerRenderItem> layerRenderItems;
     layersNeedPlacement.clear();
+    layersFollowingPlacement.clear();
     auto renderItemsEmplaceHint = layerRenderItems.begin();
 
     // Reserve size for filteredLayersForSource if there are sources.
@@ -599,7 +610,9 @@ std::unique_ptr<RenderTree> RenderOrchestrator::createRenderTree(
 
             // Handle layers without source.
             if (layerIsVisible && zoomFitsLayer && sourceImpl.get() == sourceImpls->at(0).get()) {
-                if (backgroundLayerAsColor && layer.baseImpl == layerImpls->front() && !layer.isMuted()) {
+                // On the globe the background is a sphere mesh, not the backdrop, so it stays a layer.
+                if (backgroundLayerAsColor && !updateParameters->transformState.isGlobeRendering() &&
+                    layer.baseImpl == layerImpls->front() && !layer.isMuted()) {
                     const auto& solidBackground = layer.getSolidBackground();
                     if (solidBackground) {
                         renderTreeParameters->backgroundColor = *solidBackground;
@@ -706,6 +719,9 @@ std::unique_ptr<RenderTree> RenderOrchestrator::createRenderTree(
         if (renderLayer.needsPlacement()) {
             layersNeedPlacement.emplace_back(renderLayer);
         }
+        if (!renderLayer.getFollowerData().empty()) {
+            layersFollowingPlacement.emplace_back(renderLayer);
+        }
         if (renderTreeParameters->opaquePassCutOff == 0) {
             --opaquePassCutOffEstimation;
             if (renderLayer.is3D()) {
@@ -723,7 +739,8 @@ std::unique_ptr<RenderTree> RenderOrchestrator::createRenderTree(
     for (auto it = layersNeedPlacement.crbegin(); it != layersNeedPlacement.crend(); ++it) {
         MLN_TRACE_ZONE(placement layer);
         RenderLayer& layer = *it;
-        auto result = crossTileSymbolIndex.addLayer(layer, longitude, terrainEnabled ? renderTerrain.get() : nullptr);
+        auto result = crossTileSymbolIndex.addLayer(
+            layer, longitude, updateParameters->transformState, terrainEnabled ? renderTerrain.get() : nullptr);
         if (isMapModeContinuous) {
             usedSymbolLayers.insert(layer.getID());
             symbolBucketsAdded = symbolBucketsAdded || (result & CrossTileSymbolIndex::AddLayerResult::BucketsAdded);
@@ -812,6 +829,7 @@ std::unique_ptr<RenderTree> RenderOrchestrator::createRenderTree(
                                             *lineAtlas,
                                             *patternAtlas,
                                             std::move(layersNeedPlacement),
+                                            std::move(layersFollowingPlacement),
                                             placementController.getPlacement(),
                                             symbolBucketsChanged,
                                             terrainEnabled ? renderTerrain.get() : nullptr,
@@ -1262,6 +1280,7 @@ void RenderOrchestrator::updateLayers(gfx::ShaderRegistry& shaders,
     const int tileBuildBudget = terrainLoadBudget(updateParameters->terrainLoadMode).newTileBuildsPerFrame;
     context.resetNewTileBuildBudget(tileBuildBudget > 0 ? tileBuildBudget : (1 << 30));
 
+    bool has3D = false;
     gfx::RenderingStats::FrameRenderedFeaturesMap allFeatures;
     allFeatures.reserve(items.size());
 
@@ -1278,6 +1297,7 @@ void RenderOrchestrator::updateLayers(gfx::ShaderRegistry& shaders,
         } catch (...) {
             observer->onRenderError(std::current_exception());
         }
+        has3D = has3D || renderLayer.needsGlobeDepth();
 
         // Accumulate rendered features from each render layer, leaving each one empty.
         if (!renderLayer.stats.renderedFeatures.empty()) {
@@ -1310,6 +1330,12 @@ void RenderOrchestrator::updateLayers(gfx::ShaderRegistry& shaders,
     }
 
     addChanges(changes);
+
+    globeDepthPass.update(shaders, context, state, *updateParameters, has3D);
+    globeSkyPass.update(shaders, context, state, *updateParameters);
+    if (globeSkyPass.needsRepaint()) {
+        observer->onInvalidate();
+    }
 
     std::swap(frameRenderedFeatures, allFeatures);
 }

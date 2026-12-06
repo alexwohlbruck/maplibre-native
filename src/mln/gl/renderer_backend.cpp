@@ -4,6 +4,7 @@
 #include <mln/gl/context.hpp>
 #include <mln/gl/extension.hpp>
 #include <mln/shaders/shader_manifest.hpp>
+#include <mln/util/constants.hpp>
 #include <mln/util/instrumentation.hpp>
 #include <mln/util/logging.hpp>
 
@@ -154,6 +155,10 @@ void RendererBackend::initShaders(gfx::ShaderRegistry& shaders, const ProgramPar
                   shaders::BuiltIn::ShadingCastShader,
                   shaders::BuiltIn::ShadingBlurShader,
                   shaders::BuiltIn::ShadingGroundShader>(shaders, programParameters);
+    if constexpr (util::GLOBE_ENABLED) {
+        registerTypes<shaders::BuiltIn::GlobeDepthShader, shaders::BuiltIn::GlobeSkyShader>(shaders,
+                                                                                          programParameters);
+    }
 
     // Initialize legacy shader programs
     Programs programs(programParameters);

@@ -71,10 +71,11 @@ void RasterLayerTweaker::execute([[maybe_unused]] LayerGroupBase& layerGroup,
 #if MLN_UBO_CONSOLIDATION
     int i = 0;
     std::vector<RasterDrawableUBO> drawableUBOVector(layerGroup.getDrawableCount());
+    std::vector<ProjectionUBO> projectionUBOVector(layerGroup.getDrawableCount());
 #endif
 
     visitLayerGroupDrawables(layerGroup, [&](gfx::Drawable& drawable) {
-        if (!checkTweakDrawable(drawable)) {
+        if (!drawable.getTileID() || !checkTweakDrawable(drawable)) {
             return;
         }
 
@@ -86,14 +87,21 @@ void RasterLayerTweaker::execute([[maybe_unused]] LayerGroupBase& layerGroup,
         // carry data, and they are always drawn aligned, as before they had a tile.
         const bool isImage = !!drawable.getData();
         const UnwrappedTileID tileID = drawable.getTileID()->toUnwrapped();
-        const mat4 matrix = getTileMatrix(tileID,
-                                          parameters,
-                                          {0.f, 0.f},
-                                          TranslateAnchorType::Viewport,
-                                          false,
-                                          false,
-                                          drawable,
-                                          isImage || !parameters.state.isChanging());
+        const auto projection = getProjectionData(tileID,
+                                                  parameters,
+                                                  {0.f, 0.f},
+                                                  TranslateAnchorType::Viewport,
+                                                  false,
+                                                  false,
+                                                  drawable,
+                                                  isImage || !parameters.state.isChanging());
+        const auto& matrix = projection.fallbackMatrix;
+#if MLN_UBO_CONSOLIDATION
+        projectionUBOVector[i] = toProjectionUBO(projection);
+#else
+        const auto projectionUBO = toProjectionUBO(projection);
+        drawable.mutableUniformBuffers().createOrUpdate(idProjectionUBO, &projectionUBO, parameters.context);
+#endif
 
 #if MLN_UBO_CONSOLIDATION
         drawableUBOVector[i] = {
@@ -121,6 +129,7 @@ void RasterLayerTweaker::execute([[maybe_unused]] LayerGroupBase& layerGroup,
     }
 
     layerUniforms.set(idRasterDrawableUBO, drawableUniformBuffer);
+    uploadProjectionUBOs(layerUniforms, projectionUBOVector, context);
 #endif
 }
 

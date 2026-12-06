@@ -31,9 +31,18 @@ in highp float v_lineprogress;
 #pragma mapbox: define lowp float blur
 #pragma mapbox: define lowp float opacity
 
+#ifdef PROJECTION_GLOBE
+in highp float v_tile_x;
+#endif
+
 void main() {
 #ifndef HAS_UNIFORM_u_elevation
     elevated_line_fragment(v_tile_pos, v_lift, v_elevation_pass);
+#endif
+#ifdef PROJECTION_GLOBE
+    if (clippedAtAntimeridian(v_tile_x)) {
+        discard;
+    }
 #endif
     #pragma mapbox: initialize lowp float blur
     #pragma mapbox: initialize lowp float opacity

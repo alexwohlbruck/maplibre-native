@@ -107,6 +107,10 @@ layout (location = 7) in lowp vec2 a_offset;
 layout (location = 8) in mediump vec2 a_width;
 #endif
 
+#ifdef PROJECTION_GLOBE
+out float v_tile_x;
+#endif
+
 void main() {
     #ifndef HAS_UNIFORM_u_blur
 blur = unpack_mix_vec2(a_blur, u_blur_t);
@@ -169,6 +173,21 @@ mediump float width = u_width;
     // the miter vector of the join for every vertex of a join.
     mediump vec2 offset2 = offset * a_offset_normal * scale * normal.y;
 
+#ifdef PROJECTION_GLOBE
+    float adjustedThickness = projectLineThickness(pos.y);
+    vec4 projected_no_extrude = projectTile(pos + offset2 / u_ratio * adjustedThickness);
+    vec2 extrudedPos = pos + (offset2 + dist) / u_ratio * adjustedThickness;
+    gl_Position = projectTile(extrudedPos);
+    v_tile_x = antimeridianClipX(extrudedPos);
+    vec4 projected_extrude = gl_Position - projected_no_extrude;
+#ifndef HAS_UNIFORM_u_elevation
+    // The globe draws an elevated line on the ground
+    v_tile_pos = pos;
+    v_lift = 0.0;
+    v_elevation_pass = u_elevation_pass;
+#endif
+    v_gamma_scale = length(dist) / length(projected_extrude.xy / gl_Position.w * u_units_to_pixels);
+#else
 #ifndef HAS_UNIFORM_u_elevation
     highp vec2 line_pos = pos + offset2 / u_ratio;
     highp float ground = get_elevation(pos, u_dem, u_dem_coords, u_dem_unpack, u_dem_dim, u_dem_exaggeration, u_dem_enabled);
@@ -199,6 +218,7 @@ mediump float width = u_width;
         float extrude_length_with_perspective = length(projected_extrude.xy / gl_Position.w * u_units_to_pixels);
         v_gamma_scale = extrude_length_without_perspective / extrude_length_with_perspective;
     }
+#endif
 #endif
 
     v_width2 = vec2(outset, inset);
@@ -244,9 +264,18 @@ in lowp float blur;
 in lowp float opacity;
 #endif
 
+#ifdef PROJECTION_GLOBE
+in highp float v_tile_x;
+#endif
+
 void main() {
 #ifndef HAS_UNIFORM_u_elevation
     elevated_line_fragment(v_tile_pos, v_lift, v_elevation_pass);
+#endif
+#ifdef PROJECTION_GLOBE
+    if (clippedAtAntimeridian(v_tile_x)) {
+        discard;
+    }
 #endif
     #ifdef HAS_UNIFORM_u_blur
 lowp float blur = u_blur;

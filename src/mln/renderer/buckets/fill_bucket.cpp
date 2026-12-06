@@ -45,7 +45,7 @@ bool FillBucket::isSDFPattern(const std::string& layerID) const {
     return it != sdfPatterns.end() && it->second;
 }
 
-void FillBucket::generateBuffers(const GeometryCollection& geometry) {
+void FillBucket::generateBuffers(const GeometryCollection& geometry, const CanonicalTileID& canonical) {
 // MLN_TRIANGULATE_FILL_OUTLINES is defined in fill_bucket.hpp
 #if MLN_TRIANGULATE_FILL_OUTLINES
     gfx::generateFillAndOutineBuffers(geometry,
@@ -59,7 +59,9 @@ void FillBucket::generateBuffers(const GeometryCollection& geometry) {
                                       lineIndexes,
                                       lineSegments,
                                       basicLines,
-                                      basicLineSegments);
+                                      basicLineSegments,
+                                      canonical,
+                                      subdivisionGranularity.fill.getGranularityForZoomLevel(canonical.z));
 #else
     gfx::generateFillAndOutineBuffers(geometry,
                                       vertices,
@@ -69,7 +71,9 @@ void FillBucket::generateBuffers(const GeometryCollection& geometry) {
                                       triangleSegments,
                                       roundedCornerEnabled,
                                       basicLines,
-                                      basicLineSegments);
+                                      basicLineSegments,
+                                      canonical,
+                                      subdivisionGranularity.fill.getGranularityForZoomLevel(canonical.z));
 #endif
 
     if (roundedCornerEnabled && triangles.empty()) {
@@ -101,7 +105,7 @@ void FillBucket::addFeature(const GeometryTileFeature& feature,
                             const CanonicalTileID& canonical) {
     const auto vertexOffset = vertices.elements();
 
-    generateBuffers(geometry);
+    generateBuffers(geometry, canonical);
     populateBinders(feature, patternPositions, patternDependencies, index, canonical);
 
     if (retainFeaturesById) {

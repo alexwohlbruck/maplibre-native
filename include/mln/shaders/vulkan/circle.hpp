@@ -69,7 +69,7 @@ struct CircleDrawableUBO {
     float stroke_color_t;
     float stroke_width_t;
     float stroke_opacity_t;
-    float pad1;
+    float globe_extrude_scale;
     float pad2;
     float pad3;
     // 3D terrain elevation
@@ -159,10 +159,20 @@ void main() {
     const vec2 circle_center = floor(in_position * 0.5);
     const float ele = get_elevation(circle_center, dem_sampler, drawable.dem_coords, drawable.dem_unpack, drawable.dem_dim, drawable.dem_exaggeration, drawable.dem_enabled);
 
+#ifdef PROJECTION_GLOBE
+    const ProjectionUBO projection = projectionVector.projection_ubo[constant.ubo_index];
+#endif
     if (props.pitch_with_map) {
+#ifdef PROJECTION_GLOBE
+        const vec3 center_vector = projectToSphere(circle_center + projection.translate, vec2(0.0, 0.0), projection);
+        float angle_scale = drawable.globe_extrude_scale;
+#endif
         vec2 corner_position = circle_center;
         if (props.scale_with_map) {
             corner_position += scaled_extrude * (radius + stroke_width);
+#ifdef PROJECTION_GLOBE
+            angle_scale *= (radius + stroke_width);
+#endif
         } else {
             // Pitching the circle with the map effectively scales it with the map
             // To counteract the effect for pitch-scale: viewport, we rescale the

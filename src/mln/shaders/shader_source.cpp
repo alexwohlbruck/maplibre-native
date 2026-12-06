@@ -49,7 +49,9 @@ MBGL_DEFINE_ENUM(BuiltIn, {
 {BuiltIn::ShadingCastShader, "ShadingCastShader"},
 {BuiltIn::ShadingCastInstancedShader, "ShadingCastInstancedShader"},
 {BuiltIn::ShadingBlurShader, "ShadingBlurShader"},
-{BuiltIn::ShadingGroundShader, "ShadingGroundShader"}
+{BuiltIn::ShadingGroundShader, "ShadingGroundShader"},
+{BuiltIn::GlobeDepthShader, "GlobeDepthShader"},
+{BuiltIn::GlobeSkyShader, "GlobeSkyShader"}
 });
 
 } // namespace mln

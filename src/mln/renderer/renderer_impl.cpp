@@ -529,6 +529,10 @@ void Renderer::Impl::render(const RenderTree& renderTree, const std::shared_ptr<
 
         // Give the layers a chance to upload
         orchestrator.visitLayerGroups([&](LayerGroupBase& layerGroup) { layerGroup.upload(*uploadPass); });
+        if (auto* globeDepth = orchestrator.getGlobeDepthLayerGroup()) {
+            globeDepth->upload(*uploadPass);
+        }
+        orchestrator.getGlobeSkyPass().upload(*uploadPass);
 
         // The terrain depth layer group is deliberately not registered with the
         // orchestrator (it renders only in RenderTerrain::renderDepth), so the
@@ -717,15 +721,32 @@ void Renderer::Impl::render(const RenderTree& renderTree, const std::shared_ptr<
         parameters.depthRangeSize = PaintParameters::depthRangeSizeFor(orchestrator.numLayerGroups(),
                                                                        parameters.terrain != nullptr);
 
-        // draw layer groups, opaque pass
-        parameters.currentLayer = 0;
-        orchestrator.visitLayerGroupsReversed([&](LayerGroupBase& layerGroup) {
-            if (!parameters.terrain || layerGroup.getType() != LayerGroupBase::Type::TileLayerGroup ||
-                !layerGroup.shouldRenderToTerrain()) {
-                layerGroup.render(orchestrator, parameters);
-            }
-            parameters.currentLayer++;
-        });
+        // draw layer groups, opaque pass: front to back with the depth buffer, except on the globe,
+        // where 2D layers carry no depth and are painted bottom to top. Draped groups render only
+        // into the terrain render targets.
+        const auto drawsOpaque = [&](LayerGroupBase& layerGroup) {
+            return !parameters.terrain || layerGroup.getType() != LayerGroupBase::Type::TileLayerGroup ||
+                   !layerGroup.shouldRenderToTerrain();
+        };
+        if (renderTreeParameters.transformParams.state.isGlobeRendering()) {
+            parameters.currentLayer = static_cast<uint32_t>(orchestrator.numLayerGroups()) - 1;
+            orchestrator.visitLayerGroups([&](LayerGroupBase& layerGroup) {
+                if (drawsOpaque(layerGroup)) {
+                    layerGroup.render(orchestrator, parameters);
+                }
+                if (parameters.currentLayer > 0) {
+                    parameters.currentLayer--;
+                }
+            });
+        } else {
+            parameters.currentLayer = 0;
+            orchestrator.visitLayerGroupsReversed([&](LayerGroupBase& layerGroup) {
+                if (drawsOpaque(layerGroup)) {
+                    layerGroup.render(orchestrator, parameters);
+                }
+                parameters.currentLayer++;
+            });
+        }
     };
 
     const auto drawableTranslucentPass = [&] {
@@ -759,6 +780,11 @@ void Renderer::Impl::render(const RenderTree& renderTree, const std::shared_ptr<
             parameters.pass = RenderPass::Translucent;
             parameters.currentLayer = current;
         };
+
+        // The planet goes into the depth buffer first, so 3D geometry behind the horizon stays hidden.
+        if (auto* globeDepth = orchestrator.getGlobeDepthLayerGroup()) {
+            globeDepth->render(orchestrator, parameters);
+        }
 
         // draw layer groups, translucent pass; draped groups render only into the
         // terrain render targets (RenderTarget::renderDrapedLayerGroups)
@@ -802,6 +828,11 @@ void Renderer::Impl::render(const RenderTree& renderTree, const std::shared_ptr<
             if (item.hasRenderPass(parameters.pass)) {
                 item.render(parameters);
             }
+        }
+
+        // The globe sky goes over every layer, as the web adds its custom layer on top.
+        if (auto* sky = orchestrator.getGlobeSkyPass().getLayerGroup()) {
+            sky->render(orchestrator, parameters);
         }
     };
 

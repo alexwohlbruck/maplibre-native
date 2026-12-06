@@ -13,6 +13,10 @@ own fork history (from mapbox-gl-native) is in [upstream's `FORK.md`](https://gi
   merged at `7e429095c77`. It branched from `ios-v7.1.0` (`73bf38e49e6`), which is `android-v13.8.0` (`d2a1ce968cb`)
   plus the iOS release commit; both platforms build from the same core. Every terrain-dependent feature below builds on
   it.
+- **Globe:** upstream's globe release `release/2026.11.2-globe` (`a8e58afd675`, tagged `ios-v2026.11.2-globe` and
+  `android-v2026.11.2-globe`), merged on top of the terrain base. `upstream/feature/globe` is its older line (phase 12bz,
+  October) and is superseded by the release branches; merge newer `*-globe` release tags as they appear. Built with
+  `MLN_WITH_GLOBE` (on by default; Bazel `--//:globe`). See [Globe](#globe).
 - **Terrain camera differs from GL JS by default:** upstream leaves `Map::setCenterClampedToGround` off, where GL JS
   clamps the centre to the ground. Off, the camera orbits a sea-level point under the terrain, so it sits closer and
   higher ground fills more of the frame. To match the web, the apps turn it on (`MLNMapView.centerClampedToGround`,
@@ -90,7 +94,8 @@ support for a new property:
 - **Data-driven paint properties** need an attribute and uniform name (`roof_color`, `facade_style`, `facade_seed` in
   `src/mln/shaders/{attributes,uniforms}.hpp`). No drawable binds them until the shading is ported.
 - `test/style/style_parser.test.cpp` (`StyleParser.ParchmentForkProperties`) loads a style using every property, with
-  the root `projection`, `sky` and `terrain` keys, and checks that nothing is logged or dropped.
+  the root `projection`, `sky` and `terrain` keys, and checks that nothing is logged or dropped. `projection` is parsed
+  by upstream's globe code (see [Globe](#globe)); `sky` is still skipped.
 
 `terrain.shading` is read by hand: the root `terrain` object has no generated code, so `style::Terrain` carries it
 (`getShading`/`setShading`, default 0) and `conversion/terrain.cpp` parses it; `StyleConversion.TerrainShading` covers
@@ -98,7 +103,7 @@ it. The apps set it with the terrain: iOS `MLNTerrain.shading` (`-initWithSource
 designated initializer; the other two give 0), Android `Terrain(source, exaggeration, shading)` (`shading` defaults to
 0; JNI `nativeSetTerrain(source, exaggeration, shading)`, `nativeGetTerrainShading`). Both read it back from the style,
 and it is part of equality. Tests: `MLNTerrainTests` (`testShadingReadsBack`,
-`testTerrainsDifferingOnlyInShadingAreNotEqual`), Android `TerrainTest`. The root `projection` and `sky` keys are skipped without a warning, so they never drop a layer.
+`testTerrainsDifferingOnlyInShadingAreNotEqual`), Android `TerrainTest`. The root `sky` key is skipped without a warning, so it never drops a layer.
 
 Layer metadata keys (`parchment:decal`, `parchment:horizon-fade`, `parchment:tile-fade`) are read from the layer's
 `metadata`, not the spec: see [Symbols and fading](#symbols-and-fading).
@@ -130,7 +135,9 @@ view), and restores both at any pitch.
   near plane at `2nf / (n + f)` (0.8 × d for the plan planes); `TransformParameters` moves the renderer's near plane to
   `nf / (2f - n)` there so the clip lands on `nearZ`; layers remapped to [0, 1] (terrain, draped, extrusions on terrain)
   clip a little nearer. iOS `MLNMapView.nearFarZ` (`MLNNearFarZ`, `{0, 0}` = computed); Android `MapLibreMap.setNearFarZ(NearFarZ)` /
-  `getNearFarZ()` (`null` = computed). No globe yet, so nothing to exempt.
+  `getNearFarZ()` (`null` = computed). The globe's vertical-perspective matrices keep their own planes, as GL JS's do;
+  the Mercator fallback it blends towards takes the override, so the apps clear it while the globe draws, as the web's
+  plan view (top-down only off the globe) does.
 - `getProjMatrix` takes its near plane as a `double`: the old `uint16_t` wrapped `0.1 × d` once the camera retreats past
   65,535 px (a 0.5° field of view on a view over ~5,700 px tall, or 0.1° over ~1,150 px).
 - A far plane short of the map plane drops every tile, as in GL JS: the tile cover's frustum test uses flat tiles.
@@ -207,6 +214,8 @@ done (iOS/Android). Done features have a section under [Ported features](#ported
 | Bridge decks and tunnels | Deck data in: `BRM1`/`BDT1` decoding, field-20 pieces, the deck bucket (B9a phase P1; not a web fork feature, the web draws decks app-side) | done (P1) |
 | Bridge decks and tunnels | The `parchment-decks` layer, deck shader, `Map::setDecks`, flat-bridge muting, palette from style metadata (B9a phase P3) | done (core, iOS/Android APIs; render-tested on Metal and on the Android emulator's OpenGL ES). See [Bridge decks](#bridge-decks) |
 | Bridge decks and tunnels | Tunnel cuts: the `parchment-tunnels` layer, portal meshes, the stencil sequence, tunnel carving, flat-tunnel muting, `Map::setTunnels` (B9a phase P4; the web draws them app-side) | done (iOS/Android APIs; render-tested on Metal and on the Android emulator's OpenGL ES). See [Tunnel cuts](#tunnel-cuts) |
+| Globe | Upstream globe (`release/2026.11.2-globe`: the `projection` root property, vertical-perspective camera, subdivided tile meshes, globe placement and queries) | done (merged; iOS/Android; render-tested on Metal). See [Globe](#globe) |
+| Globe | Parchment globe sky (the web app's `GlobeSky`: space, sun, stars, Milky Way, atmosphere, night side and city lights, moon, ocean glint, clouds) | done (core, iOS/Android APIs; render-tested on Metal against the web). See [Globe sky](#globe-sky) |
 
 ## Ported features
 
@@ -390,8 +399,9 @@ follows the bearing but not pitch foreshortening.
   `v6.20.0-transit.1-terrain.7`, the copy Parchment's web app installs) in headless Chromium with the render-test
   fixtures from `cache-style.db`; the same harness reproduces upstream's `expected.png` for the ported tests to within
   0.01% of the pixels.
-- Not ported: `projection/globe/symbol-height-offset-{behind-horizon,tile-retention}`, which need the globe (B7) and,
-  for the second, the tile retention above.
+- Not ported: `projection/globe/symbol-height-offset-{behind-horizon,tile-retention}`. The globe draws a symbol at its
+  `symbol-height-offset` over sea level, but the terrain stands aside there (see [Globe](#globe)), and the second needs
+  the tile retention above.
 
 ### Line elevation
 
@@ -455,7 +465,8 @@ A bucket laid out before the layer took its profile is skipped while terrain is 
   out their ramps as run points, as Parchment's do, are unaffected.
 - `v_tile_pos` leaves out `line-translate` (Native carries it in the matrix), so a translated raised line clips at its
   untranslated tile edge.
-- The globe's growing depth bias (`10000 × u_projection_transition`) waits for the globe (B7).
+- On the globe an elevated line is drawn on the ground (see [Globe](#globe)), so the web's growing depth bias
+  (`10000 × u_projection_transition`) has nothing to do.
 - The tangent carried over a zero-length normal starts afresh for each line rather than each bucket.
 
 **Shader variant keys.** A variant is named by `util::order_independent_hash` of the attributes it leaves out. With
@@ -1341,6 +1352,130 @@ emulator (`render-test/android`, `assembleOpenglDebug`), with the relief, deck a
 day and by night (`/tmp/parchment-native/engine/shading-{day,night}-metal.png`) match the web's
 (`/tmp/parchment-ref/render.mjs shading-day shading-night`) in the shading, with the options and light the web app
 computes for that moment.
+
+### Globe
+
+Upstream's globe merged into the fork (B7). Behaviour, gestures, camera limits and the platform APIs are upstream's;
+this section records what the merge changed and what the apps must do.
+
+**Merge rules.**
+
+- **Shaders.** Every vertex shader both sides changed keeps the fork's Mercator path under `#else` and takes upstream's
+  under `PROJECTION_GLOBE` (GLSL in `shaders/`, MSL in `include/mln/shaders/mtl/`). Mercator therefore draws exactly as
+  before: the drawable's own matrix, the terrain drape (`apply_drape_transform`), terrain elevation and the fork's
+  attributes. Upstream's Mercator `projectTile(pos, rawPos)` also clips the globe's pole vertices; the fork's Mercator
+  paths do the same with `clipGlobePole` (both preludes), so a subdivided bucket drawn in Mercator never shows its caps.
+- **Projection data.** `LayerTweaker::getProjectionData` takes the fork's `renderToTerrain` flag, and an overload builds
+  it from a matrix the tweaker made itself (line elevation, extrusions on terrain), so the `ProjectionUBO` and the
+  drawable matrix always agree. Every backend now separates layers by depth range (#4868), so upstream's per-layer clip
+  Z shift (`MLN_GLOBE_DEPTH_OFFSET_IN_SHADER`) is gone: `depth_offset` is always 0.
+- **Elevated lines, circles, heatmap.** On the globe `line-elevation-profile` lines are drawn on the ground (the
+  elevated variants set `v_lift = 0`, so the underground pass discards them and the overground pass draws them once);
+  circles and heatmap kernels ignore the terrain there. The heatmap drawable UBO grows to 144 bytes for
+  `globe_extrude_scale`.
+- **Symbols.** Placement takes upstream's `TileProjector` / `LabelPlaneProjector`, which now carry the fork's
+  `SymbolElevation` (terrain and `symbol-height-offset`), `SymbolShift` (`symbol-anchor-offset`, a shifted projector),
+  isolated collision groups, the symbol clip and the label-plane fold check. Mercator keeps the fork's behaviour:
+  `*-translate` stays in the drawable matrix (`translationPoint` is zero off the globe), collision boxes stay upright
+  rectangles about the anchor (upstream's 8-point `projectCollisionBox` runs only on the globe), and variable anchors
+  shift as before. The symbol shaders take the fork's matrices on Mercator (`getLabelPlaneMatrix(posMatrix, …)`) and
+  upstream's on the globe; `SymbolDrawableUBO` grows to 352 bytes for the globe fields (`is_along_line`,
+  `is_variable_anchor`, `pitched_scale`, `translation`). Screen-space symbols draw with the Mercator variant on both.
+  `captureRenderedFeatures` dispatches to upstream's globe version (`captureRenderedFeaturesGlobe`).
+- **Terrain and shading stand aside on the globe.** While the transform draws a globe (`isGlobeRendering`, projection
+  transition above 0) the orchestrator drops the `RenderTerrain` and hands `RenderShading` no options, so the terrain
+  mesh, drape, relief shading, sun shadows, occlusion and lamplight are off; they come back once the projection has
+  blended to Mercator (zoom 12 with the `globe` projection). The terrain's DEM tiles stay in their source, so
+  the mesh rebuilds without refetching. The extrusion shaders also skip the shading branch under `PROJECTION_GLOBE`.
+  GL JS draws terrain on the globe; the fork does not (see the B7 report).
+- **Not taken.** The fill-extrusion bucket keeps the fork's build (rounded corners, the centroid terrain lift), without
+  upstream's globe subdivision of walls and roofs: a building wider than a few degrees cuts through the sphere.
+  Parchment draws extrusions only above the transition zoom. `Subdivision.FillExtrusion*` are disabled for it. The
+  Vulkan and WebGPU shader headers keep the fork's side (not maintained, see Distribution). Fill polygons with
+  `fill-rounded-corner-distance` are not subdivided (the rounded-corner buffers are per ring vertex).
+- **Render tests.** Upstream's `render-tests/projection/globe/*` run on Metal (72 of 76 pass; `fill-extrusion` and
+  `fill-extrusion-translate` are ignored for the bucket above). Upstream's new Mercator symbol tests
+  (`text-translate/*`, `text-variable-anchor/text-translate`, `text-variable-anchor/translate-variants/*`) are ignored,
+  and the four existing tests whose expectations upstream redrew for those fixes
+  (`text-variable-anchor{,-offset}/{pitched,rotated}-with-map`, `text-pitch-alignment/map-text-rotation-alignment-viewport`,
+  `debug/collision-icon-text-line-translate`) keep the fork's earlier `expected.png`, since Mercator symbols behave as
+  before. `projection/globe/antimeridian-overdraw/line-gradient-dasharray` stays ignored as upstream ships it. On the
+  Android emulator's OpenGL ES (`render-test/android`, `assembleOpenglDebug`) the 11 globe tests upstream runs there
+  pass (it ignores the other 61 for want of GL expectations), with the decks, tunnels, shading and terrain-relief tests.
+- **Render-test runner memory.** Each frame autoreleases Metal objects and a test process has no run loop to drain
+  them, so a single run of the whole suite grew to about 3 GB before the globe (on `parchment/main` alone) and ran
+  out of GPU memory with it. `render-test/render_test.cpp` now drains an `NS::AutoreleasePool` per test on Metal; the
+  default build runs the full suite (1,574 passed) under 0.5 GB. The core's `MLN_CREATE_AUTORELEASEPOOL` stays off.
+
+**What the apps must call.**
+
+- Turn the globe on by writing the root `"projection": {"type": "globe"}` into the style JSON they load, as the web's
+  `MapLibreStrategy` does (`builtStyle`). Upstream exposes no runtime setter on iOS or Android; switching to Mercator is a
+  style reload with `{"type": "mercator"}` (or no key). `globe` is upstream's preset: the globe until zoom 11, blending
+  to Mercator by 12, as GL JS's.
+- Whether the globe is drawing: core `Map::isGlobeRendering()` (no platform wrapper; the apps can mirror the web's
+  `globeRendersAt`, zoom below 12). For views placed over the map: iOS `-[MLNMapView isCoordinateOccluded:]`, Android
+  `Projection.isLocationOccluded(LatLng)`.
+- Leave terrain and shading set: the engine suspends them on the globe. Clear `nearFarZ` while the globe draws (plan
+  view is Mercator only).
+
+### Globe sky
+
+A port of the web app's `GlobeSky` (`web/src/lib/map-globe/globe-sky.ts` and its modules), which the web adds as a
+custom layer above every style layer. Here it is an engine pass.
+
+**API.**
+
+| | Core (`mln::Map`) | iOS | Android |
+|---|---|---|---|
+| Options | `setGlobeSky(std::optional<GlobeSkyOptions>)`, `getGlobeSky()` | `MLNMapView.globeSky` (`MLNGlobeSkyOptions`, `nil` = none) | `MapLibreMap.setGlobeSky(@Nullable GlobeSkyOptions)`, `getGlobeSky()` |
+| Images | `setGlobeSkyImage(GlobeSkyImage, PremultipliedImage)` | `-[MLNMapView setGlobeSkyImage:forKind:]` (`MLNGlobeSkyImage`) | `MapLibreMap.setGlobeSkyImage(@GlobeSkyOptions.Image int, Bitmap)` |
+
+`GlobeSkyOptions` (`include/mln/map/globe_sky.hpp`): `satellite` (satellite or hybrid basemap: darker nights, the moon,
+ocean glint, clouds), `hidden` (leave space to whatever is behind the map: the web's engraved standard theme), `lighting`
+(the app's Day & Night layer is on; the web reads that layer's visibility), `clouds` (clouds on another basemap; the web
+embed's `clouds=1`), `time` (unset = now, read each redraw). iOS: `satellite`, `hidden`, `lighting`, `clouds`, `date`;
+Android: `new GlobeSkyOptions(satellite, hidden, lighting, clouds, @Nullable Long timeMillis)`.
+
+The six images are the web's `assets/map-globe` files, handed in once: night lights, Milky Way, transmittance
+(`transmittance.png`), clouds, ocean mask, moon (`GlobeSkyImage` order; Android `IMAGE_NIGHT_LIGHTS` … `IMAGE_MOON`). The
+single-channel ones are read from red. A missing image binds a 1×1 black placeholder with blend 0, as the web does; a
+given one fades in over 600 ms (at once on a still render). The map keeps them in memory as RGBA (about 100 MB at full
+size), so the apps should downscale the 4096-wide ones or accept it.
+
+**Behaviour.** Exactly the web's: drawn only while the projection transition is at least 0.999, below zoom 6 and not
+`hidden`, with opacity `smoothstep` of `1 − clamp((zoom − 4) / 2)`; one full-screen triangle, `u_inverse` the inverse of
+the globe's unit-sphere view-projection (`TransformState::getInverseGlobeViewProjectionMatrix`, GL JS's
+`defaultProjectionData.mainMatrix`), blend ONE / ONE_MINUS_SRC_ALPHA, no depth, stencil or culling. The fragment shader
+is the web's expanded shader (atmosphere, clouds, ocean, moon chunks) with its scalar uniforms in
+`GlobeSkyDrawableUBO` (224 bytes). The CPU side (`src/mln/globe/globe_sky_math.{hpp,cpp}`) ports `globeSunDirection`,
+`moonPosition`, `galacticRotation`, `meterExposure` and the `Exposure` easing; still renders take the exposure's
+target at once.
+
+**Shaders and buffers.** `shaders/globe_sky.{vertex,fragment}.glsl`, `include/mln/shaders/mtl/globe_sky.hpp`; texture
+units 0–5 night lights, Milky Way, transmittance, clouds, ocean, moon (`idGlobeSky*Texture`, which raises
+`maxTextureCountPerShader` to 6). Images are uploaded with mip chains (repeat in U, clamp in V; transmittance clamps,
+no mips).
+
+**Draw order.** `RenderOrchestrator::updateLayers` updates `GlobeSkyPass` after the globe depth pass and invalidates
+while the exposure or a fade moves; `RendererImpl` draws its layer group at the end of the translucent pass, after every
+layer, like the web's custom layer added without a `beforeId`. The drawable is rebuilt whenever the group is empty, so
+the Android emulator's per-frame drawable clear does not lose it.
+
+**Differences from the web.** The images come from the app (the web fetches them, and a live cloud feed every 3 hours);
+`lighting` is a flag (the core does not know the Day & Night layer); with `time` unset the sun moves only when the map
+redraws (the web also repaints each minute on satellite). Metal's `fract` in the star hash can move single stars a
+pixel.
+
+**Render tests.** `render-tests/globe-sky/world-day` (unlit) and `world-lighting` (`lighting`, 2026-06-21 12:00 UTC),
+on Metal and the Android emulator's OpenGL ES, set with the render-test operation `setGlobeSky` (options plus `images`, fixture paths under `image/globe-sky/`, also in
+`cache-style.db`). Their `expected.png` are the web app's `GlobeSky` drawn by the web fork through
+`scripts/parchment/render-web-reference.mjs --bundle scripts/parchment/reference/globe-sky.ts`. `world-day` allows
+0.002: on the limb the halo adds light, so a pixel's premultiplied colour exceeds its alpha, and the native harness's
+`util::unpremultiply` wraps it past 255 where the web's clamps.
+
+**Day & night on the globe.** With the sky lighting the dark side, the apps switch the Day & Night overlay to
+`dayNightOpacity(true)` (the web's `globe` argument), which leaves the globe's low zooms to the sky.
 
 ## GLSL uniform block check
 
