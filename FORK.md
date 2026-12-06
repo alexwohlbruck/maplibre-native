@@ -203,6 +203,7 @@ done (iOS/Android). Done features have a section under [Ported features](#ported
 | Shading | [Ground occlusion handed to casters; shading textures on their own unit](https://github.com/alexwohlbruck/maplibre-gl-js/blob/v6.20.0-transit.1-terrain.7/FORK.md#ground-occlusion-handed-to-casters-shading-textures-on-their-own-unit) | not started |
 | Shading | [Lamplight (light map from overhead, building spill)](https://github.com/alexwohlbruck/maplibre-gl-js/blob/v6.20.0-transit.1-terrain.7/FORK.md#lamplight-light-map-from-overhead-building-spill) | not started |
 | Shading | [Terrain relief shading](https://github.com/alexwohlbruck/maplibre-gl-js/blob/v6.20.0-transit.1-terrain.7/FORK.md#terrain-relief-shading) | parsed, not rendered (`terrain.shading` on `style::Terrain`, `MLNTerrain.shading`, Android `Terrain.shading`) |
+| Bridge decks and tunnels | Deck data in: `BRM1`/`BDT1` decoding, field-20 pieces, the deck bucket (B9a phase P1; not a web fork feature, the web draws decks app-side) | in progress: decoded on the tile worker, not drawn until P3. See [Bridge decks](#bridge-decks) |
 
 ## Ported features
 
@@ -703,6 +704,70 @@ fixtures; all pass on the macOS Metal runner:
 - `fill-extrusion-negative-height/{feature, pattern}` (from data and from feature state; 0.1% and 0.5% allowed for a
   roof edge and pattern texels, each explained in the test);
 - `isolated-collision-layers/{basic, default}`.
+
+### Bridge decks
+
+Bridges are drawn as 3D decks Barrelman bakes, ported from the web app's `web/src/lib/map-decks/baked/` (not the web
+fork: the web draws them as a custom layer). The plan is the app's `docs/native/features/04b-decks-tunnels.md`; P1, the
+data path, is done: the meshes are decoded, nothing draws them yet.
+
+**Formats** (`src/mln/decks/`).
+- `mesh_file`: `BRM1` meshes. Little-endian magic `0x314d5242`, the header's byte length, the offset of the first
+  stream (`12 + align4(length)`), the JSON header, then the streams position (×3), normal (×3), colour (×3), low colour
+  (×3), bias, spread (×3), ground, lift, and the indices. Version 1 has no lift stream (drawn exaggerated as a whole,
+  `DeckMesh::lifted` false); version 2 stores every stream as `float32` and indices as `uint32`; version 3 stores
+  position, ground and lift as `int32` multiples of the header's `quantum`, difference-coded (position per component,
+  stride 3), normals as `int8`, colour slots as `uint8`, bias and spread as `float32`, indices as difference-coded
+  `int32`, each stream padded to 4 bytes. Sums are taken in integers and scaled in doubles before rounding to `float`,
+  as the web's typed arrays do. The checks and their messages are the web's (`Invalid bridge mesh size/header/
+  metadata/streams/indices`, `Unsupported bridge mesh`), except that every version's indices are checked against the
+  vertex count (the web checks only version 3's).
+- `deck_tile`: `BDT1` blocks: magic `0x31544442`, the header's byte length, the JSON header `{decks, lengths,
+  failed?}`, then one `BRM1` mesh per deck, each 4-byte aligned. `deckField` walks a vector tile's top-level fields
+  (varint, 64-bit, length-delimited and 32-bit wire types; any other ends the walk) for field 20.
+- `deck_cover`: `deckCover`, whether the decks stand in for the flat bridges (the web's `cover.ts`), for P3.
+
+**Decoded data.** Every version is normalised into one interleaved vertex, `DeckVertex` (40 bytes):
+
+| Offset | Attribute | Type | Value |
+|---|---|---|---|
+| 0 | position | `float ×3` | mercator units about the mesh's `origin`; z likewise |
+| 12 | normal | `int8 ×4`, normalised | x, y, z × 127 (version 3 as stored; floats rounded); w 0 |
+| 16 | slots | `uint8 ×4` | palette slot at street zoom, below it, 0, 0 (the web's `a_color.x`, `a_low.x`; baked meshes leave y and z 0) |
+| 20 | bias | `float` | metres drawn toward the eye |
+| 24 | spread | `float ×3` | a painted line's way out (mercator units a metre) and half width |
+| 36 | lift | `float` | metres per unit of exaggeration past 1; 0 in a version 1 mesh |
+
+Indices are `uint32`. The ground stream is read and checked but not kept: nothing draws it. `DeckMesh` also holds the
+version, origin, `ranges` (index offsets of paint, rails and routes), and the surfaces from the header, parsed with
+rapidjson (full precision) into `Stand{Chain, DeckSurface}` and `UnderWay` lists (`under`, `tracks`), every field the
+web's `deck.types.ts` declares; required fields missing or of the wrong type throw `Invalid bridge mesh metadata`. The
+web defers the surfaces to a second worker message; here they are read with the streams.
+
+**Tile worker.** `GeometryTileData::getRawData()` hands back the bytes a vector tile was read from
+(`VectorMVTTileData` keeps them). `GeometryTileWorker::parse` builds a `DeckBucket` for a layer of the internal type
+`parchment-decks` (`style::DeckLayerImpl`, `DeckLayerProperties`; no public layer, factory or render layer until P3)
+before the check that skips a group whose source-layer the tile lacks, so pieces are read from a tile with no
+`bridge_decks` features. The bucket holds:
+- `pieces`: `decks::readTilePieces(data)`, null when the tile has no field 20, otherwise the decoded `DeckTile`
+  (`pieces` of `{file, mesh}`, and the `failed` decks Barrelman could not bake) or the `error` that stopped decoding
+  (logged once, as `ParseTile`). Decoded once per data pointer: a process-wide map from the bytes' address to weak
+  pointers of the bytes and the pieces, so overscaled tiles and re-parses reading the same bytes share them while any
+  bucket holds them.
+- `missing`: ids of the layer's source-layer features (filtered as other buckets are) whose `mesh` is not a
+  content-addressed `.brm` name, a deck listed twice taking its last listing, as the web's `missing` does.
+
+`hasData()` is true when either is present; a tile with neither gets no bucket. `upload` does nothing yet. A tile parsed
+without a renderer (unit tests) has no dynamic texture atlas, so `~GeometryTile` skips releasing its textures then.
+
+**Tests.** `DeckMeshFile.*`, `DeckTile.*` and `DeckCover.*` port the web's `mesh-file`, `deck-tile` and `cover` vitest
+suites (not the web's split-tile and deferred-surface cases: native decodes a tile's pieces together, on its tile
+worker; `mesh-index` belongs to the per-mesh path, which is not ported). Golden files in
+`test/fixtures/parchment/decks/` were dumped by running the web's own TypeScript decoders (`mesh-file.ts`,
+`deck-tile.ts`, fixtures from `baked/fixtures/deck-tiles.ts`) on its `.brm` fixtures, a version 1 mesh built from the
+version 2 one as its test does, and four tiles; `DeckMeshFile.MatchesTheWebDecoderForEveryVersion` and the `DeckTile`
+cases compare every stream, index and surface field within a relative 1e-6. `DeckBucket.*` runs the tile worker on
+vector tiles with and without a `bridge_decks` layer, an unreadable payload, and two tiles sharing bytes.
 
 ## GLSL uniform block check
 
