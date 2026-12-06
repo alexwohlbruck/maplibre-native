@@ -513,6 +513,13 @@ list(APPEND SRC_FILES
     ${PROJECT_SOURCE_DIR}/src/mln/annotation/shape_annotation_impl.hpp
     ${PROJECT_SOURCE_DIR}/src/mln/annotation/symbol_annotation_impl.cpp
     ${PROJECT_SOURCE_DIR}/src/mln/annotation/symbol_annotation_impl.hpp
+    ${PROJECT_SOURCE_DIR}/src/mln/decks/deck_cover.hpp
+    ${PROJECT_SOURCE_DIR}/src/mln/decks/deck_tile.cpp
+    ${PROJECT_SOURCE_DIR}/src/mln/decks/deck_tile.hpp
+    ${PROJECT_SOURCE_DIR}/src/mln/decks/mesh_file.cpp
+    ${PROJECT_SOURCE_DIR}/src/mln/decks/mesh_file.hpp
+    ${PROJECT_SOURCE_DIR}/src/mln/decks/tile_pieces.cpp
+    ${PROJECT_SOURCE_DIR}/src/mln/decks/tile_pieces.hpp
     ${PROJECT_SOURCE_DIR}/src/mln/geometry/anchor.hpp
     ${PROJECT_SOURCE_DIR}/src/mln/geometry/debug_font_data.hpp
     ${PROJECT_SOURCE_DIR}/src/mln/geometry/dem_data.cpp
@@ -591,6 +598,8 @@ list(APPEND SRC_FILES
     ${PROJECT_SOURCE_DIR}/src/mln/renderer/bucket_parameters.hpp
     ${PROJECT_SOURCE_DIR}/src/mln/renderer/buckets/circle_bucket.cpp
     ${PROJECT_SOURCE_DIR}/src/mln/renderer/buckets/circle_bucket.hpp
+    ${PROJECT_SOURCE_DIR}/src/mln/renderer/buckets/deck_bucket.cpp
+    ${PROJECT_SOURCE_DIR}/src/mln/renderer/buckets/deck_bucket.hpp
     ${PROJECT_SOURCE_DIR}/src/mln/renderer/buckets/debug_bucket.cpp
     ${PROJECT_SOURCE_DIR}/src/mln/renderer/buckets/debug_bucket.hpp
     ${PROJECT_SOURCE_DIR}/src/mln/renderer/buckets/fill_bucket.cpp
@@ -807,6 +816,8 @@ list(APPEND SRC_FILES
     ${PROJECT_SOURCE_DIR}/src/mln/style/layers/circle_layer_impl.hpp
     ${PROJECT_SOURCE_DIR}/src/mln/style/layers/circle_layer_properties.cpp
     ${PROJECT_SOURCE_DIR}/src/mln/style/layers/circle_layer_properties.hpp
+    ${PROJECT_SOURCE_DIR}/src/mln/style/layers/deck_layer_impl.cpp
+    ${PROJECT_SOURCE_DIR}/src/mln/style/layers/deck_layer_impl.hpp
     ${PROJECT_SOURCE_DIR}/src/mln/style/layers/fill_extrusion_layer.cpp
     ${PROJECT_SOURCE_DIR}/src/mln/style/layers/fill_extrusion_layer_impl.cpp
     ${PROJECT_SOURCE_DIR}/src/mln/style/layers/fill_extrusion_layer_impl.hpp

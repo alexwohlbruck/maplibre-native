@@ -1,0 +1,50 @@
+{
+ "two-pieces": {
+  "payload": {
+   "offset": 10,
+   "length": 20188
+  },
+  "files": [
+   "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa.brm",
+   "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa.brm"
+  ],
+  "failed": [],
+  "meshes": [
+   "arched-bridge",
+   "arched-bridge"
+  ]
+ },
+ "every-version": {
+  "payload": {
+   "offset": 10,
+   "length": 39380
+  },
+  "files": [
+   "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa.brm",
+   "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa.brm",
+   "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa.brm"
+  ],
+  "failed": [],
+  "meshes": [
+   "arched-bridge-v2",
+   "arched-bridge",
+   "arched-bridge-v1"
+  ]
+ },
+ "failed": {
+  "payload": {
+   "offset": 9,
+   "length": 10192
+  },
+  "files": [
+   "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa.brm"
+  ],
+  "failed": [
+   "bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb.brm"
+  ],
+  "meshes": [
+   "arched-bridge"
+  ]
+ },
+ "no-decks": null
+}
