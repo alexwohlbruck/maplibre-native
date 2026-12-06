@@ -606,9 +606,12 @@ void reprojectLineLabels(SymbolBucket::DynamicAttributeVector& dynamicVertexArra
         // immediately after its horizontal counterpart
         useVertical = false;
 
+        const SymbolElevation symbolElevation(getElevation, placedSymbol.height);
+        const SymbolElevationFn* elevation = symbolElevation.get();
+
         vec4 anchorPos = {{placedSymbol.anchorPoint.x,
                            placedSymbol.anchorPoint.y,
-                           getElevation ? (*getElevation)(placedSymbol.anchorPoint) : 0.0f,
+                           elevation ? (*elevation)(placedSymbol.anchorPoint) : 0.0f,
                            1}};
         matrix::transformMat4(anchorPos, anchorPos, posMatrix);
 
@@ -625,7 +628,7 @@ void reprojectLineLabels(SymbolBucket::DynamicAttributeVector& dynamicVertexArra
         const float fontSize = evaluateSizeForFeature(partiallyEvaluatedSize, placedSymbol);
         const float pitchScaledFontSize = pitchWithMap ? fontSize * perspectiveRatio : fontSize / perspectiveRatio;
 
-        const Point<float> anchorPoint = project(placedSymbol.anchorPoint, labelPlaneMatrix, getElevation).first;
+        const Point<float> anchorPoint = project(placedSymbol.anchorPoint, labelPlaneMatrix, elevation).first;
         // At rest the labels are those of a fresh view: only a moving camera holds a label out.
         const float turnLimit = checkTurn
                                     ? labelPlaneTurnLimit(maxAngle, placedSymbol.foldedInLabelPlane && !cameraAtRest)
@@ -641,7 +644,7 @@ void reprojectLineLabels(SymbolBucket::DynamicAttributeVector& dynamicVertexArra
                                                               dynamicVertexArray,
                                                               anchorPoint,
                                                               state.getSize().aspectRatio(),
-                                                              getElevation,
+                                                              elevation,
                                                               turnLimit);
 
         useVertical = placeUnflipped == PlacementResult::UseVertical;
@@ -657,7 +660,7 @@ void reprojectLineLabels(SymbolBucket::DynamicAttributeVector& dynamicVertexArra
                                                                   dynamicVertexArray,
                                                                   anchorPoint,
                                                                   state.getSize().aspectRatio(),
-                                                                  getElevation,
+                                                                  elevation,
                                                                   turnLimit)
                                            : placeUnflipped;
 
