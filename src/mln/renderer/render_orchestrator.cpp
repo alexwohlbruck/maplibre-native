@@ -3,6 +3,7 @@
 #include <mln/renderer/layers/render_deck_layer.hpp>
 #include <mln/renderer/layers/render_tunnel_layer.hpp>
 #include <mln/style/layers/raster_layer_impl.hpp>
+#include <mln/style/layers/symbol_layer_impl.hpp>
 #include <mln/style/layers/tunnel_layer_impl.hpp>
 
 #include <mln/annotation/annotation_manager.hpp>
@@ -542,6 +543,11 @@ std::unique_ptr<RenderTree> RenderOrchestrator::createRenderTree(
     // and placed, but its layer groups are taken out of the orchestrator: nothing draws it, offscreen or draped.
     std::vector<bool> updateList(orderedLayers.size());
 
+    const bool drawsSymbols = std::ranges::any_of(orderedLayers, [&](const RenderLayer& layer) {
+        return layer.baseImpl->getTypeInfo() == style::SymbolLayer::Impl::staticTypeInfo() &&
+               layer.baseImpl->visibility != style::VisibilityType::None;
+    });
+
     // Update all sources and initialize renderItems.
     for (const auto& sourceImpl : *sourceImpls) {
         MLN_TRACE_ZONE(update source);
@@ -632,6 +638,7 @@ std::unique_ptr<RenderTree> RenderOrchestrator::createRenderTree(
         // (TileParameters::meshTiles). The source is bound first, as its own cover is the first
         // that needs the mesh.
         tileParameters.meshTiles = nullptr;
+        tileParameters.loadShallowTiles = isDemSource && drawsSymbols;
         if (isDemSource) {
             renderTerrain->prepareSource(*this);
             const auto meshCover = renderTerrain->computeMeshCover(updateParameters->transformState, updateParameters);

@@ -286,10 +286,9 @@ void TilePyramid::update(const std::vector<Immutable<style::LayerProperties>>& l
         return tiles.emplace(tileID, std::move(tile)).first->second.get();
     };
 
-    // The terrain's DEM also loads, without drawing them, the coarse tiles of the per-tile cover the vector sources
-    // take under terrain (and their parents, for a DEM tile size under theirs), so that a symbol in a far, shallow
-    // tile binds a DEM tile for its elevation.
-    if (parameters.meshTiles && type == SourceType::RasterDEM &&
+    // The coarse tiles of the per-tile cover the vector sources take under terrain, and their parents for a DEM tile
+    // size under theirs, so that a symbol in a far, shallow tile binds a DEM tile for its elevation.
+    if (parameters.loadShallowTiles && type == SourceType::RasterDEM &&
         std::cmp_greater_equal(overscaledZoom, zoomRange.min)) {
         auto adaptive = tileCoverParameters;
         adaptive.tileLodMode = TileLodMode::Adaptive;

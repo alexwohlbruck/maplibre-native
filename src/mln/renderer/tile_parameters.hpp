@@ -83,6 +83,9 @@ public:
     /// far tiles a ground-level view reaches to the horizon where the mesh is a few coarse tiles,
     /// holds its heights in memory and is never drawn. Null or empty = the whole cover.
     std::shared_ptr<const std::vector<UnwrappedTileID>> meshTiles{};
+    /// For the terrain's DEM source: also load, without drawing, the tiles of the per-tile cover that are
+    /// shallower than its own, which the vector sources take under terrain, so their symbols bind a DEM tile.
+    bool loadShallowTiles = false;
     /// Positions the source asks a tile for as well, wherever the view is: the ground under the
     /// camera's eye, which is often behind or below the view and so outside the frustum the cover
     /// is taken from, and the ground under the map's center, which a camera low over high ground
