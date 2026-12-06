@@ -450,6 +450,12 @@ A bucket laid out before the layer took its profile is skipped while terrain is 
 - The globe's growing depth bias (`10000 × u_projection_transition`) waits for the globe (B7).
 - The tangent carried over a zero-length normal starts afresh for each line rather than each bucket.
 
+**Shader variant keys.** A variant is named by `util::order_independent_hash` of the attributes it leaves out. With
+`a_elevation` the line programs reach 11 and 12 attributes, and the old sum-xor-product hash gave two different subsets
+of `LineShader` and `LinePatternShader` the same key, which would hand one variant's program to the other
+(`OrderIndependentHash.Shaders` caught it). The hash is now a sum of each id passed through SplitMix64's finaliser,
+still independent of order, with no collision over any subset of ids up to 22.
+
 **Tests.** Unit: `ElevateLine.*` (GL JS's `line_elevation.test.ts` cases: run points inserted and interpolated, points
 off the line ignored, snapping onto a vertex and a sliver from one, run paths for a piece holding none of a run's
 points, no interpolation across runs), `SubdivideLine.CutsTheLineAtEachCellBoundary`,
