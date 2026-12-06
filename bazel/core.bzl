@@ -537,6 +537,8 @@ MLN_CORE_SOURCE = [
     "src/mln/terrain/heights.hpp",
     "src/mln/terrain/pad.cpp",
     "src/mln/terrain/pad.hpp",
+    "src/mln/shading/sun_light.cpp",
+    "src/mln/shading/sun_light.hpp",
     "src/mln/terrain/terrain_carver.cpp",
     "src/mln/terrain/terrain_carver.hpp",
     "src/mln/tunnels/cut_tile.cpp",
