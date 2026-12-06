@@ -1,0 +1,92 @@
+{
+    "version": 8,
+    "metadata": {
+        "test": {
+            "width": 384,
+            "height": 256,
+            "description": "A label repeated along a line takes, at each anchor, the height of the profile run there: the deck climbs from the ground at each end to 60 m in the middle. The grey line is the road on the ground. The allowance covers the raised labels, which each engine lays along the line on the CPU and which land up to a pixel apart (0.0007 of the pixels); on the ground the same labels match exactly.",
+            "allowed": 0.001
+        }
+    },
+    "center": [
+        0,
+        0
+    ],
+    "zoom": 16.6,
+    "bearing": 0,
+    "pitch": 50,
+    "glyphs": "local://glyphs/{fontstack}/{range}.pbf",
+    "sources": {
+        "road": {
+            "type": "geojson",
+            "data": {
+                "type": "FeatureCollection",
+                "features": [
+                    {
+                        "type": "Feature",
+                        "properties": {
+                            "name": "Deck",
+                            "profile": "-15000,0,0,15000,0,600,15000,0,0"
+                        },
+                        "geometry": {
+                            "type": "LineString",
+                            "coordinates": [
+                                [
+                                    -0.0015,
+                                    0
+                                ],
+                                [
+                                    0.0015,
+                                    0
+                                ]
+                            ]
+                        }
+                    }
+                ]
+            }
+        }
+    },
+    "layers": [
+        {
+            "id": "background",
+            "type": "background",
+            "paint": {
+                "background-color": "white"
+            }
+        },
+        {
+            "id": "road",
+            "type": "line",
+            "source": "road",
+            "paint": {
+                "line-color": "#bbb",
+                "line-width": 4
+            }
+        },
+        {
+            "id": "labels",
+            "type": "symbol",
+            "source": "road",
+            "layout": {
+                "symbol-placement": "line",
+                "symbol-spacing": 70,
+                "text-field": [
+                    "get",
+                    "name"
+                ],
+                "text-font": [
+                    "Open Sans Semibold",
+                    "Arial Unicode MS Bold"
+                ],
+                "text-size": 12,
+                "text-allow-overlap": true,
+                "text-ignore-placement": true,
+                "text-keep-upright": false,
+                "symbol-elevation-profile": [
+                    "get",
+                    "profile"
+                ]
+            }
+        }
+    ]
+}
