@@ -114,18 +114,24 @@ void TilePyramid::update(const std::vector<Immutable<style::LayerProperties>>& l
     std::vector<OverscaledTileID> idealTiles;
     std::vector<OverscaledTileID> panTiles;
 
+    const bool vectorSource = type == SourceType::Vector || type == SourceType::GeoJSON ||
+                              type == SourceType::Annotations || type == SourceType::CustomVector;
+    // GL JS picks every tile's zoom with its per-tile function whenever terrain is on, so the far field takes coarser
+    // tiles, with fewer roads and labels. Raster drapes and the DEM keep the nominal cover.
+    const TileLodMode tileLodMode = vectorSource && parameters.elevationProvider &&
+                                            parameters.tileLodMode == TileLodMode::Default
+                                        ? TileLodMode::Adaptive
+                                        : parameters.tileLodMode;
+
     util::TileCoverParameters tileCoverParameters = {
         .transformState = parameters.transformState,
         .tileLodMinRadius = parameters.tileLodMinRadius,
         .tileLodScale = parameters.tileLodScale,
         .tileLodPitchThreshold = parameters.tileLodPitchThreshold,
-        .tileLodMode = parameters.tileLodMode,
+        .tileLodMode = tileLodMode,
         .roundZoom = type == SourceType::Raster || type == SourceType::Video,
-        // A vector source's layout follows the tile's zoom, which GL JS picks per tile under terrain (and Native's
-        // Adaptive cover picks per tile always); raster drapes and the DEM keep the nominal zoom.
-        .overscaledZoomPerTile = (type == SourceType::Vector || type == SourceType::GeoJSON ||
-                                  type == SourceType::Annotations || type == SourceType::CustomVector) &&
-                                 (parameters.elevationProvider || parameters.tileLodMode == TileLodMode::Adaptive),
+        // A vector source's layout follows the zoom the per-tile cover picks for each tile.
+        .overscaledZoomPerTile = vectorSource && tileLodMode == TileLodMode::Adaptive,
         .elevationProvider = parameters.elevationProvider,
         .tileLodOrigin = parameters.tileLodOrigin,
         .minZoomReach = parameters.coverMinZoomReach};
@@ -154,7 +160,12 @@ void TilePyramid::update(const std::vector<Immutable<style::LayerProperties>>& l
             }
         }
 
-        idealTiles = util::tileCover(tileCoverParameters, idealZoom, zoomRange, tileZoom);
+        // Not finer than the nominal zoom, as GL JS goes near the camera: a draped tile finer than the drape it is
+        // drawn into draws its lines thicker. The finer zoom still decides the layout (overscaledZoomPerTile).
+        const Range<uint8_t> coverRange = tileLodMode == parameters.tileLodMode
+                                              ? zoomRange
+                                              : Range<uint8_t>{zoomRange.min, static_cast<uint8_t>(idealZoom)};
+        idealTiles = util::tileCover(tileCoverParameters, idealZoom, coverRange, tileZoom);
         if (parameters.mode == MapMode::Tile && type != SourceType::Raster && type != SourceType::RasterDEM &&
             idealTiles.size() > 1) {
             mln::Log::Warning(mln::Event::General,
@@ -257,8 +268,7 @@ void TilePyramid::update(const std::vector<Immutable<style::LayerProperties>>& l
         // a bounded source has to size its range to its own max zoom. Capping at the nominal
         // zoom refuses those tiles, and updateRenderables drops the parents they would have
         // replaced without a fallback, which reads as the layer blinking to the background.
-        const bool variableZoom = parameters.tileLodMode == TileLodMode::Distance ||
-                                  parameters.tileLodMode == TileLodMode::Adaptive;
+        const bool variableZoom = tileLodMode == TileLodMode::Distance || tileLodMode == TileLodMode::Adaptive;
         int32_t maxZoom = variableZoom ? zoomRange.max : std::min(tileZoom, static_cast<int32_t>(zoomRange.max));
         tileRange = util::TileRange::fromLatLngBounds(*bounds, zoomRange.min, maxZoom);
     }
@@ -275,6 +285,27 @@ void TilePyramid::update(const std::vector<Immutable<style::LayerProperties>>& l
 
         return tiles.emplace(tileID, std::move(tile)).first->second.get();
     };
+
+    // The terrain's DEM also loads, without drawing them, the coarse tiles of the per-tile cover the vector sources
+    // take under terrain (and their parents, for a DEM tile size under theirs), so that a symbol in a far, shallow
+    // tile binds a DEM tile for its elevation.
+    if (parameters.meshTiles && type == SourceType::RasterDEM &&
+        std::cmp_greater_equal(overscaledZoom, zoomRange.min)) {
+        auto adaptive = tileCoverParameters;
+        adaptive.tileLodMode = TileLodMode::Adaptive;
+        const auto idealZoom = std::min<int32_t>(zoomRange.max, overscaledZoom);
+        std::set<OverscaledTileID> shallow;
+        for (const auto& id : util::tileCover(adaptive, idealZoom, zoomRange, tileZoom)) {
+            if (id.canonical.z >= idealZoom) continue;
+            shallow.insert(id);
+            if (id.canonical.z > zoomRange.min) shallow.insert(id.scaledTo(id.canonical.z - 1));
+        }
+        for (const auto& id : shallow) {
+            Tile* tile = getTileFn(id);
+            if (!tile) tile = createTileFn(id);
+            if (tile) retainTileFn(*tile, TileNecessity::Required);
+        }
+    }
 
     // Keep ancestors of the ideal cover that are already loaded (but not rendered) when asked to -
     // see TileParameters::retainAncestorLevels. Never request one: that fetched up to eight extra

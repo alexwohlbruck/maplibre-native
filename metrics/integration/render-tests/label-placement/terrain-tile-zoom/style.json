@@ -1,0 +1,623 @@
+{
+    "version": 8,
+    "metadata": {
+        "test": {
+            "width": 512,
+            "height": 384,
+            "maxPitch": 70,
+            "centerClampedToGround": true,
+            "description": "Labels on a grid running to the horizon over the Dead Sea escarpment, with terrain, at pitch 70. As GL JS does under terrain, a vector or GeoJSON source picks each tile's zoom from its distance, so the far tiles are coarser: the red labels, filtered to zoom 12 and up, stay near the camera, and the black ones, in every tile, stand on the ground in the far, coarse tiles too, from a DEM tile loaded at their zoom."
+        }
+    },
+    "center": [
+        35.387,
+        31.548
+    ],
+    "zoom": 12.5,
+    "pitch": 70,
+    "bearing": 0,
+    "glyphs": "local://glyphs/{fontstack}/{range}.pbf",
+    "sources": {
+        "terrain": {
+            "type": "raster-dem",
+            "tiles": [
+                "local://tiles/terrain/{z}-{x}-{y}.terrain.png"
+            ],
+            "minzoom": 7,
+            "maxzoom": 12,
+            "tileSize": 256
+        },
+        "points": {
+            "type": "geojson",
+            "data": {
+                "type": "FeatureCollection",
+                "features": [
+                    {
+                        "type": "Feature",
+                        "properties": {
+                            "n": "00"
+                        },
+                        "geometry": {
+                            "type": "Point",
+                            "coordinates": [
+                                35.357,
+                                31.548
+                            ]
+                        }
+                    },
+                    {
+                        "type": "Feature",
+                        "properties": {
+                            "n": "01"
+                        },
+                        "geometry": {
+                            "type": "Point",
+                            "coordinates": [
+                                35.372,
+                                31.548
+                            ]
+                        }
+                    },
+                    {
+                        "type": "Feature",
+                        "properties": {
+                            "n": "02"
+                        },
+                        "geometry": {
+                            "type": "Point",
+                            "coordinates": [
+                                35.387,
+                                31.548
+                            ]
+                        }
+                    },
+                    {
+                        "type": "Feature",
+                        "properties": {
+                            "n": "03"
+                        },
+                        "geometry": {
+                            "type": "Point",
+                            "coordinates": [
+                                35.402,
+                                31.548
+                            ]
+                        }
+                    },
+                    {
+                        "type": "Feature",
+                        "properties": {
+                            "n": "04"
+                        },
+                        "geometry": {
+                            "type": "Point",
+                            "coordinates": [
+                                35.417,
+                                31.548
+                            ]
+                        }
+                    },
+                    {
+                        "type": "Feature",
+                        "properties": {
+                            "n": "10"
+                        },
+                        "geometry": {
+                            "type": "Point",
+                            "coordinates": [
+                                35.321,
+                                31.578
+                            ]
+                        }
+                    },
+                    {
+                        "type": "Feature",
+                        "properties": {
+                            "n": "11"
+                        },
+                        "geometry": {
+                            "type": "Point",
+                            "coordinates": [
+                                35.354,
+                                31.578
+                            ]
+                        }
+                    },
+                    {
+                        "type": "Feature",
+                        "properties": {
+                            "n": "12"
+                        },
+                        "geometry": {
+                            "type": "Point",
+                            "coordinates": [
+                                35.387,
+                                31.578
+                            ]
+                        }
+                    },
+                    {
+                        "type": "Feature",
+                        "properties": {
+                            "n": "13"
+                        },
+                        "geometry": {
+                            "type": "Point",
+                            "coordinates": [
+                                35.42,
+                                31.578
+                            ]
+                        }
+                    },
+                    {
+                        "type": "Feature",
+                        "properties": {
+                            "n": "14"
+                        },
+                        "geometry": {
+                            "type": "Point",
+                            "coordinates": [
+                                35.453,
+                                31.578
+                            ]
+                        }
+                    },
+                    {
+                        "type": "Feature",
+                        "properties": {
+                            "n": "20"
+                        },
+                        "geometry": {
+                            "type": "Point",
+                            "coordinates": [
+                                35.285000000000004,
+                                31.607999999999997
+                            ]
+                        }
+                    },
+                    {
+                        "type": "Feature",
+                        "properties": {
+                            "n": "21"
+                        },
+                        "geometry": {
+                            "type": "Point",
+                            "coordinates": [
+                                35.336,
+                                31.607999999999997
+                            ]
+                        }
+                    },
+                    {
+                        "type": "Feature",
+                        "properties": {
+                            "n": "22"
+                        },
+                        "geometry": {
+                            "type": "Point",
+                            "coordinates": [
+                                35.387,
+                                31.607999999999997
+                            ]
+                        }
+                    },
+                    {
+                        "type": "Feature",
+                        "properties": {
+                            "n": "23"
+                        },
+                        "geometry": {
+                            "type": "Point",
+                            "coordinates": [
+                                35.438,
+                                31.607999999999997
+                            ]
+                        }
+                    },
+                    {
+                        "type": "Feature",
+                        "properties": {
+                            "n": "24"
+                        },
+                        "geometry": {
+                            "type": "Point",
+                            "coordinates": [
+                                35.489,
+                                31.607999999999997
+                            ]
+                        }
+                    },
+                    {
+                        "type": "Feature",
+                        "properties": {
+                            "n": "30"
+                        },
+                        "geometry": {
+                            "type": "Point",
+                            "coordinates": [
+                                35.249,
+                                31.648
+                            ]
+                        }
+                    },
+                    {
+                        "type": "Feature",
+                        "properties": {
+                            "n": "31"
+                        },
+                        "geometry": {
+                            "type": "Point",
+                            "coordinates": [
+                                35.318,
+                                31.648
+                            ]
+                        }
+                    },
+                    {
+                        "type": "Feature",
+                        "properties": {
+                            "n": "32"
+                        },
+                        "geometry": {
+                            "type": "Point",
+                            "coordinates": [
+                                35.387,
+                                31.648
+                            ]
+                        }
+                    },
+                    {
+                        "type": "Feature",
+                        "properties": {
+                            "n": "33"
+                        },
+                        "geometry": {
+                            "type": "Point",
+                            "coordinates": [
+                                35.456,
+                                31.648
+                            ]
+                        }
+                    },
+                    {
+                        "type": "Feature",
+                        "properties": {
+                            "n": "34"
+                        },
+                        "geometry": {
+                            "type": "Point",
+                            "coordinates": [
+                                35.525,
+                                31.648
+                            ]
+                        }
+                    },
+                    {
+                        "type": "Feature",
+                        "properties": {
+                            "n": "40"
+                        },
+                        "geometry": {
+                            "type": "Point",
+                            "coordinates": [
+                                35.213,
+                                31.697999999999997
+                            ]
+                        }
+                    },
+                    {
+                        "type": "Feature",
+                        "properties": {
+                            "n": "41"
+                        },
+                        "geometry": {
+                            "type": "Point",
+                            "coordinates": [
+                                35.3,
+                                31.697999999999997
+                            ]
+                        }
+                    },
+                    {
+                        "type": "Feature",
+                        "properties": {
+                            "n": "42"
+                        },
+                        "geometry": {
+                            "type": "Point",
+                            "coordinates": [
+                                35.387,
+                                31.697999999999997
+                            ]
+                        }
+                    },
+                    {
+                        "type": "Feature",
+                        "properties": {
+                            "n": "43"
+                        },
+                        "geometry": {
+                            "type": "Point",
+                            "coordinates": [
+                                35.474000000000004,
+                                31.697999999999997
+                            ]
+                        }
+                    },
+                    {
+                        "type": "Feature",
+                        "properties": {
+                            "n": "44"
+                        },
+                        "geometry": {
+                            "type": "Point",
+                            "coordinates": [
+                                35.561,
+                                31.697999999999997
+                            ]
+                        }
+                    },
+                    {
+                        "type": "Feature",
+                        "properties": {
+                            "n": "50"
+                        },
+                        "geometry": {
+                            "type": "Point",
+                            "coordinates": [
+                                35.177,
+                                31.758
+                            ]
+                        }
+                    },
+                    {
+                        "type": "Feature",
+                        "properties": {
+                            "n": "51"
+                        },
+                        "geometry": {
+                            "type": "Point",
+                            "coordinates": [
+                                35.282000000000004,
+                                31.758
+                            ]
+                        }
+                    },
+                    {
+                        "type": "Feature",
+                        "properties": {
+                            "n": "52"
+                        },
+                        "geometry": {
+                            "type": "Point",
+                            "coordinates": [
+                                35.387,
+                                31.758
+                            ]
+                        }
+                    },
+                    {
+                        "type": "Feature",
+                        "properties": {
+                            "n": "53"
+                        },
+                        "geometry": {
+                            "type": "Point",
+                            "coordinates": [
+                                35.492,
+                                31.758
+                            ]
+                        }
+                    },
+                    {
+                        "type": "Feature",
+                        "properties": {
+                            "n": "54"
+                        },
+                        "geometry": {
+                            "type": "Point",
+                            "coordinates": [
+                                35.597,
+                                31.758
+                            ]
+                        }
+                    },
+                    {
+                        "type": "Feature",
+                        "properties": {
+                            "n": "60"
+                        },
+                        "geometry": {
+                            "type": "Point",
+                            "coordinates": [
+                                35.141,
+                                31.828
+                            ]
+                        }
+                    },
+                    {
+                        "type": "Feature",
+                        "properties": {
+                            "n": "61"
+                        },
+                        "geometry": {
+                            "type": "Point",
+                            "coordinates": [
+                                35.264,
+                                31.828
+                            ]
+                        }
+                    },
+                    {
+                        "type": "Feature",
+                        "properties": {
+                            "n": "62"
+                        },
+                        "geometry": {
+                            "type": "Point",
+                            "coordinates": [
+                                35.387,
+                                31.828
+                            ]
+                        }
+                    },
+                    {
+                        "type": "Feature",
+                        "properties": {
+                            "n": "63"
+                        },
+                        "geometry": {
+                            "type": "Point",
+                            "coordinates": [
+                                35.51,
+                                31.828
+                            ]
+                        }
+                    },
+                    {
+                        "type": "Feature",
+                        "properties": {
+                            "n": "64"
+                        },
+                        "geometry": {
+                            "type": "Point",
+                            "coordinates": [
+                                35.633,
+                                31.828
+                            ]
+                        }
+                    },
+                    {
+                        "type": "Feature",
+                        "properties": {
+                            "n": "70"
+                        },
+                        "geometry": {
+                            "type": "Point",
+                            "coordinates": [
+                                35.105000000000004,
+                                31.907999999999998
+                            ]
+                        }
+                    },
+                    {
+                        "type": "Feature",
+                        "properties": {
+                            "n": "71"
+                        },
+                        "geometry": {
+                            "type": "Point",
+                            "coordinates": [
+                                35.246,
+                                31.907999999999998
+                            ]
+                        }
+                    },
+                    {
+                        "type": "Feature",
+                        "properties": {
+                            "n": "72"
+                        },
+                        "geometry": {
+                            "type": "Point",
+                            "coordinates": [
+                                35.387,
+                                31.907999999999998
+                            ]
+                        }
+                    },
+                    {
+                        "type": "Feature",
+                        "properties": {
+                            "n": "73"
+                        },
+                        "geometry": {
+                            "type": "Point",
+                            "coordinates": [
+                                35.528,
+                                31.907999999999998
+                            ]
+                        }
+                    },
+                    {
+                        "type": "Feature",
+                        "properties": {
+                            "n": "74"
+                        },
+                        "geometry": {
+                            "type": "Point",
+                            "coordinates": [
+                                35.669,
+                                31.907999999999998
+                            ]
+                        }
+                    }
+                ]
+            }
+        }
+    },
+    "terrain": {
+        "source": "terrain",
+        "exaggeration": 1
+    },
+    "layers": [
+        {
+            "id": "background",
+            "type": "background",
+            "paint": {
+                "background-color": "#f4f0e8"
+            }
+        },
+        {
+            "id": "all",
+            "type": "symbol",
+            "source": "points",
+            "metadata": {
+                "parchment:horizon-fade": false
+            },
+            "layout": {
+                "text-field": [
+                    "get",
+                    "n"
+                ],
+                "text-font": [
+                    "Open Sans Semibold",
+                    "Arial Unicode MS Bold"
+                ],
+                "text-size": 11,
+                "text-allow-overlap": true,
+                "text-ignore-placement": true,
+                "text-anchor": "bottom"
+            }
+        },
+        {
+            "id": "fine",
+            "type": "symbol",
+            "source": "points",
+            "filter": [
+                ">=",
+                [
+                    "zoom"
+                ],
+                12
+            ],
+            "metadata": {
+                "parchment:horizon-fade": false
+            },
+            "layout": {
+                "text-field": "+",
+                "text-font": [
+                    "Open Sans Semibold",
+                    "Arial Unicode MS Bold"
+                ],
+                "text-size": 14,
+                "text-allow-overlap": true,
+                "text-ignore-placement": true,
+                "text-anchor": "top"
+            },
+            "paint": {
+                "text-color": "#d00"
+            }
+        }
+    ]
+}
