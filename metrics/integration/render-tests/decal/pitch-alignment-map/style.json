@@ -1,0 +1,122 @@
+{
+  "version": 8,
+  "metadata": {
+    "test": {
+      "width": 512,
+      "height": 384,
+      "description": "Icons pitched with the map at 60 degrees. The left two columns set parchment:decal, so they shrink with distance exactly as the map does; the right two keep the perspective size boost."
+    }
+  },
+  "center": [
+    0,
+    0
+  ],
+  "zoom": 15,
+  "pitch": 60,
+  "bearing": 0,
+  "sprite": "local://sprites/sprite",
+  "sources": {
+    "points": {
+      "type": "geojson",
+      "data": {
+        "type": "FeatureCollection",
+        "features": [
+          {"type": "Feature", "properties": {"side": "west"}, "geometry": {"type": "Point", "coordinates": [-0.004, -0.006]}},
+          {"type": "Feature", "properties": {"side": "west"}, "geometry": {"type": "Point", "coordinates": [-0.002, -0.006]}},
+          {"type": "Feature", "properties": {"side": "west"}, "geometry": {"type": "Point", "coordinates": [-0.004, -0.002]}},
+          {"type": "Feature", "properties": {"side": "west"}, "geometry": {"type": "Point", "coordinates": [-0.002, -0.002]}},
+          {"type": "Feature", "properties": {"side": "west"}, "geometry": {"type": "Point", "coordinates": [-0.004, 0.002]}},
+          {"type": "Feature", "properties": {"side": "west"}, "geometry": {"type": "Point", "coordinates": [-0.002, 0.002]}},
+          {"type": "Feature", "properties": {"side": "west"}, "geometry": {"type": "Point", "coordinates": [-0.004, 0.006]}},
+          {"type": "Feature", "properties": {"side": "west"}, "geometry": {"type": "Point", "coordinates": [-0.002, 0.006]}},
+          {"type": "Feature", "properties": {"side": "west"}, "geometry": {"type": "Point", "coordinates": [-0.004, 0.01]}},
+          {"type": "Feature", "properties": {"side": "west"}, "geometry": {"type": "Point", "coordinates": [-0.002, 0.01]}},
+          {"type": "Feature", "properties": {"side": "west"}, "geometry": {"type": "Point", "coordinates": [-0.004, 0.014]}},
+          {"type": "Feature", "properties": {"side": "west"}, "geometry": {"type": "Point", "coordinates": [-0.002, 0.014]}},
+          {"type": "Feature", "properties": {"side": "west"}, "geometry": {"type": "Point", "coordinates": [-0.004, 0.018]}},
+          {"type": "Feature", "properties": {"side": "west"}, "geometry": {"type": "Point", "coordinates": [-0.002, 0.018]}},
+          {"type": "Feature", "properties": {"side": "west"}, "geometry": {"type": "Point", "coordinates": [-0.004, 0.022]}},
+          {"type": "Feature", "properties": {"side": "west"}, "geometry": {"type": "Point", "coordinates": [-0.002, 0.022]}},
+          {"type": "Feature", "properties": {"side": "west"}, "geometry": {"type": "Point", "coordinates": [-0.004, 0.026]}},
+          {"type": "Feature", "properties": {"side": "west"}, "geometry": {"type": "Point", "coordinates": [-0.002, 0.026]}},
+          {"type": "Feature", "properties": {"side": "west"}, "geometry": {"type": "Point", "coordinates": [-0.004, 0.03]}},
+          {"type": "Feature", "properties": {"side": "west"}, "geometry": {"type": "Point", "coordinates": [-0.002, 0.03]}},
+          {"type": "Feature", "properties": {"side": "east"}, "geometry": {"type": "Point", "coordinates": [0.002, -0.006]}},
+          {"type": "Feature", "properties": {"side": "east"}, "geometry": {"type": "Point", "coordinates": [0.004, -0.006]}},
+          {"type": "Feature", "properties": {"side": "east"}, "geometry": {"type": "Point", "coordinates": [0.002, -0.002]}},
+          {"type": "Feature", "properties": {"side": "east"}, "geometry": {"type": "Point", "coordinates": [0.004, -0.002]}},
+          {"type": "Feature", "properties": {"side": "east"}, "geometry": {"type": "Point", "coordinates": [0.002, 0.002]}},
+          {"type": "Feature", "properties": {"side": "east"}, "geometry": {"type": "Point", "coordinates": [0.004, 0.002]}},
+          {"type": "Feature", "properties": {"side": "east"}, "geometry": {"type": "Point", "coordinates": [0.002, 0.006]}},
+          {"type": "Feature", "properties": {"side": "east"}, "geometry": {"type": "Point", "coordinates": [0.004, 0.006]}},
+          {"type": "Feature", "properties": {"side": "east"}, "geometry": {"type": "Point", "coordinates": [0.002, 0.01]}},
+          {"type": "Feature", "properties": {"side": "east"}, "geometry": {"type": "Point", "coordinates": [0.004, 0.01]}},
+          {"type": "Feature", "properties": {"side": "east"}, "geometry": {"type": "Point", "coordinates": [0.002, 0.014]}},
+          {"type": "Feature", "properties": {"side": "east"}, "geometry": {"type": "Point", "coordinates": [0.004, 0.014]}},
+          {"type": "Feature", "properties": {"side": "east"}, "geometry": {"type": "Point", "coordinates": [0.002, 0.018]}},
+          {"type": "Feature", "properties": {"side": "east"}, "geometry": {"type": "Point", "coordinates": [0.004, 0.018]}},
+          {"type": "Feature", "properties": {"side": "east"}, "geometry": {"type": "Point", "coordinates": [0.002, 0.022]}},
+          {"type": "Feature", "properties": {"side": "east"}, "geometry": {"type": "Point", "coordinates": [0.004, 0.022]}},
+          {"type": "Feature", "properties": {"side": "east"}, "geometry": {"type": "Point", "coordinates": [0.002, 0.026]}},
+          {"type": "Feature", "properties": {"side": "east"}, "geometry": {"type": "Point", "coordinates": [0.004, 0.026]}},
+          {"type": "Feature", "properties": {"side": "east"}, "geometry": {"type": "Point", "coordinates": [0.002, 0.03]}},
+          {"type": "Feature", "properties": {"side": "east"}, "geometry": {"type": "Point", "coordinates": [0.004, 0.03]}}
+        ]
+      }
+    }
+  },
+  "layers": [
+    {
+      "id": "background",
+      "type": "background",
+      "paint": {
+        "background-color": "#f4f1ea"
+      }
+    },
+    {
+      "id": "decal",
+      "type": "symbol",
+      "source": "points",
+      "filter": [
+        "==",
+        [
+          "get",
+          "side"
+        ],
+        "west"
+      ],
+      "layout": {
+        "icon-image": "bicycle-12",
+        "icon-size": 2,
+        "icon-allow-overlap": true,
+        "icon-ignore-placement": true,
+        "icon-pitch-alignment": "map",
+        "icon-rotation-alignment": "map"
+      },
+      "metadata": {
+        "parchment:decal": true
+      }
+    },
+    {
+      "id": "normal",
+      "type": "symbol",
+      "source": "points",
+      "filter": [
+        "==",
+        [
+          "get",
+          "side"
+        ],
+        "east"
+      ],
+      "layout": {
+        "icon-image": "bicycle-12",
+        "icon-size": 2,
+        "icon-allow-overlap": true,
+        "icon-ignore-placement": true,
+        "icon-pitch-alignment": "map",
+        "icon-rotation-alignment": "map"
+      }
+    }
+  ]
+}

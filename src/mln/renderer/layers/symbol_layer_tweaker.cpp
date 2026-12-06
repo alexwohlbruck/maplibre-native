@@ -108,6 +108,8 @@ void SymbolLayerTweaker::execute(LayerGroupBase& layerGroup, const PaintParamete
 #endif
 
     const auto camDist = state.getCameraToCenterDistance();
+    // A decal is paint on the map: no perspective boost, so it shrinks with distance as the map does
+    const bool isDecal = symbolLayerProperties.baseImpl->metadata.decal;
     // The terrain's distance haze in this view, for symbols over ground it has taken.
     const RenderTerrain::Haze haze = parameters.terrain && parameters.terrain->isEnabled()
                                          ? parameters.terrain->getHaze(state)
@@ -220,7 +222,7 @@ void SymbolLayerTweaker::execute(LayerGroupBase& layerGroup, const PaintParamete
             .pitch_with_map = (symbolData.pitchAlignment == style::AlignmentType::Map),
             .is_size_zoom_constant = size.isZoomConstant,
             .is_size_feature_constant = size.isFeatureConstant,
-            .is_offset = symbolData.isOffset,
+            .is_offset = symbolData.isOffset || isDecal,
 
             .size_t = size.sizeT,
             .size = size.size,
