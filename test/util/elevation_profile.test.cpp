@@ -56,3 +56,68 @@ TEST(ElevationProfile, NearestOnRunInterpolatesAlongTheNearestRun) {
     EXPECT_FALSE(nearestOnRun(runs, {50, 40}, 16));
     EXPECT_FALSE(nearestOnRun({}, {0, 0}, 16));
 }
+
+namespace {
+const std::vector<Point<double>> straightLine{{0, 0}, {1000, 0}, {2000, 0}};
+
+ElevationRun run(std::vector<Point<double>> points, std::vector<double> heights, bool relative = false) {
+    return {.points = std::move(points), .heights = std::move(heights), .relative = relative};
+}
+
+std::vector<double> xs(const ElevatedLine& line) {
+    std::vector<double> out;
+    for (const auto& p : line.vertices) out.push_back(p.x);
+    return out;
+}
+} // namespace
+
+TEST(ElevateLine, AddsTheRunAsVerticesAndInterpolatesBetweenThem) {
+    const auto line = elevateLine(straightLine, {run({{200, 2}, {600, 0}, {1400, 0}, {1800, 1}}, {4, 30, 30, 4})});
+    EXPECT_EQ(xs(line), (std::vector<double>{0, 200, 600, 1000, 1400, 1800, 2000}));
+    EXPECT_EQ(line.heights, (std::vector<double>{0, 4, 30, 30, 30, 4, 0}));
+    EXPECT_EQ(line.ground, (std::vector<float>{1, 0, 0, 0, 0, 0, 1}));
+}
+
+TEST(ElevateLine, LeavesTheLineOnTheGroundOutsideItsRunsAndOffLinePointsOut) {
+    const auto line = elevateLine(straightLine, {run({{500, 0}, {1500, 500}}, {-8, -8})});
+    EXPECT_EQ(xs(line), (std::vector<double>{0, 500, 1000, 2000}));
+    EXPECT_EQ(line.heights, (std::vector<double>{0, -8, 0, 0}));
+}
+
+TEST(ElevateLine, APointOnAVertexTakesItOver) {
+    const auto line = elevateLine(straightLine, {run({{0, 0}, {1000, 0}, {2000, 0}}, {0, 6, 0})});
+    EXPECT_EQ(line.vertices.size(), 3u);
+    EXPECT_EQ(line.heights, (std::vector<double>{0, 6, 0}));
+}
+
+TEST(ElevateLine, APointASliverFromAVertexTakesItOver) {
+    const auto line = elevateLine(straightLine, {run({{3, 0}, {997, 0}}, {-9, -9}, true)});
+    EXPECT_EQ(xs(line), (std::vector<double>{0, 1000, 2000}));
+    EXPECT_EQ(line.heights, (std::vector<double>{-9, -9, 0}));
+}
+
+TEST(ElevateLine, APieceCutFromTheMiddleOfARunFollowsItsPath) {
+    const auto line = elevateLine(straightLine, {run({{-500, 3}, {2500, 3}}, {-9, -21}, true)}, 8);
+    EXPECT_EQ(line.vertices.size(), 3u);
+    EXPECT_EQ(line.heights, (std::vector<double>{-11, -15, -19}));
+    EXPECT_EQ(line.ground, (std::vector<float>{1, 1, 1}));
+}
+
+TEST(ElevateLine, DoesNotInterpolateAcrossTwoRuns) {
+    const auto line = elevateLine(straightLine,
+                                  {run({{100, 0}, {400, 0}}, {4, 4}), run({{1600, 0}, {1900, 0}}, {-6, -6}, true)});
+    EXPECT_EQ(line.heights, (std::vector<double>{0, 4, 4, 0, -6, -6, 0}));
+    EXPECT_EQ(line.ground, (std::vector<float>{1, 0, 0, 1, 1, 1, 1}));
+}
+
+TEST(SubdivideLine, CutsTheLineAtEachCellBoundary) {
+    // 64 cells per side are 128 tile units each
+    const auto line = subdivideLine({{100, 10}, {400, 10}}, 64);
+    std::vector<double> x;
+    for (const auto& p : line) x.push_back(p.x);
+    EXPECT_EQ(x, (std::vector<double>{100, 128, 256, 384, 400}));
+
+    const auto diagonal = subdivideLine({{0, 0}, {300, 150}}, 64);
+    EXPECT_EQ(diagonal, (std::vector<Point<double>>{{0, 0}, {128, 64}, {256, 128}, {300, 150}}));
+    EXPECT_EQ(subdivideLine({{0, 0}, {300, 150}}, 1), (std::vector<Point<double>>{{0, 0}, {300, 150}}));
+}
