@@ -13,6 +13,8 @@
 #include <mln/util/logging.hpp>
 #include <mln/util/mat4.hpp>
 
+#include <cmath>
+
 #if MLN_RENDER_BACKEND_OPENGL
 #include <mln/gl/context.hpp>
 #include <mln/shaders/gl/legacy/clipping_mask_program.hpp>
@@ -36,8 +38,27 @@
 
 namespace mln {
 
+namespace {
+
+TransformState withBackendClipPlanes(const TransformState& state) {
+#if MLN_RENDER_BACKEND_OPENGL
+    return state;
+#else
+    // Layers project to GL's clip z in [-1, 1] and these backends clip at 0, not -1: move the near
+    // plane so that 0 lands on the near distance asked for.
+    const auto& nearFarZ = state.getNearFarZ();
+    if (!nearFarZ) return state;
+    TransformState clipped = state;
+    clipped.setNearFarZ(NearFarZ{.nearZ = nearFarZ->nearZ * nearFarZ->farZ / (2 * nearFarZ->farZ - nearFarZ->nearZ),
+                                 .farZ = nearFarZ->farZ});
+    return clipped;
+#endif
+}
+
+} // namespace
+
 TransformParameters::TransformParameters(const TransformState& state_)
-    : state(state_) {
+    : state(withBackendClipPlanes(state_)) {
     // Update the default matrices to the current viewport dimensions.
     state.getProjMatrix(projMatrix);
 
@@ -49,7 +70,7 @@ TransformParameters::TransformParameters(const TransformState& state_)
     // to a tenth of the far value, so as not to waste depth buffer precision on
     // very close empty space, for layer types (fill-extrusion) that use the
     // depth buffer to emulate real-world space.
-    state.getProjMatrix(nearClippedProjMatrix, static_cast<uint16_t>(0.1 * state.getCameraToCenterDistance()));
+    state.getProjMatrix(nearClippedProjMatrix, std::floor(0.1 * state.getCameraToCenterDistance()));
 }
 
 PaintParameters::PaintParameters(gfx::Context& context_,
