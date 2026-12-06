@@ -183,8 +183,8 @@ done (iOS/Android). Done features have a section under [Ported features](#ported
 | Terrain and draping | [Building ground elevation from a CPU-computed buffer, at a tile-agreed anchor](https://github.com/alexwohlbruck/maplibre-gl-js/blob/v6.20.0-transit.1-terrain.7/FORK.md#building-ground-elevation-from-a-cpu-computed-buffer-at-a-tile-agreed-anchor) | not started |
 | Terrain and draping | [`fill-extrusion-ground`: standing at the anchor instead of the footprint](https://github.com/alexwohlbruck/maplibre-gl-js/blob/v6.20.0-transit.1-terrain.7/FORK.md#fill-extrusion-ground-standing-at-the-anchor-instead-of-the-footprint) | parsed, not rendered |
 | Terrain and draping | [Anchors kept on the GPU for custom layers](https://github.com/alexwohlbruck/maplibre-gl-js/blob/v6.20.0-transit.1-terrain.7/FORK.md#anchors-kept-on-the-gpu-for-custom-layers) | not started |
-| Terrain and draping | [Whole depth range under terrain](https://github.com/alexwohlbruck/maplibre-gl-js/blob/v6.20.0-transit.1-terrain.7/FORK.md#whole-depth-range-under-terrain) | not started |
-| Terrain and draping | [3D depth range for custom layers](https://github.com/alexwohlbruck/maplibre-gl-js/blob/v6.20.0-transit.1-terrain.7/FORK.md#3d-depth-range-for-custom-layers) | not started |
+| Terrain and draping | [Whole depth range under terrain](https://github.com/alexwohlbruck/maplibre-gl-js/blob/v6.20.0-transit.1-terrain.7/FORK.md#whole-depth-range-under-terrain) | done (iOS/Android; see [Renderer prerequisites for decks and tunnels](#renderer-prerequisites-for-decks-and-tunnels)) |
+| Terrain and draping | [3D depth range for custom layers](https://github.com/alexwohlbruck/maplibre-gl-js/blob/v6.20.0-transit.1-terrain.7/FORK.md#3d-depth-range-for-custom-layers) | done in core (`CustomLayerRenderParameters::depthRangeFor3D`); not yet on the iOS/Android custom-layer APIs |
 | Terrain and draping | [Clip distances (`setNearFarZ`)](https://github.com/alexwohlbruck/maplibre-gl-js/blob/v6.20.0-transit.1-terrain.7/FORK.md#clip-distances-setnearfarz) | done (iOS/Android; see [Plan view](#plan-view-field-of-view-and-clip-distances)) |
 | Terrain and draping | Field of view (GL JS `setVerticalFieldOfView`) | done (upstream's; iOS/Android; see [Plan view](#plan-view-field-of-view-and-clip-distances)) |
 | Performance | [Clipping-mask reuse across sources, redrawing only missing masks](https://github.com/alexwohlbruck/maplibre-gl-js/blob/v6.20.0-transit.1-terrain.7/FORK.md#clipping-mask-reuse-across-sources-redrawing-only-missing-masks) | not started |
@@ -703,6 +703,80 @@ fixtures; all pass on the macOS Metal runner:
 - `fill-extrusion-negative-height/{feature, pattern}` (from data and from feature state; 0.1% and 0.5% allowed for a
   roof edge and pattern texels, each explained in the test);
 - `isolated-collision-layers/{basic, default}`.
+
+### Renderer prerequisites for decks and tunnels
+
+Step P0 of the 3D bridge decks and tunnel cuts (Parchment `docs/native/features/04b-decks-tunnels.md`). It adds the
+renderer pieces that the `parchment-decks` and `parchment-tunnels` layers need. Nothing visible changes. It covers
+two web fork items: "Whole depth range under terrain" and "3D depth range for custom layers".
+
+**Depth range under terrain.** `PaintParameters::depthRangeSizeFor(layerGroupCount, terrain)` replaces the six copies
+of `1 - (count + 2) * numSublayers * depthEpsilon`. With terrain on it returns 1. The main 3D, opaque, translucent and
+legacy-layer passes in `RendererImpl::render` pass `parameters.terrain != nullptr`. Drape and offscreen render targets
+pass `false`. Under terrain, the terrain mesh, extrusions, elevated lines, plugin 3D layers and custom layers therefore
+draw into [0, 1], whatever the layer count. That matches GL JS's `setDepthRangeFor3D(null)`. The 2D sublayer slices
+that `depthModeForSublayer` gives start at `depthRangeSize`. Under terrain they are clamped to 1, the far plane, so a
+2D drawable that is not draped stays behind every 3D surface, as before. Symbols and circles already turn their depth
+test off under terrain. Custom layers get the range as `CustomLayerRenderParameters::depthRangeFor3D`
+(`std::array<float, 2>`, a copy of `depthModeFor3D().range`). The Metal host tweaker already set it on the encoder
+under terrain.
+
+**Per-drawable overrides** (`include/mln/gfx/drawable.hpp`, applied by the GL and Metal backends):
+- `setStencilModeOverride(std::optional<gfx::StencilMode>)` replaces the tile clipping mask for 2D drawables and the
+  group's `stencilModeFor3D` for 3D ones: test, reference, write mask and operations.
+- `setDepthModeOverride(std::optional<gfx::DepthMode>)` replaces the depth test function and write mask, even with
+  `enableDepth` off. Its `range` is a fraction of the drawable's own range, which is the 3D range for 3D drawables and
+  the sublayer slice for 2D ones. For example, `{.func = Always, .mask = ReadWrite, .range = {1, 1}}` writes the far
+  end of the 3D range, the tunnel layer's `gl.depthRange(far, far)`. `resolveDepthMode(PaintParameters&)` gives the
+  mode that is drawn: the drawable's own mode (including `depthMaskFor3D`), or the override.
+- Colour off: `setEnableColor(false)` now turns off colour writes on both backends, whatever the drawable's
+  `ColorMode` (`resolveColorMode()`). Before this change, GL and Metal followed the `ColorMode` alone. Every existing
+  colour-off drawable (the fill-extrusion depth pass and plugin depth-only passes) already had a disabled `ColorMode`.
+- GL (`DrawableGL::draw`) sets the resolved depth mode, the stencil override when one is set, and the resolved colour
+  mode. Metal (`mtl::Drawable::draw`) builds a depth-stencil state of its own when either override is set. It keys the
+  state on a hash of the depth function and mask and every stencil field, sets the reference, and sets the depth range
+  in the viewport. The pipeline state is rebuilt when `enableColor` changes. Because an override can leave its own
+  stencil reference on the encoder, Metal's `LayerGroup` and `TileLayerGroup` now set the 3D stencil reference before
+  each 3D drawable that uses it, through the render pass's cache rather than the raw encoder.
+
+**Stencil clear around a group.** `LayerGroupBase::setClearsStencil(true)` makes a group clear the stencil before and
+after it draws, in any pass where an enabled drawable of the group draws. This is done with
+`PaintParameters::clearStencil()` (in `mtl::{LayerGroup, TileLayerGroup}` and `gl::{LayerGroupGL, TileLayerGroupGL}`;
+Vulkan and WebGPU ignore it). The clear before runs ahead of the group's tile clipping masks. `clearStencil()` resets
+`nextStencilID` and forgets the cached masks, so the next group that clips draws them again. Two fixes make the clear
+cover everything:
+- Metal draws the clear quad over the whole target. Before, it covered only the z0 world tile, which missed the sky
+  past the horizon and the world copies.
+- GL sets the stencil write mask to `0xFF` before `glClear`. Before, a test-only mode left the mask at 0, and the clear
+  wrote nothing.
+
+**Clip-z bias.** Shaders use this in place of polygon offset, for example the deck's paint and route overlay
+(`polygonOffset(-2, -2)` on the web). It moves a clip-space position toward the camera by `bias` of the depth range,
+which acts like polygon offset's constant term: `vec4 clip_z_bias(vec4 position, float bias)` in
+`shaders/_prelude.vertex.glsl` (`z - 2 * bias * w`, since GL's clip z spans twice the range) and
+`float4 clip_z_bias(float4, float)` in `mtl/common.hpp` (`z - bias * w`). No uniform block changes.
+
+**Porting notes.** A stencil sequence such as the tunnel's (mark the lid and the mouth with colour off, reset the depth
+there at the far plane, then draw the bore where the stencil equals the mouth) is one group with
+`setClearsStencil(true)`. In that group, each drawable carries its stencil and depth overrides, and draw priority sets
+the order.
+
+**Tests.** The unit tests in `test/renderer/drawable_overrides.test.cpp` are built for GL and Metal, and were run on the macOS Metal runner; GL was only compiled, and needs an Android run:
+- `PaintParameters.DepthRangeIsWholeUnderTerrain` and `.DepthRangeNarrowsWithLayerCountWithoutTerrain` (the web's
+  `painter.test.ts` cases).
+- `CustomLayerRenderParameters.DepthRangeFor3D` (the web's `draw_custom.test.ts`).
+- `DrawableOverrides.DepthOverrideRangeIsAFractionOfTheDrawablesOwn` and `.ColorOffWritesNoColor`.
+- Two pixel tests through real layer groups:
+  - `.StencilMarkedQuadMasksTheNextOne`: a quad marks the stencil with colour off, and the next quad is drawn only
+    inside the mark. A mark made before the group is cleared, and the group's own mark doesn't outlive it.
+  - `.DepthOverrideTestsAndWritesInPlaceOfTheOwnMode`: a depth test of ALWAYS with write off, then a far-plane reset
+    with colour off, then the drawable's own test.
+
+The render test `terrain/depth-range-layer-count` is `line-elevation/draw-order` (a tunnel, a viaduct and two
+extrusions over terrain) plus 20 transparent copies of the line layer. Its `expected.png` was rendered by the web fork
+(`v6.20.0-transit.1-terrain.7`) in headless Chromium with `scripts/parchment/render-web-reference.mjs`, and it is
+identical to draw-order's image. That script renders any render test with the web fork. It serves `local://` from the
+flat fixtures in `metrics/integration`, and it reproduces draw-order's committed image exactly.
 
 ## GLSL uniform block check
 
