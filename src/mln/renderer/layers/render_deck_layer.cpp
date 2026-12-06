@@ -1,0 +1,468 @@
+#include <mln/renderer/layers/render_deck_layer.hpp>
+
+#include <mln/decks/deck_cover.hpp>
+#include <mln/decks/deck_tile_cover.hpp>
+#include <mln/decks/mesh_segments.hpp>
+#include <mln/decks/tile_zoom.hpp>
+#include <mln/gfx/context.hpp>
+#include <mln/gfx/cull_face_mode.hpp>
+#include <mln/gfx/drawable_builder.hpp>
+#include <mln/gfx/index_vector.hpp>
+#include <mln/gfx/shader_registry.hpp>
+#include <mln/gfx/vertex_vector.hpp>
+#include <mln/map/transform_state.hpp>
+#include <mln/renderer/buckets/deck_bucket.hpp>
+#include <mln/renderer/buckets/fill_extrusion_bucket.hpp>
+#include <mln/renderer/layer_group.hpp>
+#include <mln/renderer/paint_parameters.hpp>
+#include <mln/renderer/render_source.hpp>
+#include <mln/renderer/render_terrain.hpp>
+#include <mln/renderer/render_tile.hpp>
+#include <mln/shaders/deck_layer_ubo.hpp>
+#include <mln/shaders/shader_program_base.hpp>
+#include <mln/util/convert.hpp>
+#include <mln/util/mat4.hpp>
+#include <mln/util/projection.hpp>
+
+#include <algorithm>
+#include <cmath>
+#include <numbers>
+#include <unistd.h>
+
+namespace mln {
+
+using namespace decks;
+
+namespace {
+
+constexpr float minLinePx = 1;
+constexpr double railsFrom = 17.5;
+constexpr std::array<double, 2> hdFade = {16, 16.6};
+/// Metres a deck may stand over the ground.
+constexpr double deckReach = 150;
+/// Metres from the centre the view's decks are looked for.
+constexpr double viewReach = 2500;
+/// Bytes of meshes one frame may upload, and of the view's own pieces once the decks cover.
+constexpr std::size_t uploadBytes = 4u << 20;
+constexpr std::size_t tileUploadBytes = 12u << 20;
+/// The depth-range fraction paint and routes are drawn toward the eye, in place of `polygonOffset(-2, -2)`.
+constexpr float decalBias = 1.0f / (1 << 17);
+constexpr double earthCircumference = 40075016.686;
+
+double metresPerUnit(double y) {
+    return earthCircumference * std::cos(std::atan(std::sinh(std::numbers::pi * (1 - 2 * y))));
+}
+
+decks::Point mercator(const LatLng& latLng) {
+    const double s = std::sin(latLng.latitude() * std::numbers::pi / 180);
+    return {(latLng.longitude() + 180) / 360, 0.5 - std::log((1 + s) / (1 - s)) / (4 * std::numbers::pi)};
+}
+
+/// The GPU memory meshes may take: the web's 96 MB on a device with 8 GB or more, down to a third of it.
+std::size_t memoryBudget() {
+    constexpr double full = 96.0 * (1 << 20);
+    const long pages = sysconf(_SC_PHYS_PAGES);
+    const long pageSize = sysconf(_SC_PAGE_SIZE);
+    if (pages <= 0 || pageSize <= 0) return static_cast<std::size_t>(full);
+    const double share = static_cast<double>(pages) * static_cast<double>(pageSize) / (8.0 * (1ull << 30));
+    return static_cast<std::size_t>(full * std::clamp(share, 1.0 / 3, 1.0));
+}
+
+/// The camera's position in the space a matrix projects from: the point its x, y and w rows send to zero.
+std::optional<std::array<double, 3>> eyeOf(const mat4& m) {
+    const auto row = [&](int i) {
+        return std::array<double, 4>{m[i], m[4 + i], m[8 + i], m[12 + i]};
+    };
+    const auto a = row(0), b = row(1), c = row(3);
+    const auto det3 =
+        [](const std::array<double, 3>& x, const std::array<double, 3>& y, const std::array<double, 3>& z) {
+            return x[0] * (y[1] * z[2] - y[2] * z[1]) - x[1] * (y[0] * z[2] - y[2] * z[0]) +
+                   x[2] * (y[0] * z[1] - y[1] * z[0]);
+        };
+    const auto minor = [&](int skip) {
+        const auto pick = [&](const std::array<double, 4>& v) {
+            std::array<double, 3> out{};
+            for (int k = 0, j = 0; k < 4; k++) {
+                if (k != skip) out[j++] = v[k];
+            }
+            return out;
+        };
+        return det3(pick(a), pick(b), pick(c));
+    };
+    const std::array<double, 4> h = {minor(0), -minor(1), minor(2), -minor(3)};
+    if (!h[3]) return std::nullopt;
+    return std::array<double, 3>{h[0] / h[3], h[1] / h[3], h[2] / h[3]};
+}
+
+std::string tileKey(const CanonicalTileID& id) {
+    return std::to_string(id.z) + "/" + std::to_string(id.x) + "/" + std::to_string(id.y);
+}
+
+} // namespace
+
+RenderDeckLayer::RenderDeckLayer(Immutable<style::DeckLayer::Impl> impl_)
+    : RenderLayer(makeMutable<style::DeckLayerProperties>(std::move(impl_))) {}
+
+RenderDeckLayer::~RenderDeckLayer() = default;
+
+const style::DeckLayer::Impl& RenderDeckLayer::impl() const {
+    return static_cast<const style::DeckLayer::Impl&>(*baseImpl);
+}
+
+std::optional<RenderDeckLayer::Change> RenderDeckLayer::takeChange() {
+    return std::exchange(change, std::nullopt);
+}
+
+void RenderDeckLayer::evaluate(const PropertyEvaluationParameters&) {
+    passes = RenderPass::Translucent;
+    auto properties = makeMutable<style::DeckLayerProperties>(staticImmutableCast<style::DeckLayer::Impl>(baseImpl));
+    properties->renderPasses = mln::underlying_type(passes);
+    evaluatedProperties = std::move(properties);
+}
+
+void RenderDeckLayer::prepare(const LayerPrepareParameters& parameters) {
+    RenderLayer::prepare(parameters);
+    sourceLoaded = parameters.source->isLoaded();
+    still = parameters.mode != MapMode::Continuous;
+}
+
+std::size_t RenderDeckLayer::removeAllDrawables() {
+    parts.clear();
+    residentBytes = 0;
+    return RenderLayer::removeAllDrawables();
+}
+
+void RenderDeckLayer::evict(const std::string& id) {
+    const auto it = parts.find(id);
+    if (it == parts.end()) return;
+    const auto& ids = it->second.drawables;
+    if (layerGroup) {
+        stats.drawablesRemoved += static_cast<LayerGroup&>(*layerGroup).removeDrawablesIf([&](gfx::Drawable& drawable) {
+            return std::ranges::find(ids, drawable.getID()) != ids.end();
+        });
+    }
+    residentBytes -= it->second.bytes;
+    parts.erase(it);
+}
+
+bool RenderDeckLayer::uploadPart(gfx::Context& context, Part& part) {
+    auto segmented = segmentMesh(*part.mesh);
+    if (segmented.indices.empty()) return true;
+    auto vertices = std::make_shared<gfx::VertexVector<DeckVertex>>();
+    vertices->reserve(segmented.vertices.size());
+    for (const auto& vertex : segmented.vertices) vertices->emplace_back(vertex);
+    const auto vertexCount = vertices->elements();
+    auto indices = std::make_shared<gfx::IndexVectorBase>(std::move(segmented.indices));
+
+    auto attributes = context.createVertexAttributeArray();
+    const auto share = [&](std::size_t attribute, std::size_t offset, gfx::AttributeDataType type) {
+        if (const auto& attr = attributes->set(attribute)) {
+            attr->setSharedRawData(vertices, static_cast<uint32_t>(offset), 0, sizeof(DeckVertex), type);
+        }
+    };
+    share(shaders::idDeckPositionVertexAttribute, offsetof(DeckVertex, position), gfx::AttributeDataType::Float3);
+    share(shaders::idDeckNormalVertexAttribute, offsetof(DeckVertex, normal), gfx::AttributeDataType::Byte4);
+    share(shaders::idDeckSlotsVertexAttribute, offsetof(DeckVertex, slots), gfx::AttributeDataType::UByte4);
+    share(shaders::idDeckBiasVertexAttribute, offsetof(DeckVertex, bias), gfx::AttributeDataType::Float);
+    share(shaders::idDeckSpreadVertexAttribute, offsetof(DeckVertex, spread), gfx::AttributeDataType::Float3);
+    share(shaders::idDeckLiftVertexAttribute, offsetof(DeckVertex, lift), gfx::AttributeDataType::Float);
+
+    auto& group = static_cast<LayerGroup&>(*layerGroup);
+    auto builder = context.createDrawableBuilder(getID());
+    if (!builder) return false;
+    builder->setShader(shader);
+    builder->setIs3D(true);
+    builder->setRenderPass(RenderPass::Translucent);
+    builder->setEnableColor(true);
+    builder->setColorMode(gfx::ColorMode::alphaBlended());
+    builder->setCullFaceMode(gfx::CullFaceMode::disabled());
+    builder->setEnableStencil(false);
+    builder->setEnableDepth(true);
+    builder->setDepthType(gfx::DepthMaskType::ReadWrite);
+    builder->setVertexAttributes(attributes);
+
+    // A coarser tile's piece draws first, so a finer one's paint over the same deck lands on top; within a part, its
+    // biased colour pass, then its true depth, each the deck before its paint, rails and routes.
+    for (std::size_t pass = 0; pass < 2; pass++) {
+        for (std::size_t range = 0; range < meshRangeCount; range++) {
+            const auto& runs = segmented.ranges[range];
+            if (runs.empty()) continue;
+            SegmentVector segments;
+            for (const auto& run : runs) {
+                segments.emplace_back(run.vertexOffset, run.indexOffset, run.vertexLength, run.indexLength);
+            }
+            builder->setDrawPriority(static_cast<gfx::DrawPriority>((uint64_t(part.zoom) << 48) | (part.sequence << 3) |
+                                                                    (pass << 2) | range));
+            builder->setRawVertices({}, vertexCount, gfx::AttributeDataType::Float3);
+            builder->setSegments(gfx::Triangles(), indices, segments.data(), segments.size());
+            builder->flush(context);
+            for (auto& drawable : builder->clearDrawables()) {
+                drawable->setType(pass * meshRangeCount + range);
+                part.drawables.push_back(drawable->getID());
+                group.addDrawable(std::move(drawable));
+                ++stats.drawablesAdded;
+            }
+        }
+    }
+    return true;
+}
+
+void RenderDeckLayer::update(gfx::ShaderRegistry& shaders,
+                             gfx::Context& context,
+                             const TransformState& state,
+                             const std::shared_ptr<UpdateParameters>&,
+                             const PaintParameters& paint,
+                             const RenderTree&,
+                             UniqueChangeRequestVec& changes) {
+    if (!shader) shader = context.getGenericShader(shaders, "DeckShader");
+    if (!shader) return;
+    if (!layerGroup) {
+        auto group = context.createLayerGroup(layerIndex, /*initialCapacity=*/64, getID(), /*renderToTerrain=*/false);
+        if (!group) return;
+        setLayerGroup(std::move(group), changes);
+    }
+    auto& group = static_cast<LayerGroup&>(*layerGroup);
+    const auto& options = impl();
+
+    // The deck-zoom tiles in the cover, and what each carries.
+    std::set<CanonicalTileID> present;
+    if (renderTiles) {
+        for (const RenderTile& tile : *renderTiles) {
+            const auto& canonical = tile.getOverscaledTileID().canonical;
+            if (canonical.z < deckTileMinZoom) continue;
+            const auto key = deckTileOf(canonical);
+            TileEntry entry;
+            if (const auto* data = tile.getLayerRenderData(*baseImpl); data && data->bucket) {
+                const auto& bucket = static_cast<const DeckBucket&>(*data->bucket);
+                entry = {.pieces = bucket.pieces, .missing = bucket.missing};
+            }
+            if (present.insert(key).second || entry.pieces) tiles[key] = std::move(entry);
+        }
+    }
+
+    // A tile draws until all its area is drawn by its children; a tile dropped from the cover draws on until what
+    // replaced it covers its area.
+    const HeldTile held = [&](const CanonicalTileID& id) {
+        return present.contains(id);
+    };
+    std::set<CanonicalTileID> drawn;
+    for (const auto& id : present) {
+        if (!childrenDrawn(id, held)) drawn.insert(id);
+    }
+    const HeldTile heldNow = [&](const CanonicalTileID& id) {
+        return drawn.contains(id);
+    };
+    for (const auto& id : drawnTiles) {
+        if (!drawn.contains(id) && tiles.contains(id) && !coveredBy(id, heldNow)) drawn.insert(id);
+    }
+    drawnTiles = drawn;
+    std::erase_if(tiles,
+                  [&](const auto& entry) { return !present.contains(entry.first) && !drawn.contains(entry.first); });
+
+    // The view, padded by a quarter, and the view itself, both within reach of the centre.
+    const Size size = state.getSize();
+    const double pitch = state.getPitch();
+    const double horizon = std::tan(std::numbers::pi / 2 - pitch) * state.getCameraToCenterDistance() * 0.85;
+    const double top = std::clamp(size.height / 2.0 - horizon, 0.0, static_cast<double>(size.height));
+    Bounds corners{.minX = 1, .minY = 1, .maxX = 0, .maxY = 0};
+    for (const auto& [x, y] : std::array<std::array<double, 2>, 4>{{{0, top},
+                                                                    {double(size.width), top},
+                                                                    {double(size.width), double(size.height)},
+                                                                    {0, double(size.height)}}}) {
+        const auto p = mercator(state.screenCoordinateToLatLng({x, y}));
+        corners = {.minX = std::min(corners.minX, p[0]),
+                   .minY = std::min(corners.minY, p[1]),
+                   .maxX = std::max(corners.maxX, p[0]),
+                   .maxY = std::max(corners.maxY, p[1])};
+    }
+    const auto center = mercator(state.getLatLng());
+    const double reach = viewReach / metresPerUnit(center[1]);
+    const double pad = std::max(corners.maxX - corners.minX, corners.maxY - corners.minY) * 0.25;
+    const auto clamp = [&](double by) {
+        return Bounds{.minX = std::max(corners.minX - by, center[0] - reach),
+                      .minY = std::max(corners.minY - by, center[1] - reach),
+                      .maxX = std::min(corners.maxX + by, center[0] + reach),
+                      .maxY = std::min(corners.maxY + by, center[1] + reach)};
+    };
+    const Bounds view = clamp(pad), core = clamp(0);
+    const double lean = deckReach * std::tan(std::min(pitch, 85 * std::numbers::pi / 180)) /
+                        metresPerUnit(corners.maxY);
+    const Bounds sight{.minX = corners.minX - lean,
+                       .minY = corners.minY - lean,
+                       .maxX = corners.maxX + lean,
+                       .maxY = corners.maxY + lean};
+
+    // The pieces the drawn tiles hold in view.
+    struct Wanted {
+        std::string id;
+        uint8_t zoom;
+        std::shared_ptr<const TilePieces> owner;
+        const DeckMesh* mesh;
+        bool inView;
+    };
+    std::vector<Wanted> wanted;
+    bool missing = false;
+    bool failed = false;
+    for (const auto& id : drawn) {
+        const auto bounds = tileBounds(id);
+        if (!meets(bounds, view)) continue;
+        const auto& entry = tiles.at(id);
+        const bool inView = meets(bounds, core);
+        missing = missing || !entry.missing.empty();
+        if (!entry.pieces) continue;
+        if (entry.pieces->error || !entry.pieces->tile.failed.empty()) {
+            failed = failed || inView;
+            continue;
+        }
+        const auto& pieces = entry.pieces->tile.pieces;
+        for (std::size_t i = 0; i < pieces.size(); i++) {
+            wanted.push_back({.id = tileKey(id) + "|" + std::to_string(i) + "|" + pieces[i].file,
+                              .zoom = id.z,
+                              .owner = entry.pieces,
+                              .mesh = &pieces[i].mesh,
+                              .inView = inView});
+        }
+    }
+    std::ranges::stable_sort(wanted, [](const Wanted& a, const Wanted& b) { return a.inView > b.inView; });
+
+    // Uploads, the view's own pieces first, a few megabytes a frame: the view's go up together until the decks cover.
+    pending = false;
+    std::size_t spent = 0;
+    std::set<std::string> wantedIDs;
+    for (const auto& want : wanted) {
+        wantedIDs.insert(want.id);
+        if (const auto it = parts.find(want.id); it != parts.end()) {
+            if (it->second.mesh == want.mesh) continue;
+            evict(want.id);
+        }
+        const auto bytes = gpuBytes(*want.mesh);
+        if (!still && spent > uploadBytes && (!want.inView || (covered && spent > tileUploadBytes))) {
+            pending = true;
+            continue;
+        }
+        Part part{.zoom = want.zoom,
+                  .sequence = ++sequence,
+                  .owner = want.owner,
+                  .mesh = want.mesh,
+                  .extent = extentOf(*want.mesh),
+                  .bytes = bytes,
+                  .drawables = {}};
+        if (!uploadPart(context, part)) continue;
+        spent += bytes;
+        residentBytes += bytes;
+        parts.emplace(want.id, std::move(part));
+    }
+    static const std::size_t budget = memoryBudget();
+    for (auto it = parts.begin(); it != parts.end() && residentBytes > budget;) {
+        const auto id = it++->first;
+        if (!wantedIDs.contains(id)) evict(id);
+    }
+
+    // Whether the decks stand in for the flat bridges.
+    std::size_t inView = 0, resident = 0;
+    for (const auto& want : wanted) {
+        if (!want.inView) continue;
+        inView++;
+        if (parts.contains(want.id)) resident++;
+    }
+    covered = deckCover(
+        covered,
+        {.missing = missing, .failed = failed, .wanted = inView, .resident = resident, .settled = sourceLoaded});
+    const float exaggeration = paint.terrain ? paint.terrain->getExaggeration() : 1.0f;
+    std::string shown;
+    if (covered) {
+        std::vector<std::string> ids;
+        for (const auto& want : wanted) {
+            if (parts.contains(want.id)) ids.push_back(want.id);
+        }
+        std::ranges::sort(ids);
+        shown = "covered|" + std::to_string(exaggeration);
+        for (const auto& id : ids) shown += "|" + id;
+    }
+    if (shown != displayed) {
+        displayed = std::move(shown);
+        change = Change{.version = ++version, .covered = covered};
+    }
+
+    // This frame's uniforms.
+    const bool drawing = covered || (!missing && !failed);
+    const double zoom = state.getZoom();
+    const float hd = options.hdRoads
+                         ? static_cast<float>(std::clamp((zoom - hdFade[0]) / (hdFade[1] - hdFade[0]), 0.0, 1.0))
+                         : 0.0f;
+    const bool rails = zoom >= railsFrom;
+    const bool ghost = options.opacity < 1;
+    auto light = FillExtrusionBucket::lightPosition(paint.evaluatedLight, state);
+    const float length = std::hypot(light[0], light[1], light[2]);
+    for (auto& v : light) v /= length > 0 ? length : 1;
+    const double worldSize = Projection::worldSize(state.getScale());
+    const auto frame = tileZoomFrame(zoom, state.getFieldOfView(), pitch, state.getCameraToCenterDistance(), worldSize);
+    shaders::DeckPropsUBO props{};
+    for (std::size_t i = 0; i < deckMaterials.size(); i++) {
+        const auto& c = options.palette.colors[i];
+        props.palette[i] = {c[0], c[1], c[2], 1};
+    }
+    props.light = {light[0], light[1], light[2], FillExtrusionBucket::lightIntensity(paint.evaluatedLight)};
+    props.tiles = {static_cast<float>(frame[0]),
+                   static_cast<float>(frame[1]),
+                   static_cast<float>(frame[2]),
+                   static_cast<float>(frame[3])};
+    props.view = {static_cast<float>(size.width * paint.pixelRatio),
+                  static_cast<float>(size.height * paint.pixelRatio),
+                  hd,
+                  static_cast<float>(hdFade[0])};
+    // Relief shading waits for B6, so its strength stays 0.
+    props.params = {minLinePx * paint.pixelRatio, exaggeration, 0.0f, std::clamp(options.opacity, 0.0f, 1.0f)};
+    group.mutableUniformBuffers().createOrUpdate(shaders::idDeckPropsUBO, &props, context);
+
+    std::map<util::SimpleIdentity, const Part*> owners;
+    for (const auto& [id, part] : parts) {
+        for (const auto& drawable : part.drawables) owners.emplace(drawable, &part);
+    }
+    const auto& projection = paint.transformParams.projMatrix;
+    group.visitDrawables([&](gfx::Drawable& drawable) {
+        const auto owner = owners.find(drawable.getID());
+        const Part* part = owner == owners.end() ? nullptr : owner->second;
+        const auto pass = drawable.getType() / meshRangeCount;
+        const auto range = static_cast<MeshRange>(drawable.getType() % meshRangeCount);
+        const bool enabled = part && options.drawn && drawing && meets(part->extent, sight) &&
+                             std::ranges::any_of(wanted, [&](const Wanted& w) { return w.mesh == part->mesh; }) &&
+                             !(ghost && pass == 0) && (range != MeshRange::Paint || hd > 0) &&
+                             (range != MeshRange::Rails || rails);
+        drawable.setEnabled(enabled);
+        if (!enabled) return;
+
+        // The colour pass draws the touchdowns toward the eye, over terrain a little too high, and writes no depth;
+        // the second pass writes the true depth anything drawn later meets. Paint is a decal over the deck.
+        const bool writeDepth = pass == 1 && !ghost && range != MeshRange::Paint;
+        drawable.setDepthModeOverride(
+            gfx::DepthMode{.func = gfx::DepthFunctionType::LessEqual,
+                           .mask = writeDepth ? gfx::DepthMaskType::ReadWrite : gfx::DepthMaskType::ReadOnly,
+                           .range = {0, 1}});
+
+        const auto& origin = part->mesh->origin;
+        const double perUnit = metresPerUnit(origin[1]);
+        mat4 world;
+        matrix::scale(world, projection, worldSize, worldSize, perUnit);
+        const auto eye = eyeOf(world);
+        mat4 matrix;
+        matrix::translate(matrix, world, origin[0], origin[1], 0);
+#if !MLN_RENDER_BACKEND_OPENGL
+        matrix::remapClipZToUnitRange(matrix);
+#endif
+        const float perMetre = eye && pass == 0
+                                   ? static_cast<float>((part->mesh->lifted ? 1.0 : exaggeration) / perUnit)
+                                   : 0.0f;
+        const shaders::DeckDrawableUBO ubo{
+            .matrix = util::cast<float>(matrix),
+            .eye = {eye ? static_cast<float>((*eye)[0] - origin[0]) : 0.0f,
+                    eye ? static_cast<float>((*eye)[1] - origin[1]) : 0.0f,
+                    eye ? static_cast<float>((*eye)[2]) : 0.0f,
+                    perMetre},
+            .flags = {-1.0f, part->mesh->lifted ? 1.0f : 0.0f, range == MeshRange::Deck ? 0.0f : decalBias, 0.0f},
+        };
+        drawable.mutableUniformBuffers().createOrUpdate(shaders::idDeckDrawableUBO, &ubo, context);
+    });
+}
+
+} // namespace mln

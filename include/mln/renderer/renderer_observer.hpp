@@ -95,6 +95,10 @@ public:
     /// covers it (UpdateParameters::transitionTargetCenter), and whenever a finer one changes it.
     virtual void onTerrainTransitionTargetElevationChanged(double /*elevationMeters*/) {}
 
+    /// The bridge decks drawn changed (a new `version`), or whether they cover the flat bridges did. Observers that
+    /// forward to another thread must forward this too, or the map never mutes the flat bridges.
+    virtual void onDecksChanged(uint64_t /*version*/, bool /*covered*/) {}
+
     /// Style is missing an image
     using StyleImageMissingCallback = std::function<void()>;
     virtual void onStyleImageMissing(const std::string&, const StyleImageMissingCallback& done) { done(); }

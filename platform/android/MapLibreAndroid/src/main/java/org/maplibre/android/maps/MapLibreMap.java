@@ -62,6 +62,8 @@ public final class MapLibreMap {
 
   private static final String TAG = "Mbgl-MapLibreMap";
 
+  @Nullable
+  private DeckOptions decks;
   private final NativeMap nativeMapView;
   private final UiSettings uiSettings;
   private final Projection projection;
@@ -648,6 +650,26 @@ public final class MapLibreMap {
    */
   public void setIsolatedCollisionLayers(@NonNull List<String> layerIds) {
     nativeMapView.setIsolatedCollisionLayers(layerIds.toArray(new String[0]));
+  }
+
+  /**
+   * Draws bridges as 3D decks, or flat again with null. The decks draw only while the style has
+   * terrain; while they cover the flat bridge layers, the map mutes those, and unmutes them when the
+   * decks no longer cover. The detail source's tiles must be requested with {@code decks=1}.
+   *
+   * @param decks how the decks are drawn, or null to turn them off
+   */
+  public void setDecks(@Nullable DeckOptions decks) {
+    this.decks = decks;
+    nativeMapView.setDecks(decks);
+  }
+
+  /**
+   * @return the options set with {@link #setDecks(DeckOptions)}, or null
+   */
+  @Nullable
+  public DeckOptions getDecks() {
+    return decks;
   }
 
   /**

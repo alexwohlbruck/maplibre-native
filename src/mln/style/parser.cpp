@@ -1,4 +1,5 @@
 #include <mln/style/parser.hpp>
+#include <mln/decks/deck_palette.hpp>
 #include <mln/style/layer_impl.hpp>
 #include <mln/style/rapidjson_conversion.hpp>
 #include <mln/style/conversion/coordinate.hpp>
@@ -50,6 +51,12 @@ StyleParseResult Parser::parse(const std::string& json) {
                          "version 8; using an outdated style "
                          "will cause rendering errors");
         }
+    }
+
+    if (document.HasMember("metadata") && document["metadata"].IsObject()) {
+        const JSValue& metadata = document["metadata"];
+        const auto palette = metadata.FindMember(std::string(decks::paletteMetadataKey));
+        if (palette != metadata.MemberEnd()) deckPalette = decks::parsePalette(palette->value);
     }
 
     if (document.HasMember("name")) {

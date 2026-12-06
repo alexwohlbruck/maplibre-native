@@ -248,5 +248,12 @@
         "glsl_vert": "_empty.glsl",
         "glsl_frag": "_empty.glsl",
         "uses_ubos": true
+    },
+    {
+        "name": "DeckShader",
+        "header": "deck",
+        "glsl_vert": "deck.vertex.glsl",
+        "glsl_frag": "deck.fragment.glsl",
+        "uses_ubos": true
     }
 ]

@@ -1,5 +1,6 @@
 #pragma once
 
+#include <mln/map/decks.hpp>
 #include <mln/actor/scheduler.hpp>
 #include <mln/style/style.hpp>
 #include <mln/style/transition_options.hpp>
@@ -90,6 +91,8 @@ public:
 
     void setTerrain(std::unique_ptr<Terrain>);
     Terrain* getTerrain() const;
+    /// The deck palette the style's root metadata names, if any.
+    const std::optional<DeckPalette>& getDeckPalette() const { return deckPalette; }
     /// Set a global state property. A null value resets the property to the
     /// default defined in the style's root "state" property (or null).
     void setGlobalStateProperty(const std::string& property, const Value& value);
@@ -137,6 +140,7 @@ private:
     TransitionOptions transitionOptions;
     std::unique_ptr<Light> light;
     std::unique_ptr<Terrain> terrain;
+    std::optional<DeckPalette> deckPalette;
     std::unordered_map<std::string, bool> spritesLoadingStatus;
 
     // Global state for the "global-state" expression. The map itself is

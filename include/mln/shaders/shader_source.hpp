@@ -44,7 +44,8 @@ enum class BuiltIn {
     SymbolTextAndIconShader,
     TerrainShader,
     TerrainDepthShader,
-    WideVectorShader
+    WideVectorShader,
+    DeckShader
 };
 
 /// @brief Select shader source based on a program type and a desired

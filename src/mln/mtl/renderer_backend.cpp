@@ -24,6 +24,7 @@
 #include <mln/shaders/mtl/hillshade.hpp>
 #include <mln/shaders/mtl/hillshade_prepare.hpp>
 #include <mln/shaders/mtl/line.hpp>
+#include <mln/shaders/mtl/deck.hpp>
 #include <mln/shaders/mtl/location_indicator.hpp>
 #include <mln/shaders/mtl/raster.hpp>
 #include <mln/shaders/mtl/symbol.hpp>
@@ -121,7 +122,8 @@ void RendererBackend::initShaders(gfx::ShaderRegistry& shaders, const ProgramPar
                   shaders::BuiltIn::SymbolTextAndIconShader,
                   shaders::BuiltIn::TerrainShader,
                   shaders::BuiltIn::TerrainDepthShader,
-                  shaders::BuiltIn::WideVectorShader>(shaders, programParameters);
+                  shaders::BuiltIn::WideVectorShader,
+                  shaders::BuiltIn::DeckShader>(shaders, programParameters);
 }
 
 } // namespace mtl

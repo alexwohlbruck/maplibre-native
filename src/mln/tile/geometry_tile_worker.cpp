@@ -500,7 +500,7 @@ void GeometryTileWorker::parse() {
         auto geometryLayer = (*data)->getLayer(leaderImpl.sourceLayer);
 
         // Deck pieces travel outside the tile's layers, so a tile listing no decks may still carry some.
-        if (leaderImpl.getTypeInfo() == style::DeckLayerImpl::staticTypeInfo()) {
+        if (leaderImpl.getTypeInfo() == style::DeckLayer::Impl::staticTypeInfo()) {
             if (auto bucket = DeckBucket::create(**data, geometryLayer.get(), leaderImpl.filter, parameters)) {
                 for (const auto& layer : group) {
                     renderData.emplace(layer->baseImpl->id,

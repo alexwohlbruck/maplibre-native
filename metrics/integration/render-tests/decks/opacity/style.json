@@ -1,0 +1,102 @@
+{
+  "version": 8,
+  "metadata": {
+    "test": {
+      "width": 512,
+      "height": 384,
+      "centerClampedToGround": true,
+      "description": "Decks at 0.5 opacity, see-through and writing no depth, over the muted flat bridge.",
+      "operations": [
+        [
+          "setDecks",
+          {
+            "detailSourceID": "detail",
+            "opacity": 0.5
+          }
+        ],
+        [
+          "wait"
+        ],
+        [
+          "wait"
+        ]
+      ]
+    }
+  },
+  "center": [
+    -73.999,
+    40.7
+  ],
+  "zoom": 17.2,
+  "pitch": 58,
+  "bearing": -35,
+  "sources": {
+    "terrain": {
+      "type": "raster-dem",
+      "tiles": [
+        "local://tiles/parchment-decks/{z}-{x}-{y}.terrarium.png"
+      ],
+      "encoding": "terrarium",
+      "tileSize": 256,
+      "minzoom": 10,
+      "maxzoom": 14
+    },
+    "detail": {
+      "type": "vector",
+      "tiles": [
+        "local://tiles/parchment-decks/{z}-{x}-{y}.mvt?decks=1"
+      ],
+      "minzoom": 16,
+      "maxzoom": 16
+    }
+  },
+  "layers": [
+    {
+      "id": "background",
+      "type": "background",
+      "paint": {
+        "background-color": "#e9e5dc"
+      }
+    },
+    {
+      "id": "Major road",
+      "type": "line",
+      "source": "detail",
+      "source-layer": "transportation",
+      "filter": [
+        "!=",
+        [
+          "get",
+          "brunnel"
+        ],
+        "bridge"
+      ],
+      "paint": {
+        "line-color": "#ffffff",
+        "line-width": 8
+      }
+    },
+    {
+      "id": "Major road bridge",
+      "type": "line",
+      "source": "detail",
+      "source-layer": "transportation",
+      "filter": [
+        "==",
+        [
+          "get",
+          "brunnel"
+        ],
+        "bridge"
+      ],
+      "paint": {
+        "line-color": "#c8584f",
+        "line-width": 12
+      }
+    }
+  ],
+  "terrain": {
+    "source": "terrain",
+    "exaggeration": 1
+  }
+}

@@ -1,6 +1,7 @@
 #pragma once
 
 #include <mln/annotation/annotation_manager.hpp>
+#include <mln/map/decks_controller.hpp>
 #include <mln/map/map.hpp>
 #include <mln/map/map_observer.hpp>
 #include <mln/map/map_options.hpp>
@@ -70,6 +71,7 @@ public:
     void onTerrainCenterElevationChanged(double elevationMeters) final;
     void onTerrainElevationIndexChanged(std::shared_ptr<const TerrainElevationIndex>) final;
     void onTerrainEyeElevationChanged(double elevationMeters) final;
+    void onDecksChanged(uint64_t version, bool covered) final;
     void onTerrainTransitionTargetElevationChanged(double elevationMeters) final;
     void onStyleImageMissing(const std::string&, const std::function<void()>&) final;
     void onRemoveUnusedStyleImages(const std::vector<std::string>&) final;
@@ -137,6 +139,7 @@ public:
     Color terrainHazeColor;
     float terrainHazeRange = 0.0f;
     std::shared_ptr<const SymbolClip> symbolClip;
+    DecksController decks;
     std::shared_ptr<const std::set<std::string>> isolatedCollisionLayers = std::make_shared<std::set<std::string>>();
     /// Off by default. Opt in with Map::setCenterClampedToGround. A gesture holds the center's
     /// height, and its end anchors the center on the ground keeping the view, the way GL JS's

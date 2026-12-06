@@ -43,7 +43,8 @@ MBGL_DEFINE_ENUM(BuiltIn, {
 {BuiltIn::SymbolTextAndIconShader, "SymbolTextAndIconShader"},
 {BuiltIn::TerrainShader, "TerrainShader"},
 {BuiltIn::TerrainDepthShader, "TerrainDepthShader"},
-{BuiltIn::WideVectorShader, "WideVectorShader"}
+{BuiltIn::WideVectorShader, "WideVectorShader"},
+{BuiltIn::DeckShader, "DeckShader"}
 });
 
 } // namespace mln

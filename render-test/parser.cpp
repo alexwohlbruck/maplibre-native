@@ -667,6 +667,7 @@ const std::string setRollOp("setRoll");
 const std::string setVerticalFieldOfViewOp("setVerticalFieldOfView");
 const std::string setNearFarZOp("setNearFarZ");
 const std::string setLayerMutedOp("setLayerMuted");
+const std::string setDecksOp("setDecks");
 const std::string setSymbolClipOp("setSymbolClip");
 const std::string setIsolatedCollisionLayersOp("setIsolatedCollisionLayers");
 const std::string setTerrainCarvingOp("setTerrainCarving");
@@ -956,6 +957,25 @@ TestOperations parseTestOperations(TestMetadata& metadata) {
             bool muted = operationArray[2].GetBool();
             result.emplace_back([layerID, muted](TestContext& ctx) {
                 ctx.getMap().setLayerMuted(layerID, muted);
+                return true;
+            });
+        } else if (operationArray[0].GetString() == setDecksOp) {
+            // setDecks, with {"detailSourceID", "deckSourceLayer", "beforeLayerID", "drawn", "opacity", "hdRoads"}
+            // or null
+            assert(operationArray.Size() >= 2u);
+            std::optional<mln::DeckOptions> options;
+            if (operationArray[1].IsObject()) {
+                const auto& spec = operationArray[1];
+                options.emplace();
+                options->detailSourceID = spec["detailSourceID"].GetString();
+                if (spec.HasMember("deckSourceLayer")) options->deckSourceLayer = spec["deckSourceLayer"].GetString();
+                if (spec.HasMember("beforeLayerID")) options->beforeLayerID = spec["beforeLayerID"].GetString();
+                if (spec.HasMember("drawn")) options->drawn = spec["drawn"].GetBool();
+                if (spec.HasMember("opacity")) options->opacity = spec["opacity"].GetFloat();
+                if (spec.HasMember("hdRoads")) options->hdRoads = spec["hdRoads"].GetBool();
+            }
+            result.emplace_back([options](TestContext& ctx) {
+                ctx.getMap().setDecks(options);
                 return true;
             });
         } else if (operationArray[0].GetString() == setSymbolClipOp) {
