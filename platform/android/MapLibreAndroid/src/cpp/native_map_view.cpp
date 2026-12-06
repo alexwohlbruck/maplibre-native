@@ -1521,6 +1521,62 @@ jni::Local<jni::Array<jni::String>> NativeMapView::getIsolatedCollisionLayers(JN
     return result;
 }
 
+void NativeMapView::setShading(JNIEnv& env, const jni::Array<jni::jfloat>& shading) {
+    if (!shading) {
+        map->setShading(std::nullopt);
+        return;
+    }
+    // In ShadingOptions.toArray's order
+    const auto v = jni::Make<std::vector<jni::jfloat>>(env, shading);
+    if (v.size() < 53) {
+        Log::Error(Event::JNI, "setShading: too few values");
+        return;
+    }
+    mln::ShadingOptions o;
+    o.enabled = v[0] != 0;
+    o.minZoom = v[1];
+    o.maxZoom = v[2];
+    o.strength = v[3];
+    o.band = v[4];
+    o.edge = v[5];
+    o.edgeWidth = v[6];
+    o.sunShadows = v[7] != 0;
+    o.groundOcclusion = v[8] != 0;
+    o.visibility = v[9];
+    if (v[10] != v[11]) o.visibilityPitchRamp = {{v[10], v[11]}};
+    o.opacity = v[12];
+    o.sunCeiling = v[13];
+    o.heightScale = v[14];
+    o.shadowAlpha = v[15];
+    o.shadowOffset = {v[16], v[17]};
+    o.shadowColor = {v[18], v[19], v[20]};
+    o.sunTint = {v[21], v[22], v[23]};
+    o.skyTint = {v[24], v[25], v[26]};
+    o.wallRise = v[27];
+    o.roofLift = v[28];
+    o.fadeZoom = v[29];
+    o.topDownOpacity = v[30];
+    o.topDownPitch = v[31];
+    o.aoRadiusMin = v[32];
+    o.aoRadiusMax = v[33];
+    o.aoIntensity = v[34];
+    o.shadowMapSize = static_cast<uint32_t>(v[35]);
+    o.lightIntensity = v[36];
+    o.spillColor = {v[37], v[38], v[39]};
+    o.lightBlur = v[40];
+    o.lightHeight = v[41];
+    if (v[42] != 0) {
+        auto& f = o.facades.emplace();
+        f.glass = {v[43], v[44], v[45]};
+        f.glassMix = v[46];
+        f.night = v[47];
+        f.windowLight = {v[48], v[49], v[50]};
+        f.windowGlow = v[51];
+        f.litScale = v[52];
+    }
+    map->setShading(o);
+}
+
 void NativeMapView::setTunnels(JNIEnv& env,
                                jni::jboolean enabled,
                                const jni::String& tunnelCutsUrl,
@@ -1848,6 +1904,7 @@ void NativeMapView::registerNative(jni::JNIEnv& env) {
         METHOD(&NativeMapView::setGlobeSkyImage, "nativeSetGlobeSkyImage"),
         METHOD(&NativeMapView::getIsolatedCollisionLayers, "nativeGetIsolatedCollisionLayers"),
         METHOD(&NativeMapView::setTunnels, "nativeSetTunnels"),
+        METHOD(&NativeMapView::setShading, "nativeSetShading"),
         METHOD(&NativeMapView::setCenterFromEye, "nativeSetCenterFromEye"),
         METHOD(&NativeMapView::getTerrainElevation, "nativeGetTerrainElevation"),
         METHOD(&NativeMapView::setTerrainSkirtLength, "nativeSetTerrainSkirtLength"),

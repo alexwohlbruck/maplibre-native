@@ -286,9 +286,12 @@ std::unique_ptr<RenderTree> RenderOrchestrator::createRenderTree(
         renderTerrain.reset();
     };
 
-    // The globe draws the planet flat: the terrain mesh, its drape and the elevated layers are Mercator, so the
-    // terrain stands aside until the projection has blended back to Mercator.
-    if (updateParameters->terrain && !updateParameters->transformState.isGlobeRendering()) {
+    // The globe draws the planet flat: the shading, the terrain mesh, its drape and the elevated layers are Mercator,
+    // so they stand aside until the projection has blended back to Mercator.
+    const bool globe = updateParameters->transformState.isGlobeRendering();
+    renderShading.setOptions(globe ? nullptr : updateParameters->shading);
+
+    if (updateParameters->terrain && !globe) {
         const auto& terrainImpl = *updateParameters->terrain;
         const auto sourceImpl = [&](const auto& sources) -> const style::Source::Impl* {
             const auto it = std::ranges::find_if(

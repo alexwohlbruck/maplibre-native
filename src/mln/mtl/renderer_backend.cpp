@@ -128,7 +128,11 @@ void RendererBackend::initShaders(gfx::ShaderRegistry& shaders, const ProgramPar
                   shaders::BuiltIn::TerrainDepthShader,
                   shaders::BuiltIn::WideVectorShader,
                   shaders::BuiltIn::TunnelShader,
-                  shaders::BuiltIn::DeckShader>(shaders, programParameters);
+                  shaders::BuiltIn::DeckShader,
+                  shaders::BuiltIn::ShadingCastShader,
+                  shaders::BuiltIn::ShadingCastInstancedShader,
+                  shaders::BuiltIn::ShadingBlurShader,
+                  shaders::BuiltIn::ShadingGroundShader>(shaders, programParameters);
     if constexpr (util::GLOBE_ENABLED) {
         registerTypes<shaders::BuiltIn::GlobeDepthShader, shaders::BuiltIn::GlobeSkyShader>(shaders,
                                                                                           programParameters);

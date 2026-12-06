@@ -53,6 +53,12 @@ public:
 
     gfx::Texture2D& setUsage(MTL::TextureUsage usage_) noexcept;
     gfx::Texture2D& setStorageMode(MTL::StorageMode storageMode_) noexcept;
+    /// Sample a depth texture with a `LessEqual` comparison, as a shadow sampler does.
+    gfx::Texture2D& setDepthCompare(bool compare) noexcept {
+        depthCompare = compare;
+        samplerStateDirty = true;
+        return *this;
+    }
 
     MTL::Texture* getMetalTexture() const noexcept;
 
@@ -88,6 +94,7 @@ private:
     std::shared_ptr<PremultipliedImage> image{nullptr};
     bool textureDirty{true};
     bool samplerStateDirty{true};
+    bool depthCompare{false};
 };
 
 } // namespace mtl

@@ -46,6 +46,10 @@ MBGL_DEFINE_ENUM(BuiltIn, {
 {BuiltIn::WideVectorShader, "WideVectorShader"},
 {BuiltIn::TunnelShader, "TunnelShader"},
 {BuiltIn::DeckShader, "DeckShader"},
+{BuiltIn::ShadingCastShader, "ShadingCastShader"},
+{BuiltIn::ShadingCastInstancedShader, "ShadingCastInstancedShader"},
+{BuiltIn::ShadingBlurShader, "ShadingBlurShader"},
+{BuiltIn::ShadingGroundShader, "ShadingGroundShader"},
 {BuiltIn::GlobeDepthShader, "GlobeDepthShader"},
 {BuiltIn::GlobeSkyShader, "GlobeSkyShader"}
 });

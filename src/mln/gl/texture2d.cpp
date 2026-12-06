@@ -66,6 +66,7 @@ size_t Texture2D::numChannels() const noexcept {
         case gfx::TexturePixelType::RGBA:
             return 4;
         case gfx::TexturePixelType::Alpha:
+        case gfx::TexturePixelType::Depth:
             return 1;
         default:
             return 0;
@@ -158,6 +159,16 @@ void Texture2D::updateSamplerConfiguration() noexcept {
     MBGL_CHECK_ERROR(glTexParameteri(GL_TEXTURE_2D,
                                      GL_TEXTURE_WRAP_T,
                                      samplerState.wrapV == gfx::TextureWrapType::Clamp ? GL_CLAMP_TO_EDGE : GL_REPEAT));
+    if (depthCompare) {
+        MBGL_CHECK_ERROR(glTexParameteri(GL_TEXTURE_2D, GL_TEXTURE_COMPARE_MODE, GL_COMPARE_REF_TO_TEXTURE));
+        MBGL_CHECK_ERROR(glTexParameteri(GL_TEXTURE_2D, GL_TEXTURE_COMPARE_FUNC, GL_LEQUAL));
+    }
+}
+
+Texture2D& Texture2D::setDepthCompare(bool compare) noexcept {
+    depthCompare = compare;
+    samplerStateDirty = texture != nullptr;
+    return *this;
 }
 
 void Texture2D::bind(int32_t location, int32_t textureUnit) noexcept {
@@ -191,12 +202,8 @@ void Texture2D::unbind() noexcept {
         boundTextureUnit = -1;
     }
 
-    // And clear the uniform value linking a sampler to the texture unit
-    // Default back to GL_TEXTURE0
-    if (boundLocation != -1) {
-        glUniform1i(boundLocation, 0);
-        boundLocation = -1;
-    }
+    // The sampler keeps its unit: the program points each sampler at a unit of its own
+    boundLocation = -1;
 }
 
 void Texture2D::upload(const void* pixelData, const Size& size_) {

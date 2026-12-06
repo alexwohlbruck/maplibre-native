@@ -479,6 +479,10 @@ Framebuffer Context::createFramebuffer(const gfx::Renderbuffer<gfx::Renderbuffer
     return {.size = color.getSize(), .framebuffer = std::move(fbo)};
 }
 
+std::unique_ptr<gfx::OffscreenTexture> Context::createShadowMapTexture(const Size size) {
+    return std::make_unique<gl::ShadowMapTexture>(*this, size);
+}
+
 std::unique_ptr<gfx::OffscreenTexture> Context::createOffscreenTexture(const Size size,
                                                                        const gfx::TextureChannelDataType type) {
     MLN_TRACE_FUNC();
@@ -677,6 +681,23 @@ Framebuffer Context::createFramebuffer(const gfx::Texture2D& color) {
                                             0));
     checkFramebuffer();
     return {.size = color.getSize(), .framebuffer = std::move(fbo)};
+}
+
+Framebuffer Context::createDepthFramebuffer(const gfx::Texture2D& depth) {
+    MLN_TRACE_FUNC();
+
+    auto fbo = createFramebuffer();
+    bindFramebuffer = fbo;
+    MBGL_CHECK_ERROR(glFramebufferTexture2D(GL_FRAMEBUFFER,
+                                            GL_DEPTH_ATTACHMENT,
+                                            GL_TEXTURE_2D,
+                                            static_cast<const gl::Texture2D&>(depth).getTextureID(),
+                                            0));
+    const GLenum none = GL_NONE;
+    MBGL_CHECK_ERROR(glDrawBuffers(1, &none));
+    MBGL_CHECK_ERROR(glReadBuffer(GL_NONE));
+    checkFramebuffer();
+    return {.size = depth.getSize(), .framebuffer = std::move(fbo)};
 }
 
 Framebuffer Context::createFramebuffer(const gfx::Texture2D& color,

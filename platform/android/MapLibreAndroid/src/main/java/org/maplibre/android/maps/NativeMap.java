@@ -331,6 +331,8 @@ interface NativeMap {
 
   void setTunnels(@Nullable TunnelOptions tunnels);
 
+  void setShading(@Nullable ShadingOptions shading);
+
   void setCenterFromEye(double centerLatitude, double centerLongitude, double centerAltitude,
                         double eyeLatitude, double eyeLongitude, double eyeAltitude);
 

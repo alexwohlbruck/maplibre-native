@@ -126,6 +126,7 @@ enum {
 
 enum {
     idFillExtrusionPropsUBO = getEnumValue(fillExtrusionLayerSSBOCount, layerUBOStartId),
+    idFillExtrusionShadingUBO,
     fillExtrusionLayerUBOCount
 };
 
@@ -162,6 +163,7 @@ enum {
 
 enum {
     idTerrainEvaluatedPropsUBO = getEnumValue(terrainLayerSSBOCount, layerUBOStartId),
+    idTerrainShadingUBO,
     terrainLayerUBOCount
 };
 
@@ -293,6 +295,23 @@ enum {
     tunnelUBOCount
 };
 
+enum {
+    idShadingCastDrawableUBO = getEnumValue(drawableReservedUBOCount, drawableUBOStartId), // UBO
+    idShadingCastShadingUBO,
+    shadingCastUBOCount
+};
+
+enum {
+    idShadingBlurUBO = getEnumValue(drawableReservedUBOCount, drawableUBOStartId), // UBO
+    shadingBlurUBOCount
+};
+
+enum {
+    idShadingGroundDrawableUBO = getEnumValue(drawableReservedUBOCount, drawableUBOStartId), // UBO
+    idShadingGroundShadingUBO,
+    shadingGroundUBOCount
+};
+
 #undef getEnumValue
 
 static constexpr uint32_t maxUBOCountPerShader = std::max({static_cast<uint32_t>(backgroundUBOCount),
@@ -313,7 +332,10 @@ static constexpr uint32_t maxUBOCountPerShader = std::max({static_cast<uint32_t>
                                                            static_cast<uint32_t>(symbolUBOCount),
                                                            static_cast<uint32_t>(terrainUBOCount),
                                                            static_cast<uint32_t>(wideVectorUBOCount),
-                                                           static_cast<uint32_t>(tunnelUBOCount)});
+                                                           static_cast<uint32_t>(tunnelUBOCount),
+                                                           static_cast<uint32_t>(shadingCastUBOCount),
+                                                           static_cast<uint32_t>(shadingBlurUBOCount),
+                                                           static_cast<uint32_t>(shadingGroundUBOCount)});
 
 static constexpr uint32_t maxSSBOCountPerLayer = layerUBOStartId - layerSSBOStartId;
 static constexpr uint32_t maxUBOCountPerLayer = drawableSSBOStartId - layerUBOStartId;
@@ -354,6 +376,9 @@ enum {
 enum {
     idFillExtrusionImageTexture,
     idFillExtrusionDEMTexture,
+    idFillExtrusionSunShadowTexture,
+    idFillExtrusionOcclusionTexture,
+    idFillExtrusionLightsTexture,
     fillExtrusionTextureCount
 };
 
@@ -407,7 +432,27 @@ enum {
     idTerrainDEMTexture,
     idTerrainMapTexture,
     idTerrainDEMArrayTexture, // sampler2DArray of packed DEM tiles for the instanced GL depth pass
+    idTerrainSunShadowTexture,
+    idTerrainOcclusionTexture,
+    idTerrainLightsTexture,
     terrainTextureCount
+};
+
+enum {
+    idShadingCastDEMTexture,
+    shadingCastTextureCount
+};
+
+enum {
+    idShadingBlurImageTexture,
+    shadingBlurTextureCount
+};
+
+enum {
+    idShadingGroundSunShadowTexture,
+    idShadingGroundOcclusionTexture,
+    idShadingGroundLightsTexture,
+    shadingGroundTextureCount
 };
 
 // The globe sky's texture units, as the web binds them
@@ -436,6 +481,9 @@ static constexpr uint32_t maxTextureCountPerShader = std::max({static_cast<uint3
                                                                static_cast<uint32_t>(rasterTextureCount),
                                                                static_cast<uint32_t>(symbolTextureCount),
                                                                static_cast<uint32_t>(terrainTextureCount),
+                                                               static_cast<uint32_t>(shadingCastTextureCount),
+                                                               static_cast<uint32_t>(shadingBlurTextureCount),
+                                                               static_cast<uint32_t>(shadingGroundTextureCount),
                                                                static_cast<uint32_t>(globeSkyTextureCount)});
 
 // Vertex attribute defines
@@ -512,6 +560,9 @@ enum {
     idFillExtrusionHeightVertexAttribute,
     idFillExtrusionPatternFromVertexAttribute,
     idFillExtrusionPatternToVertexAttribute,
+    idFillExtrusionRoofColorVertexAttribute,
+    idFillExtrusionFacadeStyleVertexAttribute,
+    idFillExtrusionFacadeSeedVertexAttribute,
 
     fillExtrusionVertexAttributeCount
 };
@@ -641,6 +692,28 @@ enum {
     tunnelVertexAttributeCount
 };
 
+enum {
+    idShadingCastPosVertexAttribute,
+    idShadingCastDecimalsEdAttribute,
+#if MLN_USE_FILL_EXTRUSION_INSTANCING
+    idShadingCastOutlinePosAttribute,
+#endif
+    idShadingCastCentroidVertexAttribute,
+
+    // Data driven
+    idShadingCastBaseVertexAttribute,
+    idShadingCastHeightVertexAttribute,
+    idShadingCastFacadeStyleVertexAttribute,
+    idShadingCastFacadeSeedVertexAttribute,
+
+    shadingCastVertexAttributeCount
+};
+
+enum {
+    idShadingQuadPosVertexAttribute,
+    shadingQuadVertexAttributeCount
+};
+
 static constexpr uint32_t maxAttributeCountPerShader = std::max({
 #if MLN_WITH_PLUGINS
     static_cast<uint32_t>(MLN_PLUGIN_MAX_VERTEX_ATTRIBUTES),
@@ -664,6 +737,8 @@ static constexpr uint32_t maxAttributeCountPerShader = std::max({
     static_cast<uint32_t>(wideVectorAttributeCount),
     static_cast<uint32_t>(wideVectorInstanceAttributeCount),
     static_cast<uint32_t>(tunnelVertexAttributeCount),
+    static_cast<uint32_t>(shadingCastVertexAttributeCount),
+    static_cast<uint32_t>(shadingQuadVertexAttributeCount),
 });
 
 } // namespace shaders

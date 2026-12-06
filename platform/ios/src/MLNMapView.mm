@@ -1,5 +1,6 @@
 #import "MLNMapView+Impl.h"
 #import "MLNMapView_Private.h"
+#import "MLNShadingOptions_Private.h"
 
 #include <mln/annotation/annotation.hpp>
 #include <mln/layermanager/layer_manager.hpp>
@@ -4257,6 +4258,15 @@ static void *windowScreenContext = &windowScreenContext;
                      .parapet = color(tunnels.parapetColor)};
   options.objects = tunnels.objectsDrawn;
   self.mbglMap.setTunnels(options);
+}
+
+- (nullable MLNShadingOptions *)shading {
+  const auto &options = self.mbglMap.getShading();
+  return options ? [[MLNShadingOptions alloc] initWithMLNShadingOptions:*options] : nil;
+}
+
+- (void)setShading:(nullable MLNShadingOptions *)shading {
+  self.mbglMap.setShading(shading ? std::optional<mln::ShadingOptions>(shading.mlnShadingOptions) : std::nullopt);
 }
 
 - (void)setNearFarZ:(MLNNearFarZ)nearFarZ {

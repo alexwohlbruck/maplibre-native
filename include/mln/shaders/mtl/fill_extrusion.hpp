@@ -3,16 +3,18 @@
 #include <mln/shaders/fill_extrusion_layer_ubo.hpp>
 #include <mln/shaders/shader_source.hpp>
 #include <mln/shaders/mtl/shader_program.hpp>
+#include <mln/shaders/mtl/shading.hpp>
 
 namespace mln {
 namespace shaders {
 
-constexpr auto fillExtrusionShaderPrelude = R"(
+constexpr auto fillExtrusionShaderPrelude = MLN_SHADING_MSL_PRELUDE R"(
 
 enum {
     idFillExtrusionDrawableUBO = idDrawableReservedVertexOnlyUBO,
     idFillExtrusionTilePropsUBO = drawableReservedUBOCount,
     idFillExtrusionPropsUBO,
+    idFillExtrusionShadingUBO,
     fillExtrusionUBOCount
 };
 
@@ -38,9 +40,20 @@ struct alignas(16) FillExtrusionDrawableUBO {
     /* 148 */ float dem_exaggeration;
     /* 152 */ float dem_enabled;
     /* 156 */ float pad2;
-    /* 160 */
+
+    // The shading
+    /* 160 */ float roof_color_t;
+    /* 164 */ float facade_style_t;
+    /* 168 */ float facade_seed_t;
+    /* 172 */ float pad3;
+    /* 176 */ float4x4 sun_matrix;
+    /* 240 */ float4x4 occlusion_matrix;
+    /* 304 */ float2 wall_origin;
+    /* 312 */ float unit_metres;
+    /* 316 */ float pad4;
+    /* 320 */
 };
-static_assert(sizeof(FillExtrusionDrawableUBO) == 10 * 16, "wrong size");
+static_assert(sizeof(FillExtrusionDrawableUBO) == 20 * 16, "wrong size");
 
 struct alignas(16) FillExtrusionTilePropsUBO {
     /*  0 */ float4 pattern_from;
@@ -65,9 +78,94 @@ struct alignas(16) FillExtrusionPropsUBO {
     /* 68 */ float from_scale;
     /* 72 */ float to_scale;
     /* 76 */ float pad2;
-    /* 80 */
+    /* 80 */ float4 roof_color;
+    /* 96 */ float facade_style;
+    /* 100 */ float facade_seed;
+    /* 104 */ float pad3;
+    /* 108 */ float pad4;
+    /* 112 */
 };
-static_assert(sizeof(FillExtrusionPropsUBO) == 5 * 16, "wrong size");
+static_assert(sizeof(FillExtrusionPropsUBO) == 7 * 16, "wrong size");
+
+// What a shaded extrusion's vertex hands its fragment (the shading's SHADING branch)
+struct ShadedStage {
+    float4 color;
+    float3 ambient;
+    float facing;
+    float4 sun;
+    float dark;
+    float3 edge;
+    float3 wall;
+    float2 facade;
+    float2 light;
+};
+
+// A shaded vertex: `pos` in tile units, `t` 1 at the top, `z` its drawn height and `base`/`height` the drawn foot and
+// top, all after the terrain lifted them; `gradient_base`/`gradient_height` the structure's own
+inline ShadedStage shade_extrusion(float2 pos, float3 normal, float t, float z, float base, float height,
+                                   float gradient_base, float gradient_height, float4 position, float4 color,
+                                   float4 roof_color, float facade_style, float facade_seed,
+                                   device const FillExtrusionDrawableUBO& drawable,
+                                   device const FillExtrusionPropsUBO& props, device const ShadingUBO& shading,
+                                   device const GlobalPaintParamsUBO& paint) {
+    ShadedStage out;
+    const bool wall = normal.z == 0.0;
+    const float wall_ratio = wall ? t : -1.0;
+    const float2 tangent = normalize(float2(-normal.y, normal.x) + 1e-6);
+    out.wall = float3(dot(pos + drawable.wall_origin, tangent) * drawable.unit_metres,
+                      t > 0.0 ? gradient_height : gradient_base, wall ? gradient_height : 0.0);
+    out.facade = float2(facade_style, shade_hash(float2(glMod(facade_seed, 256.0), floor(facade_seed / 256.0)) + 0.5));
+
+    // exp(-3) = 0.0498, 1 / (1 - exp(-3)) = 1.0524
+    const float band = shading.shade.y;
+    const float dark = (wall_ratio < 0.0 || wall_ratio >= band) ? 0.0 : (exp(-3.0 * wall_ratio / band) - 0.0498) * 1.0524;
+    out.dark = shading.shade.x * dark;
+
+    // The roofline edge is a width in pixels: the wall's top and foot differ from this vertex only in height, which
+    // the matrix's third column carries
+    const float4 top = position + (height - z) * drawable.matrix[2];
+    const float4 foot = position + (base - z) * drawable.matrix[2];
+    const float wall_px = (top.w > 0.001 && foot.w > 0.001)
+                              ? length((top.xy / top.w - foot.xy / foot.w) * abs(paint.units_to_pixels) * paint.pixel_ratio)
+                              : 0.0;
+    out.edge = float3(wall_ratio, min(shading.shade.w / max(wall_px, 1.0), 0.25),
+                      smoothstep(1.5, 4.0, wall_px / max(shading.shade.w, 0.001)));
+
+    float4 surface = (!wall && roof_color.a > 0.0) ? roof_color : color;
+    const float luminance = dot(surface.rgb, float3(0.2126, 0.7152, 0.0722));
+    surface.rgb += float3(0.03);
+    const float3 lightpos = props.light_position_base.xyz;
+    float directional = clamp(dot(normal, lightpos), 0.0, 1.0);
+    directional = mix(1.0 - props.light_intensity, max(1.0 - luminance + props.light_intensity, 1.0), directional);
+    out.facing = dot(normal, normalize(lightpos));
+    const float rise = wall ? mix(1.0 - shading.sun_tint.w, 1.0, sqrt(wall_ratio)) : 1.0 + shading.sky_tint.w;
+    out.color = float4(clamp(surface.rgb * directional * mix(shading.sky_tint.rgb, shading.sun_tint.rgb,
+                                                              clamp(out.facing, 0.0, 1.0)) * rise, 0.0, 1.0),
+                       props.opacity);
+    out.ambient = clamp(surface.rgb * (1.0 - props.light_intensity) * shading.sky_tint.rgb * rise, 0.0, 1.0);
+    out.sun = drawable.sun_matrix * float4(pos, z, 1.0);
+    out.light = (drawable.occlusion_matrix * float4(pos, 0.0, 1.0)).xy;
+    return out;
+}
+
+// A shaded fragment, premultiplied
+inline half4 shade_extrusion_fragment(float4 v_color, float3 v_ambient, float v_facing, float4 v_sun, float v_dark,
+                                      float3 v_edge, float3 v_wall, float2 v_facade, float2 v_light,
+                                      device const ShadingUBO& shading,
+                                      depth2d<float, access::sample> sunMap, sampler sunSampler,
+                                      texture2d<float, access::sample> lightsMap, sampler lightsSampler) {
+    const float edge = v_edge.x < 0.0 ? 0.0 : v_edge.z * (1.0 - smoothstep(0.0, v_edge.y, 1.0 - v_edge.x));
+    // A face in another's shadow takes the light of a face turned from the sun
+    const float facing = clamp(v_facing, 0.0, 1.0);
+    const float shade = facing > 0.0 ? sun_shade(v_sun, sqrt(1.0 - facing * facing) / max(facing, 0.2), shading, sunMap, sunSampler) : 0.0;
+    float3 color = mix(v_color.rgb, v_ambient * 0.9, shade) * (1.0 - v_dark);
+    if (shading.shade_flags.y > 0.0 && v_wall.z > 0.0) color = shade_wall(color, v_wall, v_facade.y, v_facade.x, shading);
+    color *= 1.0 - shading.shade.z * edge;
+    // Lamplight reaches a wall near the ground, in the wall's own colour
+    color += (color + 0.12) * lamp_light(v_light, shading, lightsMap, lightsSampler).rgb *
+             exp(-max(v_wall.y, 0.0) / shading.shade_flags.z);
+    return half4(float4(color * v_color.a, v_color.a));
+}
 
 )";
 
@@ -77,9 +175,9 @@ struct ShaderSource<BuiltIn::FillExtrusionShader, gfx::Backend::Type::Metal> {
     static constexpr auto vertexMainFunction = "vertexMain";
     static constexpr auto fragmentMainFunction = "fragmentMain";
 
-    static const std::array<AttributeInfo, 6> attributes;
+    static const std::array<AttributeInfo, 9> attributes;
     static constexpr std::array<AttributeInfo, 0> instanceAttributes{};
-    static const std::array<TextureInfo, 1> textures;
+    static const std::array<TextureInfo, 4> textures;
 
     static constexpr auto prelude = fillExtrusionShaderPrelude;
     static constexpr auto source = R"(
@@ -100,11 +198,31 @@ struct VertexStage {
 
     // Polygon centroid, for the terrain elevation lookup
     short2 centroid [[attribute(5)]];
+
+#if !defined(HAS_UNIFORM_u_roof_color)
+    float4 roof_color [[attribute(6)]];
+#endif
+#if !defined(HAS_UNIFORM_u_facade_style)
+    float2 facade_style [[attribute(7)]];
+#endif
+#if !defined(HAS_UNIFORM_u_facade_seed)
+    float2 facade_seed [[attribute(8)]];
+#endif
 };
 
 struct FragmentStage {
     float4 position [[position, invariant]];
     half4 color;
+    // The shading's
+    float4 shaded_color;
+    float3 ambient;
+    float facing;
+    float4 sun;
+    float dark;
+    float3 edge;
+    float3 wall;
+    float2 facade;
+    float2 light;
 };
 
 struct FragmentOutput {
@@ -116,6 +234,8 @@ FragmentStage vertex vertexMain(thread const VertexStage vertx [[stage_in]],
                                 device const uint32_t& uboIndex [[buffer(idGlobalUBOIndex)]],
                                 device const FillExtrusionDrawableUBO* drawableVector [[buffer(idFillExtrusionDrawableUBO)]],
                                 device const FillExtrusionPropsUBO& props [[buffer(idFillExtrusionPropsUBO)]],
+                                device const ShadingUBO& shading [[buffer(idFillExtrusionShadingUBO)]],
+                                device const GlobalPaintParamsUBO& paintParams [[buffer(idGlobalPaintParamsUBO)]],
                                 texture2d<float, access::sample> demTexture [[texture(0)]],
                                 sampler demSampler [[sampler(0)]],
                                 device const ProjectionUBO* projectionVector [[buffer(idProjectionUBO)]]) {
@@ -139,6 +259,8 @@ FragmentStage vertex vertexMain(thread const VertexStage vertx [[stage_in]],
         return hidden;
     }
     auto height = max(rawHeight, 0.0);
+    const float gradient_base = base;
+    const float gradient_height = height;
 
     // Raise the whole extrusion by the terrain elevation sampled once at the
     // polygon centroid (so it doesn't shear across a slope), and drop
@@ -154,11 +276,12 @@ FragmentStage vertex vertexMain(thread const VertexStage vertx [[stage_in]],
     const float t = 1.0;
     const float z = (t != 0.0) ? height : base;     // TODO: This would come out wrong on GL for negative values, check it...
     const float2 decimals = unpack_float(float(vertx.decimals_ed.x / 2)) / 128.0;
+    const float2 pos = float2(vertx.pos) + decimals;
 
 #if defined(PROJECTION_GLOBE)
-    const float4 position = projectTileFor3D(float2(vertx.pos) + decimals, z, projectionVector[uboIndex]);
+    const float4 position = projectTileFor3D(pos, z, projectionVector[uboIndex]);
 #else
-    const float4 position = drawable.matrix * float4(float2(vertx.pos) + decimals, z, 1);
+    const float4 position = drawable.matrix * float4(pos, z, 1);
 #endif
 
 #if defined(OVERDRAW_INSPECTOR)
@@ -173,6 +296,39 @@ FragmentStage vertex vertexMain(thread const VertexStage vertx [[stage_in]],
 #else
     auto color = unpack_mix_color(vertx.color, drawable.color_t);
 #endif
+#if defined(HAS_UNIFORM_u_roof_color)
+    const float4 roof_color = props.roof_color;
+#else
+    const float4 roof_color = unpack_mix_color(vertx.roof_color, drawable.roof_color_t);
+#endif
+#if defined(HAS_UNIFORM_u_facade_style)
+    const float facade_style = props.facade_style;
+#else
+    const float facade_style = unpack_mix_float(vertx.facade_style, drawable.facade_style_t);
+#endif
+#if defined(HAS_UNIFORM_u_facade_seed)
+    const float facade_seed = props.facade_seed;
+#else
+    const float facade_seed = unpack_mix_float(vertx.facade_seed, drawable.facade_seed_t);
+#endif
+
+    FragmentStage out = {};
+    out.position = position;
+    if (shading.shade_flags.x > 0.0) {
+        const ShadedStage shaded = shade_extrusion(pos, normal, t, z, base, height, gradient_base, gradient_height,
+                                                   position, color, roof_color, facade_style, facade_seed, drawable,
+                                                   props, shading, paintParams);
+        out.shaded_color = shaded.color;
+        out.ambient = shaded.ambient;
+        out.facing = shaded.facing;
+        out.sun = shaded.sun;
+        out.dark = shaded.dark;
+        out.edge = shaded.edge;
+        out.wall = shaded.wall;
+        out.facade = shaded.facade;
+        out.light = shaded.light;
+        return out;
+    }
 
     // Relative luminance (how dark/bright is the surface color?)
     const float luminance = color.r * 0.2126 + color.g * 0.7152 + color.b * 0.0722;
@@ -209,13 +365,22 @@ FragmentStage vertex vertexMain(thread const VertexStage vertx [[stage_in]],
     const float3 minLight = mix(0.0, 0.3, 1.0 - light_color.rgb);
     vcolor += float4(clamp(color.rgb * directional * light_color.rgb, minLight, 1.0), 0.0);
 
-    return {
-        .position = position,
-        .color    = half4(vcolor * props.opacity),
-    };
+    out.color = half4(vcolor * props.opacity);
+    return out;
 }
 
-fragment FragmentOutput fragmentMain(FragmentStage in [[stage_in]]) {
+fragment FragmentOutput fragmentMain(FragmentStage in [[stage_in]],
+                                     device const ShadingUBO& shading [[buffer(idFillExtrusionShadingUBO)]],
+                                     depth2d<float, access::sample> sunMap [[texture(1)]],
+                                     sampler sunSampler [[sampler(1)]],
+                                     texture2d<float, access::sample> lightsMap [[texture(3)]],
+                                     sampler lightsSampler [[sampler(3)]]) {
+#if !defined(OVERDRAW_INSPECTOR)
+    if (shading.shade_flags.x > 0.0) {
+        return {shade_extrusion_fragment(in.shaded_color, in.ambient, in.facing, in.sun, in.dark, in.edge, in.wall,
+                                         in.facade, in.light, shading, sunMap, sunSampler, lightsMap, lightsSampler)};
+    }
+#endif
     return { in.color/*, in.position.z*/ };
 }
 )";
@@ -228,8 +393,8 @@ struct ShaderSource<BuiltIn::FillExtrusionInstancedShader, gfx::Backend::Type::M
     static constexpr auto fragmentMainFunction = "fragmentMain";
 
     static const std::array<AttributeInfo, 1> attributes;
-    static const std::array<AttributeInfo, 5> instanceAttributes;
-    static const std::array<TextureInfo, 1> textures;
+    static const std::array<AttributeInfo, 8> instanceAttributes;
+    static const std::array<TextureInfo, 4> textures;
 
     static constexpr auto prelude = fillExtrusionShaderPrelude;
     static constexpr auto source = R"(
@@ -245,6 +410,16 @@ struct VertexStage {
 #endif
 #if !defined(HAS_UNIFORM_u_height)
     float2 height [[attribute(5)]];
+#endif
+
+#if !defined(HAS_UNIFORM_u_roof_color)
+    float4 roof_color [[attribute(6)]];
+#endif
+#if !defined(HAS_UNIFORM_u_facade_style)
+    float2 facade_style [[attribute(7)]];
+#endif
+#if !defined(HAS_UNIFORM_u_facade_seed)
+    float2 facade_seed [[attribute(8)]];
 #endif
 };
 
@@ -262,6 +437,16 @@ struct OutlineInstance {
 struct FragmentStage {
     float4 position [[position, invariant]];
     half4 color;
+    // The shading's
+    float4 shaded_color;
+    float3 ambient;
+    float facing;
+    float4 sun;
+    float dark;
+    float3 edge;
+    float3 wall;
+    float2 facade;
+    float2 light;
 };
 
 struct FragmentOutput {
@@ -274,6 +459,8 @@ FragmentStage vertex vertexMain(thread const VertexStage vertx [[stage_in]],
                                 device const FillExtrusionDrawableUBO* drawableVector [[buffer(idFillExtrusionDrawableUBO)]],
                                 device const ProjectionUBO* projectionVector [[buffer(idProjectionUBO)]],
                                 device const FillExtrusionPropsUBO& props [[buffer(idFillExtrusionPropsUBO)]],
+                                device const ShadingUBO& shading [[buffer(idFillExtrusionShadingUBO)]],
+                                device const GlobalPaintParamsUBO& paintParams [[buffer(idGlobalPaintParamsUBO)]],
                                 uint instanceID [[ instance_id ]],
                                 device const OutlineInstance* outline [[buffer(fillExtrusionUBOCount + 1)]],
                                 texture2d<float, access::sample> demTexture [[texture(0)]],
@@ -281,10 +468,9 @@ FragmentStage vertex vertexMain(thread const VertexStage vertx [[stage_in]],
 
     bool isDiscarded = glMod(float(outline[instanceID].decimals_ed.x), 2.0) > 0.0;
     if (isDiscarded) {
-        return {
-            .position = float4(0.0),
-            .color    = half4(0.0),
-        };
+        FragmentStage discarded = {};
+        discarded.position = float4(0.0);
+        return discarded;
     }
 
     device const FillExtrusionDrawableUBO& drawable = drawableVector[uboIndex];
@@ -306,6 +492,8 @@ FragmentStage vertex vertexMain(thread const VertexStage vertx [[stage_in]],
         return hidden;
     }
     auto height = max(rawHeight, 0.0);
+    const float gradient_base = base;
+    const float gradient_height = height;
 
     // Same rigid whole-building lift as the roof shader: elevation at the
     // polygon centroid (from the aliased instance record), so walls and roof
@@ -327,10 +515,11 @@ FragmentStage vertex vertexMain(thread const VertexStage vertx [[stage_in]],
     const float t = float(vertx.pos.y);
     const float z = (t != 0.0) ? height : base;     // TODO: This would come out wrong on GL for negative values, check it...
 
+    const float2 pos = vertx.pos.x == 0.0 ? p1 : p2;
 #if defined(PROJECTION_GLOBE)
-    const float4 position = projectTileFor3D(vertx.pos.x == 0.0 ? p1 : p2, z, projectionVector[uboIndex]);
+    const float4 position = projectTileFor3D(pos, z, projectionVector[uboIndex]);
 #else
-    const float4 position = drawable.matrix * float4(vertx.pos.x == 0.0 ? p1 : p2, z, 1);
+    const float4 position = drawable.matrix * float4(pos, z, 1);
 #endif
 
 #if defined(OVERDRAW_INSPECTOR)
@@ -345,6 +534,39 @@ FragmentStage vertex vertexMain(thread const VertexStage vertx [[stage_in]],
 #else
     auto color = unpack_mix_color(vertx.color, drawable.color_t);
 #endif
+#if defined(HAS_UNIFORM_u_roof_color)
+    const float4 roof_color = props.roof_color;
+#else
+    const float4 roof_color = unpack_mix_color(vertx.roof_color, drawable.roof_color_t);
+#endif
+#if defined(HAS_UNIFORM_u_facade_style)
+    const float facade_style = props.facade_style;
+#else
+    const float facade_style = unpack_mix_float(vertx.facade_style, drawable.facade_style_t);
+#endif
+#if defined(HAS_UNIFORM_u_facade_seed)
+    const float facade_seed = props.facade_seed;
+#else
+    const float facade_seed = unpack_mix_float(vertx.facade_seed, drawable.facade_seed_t);
+#endif
+
+    FragmentStage out = {};
+    out.position = position;
+    if (shading.shade_flags.x > 0.0) {
+        const ShadedStage shaded = shade_extrusion(pos, normal, t, z, base, height, gradient_base, gradient_height,
+                                                   position, color, roof_color, facade_style, facade_seed, drawable,
+                                                   props, shading, paintParams);
+        out.shaded_color = shaded.color;
+        out.ambient = shaded.ambient;
+        out.facing = shaded.facing;
+        out.sun = shaded.sun;
+        out.dark = shaded.dark;
+        out.edge = shaded.edge;
+        out.wall = shaded.wall;
+        out.facade = shaded.facade;
+        out.light = shaded.light;
+        return out;
+    }
 
     // Relative luminance (how dark/bright is the surface color?)
     const float luminance = color.r * 0.2126 + color.g * 0.7152 + color.b * 0.0722;
@@ -381,13 +603,22 @@ FragmentStage vertex vertexMain(thread const VertexStage vertx [[stage_in]],
     const float3 minLight = mix(0.0, 0.3, 1.0 - light_color.rgb);
     vcolor += float4(clamp(color.rgb * directional * light_color.rgb, minLight, 1.0), 0.0);
 
-    return {
-        .position = position,
-        .color    = half4(vcolor * props.opacity),
-    };
+    out.color = half4(vcolor * props.opacity);
+    return out;
 }
 
-fragment FragmentOutput fragmentMain(FragmentStage in [[stage_in]]) {
+fragment FragmentOutput fragmentMain(FragmentStage in [[stage_in]],
+                                     device const ShadingUBO& shading [[buffer(idFillExtrusionShadingUBO)]],
+                                     depth2d<float, access::sample> sunMap [[texture(1)]],
+                                     sampler sunSampler [[sampler(1)]],
+                                     texture2d<float, access::sample> lightsMap [[texture(3)]],
+                                     sampler lightsSampler [[sampler(3)]]) {
+#if !defined(OVERDRAW_INSPECTOR)
+    if (shading.shade_flags.x > 0.0) {
+        return {shade_extrusion_fragment(in.shaded_color, in.ambient, in.facing, in.sun, in.dark, in.edge, in.wall,
+                                         in.facade, in.light, shading, sunMap, sunSampler, lightsMap, lightsSampler)};
+    }
+#endif
     return { in.color/*, in.position.z*/ };
 }
 )";

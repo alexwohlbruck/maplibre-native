@@ -13,10 +13,12 @@ MLN_IOS_SDK_HEADERS = [
     "src/MLNUserLocationAnnotationViewStyle.h",
     "src/MLNScaleBar.h",
     "src/MLNTunnelOptions.h",
+    "src/MLNShadingOptions.h",
     "src/MLNGlobeSkyOptions.h",
 ]
 
 MLN_IOS_PRIVATE_HEADERS = [
+    "src/MLNShadingOptions_Private.h",
     "src/NSOrthography+MLNAdditions.h",
     "src/UIDevice+MLNAdditions.h",
     "src/UIImage+MLNAdditions.h",
@@ -57,6 +59,7 @@ MLN_IOS_PUBLIC_OBJC_SOURCE = [
     "src/UIView+MLNAdditions.m",
     "src/UIViewController+MLNAdditions.m",
     "src/MLNTunnelOptions.m",
+    "src/MLNShadingOptions.mm",
 ]
 
 MLN_IOS_PUBLIC_OBJCPP_SOURCE = [

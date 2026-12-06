@@ -613,6 +613,10 @@ std::unique_ptr<gfx::OffscreenTexture> Context::createOffscreenTexture(Size size
     return std::make_unique<OffscreenTexture>(*this, size, type, depth, stencil);
 }
 
+std::unique_ptr<gfx::OffscreenTexture> Context::createShadowMapTexture(Size size) {
+    return std::make_unique<OffscreenTexture>(*this, size, OffscreenTexture::ShadowMap{});
+}
+
 std::unique_ptr<gfx::OffscreenTexture> Context::createOffscreenTexture(Size size, gfx::TextureChannelDataType type) {
     return createOffscreenTexture(size, type, /*depth=*/true, /*stencil=*/false);
 }

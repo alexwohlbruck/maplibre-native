@@ -1,0 +1,368 @@
+{
+  "version": 8,
+  "metadata": {
+    "test": {
+      "description": "Sun shadows and ground occlusion laid on the terrain's drape, over a valley floor",
+      "width": 256,
+      "height": 256,
+      "operations": [
+        [
+          "setShading",
+          {
+            "shadowAlpha": 0.45,
+            "shadowOffset": [
+              0.6,
+              -0.6
+            ],
+            "heightScale": 1,
+            "aoIntensity": 0.8
+          }
+        ],
+        [
+          "wait"
+        ]
+      ],
+      "centerClampedToGround": true,
+      "allowed": 0.085,
+      "nativeAllowedReason": "The image is the web fork's (v6.20.0-transit.1-terrain.7), rendered with its own Map.setShading in headless Chromium. Over terrain Native raises the extrusions by the DEM at their centroid, where GL JS stands them on its CPU-computed ground anchor (web FORK.md, building ground elevation, not yet ported), and draws one building taller: with the shading off the same view already differs from the web by 2.2% of the pixels. The shadows and occlusion on the drape follow the buildings as each engine draws them (7.8%)."
+    }
+  },
+  "center": [
+    11.15129,
+    47.45398
+  ],
+  "zoom": 16.5,
+  "pitch": 55,
+  "bearing": 20,
+  "light": {
+    "anchor": "map",
+    "position": [
+      1.2,
+      135,
+      40
+    ],
+    "intensity": 0.4
+  },
+  "sources": {
+    "buildings": {
+      "type": "geojson",
+      "maxzoom": 14,
+      "data": {
+        "type": "FeatureCollection",
+        "features": [
+          {
+            "type": "Feature",
+            "properties": {
+              "height": 60,
+              "base": 0,
+              "style": 1,
+              "seed": 101
+            },
+            "geometry": {
+              "type": "Polygon",
+              "coordinates": [
+                [
+                  [
+                    11.150492897195498,
+                    47.453620675530004
+                  ],
+                  [
+                    11.150891448597749,
+                    47.453620675530004
+                  ],
+                  [
+                    11.150891448597749,
+                    47.453836270212
+                  ],
+                  [
+                    11.150492897195498,
+                    47.453836270212
+                  ],
+                  [
+                    11.150492897195498,
+                    47.453620675530004
+                  ]
+                ]
+              ]
+            }
+          },
+          {
+            "type": "Feature",
+            "properties": {
+              "height": 25,
+              "base": 0,
+              "style": 2,
+              "seed": 202
+            },
+            "geometry": {
+              "type": "Polygon",
+              "coordinates": [
+                [
+                  [
+                    11.151157149532583,
+                    47.453530844412505
+                  ],
+                  [
+                    11.1514494205609,
+                    47.453530844412505
+                  ],
+                  [
+                    11.1514494205609,
+                    47.4538901688825
+                  ],
+                  [
+                    11.151157149532583,
+                    47.4538901688825
+                  ],
+                  [
+                    11.151157149532583,
+                    47.453530844412505
+                  ]
+                ]
+              ]
+            }
+          },
+          {
+            "type": "Feature",
+            "properties": {
+              "height": 90,
+              "base": 0,
+              "style": 3,
+              "seed": 303
+            },
+            "geometry": {
+              "type": "Polygon",
+              "coordinates": [
+                [
+                  [
+                    11.15168855140225,
+                    47.453710506647504
+                  ],
+                  [
+                    11.152033962617534,
+                    47.453710506647504
+                  ],
+                  [
+                    11.152033962617534,
+                    47.453944067553
+                  ],
+                  [
+                    11.15168855140225,
+                    47.453944067553
+                  ],
+                  [
+                    11.15168855140225,
+                    47.453710506647504
+                  ]
+                ]
+              ]
+            }
+          },
+          {
+            "type": "Feature",
+            "properties": {
+              "height": 12,
+              "base": 0,
+              "style": 6,
+              "seed": 404
+            },
+            "geometry": {
+              "type": "Polygon",
+              "coordinates": [
+                [
+                  [
+                    11.150625747662914,
+                    47.454159662235
+                  ],
+                  [
+                    11.151157149532583,
+                    47.454159662235
+                  ],
+                  [
+                    11.151157149532583,
+                    47.454321358246496
+                  ],
+                  [
+                    11.150625747662914,
+                    47.454321358246496
+                  ],
+                  [
+                    11.150625747662914,
+                    47.454159662235
+                  ]
+                ]
+              ]
+            }
+          },
+          {
+            "type": "Feature",
+            "properties": {
+              "height": 40,
+              "base": 0,
+              "style": 15,
+              "seed": 505
+            },
+            "geometry": {
+              "type": "Polygon",
+              "coordinates": [
+                [
+                  [
+                    11.151422850467416,
+                    47.454159662235
+                  ],
+                  [
+                    11.151661981308767,
+                    47.454159662235
+                  ],
+                  [
+                    11.151661981308767,
+                    47.4544291555875
+                  ],
+                  [
+                    11.151422850467416,
+                    47.4544291555875
+                  ],
+                  [
+                    11.151422850467416,
+                    47.454159662235
+                  ]
+                ]
+              ]
+            }
+          },
+          {
+            "type": "Feature",
+            "properties": {
+              "height": 6,
+              "base": 0,
+              "style": 0,
+              "seed": 606
+            },
+            "geometry": {
+              "type": "Polygon",
+              "coordinates": [
+                [
+                  [
+                    11.151887827103376,
+                    47.45411474667625
+                  ],
+                  [
+                    11.15207381775776,
+                    47.45411474667625
+                  ],
+                  [
+                    11.15207381775776,
+                    47.45424051024075
+                  ],
+                  [
+                    11.151887827103376,
+                    47.45424051024075
+                  ],
+                  [
+                    11.151887827103376,
+                    47.45411474667625
+                  ]
+                ]
+              ]
+            }
+          }
+        ]
+      }
+    },
+    "ground": {
+      "type": "geojson",
+      "maxzoom": 14,
+      "data": {
+        "type": "FeatureCollection",
+        "features": [
+          {
+            "type": "Feature",
+            "properties": {},
+            "geometry": {
+              "type": "Polygon",
+              "coordinates": [
+                [
+                  [
+                    11.149695794390997,
+                    47.453908135106005
+                  ],
+                  [
+                    11.152884205609002,
+                    47.453908135106005
+                  ],
+                  [
+                    11.152884205609002,
+                    47.453997966223504
+                  ],
+                  [
+                    11.149695794390997,
+                    47.453997966223504
+                  ],
+                  [
+                    11.149695794390997,
+                    47.453908135106005
+                  ]
+                ]
+              ]
+            }
+          }
+        ]
+      }
+    },
+    "terrain": {
+      "type": "raster-dem",
+      "tiles": [
+        "local://tiles/terrain-shading/{z}-{x}-{y}.terrain.png"
+      ],
+      "maxzoom": 12,
+      "tileSize": 256
+    }
+  },
+  "layers": [
+    {
+      "id": "background",
+      "type": "background",
+      "paint": {
+        "background-color": "#efe9dc"
+      }
+    },
+    {
+      "id": "road",
+      "type": "fill",
+      "source": "ground",
+      "paint": {
+        "fill-color": "#ffffff"
+      }
+    },
+    {
+      "id": "buildings",
+      "type": "fill-extrusion",
+      "source": "buildings",
+      "paint": {
+        "fill-extrusion-color": "#d9d2c4",
+        "fill-extrusion-height": [
+          "get",
+          "height"
+        ],
+        "fill-extrusion-base": [
+          "get",
+          "base"
+        ],
+        "fill-extrusion-cast-shadows": true,
+        "fill-extrusion-opacity": 1,
+        "fill-extrusion-facade-style": [
+          "get",
+          "style"
+        ],
+        "fill-extrusion-facade-seed": [
+          "get",
+          "seed"
+        ]
+      }
+    }
+  ],
+  "terrain": {
+    "source": "terrain",
+    "exaggeration": 1
+  }
+}

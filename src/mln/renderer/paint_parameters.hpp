@@ -27,6 +27,7 @@ class ImageManager;
 class LineAtlas;
 class PatternAtlas;
 class UnwrappedTileID;
+class RenderShading;
 class RenderTerrain;
 
 namespace terrain {
@@ -93,6 +94,8 @@ public:
     RenderTerrain* terrain = nullptr;
     /// Where layers carve the terrain (TerrainCarver); render thread
     terrain::TerrainCarver* terrainCarver = nullptr;
+    /// The shading of the casting extrusions, read by the receivers' tweakers; render thread
+    RenderShading* shading = nullptr;
 
     /// (z, x including wrap, y, 1) of the drape render target currently being
     /// rendered into, zero otherwise; backends without per-pass global uniform

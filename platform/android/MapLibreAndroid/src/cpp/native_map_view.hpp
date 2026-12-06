@@ -401,6 +401,8 @@ public:
 
     jni::Local<jni::Array<jni::String>> getIsolatedCollisionLayers(JNIEnv&);
 
+    void setShading(JNIEnv&, const jni::Array<jni::jfloat>& shading);
+
     void setTunnels(JNIEnv&,
                     jni::jboolean enabled,
                     const jni::String& tunnelCutsUrl,

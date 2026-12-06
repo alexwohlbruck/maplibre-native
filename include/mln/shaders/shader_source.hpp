@@ -47,6 +47,10 @@ enum class BuiltIn {
     WideVectorShader,
     TunnelShader,
     DeckShader,
+    ShadingCastShader,
+    ShadingCastInstancedShader,
+    ShadingBlurShader,
+    ShadingGroundShader,
     GlobeDepthShader,
     GlobeSkyShader
 };

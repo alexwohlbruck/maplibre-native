@@ -2470,7 +2470,7 @@ TEST(Map, ObserveShaderRegistration) {
 // Apps see these ids in the shader compile callbacks, so a new shader goes after the existing ones.
 TEST(Map, GlobeDepthShaderIdFollowsTheExistingShaders) {
     // The fork's own shaders come after upstream's, and the globe's after them.
-    EXPECT_EQ(static_cast<int>(shaders::BuiltIn::DeckShader) + 1,
+    EXPECT_EQ(static_cast<int>(shaders::BuiltIn::ShadingGroundShader) + 1,
               static_cast<int>(shaders::BuiltIn::GlobeDepthShader));
 }
 

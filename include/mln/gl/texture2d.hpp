@@ -52,6 +52,9 @@ public:
 
     void updateSamplerConfiguration() noexcept;
 
+    /// Sample a depth texture with a `LessEqual` comparison, as a shadow sampler does.
+    Texture2D& setDepthCompare(bool compare) noexcept;
+
     /// @brief Bind this texture to the specified texture unit
     /// @param location Location index of texture sampler in a shader
     /// @param textureUnit Unit to bind to. A maximum of gl::MaxActiveTextureUnits
@@ -84,6 +87,7 @@ private:
     /// The texture's levels below the base one hold a chain built from the current base level.
     /// Sampling a mip filter from an incomplete chain gives black, so none is used until then.
     bool mipChainBuilt{false};
+    bool depthCompare{false};
 
     int32_t boundTextureUnit{-1};
     int32_t boundLocation{-1};

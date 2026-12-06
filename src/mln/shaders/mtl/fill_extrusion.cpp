@@ -9,7 +9,7 @@ namespace shaders {
 
 using FillExtrusionShaderSource = ShaderSource<BuiltIn::FillExtrusionShader, gfx::Backend::Type::Metal>;
 
-const std::array<AttributeInfo, 6> FillExtrusionShaderSource::attributes = {
+const std::array<AttributeInfo, 9> FillExtrusionShaderSource::attributes = {
     AttributeInfo{0, gfx::AttributeDataType::Short2, fillExtrusionUBOCount + 0, idFillExtrusionPosVertexAttribute},
     AttributeInfo{1, gfx::AttributeDataType::UShort2, fillExtrusionUBOCount + 0, idFillExtrusionDecimalsEdAttribute},
 
@@ -21,11 +21,19 @@ const std::array<AttributeInfo, 6> FillExtrusionShaderSource::attributes = {
     // Polygon centroid for the terrain elevation lookup. Interleaved in the same
     // shared vertex buffer as pos/decimals_ed, so it shares their buffer index.
     AttributeInfo{5, gfx::AttributeDataType::Short2, fillExtrusionUBOCount + 0, idFillExtrusionCentroidVertexAttribute},
+
+    // Data driven, for the shading
+    AttributeInfo{6, gfx::AttributeDataType::Float4, fillExtrusionUBOCount + 1, idFillExtrusionRoofColorVertexAttribute},
+    AttributeInfo{7, gfx::AttributeDataType::Float2, fillExtrusionUBOCount + 1, idFillExtrusionFacadeStyleVertexAttribute},
+    AttributeInfo{8, gfx::AttributeDataType::Float2, fillExtrusionUBOCount + 1, idFillExtrusionFacadeSeedVertexAttribute},
 };
 // DEM for terrain elevation, sampled in the vertex stage (Metal binds textures to
-// both stages). The index is the MSL texture/sampler slot.
-const std::array<TextureInfo, 1> FillExtrusionShaderSource::textures = {
+// both stages), and the shading's maps. The index is the MSL texture/sampler slot.
+const std::array<TextureInfo, 4> FillExtrusionShaderSource::textures = {
     TextureInfo{0, idFillExtrusionDEMTexture},
+    TextureInfo{1, idFillExtrusionSunShadowTexture},
+    TextureInfo{2, idFillExtrusionOcclusionTexture},
+    TextureInfo{3, idFillExtrusionLightsTexture},
 };
 
 //
@@ -37,7 +45,7 @@ using FillExtrusionInstancedShaderSource =
 const std::array<AttributeInfo, 1> FillExtrusionInstancedShaderSource::attributes = {
     AttributeInfo{0, gfx::AttributeDataType::Short2, fillExtrusionUBOCount + 0, idFillExtrusionPosVertexAttribute},
 };
-const std::array<AttributeInfo, 5> FillExtrusionInstancedShaderSource::instanceAttributes = {
+const std::array<AttributeInfo, 8> FillExtrusionInstancedShaderSource::instanceAttributes = {
     AttributeInfo{1, gfx::AttributeDataType::Short2, fillExtrusionUBOCount + 1, idFillExtrusionOutlinePosAttribute},
     AttributeInfo{2, gfx::AttributeDataType::UShort2, fillExtrusionUBOCount + 1, idFillExtrusionDecimalsEdAttribute},
 
@@ -45,9 +53,15 @@ const std::array<AttributeInfo, 5> FillExtrusionInstancedShaderSource::instanceA
     AttributeInfo{3, gfx::AttributeDataType::Float4, fillExtrusionUBOCount + 2, idFillExtrusionColorVertexAttribute},
     AttributeInfo{4, gfx::AttributeDataType::Float2, fillExtrusionUBOCount + 2, idFillExtrusionBaseVertexAttribute},
     AttributeInfo{5, gfx::AttributeDataType::Float2, fillExtrusionUBOCount + 2, idFillExtrusionHeightVertexAttribute},
+    AttributeInfo{6, gfx::AttributeDataType::Float4, fillExtrusionUBOCount + 2, idFillExtrusionRoofColorVertexAttribute},
+    AttributeInfo{7, gfx::AttributeDataType::Float2, fillExtrusionUBOCount + 2, idFillExtrusionFacadeStyleVertexAttribute},
+    AttributeInfo{8, gfx::AttributeDataType::Float2, fillExtrusionUBOCount + 2, idFillExtrusionFacadeSeedVertexAttribute},
 };
-const std::array<TextureInfo, 1> FillExtrusionInstancedShaderSource::textures = {
+const std::array<TextureInfo, 4> FillExtrusionInstancedShaderSource::textures = {
     TextureInfo{0, idFillExtrusionDEMTexture},
+    TextureInfo{1, idFillExtrusionSunShadowTexture},
+    TextureInfo{2, idFillExtrusionOcclusionTexture},
+    TextureInfo{3, idFillExtrusionLightsTexture},
 };
 
 //

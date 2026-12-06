@@ -264,6 +264,34 @@
         "uses_ubos": true
     },
     {
+        "name": "ShadingCastShader",
+        "header": "shading_cast",
+        "glsl_vert": "shading_cast.vertex.glsl",
+        "glsl_frag": "shading_cast.fragment.glsl",
+        "uses_ubos": true
+    },
+    {
+        "name": "ShadingCastInstancedShader",
+        "header": "shading_cast_instanced",
+        "glsl_vert": "_empty.glsl",
+        "glsl_frag": "_empty.glsl",
+        "uses_ubos": true
+    },
+    {
+        "name": "ShadingBlurShader",
+        "header": "shading_blur",
+        "glsl_vert": "shading_blur.vertex.glsl",
+        "glsl_frag": "shading_blur.fragment.glsl",
+        "uses_ubos": true
+    },
+    {
+        "name": "ShadingGroundShader",
+        "header": "shading_ground",
+        "glsl_vert": "shading_ground.vertex.glsl",
+        "glsl_frag": "shading_ground.fragment.glsl",
+        "uses_ubos": true
+    },
+    {
         "name": "GlobeDepthShader",
         "header": "globe_depth",
         "glsl_vert": "globe_depth.vertex.glsl",

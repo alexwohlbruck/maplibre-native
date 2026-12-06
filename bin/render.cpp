@@ -1,3 +1,4 @@
+#include <mln/map/globe_sky.hpp>
 #include <mln/map/map.hpp>
 #include <mln/map/map_options.hpp>
 #include <mln/util/image.hpp>
@@ -5,7 +6,9 @@
 
 #include <mln/gfx/backend.hpp>
 #include <mln/gfx/headless_frontend.hpp>
+#include <mln/shading/shading_json.hpp>
 #include <mln/style/style.hpp>
+#include <rapidjson/document.h>
 
 #include <args.hxx>
 
@@ -48,6 +51,14 @@ int main(int argc, char* argv[]) {
     args::ValueFlag<double> rollValue(argumentParser, "degrees", "Roll", {'R', "roll"});
     args::ValueFlag<uint32_t> widthValue(argumentParser, "pixels", "Image width", {'w', "width"});
     args::ValueFlag<uint32_t> heightValue(argumentParser, "pixels", "Image height", {'h', "height"});
+    args::ValueFlag<std::string> shadingValue(
+        argumentParser, "file", "Shading: a JSON file of the web fork's ShadingOptions", {"shading"});
+
+    args::ValueFlag<std::string> globeSkyValue(
+        argumentParser,
+        "file",
+        "Globe sky: a JSON file of {satellite, hidden, lighting, clouds, time (ms), images: {nightLights, ...: path}}",
+        {"globe-sky"});
 
     args::ValueFlag<std::string> mapModeValue(
         argumentParser, "MapMode", "Map mode (e.g. 'static', 'tile', 'continuous')", {'m', "mode"});
@@ -128,6 +139,55 @@ int main(int argc, char* argv[]) {
         }
 
         map.getStyle().loadURL(style);
+    }
+    if (shadingValue) {
+        std::ifstream file(args::get(shadingValue));
+        const std::string text((std::istreambuf_iterator<char>(file)), std::istreambuf_iterator<char>());
+        const auto shading = shading::shadingFromJSON(text);
+        if (!shading) {
+            std::cerr << "Could not read the shading " << args::get(shadingValue) << std::endl;
+            exit(1);
+        }
+        map.setShading(shading);
+    }
+    const auto readFile = [](const std::string& path) {
+        std::ifstream file(path, std::ios::binary);
+        return std::string((std::istreambuf_iterator<char>(file)), std::istreambuf_iterator<char>());
+    };
+    if (globeSkyValue) {
+        rapidjson::Document spec;
+        spec.Parse(readFile(args::get(globeSkyValue)).c_str());
+        if (spec.HasParseError() || !spec.IsObject()) {
+            std::cerr << "Could not read the globe sky " << args::get(globeSkyValue) << std::endl;
+            exit(1);
+        }
+        GlobeSkyOptions options;
+        const auto flag = [&](const char* name) {
+            return spec.HasMember(name) && spec[name].GetBool();
+        };
+        options.satellite = flag("satellite");
+        options.hidden = flag("hidden");
+        options.lighting = flag("lighting");
+        options.clouds = flag("clouds");
+        if (spec.HasMember("time")) {
+            options.time = std::chrono::system_clock::time_point(std::chrono::milliseconds(spec["time"].GetInt64()));
+        }
+        const std::array<std::pair<const char*, GlobeSkyImage>, globeSkyImageCount> kinds{{
+            {"nightLights", GlobeSkyImage::NightLights},
+            {"milkyWay", GlobeSkyImage::MilkyWay},
+            {"transmittance", GlobeSkyImage::Transmittance},
+            {"clouds", GlobeSkyImage::Clouds},
+            {"oceanMask", GlobeSkyImage::OceanMask},
+            {"moon", GlobeSkyImage::Moon},
+        }};
+        if (spec.HasMember("images")) {
+            for (const auto& [name, kind] : kinds) {
+                if (spec["images"].HasMember(name)) {
+                    map.setGlobeSkyImage(kind, decodeImage(readFile(spec["images"][name].GetString())));
+                }
+            }
+        }
+        map.setGlobeSky(options);
     }
     std::vector<double> bounds = args::get(boundsValue);
     if (bounds.size() == 4) {

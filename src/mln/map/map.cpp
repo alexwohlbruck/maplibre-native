@@ -1018,6 +1018,17 @@ bool Map::getDecksCovered() const {
     return impl->decks.isCovered();
 }
 
+void Map::setShading(std::optional<ShadingOptions> options) {
+    if (options == impl->shading) return;
+    impl->shading = std::move(options);
+    impl->shadingForRenderer = impl->shading ? std::make_shared<const ShadingOptions>(*impl->shading) : nullptr;
+    impl->onUpdate();
+}
+
+const std::optional<ShadingOptions>& Map::getShading() const {
+    return impl->shading;
+}
+
 std::vector<std::string> Map::getIsolatedCollisionLayers() const {
     return {impl->isolatedCollisionLayers->begin(), impl->isolatedCollisionLayers->end()};
 }

@@ -12,6 +12,9 @@ class Texture2D;
 class OffscreenTexture final : public gfx::OffscreenTexture {
 public:
     OffscreenTexture(Context&, Size size, gfx::TextureChannelDataType type, bool depth, bool stencil);
+    /// A depth target whose depth is kept and sampled with a `LessEqual` comparison (getTexture gives it)
+    struct ShadowMap {};
+    OffscreenTexture(Context&, Size size, ShadowMap);
 
     bool isRenderable() override;
 

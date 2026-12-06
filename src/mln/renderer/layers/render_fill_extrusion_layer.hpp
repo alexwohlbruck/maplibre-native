@@ -4,13 +4,46 @@
 #include <mln/renderer/buckets/fill_extrusion_bucket.hpp>
 #include <mln/style/layers/fill_extrusion_layer_impl.hpp>
 #include <mln/style/layers/fill_extrusion_layer_properties.hpp>
+#include <mln/shading/sun_light.hpp>
+
+#include <array>
+#include <functional>
+#include <map>
 
 namespace mln {
+
+class RenderOrchestrator;
 
 class RenderFillExtrusionLayer final : public RenderLayer {
 public:
     explicit RenderFillExtrusionLayer(Immutable<style::FillExtrusionLayer::Impl>);
     ~RenderFillExtrusionLayer() override;
+
+    /// Whether the layer casts and is shaded (`fill-extrusion-cast-shadows`) and draws at all
+    bool castsShadows() const;
+
+    /// The shading's maps the layer's tiles are drawn into: depth from the sun, footprints from overhead, and what lit
+    /// buildings spill from overhead
+    enum class CastPass : uint8_t {
+        Sun,
+        Occlusion,
+        Lit
+    };
+    using TileMatrix = std::function<shading::Mat4(const OverscaledTileID&)>;
+
+    /// Whether the layer has tiles to cast
+    bool hasCasts() const;
+    /// Appends what the shading's maps read of the layer's tiles, to tell whether they have changed
+    void castKey(std::vector<double>& key, double zoom, const PaintParameters&) const;
+    /// Draws the layer's tiles into a shading map, in the render pass open, `tileMatrix` placing each tile
+    void drawCast(CastPass,
+                  RenderOrchestrator&,
+                  PaintParameters&,
+                  const TileMatrix& tileMatrix,
+                  const gfx::UniformBufferPtr& shading);
+    void uploadCasts(gfx::UploadPass&);
+
+    std::size_t removeAllDrawables() override;
 
 private:
     void transition(const TransitionParameters &) override;
@@ -43,8 +76,20 @@ private:
                                  const TransformState &,
                                  const TransformParameters &);
 
+    void updateCasts(gfx::ShaderRegistry&, gfx::Context&, const std::shared_ptr<UpdateParameters>&);
+    void clearCasts();
+
     // Paint properties
     style::FillExtrusionPaintProperties::Unevaluated unevaluated;
+
+    // The shading's cast drawables, in plain groups the orchestrator does not draw, and the bucket each tile's were
+    // built from
+    std::array<LayerGroupBasePtr, 3> castGroups;
+    std::map<OverscaledTileID, util::SimpleIdentity> castBuckets;
+    gfx::ShaderGroupPtr castShaderGroup;
+#if MLN_USE_FILL_EXTRUSION_INSTANCING
+    gfx::ShaderGroupPtr castInstancedShaderGroup;
+#endif
 
     gfx::ShaderGroupPtr fillExtrusionGroup;
     gfx::ShaderGroupPtr fillExtrusionPatternGroup;

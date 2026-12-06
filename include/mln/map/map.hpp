@@ -8,6 +8,7 @@
 #include <mln/map/map_observer.hpp>
 #include <mln/map/map_options.hpp>
 #include <mln/map/mode.hpp>
+#include <mln/map/shading_options.hpp>
 #include <mln/map/tunnel_options.hpp>
 #include <mln/map/projection_mode.hpp>
 #include <mln/storage/resource_options.hpp>
@@ -329,6 +330,13 @@ public:
     std::optional<DeckOptions> getDecks() const;
     /// Whether the decks stand in for the flat bridges now.
     bool getDecksCovered() const;
+
+    /// Shades the fill-extrusion layers marked `fill-extrusion-cast-shadows`: sun shadows on each other and the ground,
+    /// ground occlusion round their footprints and, at night, the light lit buildings spill (see ShadingOptions). The
+    /// sun's direction is `shadowOffset` and `heightScale`; the walls are lit by the style's light, so set it to match.
+    /// nullopt, the default, turns the shading off.
+    void setShading(std::optional<ShadingOptions> options);
+    const std::optional<ShadingOptions>& getShading() const;
 
     /// Draws the globe sky over every style layer while the map is a globe (projection transition at 1) below zoom
     /// 6, fading out from zoom 4; nullopt, the default, draws none. See GlobeSkyOptions.

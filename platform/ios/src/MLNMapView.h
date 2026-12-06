@@ -7,6 +7,7 @@
 #import "MLNMapCamera.h"
 #import "MLNMapOptions.h"
 #import "MLNStyle.h"
+#import "MLNShadingOptions.h"
 #import "MLNGlobeSkyOptions.h"
 #import "MLNTunnelOptions.h"
 #import "MLNTypes.h"
@@ -1350,6 +1351,14 @@ of north, the map will automatically snap to exact north.
  so as the style changes.
  */
 @property (nonatomic, copy, nullable) MLNTunnelOptions *tunnels;
+
+/**
+ How the map shades the fill-extrusion layers marked `fill-extrusion-cast-shadows`, or `nil`, the
+ default, for no shading: sun shadows, ground occlusion and, at night, lamplight. Changing a value
+ means setting the property again with the changed options; the map draws its shading maps again
+ only when what they show changes.
+ */
+@property (nonatomic, copy, nullable) MLNShadingOptions *shading;
 
 /**
  How the map draws bridges as 3D decks, or `nil` (the default) to draw them flat.

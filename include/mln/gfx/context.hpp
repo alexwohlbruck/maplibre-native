@@ -91,6 +91,10 @@ public:
                                                                      bool depth,
                                                                      bool stencil) = 0;
 
+    /// A depth-only target whose texture is sampled with a depth comparison (`LessEqual`, linearly filtered): a
+    /// shadow map. Null where the backend has none.
+    virtual std::unique_ptr<OffscreenTexture> createShadowMapTexture(Size) { return nullptr; }
+
     template <RenderbufferPixelType pixelType>
     Renderbuffer<pixelType> createRenderbuffer(const Size size) {
         return {size, createRenderbufferResource(pixelType, size)};

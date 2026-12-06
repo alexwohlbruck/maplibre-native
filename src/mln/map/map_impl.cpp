@@ -214,6 +214,7 @@ void Map::Impl::onUpdate() {
                                                              : std::nullopt,
                                .symbolClip = symbolClip,
                                .isolatedCollisionLayers = isolatedCollisionLayers,
+                               .shading = shadingForRenderer,
                                .subdivisionGranularity =
                                    mode == MapMode::Tile || !util::GLOBE_ENABLED
                                        ? SubdivisionGranularitySetting::none()
