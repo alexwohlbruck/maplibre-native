@@ -27,6 +27,7 @@ public:
     RenderTiles getRenderTiles() const override;
     RenderTiles getRenderTilesSortedByYPosition() const override;
     const Tile* getRenderedTile(const UnwrappedTileID&) const override;
+    std::set<OverscaledTileID> getLoadedTilesWithBucket(const style::Layer::Impl&) const override;
     Immutable<std::vector<RenderTile>> getRawRenderTiles() const override { return renderTiles; }
     const std::vector<UnwrappedTileID>& getEmptyTileIDs() const override { return tilePyramid.getEmptyTileIDs(); }
     /// Every tile the pyramid currently holds, rendered or merely retained (e.g. DEM ancestors).

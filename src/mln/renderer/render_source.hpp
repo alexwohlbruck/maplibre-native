@@ -13,6 +13,7 @@
 
 #include <map>
 #include <memory>
+#include <set>
 #include <unordered_map>
 #include <vector>
 
@@ -80,6 +81,8 @@ public:
     // If supported, returns pointer to image data; returns nullptr otherwise.
     virtual const ImageSourceRenderData* getImageRenderData() const { return nullptr; }
     virtual const Tile* getRenderedTile(const UnwrappedTileID&) const { return nullptr; }
+    /// The loaded tiles, rendered or retained, that have a bucket for the layer
+    virtual std::set<OverscaledTileID> getLoadedTilesWithBucket(const style::Layer::Impl&) const { return {}; }
     virtual Immutable<std::vector<RenderTile>> getRawRenderTiles() const;
     /// The tiles left out of the cover for building none of the layers (TileParameters::leaveOutEmptyTiles),
     /// empty for every layer though not among the render tiles.

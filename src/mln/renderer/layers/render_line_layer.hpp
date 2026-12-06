@@ -3,6 +3,7 @@
 #include <mln/layout/pattern_layout.hpp>
 #include <mln/renderer/paint_property_binder.hpp>
 #include <mln/renderer/render_layer.hpp>
+#include <mln/renderer/tile_fades.hpp>
 #include <mln/shaders/uniforms.hpp>
 #include <mln/style/image_impl.hpp>
 #include <mln/style/layers/line_layer_impl.hpp>
@@ -43,6 +44,7 @@ private:
     void evaluate(const PropertyEvaluationParameters &) override;
     bool hasTransition() const override;
     bool hasCrossfade() const override;
+    bool isFadingTiles() const override { return tileFades->isFading(); }
     void prepare(const LayerPrepareParameters &) override;
 
     bool queryIntersectsFeature(const GeometryCoordinates &,
@@ -62,6 +64,8 @@ private:
 
     // Paint properties
     style::LinePaintProperties::Unevaluated unevaluated;
+
+    std::shared_ptr<TileFades> tileFades = std::make_shared<TileFades>();
 
     float getLineWidth(const GeometryTileFeature &, float, const FeatureState &) const;
     void updateColorRamp();

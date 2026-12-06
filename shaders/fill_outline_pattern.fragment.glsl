@@ -30,6 +30,8 @@ in vec2 v_pos;
 #pragma mapbox: define lowp vec4 pattern_from
 #pragma mapbox: define lowp vec4 pattern_to
 
+in lowp float v_tile_fade;
+
 void main() {
     #pragma mapbox: initialize highp vec4 color
     #pragma mapbox: initialize lowp float opacity
@@ -65,6 +67,8 @@ void main() {
     } else {
         fragColor = mix(color1, color2, u_fade) * alpha * opacity;
     }
+
+    fragColor *= v_tile_fade;
 
 #ifdef OVERDRAW_INSPECTOR
     fragColor = vec4(1.0);

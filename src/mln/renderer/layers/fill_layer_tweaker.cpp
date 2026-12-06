@@ -72,6 +72,7 @@ void FillLayerTweaker::execute(LayerGroupBase& layerGroup, const PaintParameters
         }
 
         const UnwrappedTileID tileID = drawable.getTileID()->toUnwrapped();
+        const float tileFadeRemaining = tileFades ? 1.0f - tileFades->lastFactor(*drawable.getTileID()) : 0.0f;
 
         auto* binders = static_cast<FillBinders*>(drawable.getBinders());
         const auto* tile = drawable.getRenderTile();
@@ -122,7 +123,7 @@ void FillLayerTweaker::execute(LayerGroupBase& layerGroup, const PaintParameters
 
                     .color_t = std::get<0>(binders->get<FillColor>()->interpolationFactor(zoom)),
                     .opacity_t = std::get<0>(binders->get<FillOpacity>()->interpolationFactor(zoom)),
-                    .pad1 = 0,
+                    .tile_fade_remaining = tileFadeRemaining,
                     .pad2 = 0
                 };
 
@@ -141,7 +142,7 @@ void FillLayerTweaker::execute(LayerGroupBase& layerGroup, const PaintParameters
 
                     .outline_color_t = std::get<0>(binders->get<FillOutlineColor>()->interpolationFactor(zoom)),
                     .opacity_t = std::get<0>(binders->get<FillOpacity>()->interpolationFactor(zoom)),
-                    .pad1 = 0,
+                    .tile_fade_remaining = tileFadeRemaining,
                     .pad2 = 0
                 };
 
@@ -166,7 +167,7 @@ void FillLayerTweaker::execute(LayerGroupBase& layerGroup, const PaintParameters
                     .pattern_to_t = std::get<0>(binders->get<FillPattern>()->interpolationFactor(zoom)),
                     .opacity_t = std::get<0>(binders->get<FillOpacity>()->interpolationFactor(zoom)),
                     .color_t = std::get<0>(binders->get<FillColor>()->interpolationFactor(zoom)),
-                    .pad1 = 0,
+                    .tile_fade_remaining = tileFadeRemaining,
                     .pad2 = 0,
                     .pad3 = 0
                 };
@@ -206,7 +207,7 @@ void FillLayerTweaker::execute(LayerGroupBase& layerGroup, const PaintParameters
                     .pattern_to_t = std::get<0>(binders->get<FillPattern>()->interpolationFactor(zoom)),
                     .opacity_t = std::get<0>(binders->get<FillOpacity>()->interpolationFactor(zoom)),
                     .color_t = std::get<0>(binders->get<FillColor>()->interpolationFactor(zoom)),
-                    .pad1 = 0,
+                    .tile_fade_remaining = tileFadeRemaining,
                     .pad2 = 0,
                     .pad3 = 0
                 };
@@ -238,7 +239,7 @@ void FillLayerTweaker::execute(LayerGroupBase& layerGroup, const PaintParameters
 #endif
                     .matrix = util::cast<float>(matrix),
                     .ratio = 1.0f / tileID.pixelsToTileUnits(1.0f, parameters.state.getZoom()),
-                    .pad1 = 0,
+                    .tile_fade_remaining = tileFadeRemaining,
                     .pad2 = 0,
                     .pad3 = 0
                 };

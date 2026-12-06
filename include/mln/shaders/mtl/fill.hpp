@@ -25,7 +25,7 @@ struct alignas(16) FillDrawableUBO {
     // Interpolations
     /* 64 */ float color_t;
     /* 68 */ float opacity_t;
-    /* 72 */ float pad1;
+    /* 72 */ float tile_fade_remaining; // share still hidden by the tile's fade-in (`parchment:tile-fade`)
     /* 76 */ float pad2;
     /* 80 */
 };
@@ -40,7 +40,7 @@ struct alignas(16) FillOutlineDrawableUBO {
     // Interpolations
     /* 64 */ float outline_color_t;
     /* 68 */ float opacity_t;
-    /* 72 */ float pad1;
+    /* 72 */ float tile_fade_remaining; // share still hidden by the tile's fade-in (`parchment:tile-fade`)
     /* 76 */ float pad2;
     /* 80 */
 };
@@ -60,7 +60,7 @@ struct alignas(16) FillPatternDrawableUBO {
     /* 88 */ float pattern_to_t;
     /* 92 */ float opacity_t;
     /* 96 */ float color_t;
-    /*100 */ float pad1;
+    /*100 */ float tile_fade_remaining; // share still hidden by the tile's fade-in (`parchment:tile-fade`)
     /*104 */ float pad2;
     /*108 */ float pad3;
     /*112 */
@@ -91,7 +91,7 @@ struct alignas(16) FillOutlinePatternDrawableUBO {
     /* 88 */ float pattern_to_t;
     /* 92 */ float opacity_t;
     /* 96 */ float color_t;
-    /*100 */ float pad1;
+    /*100 */ float tile_fade_remaining; // share still hidden by the tile's fade-in (`parchment:tile-fade`)
     /*104 */ float pad2;
     /*108 */ float pad3;
     /*112 */
@@ -114,7 +114,7 @@ static_assert(sizeof(FillOutlinePatternTilePropsUBO) == 3 * 16, "wrong size");
 struct alignas(16) FillOutlineTriangulatedDrawableUBO {
     /*  0 */ float4x4 matrix;
     /* 64 */ float ratio;
-    /* 68 */ float pad1;
+    /* 68 */ float tile_fade_remaining; // share still hidden by the tile's fade-in (`parchment:tile-fade`)
     /* 72 */ float pad2;
     /* 76 */ float pad3;
     /* 80 */
@@ -325,6 +325,7 @@ struct DataVertex {
 
 struct FragmentStage {
     float4 position [[position, invariant]];
+    float tile_fade;
 
 #if defined(ROUNDED_CORNER_ENABLED)
     float2 triangle_pos;
@@ -409,6 +410,7 @@ FragmentStage vertex vertexMain(thread const VertexStage vertx [[stage_in]],
 
     return {
         .position = apply_drape_transform(drawable.matrix * float4(position, 0.0f, 1.0f), drawable.matrix, paintParams.drape_tile),
+        .tile_fade = 1.0 - drawable.tile_fade_remaining,
 
 #if defined(ROUNDED_CORNER_ENABLED)
         .triangle_pos = position,
@@ -482,7 +484,7 @@ half4 fragment fragmentMain(FragmentStage in [[stage_in]],
     const half opacity = in.opacity;
 #endif
 
-    return half4(color * opacity);
+    return half4(color * opacity * in.tile_fade);
 }
 )";
 };
@@ -508,6 +510,7 @@ struct VertexStage {
 
 struct FragmentStage {
     float4 position [[position, invariant]];
+    float tile_fade;
     float2 pos;
 #if !defined(HAS_UNIFORM_u_outline_color)
     half4 outline_color;
@@ -528,6 +531,7 @@ FragmentStage vertex vertexMain(thread const VertexStage vertx [[stage_in]],
     const float4 position = apply_drape_transform(rawPosition, drawable.matrix, paintParams.drape_tile);
     return {
         .position       = position,
+        .tile_fade = 1.0 - drawable.tile_fade_remaining,
         .pos            = (position.xy / position.w + 1.0) / 2.0 * paintParams.world_size,
 #if !defined(HAS_UNIFORM_u_outline_color)
         .outline_color  = half4(unpack_mix_color(vertx.outline_color, drawable.outline_color_t)),
@@ -562,7 +566,7 @@ half4 fragment fragmentMain(FragmentStage in [[stage_in]],
     const half opacity = in.opacity;
 #endif
 
-    return half4(color * opacity);
+    return half4(color * opacity * in.tile_fade);
 }
 )";
 };
@@ -618,6 +622,7 @@ struct DataVertex {
 
 struct FragmentStage {
     float4 position [[position, invariant]];
+    float tile_fade;
     float2 v_pos_a;
     float2 v_pos_b;
 
@@ -744,6 +749,7 @@ FragmentStage vertex vertexMain(thread const VertexStage vertx [[stage_in]],
 
     return {
         .position       = apply_drape_transform(drawable.matrix * float4(postion, 0, 1), drawable.matrix, paintParams.drape_tile),
+        .tile_fade = 1.0 - drawable.tile_fade_remaining,
         .v_pos_a        = get_pattern_pos(drawable.pixel_coord_upper, drawable.pixel_coord_lower, fromScale * display_size_a, tileZoomRatio, postion),
         .v_pos_b        = get_pattern_pos(drawable.pixel_coord_upper, drawable.pixel_coord_lower, toScale * display_size_b, tileZoomRatio, postion),
 
@@ -862,9 +868,9 @@ half4 fragment fragmentMain(FragmentStage in [[stage_in]],
         const float sdf_gamma_b = max(fwidth(color2.a) * 0.5, 1.0 / 255.0 / 16.0);
         const float sdf_alpha_a = smoothstep(sdf_edge - sdf_gamma_a, sdf_edge + sdf_gamma_a, color1.a);
         const float sdf_alpha_b = smoothstep(sdf_edge - sdf_gamma_b, sdf_edge + sdf_gamma_b, color2.a);
-        return half4(mix(color * sdf_alpha_a, color * sdf_alpha_b, props.fade) * opacity);
+        return half4(mix(color * sdf_alpha_a, color * sdf_alpha_b, props.fade) * opacity * in.tile_fade);
     }
-    return half4(mix(color1, color2, props.fade) * opacity);
+    return half4(mix(color1, color2, props.fade) * opacity * in.tile_fade);
 }
 )";
 };
@@ -901,6 +907,7 @@ struct VertexStage {
 
 struct FragmentStage {
     float4 position [[position, invariant]];
+    float tile_fade;
     float2 v_pos_a;
     float2 v_pos_b;
     float2 v_pos;
@@ -963,6 +970,7 @@ FragmentStage vertex vertexMain(thread const VertexStage vertx [[stage_in]],
 
     return {
         .position       = position,
+        .tile_fade = 1.0 - drawable.tile_fade_remaining,
         .v_pos_a        = get_pattern_pos(drawable.pixel_coord_upper, drawable.pixel_coord_lower, fromScale * display_size_a, tileZoomRatio, pos2),
         .v_pos_b        = get_pattern_pos(drawable.pixel_coord_upper, drawable.pixel_coord_lower, toScale * display_size_b, tileZoomRatio, pos2),
         // Fragment positions use a top-left origin, while NDC Y points up.
@@ -1042,9 +1050,9 @@ half4 fragment fragmentMain(FragmentStage in [[stage_in]],
         const float sdf_gamma_b = max(fwidth(color2.a) * 0.5, 1.0 / 255.0 / 16.0);
         const float sdf_alpha_a = smoothstep(sdf_edge - sdf_gamma_a, sdf_edge + sdf_gamma_a, color1.a);
         const float sdf_alpha_b = smoothstep(sdf_edge - sdf_gamma_b, sdf_edge + sdf_gamma_b, color2.a);
-        return half4(mix(color * sdf_alpha_a, color * sdf_alpha_b, props.fade) * alpha * opacity);
+        return half4(mix(color * sdf_alpha_a, color * sdf_alpha_b, props.fade) * alpha * opacity * in.tile_fade);
     }
-    return half4(mix(color1, color2, props.fade) * opacity);
+    return half4(mix(color1, color2, props.fade) * opacity * in.tile_fade);
 }
 )";
 };
@@ -1069,6 +1077,7 @@ struct VertexStage {
 
 struct FragmentStage {
     float4 position [[position, invariant]];
+    float tile_fade;
     float width2;
     float2 normal;
     half gamma_scale;
@@ -1111,6 +1120,7 @@ FragmentStage vertex vertexMain(thread const VertexStage vertx [[stage_in]],
 
     return {
         .position    = position,
+        .tile_fade = 1.0 - drawable.tile_fade_remaining,
         .width2      = outset,
         .normal      = v_normal,
         .gamma_scale = half(extrude_length_without_perspective / extrude_length_with_perspective),
@@ -1128,7 +1138,7 @@ half4 fragment fragmentMain(FragmentStage in [[stage_in]],
     const float blur2 = (1.0 / DEVICE_PIXEL_RATIO) * in.gamma_scale;
     const float alpha = clamp(min(dist + blur2, in.width2 - dist) / blur2, 0.0, 1.0);
 
-    return half4(props.outline_color * (alpha * props.opacity));
+    return half4(props.outline_color * (alpha * props.opacity) * in.tile_fade);
 }
 )";
 };

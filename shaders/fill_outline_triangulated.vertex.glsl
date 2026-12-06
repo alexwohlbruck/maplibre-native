@@ -25,7 +25,7 @@ layout (std140) uniform GlobalPaintParamsUBO {
 layout (std140) uniform FillOutlineTriangulatedDrawableUBO {
     highp mat4 u_matrix;
     mediump float u_ratio;
-    lowp float drawable_pad1;
+    lowp float u_tile_fade_remaining;
     lowp float drawable_pad2;
     lowp float drawable_pad3;
 };
@@ -47,6 +47,8 @@ out vec2 v_normal;
 out float v_width;
 out float v_gamma_scale;
 out highp float v_linesofar;
+
+out lowp float v_tile_fade;
 
 void main() {
     // the distance over which the line edge fades out.
@@ -86,4 +88,5 @@ void main() {
     v_gamma_scale = extrude_length_without_perspective / extrude_length_with_perspective;
 
     v_width = outset;
+    v_tile_fade = 1.0 - u_tile_fade_remaining;
 }

@@ -59,7 +59,7 @@ layout (std140) uniform LineSDFDrawableUBO {
     lowp float u_width_t;
     lowp float u_floorwidth_t;
     lowp float drawable_pad1;
-    lowp float drawable_pad2;
+    lowp float u_tile_fade_remaining;
     // Elevated lines
     highp vec4 u_dem_coords;
     highp vec4 u_dem_unpack;
@@ -97,6 +97,7 @@ out vec2 v_tex_a;
 out vec2 v_tex_b;
 out float v_gamma_scale;
 out highp float v_horizon_distance;
+out lowp float v_tile_fade;
 
 #ifndef HAS_UNIFORM_u_color
 layout (location = 5) in highp vec4 a_color;
@@ -241,6 +242,7 @@ lowp float floorwidth = u_floorwidth;
     v_width2 = vec2(outset, inset);
 
     v_horizon_distance = u_horizon_fade != 0.0 ? gl_Position.w / u_camera_to_center_distance : 0.0;
+    v_tile_fade = 1.0 - u_tile_fade_remaining;
 }
 )";
     static constexpr const char* fragment = R"(layout (std140) uniform LineSDFTilePropsUBO {
@@ -279,6 +281,7 @@ in vec2 v_tex_a;
 in vec2 v_tex_b;
 in float v_gamma_scale;
 in highp float v_horizon_distance;
+in lowp float v_tile_fade;
 
 #ifndef HAS_UNIFORM_u_color
 in highp vec4 color;
@@ -332,7 +335,7 @@ lowp float floorwidth = u_floorwidth;
 
     fragColor = color * (alpha * opacity);
 
-    fragColor *= horizon_fade(v_horizon_distance);
+    fragColor *= horizon_fade(v_horizon_distance) * v_tile_fade;
 
 #ifdef OVERDRAW_INSPECTOR
     fragColor = vec4(1.0);

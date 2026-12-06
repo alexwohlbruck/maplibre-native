@@ -21,7 +21,7 @@ layout (std140) uniform FillOutlinePatternDrawableUBO {
     highp float u_pattern_to_t;
     highp float u_opacity_t;
     highp float u_color_t;
-    lowp float drawable_pad1;
+    lowp float u_tile_fade_remaining;
     lowp float drawable_pad2;
     lowp float drawable_pad3;
 };
@@ -58,6 +58,8 @@ out vec2 v_pos;
 #pragma mapbox: define lowp vec4 pattern_from
 #pragma mapbox: define lowp vec4 pattern_to
 
+out lowp float v_tile_fade;
+
 void main() {
     #pragma mapbox: initialize highp vec4 color
     #pragma mapbox: initialize lowp float opacity
@@ -84,4 +86,5 @@ void main() {
     v_pos_b = get_pattern_pos(u_pixel_coord_upper, u_pixel_coord_lower, toScale * display_size_b, tileRatio, a_pos);
 
     v_pos = (gl_Position.xy / gl_Position.w + 1.0) / 2.0 * u_world_size;
+    v_tile_fade = 1.0 - u_tile_fade_remaining;
 }

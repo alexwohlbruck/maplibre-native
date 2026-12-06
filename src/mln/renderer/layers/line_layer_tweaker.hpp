@@ -1,6 +1,7 @@
 #pragma once
 
 #include <mln/renderer/layer_tweaker.hpp>
+#include <mln/renderer/tile_fades.hpp>
 #include <mln/style/layers/line_layer_properties.hpp>
 
 #include <mln/shaders/line_layer_ubo.hpp>
@@ -29,8 +30,11 @@ public:
         GradientSDF
     };
 
-    LineLayerTweaker(std::string id_, Immutable<style::LayerProperties> properties)
-        : LayerTweaker(std::move(id_), properties) {}
+    LineLayerTweaker(std::string id_,
+                     Immutable<style::LayerProperties> properties,
+                     std::shared_ptr<const TileFades> tileFades_ = nullptr)
+        : LayerTweaker(std::move(id_), properties),
+          tileFades(std::move(tileFades_)) {}
 
     ~LineLayerTweaker() override = default;
 
@@ -50,6 +54,8 @@ public:
 private:
     template <typename Property>
     auto evaluate(const PaintParameters& parameters) const;
+
+    std::shared_ptr<const TileFades> tileFades;
 
     /// The terrain an elevated line's drawable samples, bound to it, and its pass; zero for a line on the ground
     static shaders::LineElevationUBO elevation(gfx::Drawable&,

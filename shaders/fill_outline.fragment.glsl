@@ -16,6 +16,8 @@ in vec2 v_pos;
 #pragma mapbox: define highp vec4 outline_color
 #pragma mapbox: define lowp float opacity
 
+in lowp float v_tile_fade;
+
 void main() {
     #pragma mapbox: initialize highp vec4 outline_color
     #pragma mapbox: initialize lowp float opacity
@@ -23,6 +25,8 @@ void main() {
     float dist = length(v_pos - gl_FragCoord.xy);
     float alpha = 1.0 - smoothstep(0.0, 1.0, dist);
     fragColor = outline_color * (alpha * opacity);
+
+    fragColor *= v_tile_fade;
 
 #ifdef OVERDRAW_INSPECTOR
     fragColor = vec4(1.0);

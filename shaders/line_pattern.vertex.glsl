@@ -42,7 +42,7 @@ layout (std140) uniform LinePatternDrawableUBO {
     lowp float u_pattern_to_t;
     lowp float u_floorwidth_t;
     lowp float drawable_pad1;
-    lowp float drawable_pad2;
+    lowp float u_tile_fade_remaining;
     lowp float drawable_pad3;
     // Elevated lines
     highp vec4 u_dem_coords;
@@ -89,6 +89,7 @@ out vec2 v_width2;
 out float v_linesofar;
 out float v_gamma_scale;
 out highp float v_horizon_distance;
+out lowp float v_tile_fade;
 out float v_floorwidth;
 
 #pragma mapbox: define lowp float blur
@@ -184,4 +185,5 @@ void main() {
     v_width2 = vec2(outset, inset);
 
     v_horizon_distance = u_horizon_fade != 0.0 ? gl_Position.w / u_camera_to_center_distance : 0.0;
+    v_tile_fade = 1.0 - u_tile_fade_remaining;
 }

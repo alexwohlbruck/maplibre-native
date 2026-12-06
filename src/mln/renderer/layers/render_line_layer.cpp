@@ -113,6 +113,7 @@ bool RenderLineLayer::hasCrossfade() const {
 
 void RenderLineLayer::prepare(const LayerPrepareParameters& params) {
     RenderLayer::prepare(params);
+    tileFades->update(renderTiles, *baseImpl, params);
     for (const RenderTile& tile : *renderTiles) {
         const LayerRenderData* renderData = tile.getLayerRenderData(*baseImpl);
         if (!renderData) continue;
@@ -340,7 +341,7 @@ void RenderLineLayer::update(gfx::ShaderRegistry& shaders,
     auto* tileLayerGroup = static_cast<TileLayerGroup*>(layerGroup.get());
 
     if (!layerTweaker) {
-        auto tweaker = std::make_shared<LineLayerTweaker>(getID(), evaluatedProperties);
+        auto tweaker = std::make_shared<LineLayerTweaker>(getID(), evaluatedProperties, tileFades);
 #if MLN_RENDER_BACKEND_METAL
         tweaker->updateGPUExpressions(unevaluated, parameters->timePoint);
 #endif // MLN_RENDER_BACKEND_METAL

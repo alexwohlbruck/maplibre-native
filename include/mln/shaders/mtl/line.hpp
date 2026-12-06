@@ -45,9 +45,13 @@ struct alignas(16) LineDrawableUBO {
     /* 88 */ float width_t;
     /* 92 */ float pad1; // Reused padding slot to flag terrain render-to-texture tiles
     /* 96 */ LineElevationUBO elevation;
-    /* 144 */
+    /* 144 */ float tile_fade_remaining; // share still hidden by the tile's fade-in (`parchment:tile-fade`)
+    /* 148 */ float pad2;
+    /* 152 */ float pad3;
+    /* 156 */ float pad4;
+    /* 160 */
 };
-static_assert(sizeof(LineDrawableUBO) == 9 * 16, "wrong size");
+static_assert(sizeof(LineDrawableUBO) == 10 * 16, "wrong size");
 
 //
 // Line gradient
@@ -63,7 +67,7 @@ struct alignas(16) LineGradientDrawableUBO {
     /* 80 */ float offset_t;
     /* 84 */ float width_t;
     /* 88 */ float pad1; // Reused padding slot to flag terrain render-to-texture tiles
-    /* 92 */ float pad2;
+    /* 92 */ float tile_fade_remaining; // share still hidden by the tile's fade-in (`parchment:tile-fade`)
     /* 96 */ LineElevationUBO elevation;
     /* 144 */
 };
@@ -86,7 +90,7 @@ struct alignas(16) LinePatternDrawableUBO {
     /* 92 */ float pattern_to_t;
     /* 96 */ float floorwidth_t;
     /* 100 */ float pad1; // Reused padding slot to flag terrain render-to-texture tiles
-    /* 104 */ float pad2;
+    /* 104 */ float tile_fade_remaining; // share still hidden by the tile's fade-in (`parchment:tile-fade`)
     /* 108 */ float pad3;
     /* 112 */ LineElevationUBO elevation;
     /* 160 */
@@ -124,7 +128,7 @@ struct alignas(16) LineSDFDrawableUBO {
     /* 112 */ float width_t;
     /* 116 */ float floorwidth_t;
     /* 120 */ float pad1; // Reused padding slot to flag terrain render-to-texture tiles
-    /* 124 */ float pad2;
+    /* 124 */ float tile_fade_remaining; // share still hidden by the tile's fade-in (`parchment:tile-fade`)
     /* 128 */ LineElevationUBO elevation;
     /* 176 */
 };
@@ -300,6 +304,7 @@ struct VertexStage {
 struct FragmentStage {
     float4 position [[position, invariant]];
     float horizon_distance; // over the camera-to-centre distance; 0 for a layer that does not fade
+    float tile_fade;
     float2 width2;
     float2 normal;
     half gamma_scale;
@@ -414,6 +419,7 @@ FragmentStage vertex vertexMain(thread const VertexStage vertx [[stage_in]],
     return {
         .position    = position,
         .horizon_distance = props.horizon_fade != 0.0 ? position.w / paintParams.camera_to_center_distance : 0.0,
+        .tile_fade = 1.0 - drawable.tile_fade_remaining,
         .width2      = float2(outset, inset),
         .normal      = v_normal,
         .gamma_scale = gammaScale,
@@ -477,7 +483,7 @@ half4 fragment fragmentMain(FragmentStage in [[stage_in]],
     const float blur2 = (blur + 1.0 / DEVICE_PIXEL_RATIO) * in.gamma_scale;
     const float alpha = clamp(min(dist - (in.width2.y - blur2), in.width2.x - dist) / blur2, 0.0, 1.0);
 
-    return half4(color * (alpha * opacity) * horizon_fade(in.horizon_distance));
+    return half4(color * (alpha * opacity) * horizon_fade(in.horizon_distance) * in.tile_fade);
 }
 )";
 };
@@ -522,6 +528,7 @@ struct VertexStage {
 struct FragmentStage {
     float4 position [[position, invariant]];
     float horizon_distance; // over the camera-to-centre distance; 0 for a layer that does not fade
+    float tile_fade;
     float2 width2;
     half2 normal;
     half gamma_scale;
@@ -631,6 +638,7 @@ FragmentStage vertex vertexMain(thread const VertexStage vertx [[stage_in]],
     return {
         .position     = position,
         .horizon_distance = props.horizon_fade != 0.0 ? position.w / paintParams.camera_to_center_distance : 0.0,
+        .tile_fade = 1.0 - drawable.tile_fade_remaining,
         .width2       = float2(outset, inset),
         .normal       = half2(v_normal),
         // 1.0 when drawn into a terrain render-to-texture tile (see LineShader)
@@ -687,7 +695,7 @@ half4 fragment fragmentMain(FragmentStage in [[stage_in]],
     constexpr sampler sampler2d(coord::normalized, filter::linear);
     const float4 color = gradientTexture.sample(sampler2d, float2(in.lineprogress, 0.5));
 
-    return half4(color * (alpha * opacity) * horizon_fade(in.horizon_distance));
+    return half4(color * (alpha * opacity) * horizon_fade(in.horizon_distance) * in.tile_fade);
 }
 )";
 };
@@ -739,6 +747,7 @@ struct VertexStage {
 struct FragmentStage {
     float4 position [[position, invariant]];
     float horizon_distance; // over the camera-to-centre distance; 0 for a layer that does not fade
+    float tile_fade;
     float2 width2;
     float linesofar;
     half2 normal;
@@ -863,6 +872,7 @@ FragmentStage vertex vertexMain(thread const VertexStage vertx [[stage_in]],
     return {
         .position     = position,
         .horizon_distance = props.horizon_fade != 0.0 ? position.w / paintParams.camera_to_center_distance : 0.0,
+        .tile_fade = 1.0 - drawable.tile_fade_remaining,
         .width2       = float2(outset, inset),
         .normal       = half2(v_normal),
         // 1.0 when drawn into a terrain render-to-texture tile (see LineShader)
@@ -978,7 +988,7 @@ half4 fragment fragmentMain(FragmentStage in [[stage_in]],
 
     const float4 color = mix(image0.sample(image0_sampler, pos_a), image0.sample(image0_sampler, pos_b), tileProps.fade);
 
-    return half4(color * alpha * opacity * horizon_fade(in.horizon_distance));
+    return half4(color * alpha * opacity * horizon_fade(in.horizon_distance) * in.tile_fade);
 }
 )";
 };
@@ -1033,6 +1043,7 @@ struct VertexStage {
 struct FragmentStage {
     float4 position [[position, invariant]];
     float horizon_distance; // over the camera-to-centre distance; 0 for a layer that does not fade
+    float tile_fade;
     float2 width2;
     float2 normal;
     float2 tex_a;
@@ -1162,6 +1173,7 @@ FragmentStage vertex vertexMain(thread const VertexStage vertx [[stage_in]],
     return {
         .position     = position,
         .horizon_distance = props.horizon_fade != 0.0 ? position.w / paintParams.camera_to_center_distance : 0.0,
+        .tile_fade = 1.0 - drawable.tile_fade_remaining,
         .width2       = float2(outset, inset),
         .normal       = v_normal,
         // 1.0 when drawn into a terrain render-to-texture tile (see LineShader)
@@ -1250,7 +1262,7 @@ half4 fragment fragmentMain(FragmentStage in [[stage_in]],
     const float alpha = clamp(min(dist - (in.width2.y - blur2), in.width2.x - dist) / blur2, 0.0, 1.0) *
                         smoothstep(0.5 - tileProps.sdfgamma / floorwidth, 0.5 + tileProps.sdfgamma / floorwidth, sdfdist);
 
-    return half4(color * (alpha * opacity) * horizon_fade(in.horizon_distance));
+    return half4(color * (alpha * opacity) * horizon_fade(in.horizon_distance) * in.tile_fade);
 }
 )";
 };
@@ -1302,6 +1314,7 @@ struct VertexStage {
 struct FragmentStage {
     float4 position [[position, invariant]];
     float horizon_distance; // over the camera-to-centre distance; 0 for a layer that does not fade
+    float tile_fade;
     float2 width2;
     float2 normal;
     float2 tex_a;
@@ -1430,6 +1443,7 @@ FragmentStage vertex vertexMain(thread const VertexStage vertx [[stage_in]],
     return {
         .position     = position,
         .horizon_distance = props.horizon_fade != 0.0 ? position.w / paintParams.camera_to_center_distance : 0.0,
+        .tile_fade = 1.0 - drawable.tile_fade_remaining,
         .width2       = float2(outset, inset),
         .normal       = v_normal,
         .tex_a        = float2(linesofar * drawable.patternscale_a.x / floorwidth, v_normal.y * drawable.patternscale_a.y + drawable.tex_y_a),
@@ -1514,7 +1528,7 @@ half4 fragment fragmentMain(FragmentStage in [[stage_in]],
     // The gradient ramp is stored in a texture indexed by the ratio along the entire line.
     const float4 color = gradientTexture.sample(gradientSampler, float2(in.lineprogress, 0.5));
 
-    return half4(color * (alpha * opacity) * horizon_fade(in.horizon_distance));
+    return half4(color * (alpha * opacity) * horizon_fade(in.horizon_distance) * in.tile_fade);
 }
 )";
 };

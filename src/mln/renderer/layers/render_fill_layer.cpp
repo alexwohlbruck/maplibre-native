@@ -122,6 +122,11 @@ bool RenderFillLayer::queryIntersectsFeature(const GeometryCoordinates& queryGeo
                                                feature.getGeometries());
 }
 
+void RenderFillLayer::prepare(const LayerPrepareParameters& params) {
+    RenderLayer::prepare(params);
+    tileFades->update(renderTiles, *baseImpl, params);
+}
+
 void RenderFillLayer::captureRenderedFeatures(const FillBucket& bucket,
                                               const RenderTile& tile,
                                               const FillBinders& binders,
@@ -229,7 +234,7 @@ void RenderFillLayer::update(gfx::ShaderRegistry& shaders,
 #endif
 
     if (!layerTweaker) {
-        layerTweaker = std::make_shared<FillLayerTweaker>(getID(), evaluatedProperties);
+        layerTweaker = std::make_shared<FillLayerTweaker>(getID(), evaluatedProperties, tileFades);
         layerGroup->addLayerTweaker(layerTweaker);
     }
 

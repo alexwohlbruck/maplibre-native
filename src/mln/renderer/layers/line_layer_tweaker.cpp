@@ -233,6 +233,7 @@ void LineLayerTweaker::execute(LayerGroupBase& layerGroup, const PaintParameters
         }
 
         const UnwrappedTileID tileID = drawable.getTileID()->toUnwrapped();
+        const float tileFadeRemaining = tileFades ? 1.0f - tileFades->lastFactor(*drawable.getTileID()) : 0.0f;
 
         auto* binders = static_cast<LineBinders*>(drawable.getBinders());
         const auto* tile = drawable.getRenderTile();
@@ -290,7 +291,8 @@ void LineLayerTweaker::execute(LayerGroupBase& layerGroup, const PaintParameters
                     .offset_t = std::get<0>(binders->get<LineOffset>()->interpolationFactor(zoom)),
                     .width_t = std::get<0>(binders->get<LineWidth>()->interpolationFactor(zoom)),
                     .pad1 = renderingToTerrain ? 1.0f : 0.0f,
-                    .elevation = elevationUBO
+                    .elevation = elevationUBO,
+                    .tile_fade_remaining = tileFadeRemaining
                 };
 
 #if !MLN_UBO_CONSOLIDATION
@@ -314,7 +316,7 @@ void LineLayerTweaker::execute(LayerGroupBase& layerGroup, const PaintParameters
                     .offset_t = std::get<0>(binders->get<LineOffset>()->interpolationFactor(zoom)),
                     .width_t = std::get<0>(binders->get<LineWidth>()->interpolationFactor(zoom)),
                     .pad1 = renderingToTerrain ? 1.0f : 0.0f,
-                    .pad2 = 0,
+                    .tile_fade_remaining = tileFadeRemaining,
                     .elevation = elevationUBO
                 };
 
@@ -345,7 +347,7 @@ void LineLayerTweaker::execute(LayerGroupBase& layerGroup, const PaintParameters
                     .pattern_to_t = std::get<1>(binders->get<LinePattern>()->interpolationFactor(zoom)),
                     .floorwidth_t = std::get<0>(binders->get<LineFloorWidth>()->interpolationFactor(zoom)),
                     .pad1 = renderingToTerrain ? 1.0f : 0.0f,
-                    .pad2 = 0,
+                    .tile_fade_remaining = tileFadeRemaining,
                     .pad3 = 0,
                     .elevation = elevationUBO
                 };
@@ -420,7 +422,7 @@ void LineLayerTweaker::execute(LayerGroupBase& layerGroup, const PaintParameters
                         .width_t = std::get<0>(binders->get<LineWidth>()->interpolationFactor(zoom)),
                         .floorwidth_t = std::get<0>(binders->get<LineFloorWidth>()->interpolationFactor(zoom)),
                         .pad1 = renderingToTerrain ? 1.0f : 0.0f,
-                        .pad2 = 0,
+                        .tile_fade_remaining = tileFadeRemaining,
                         .elevation = elevationUBO
                     };
 

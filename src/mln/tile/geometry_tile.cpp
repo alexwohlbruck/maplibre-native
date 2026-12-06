@@ -502,6 +502,11 @@ LayerRenderData* GeometryTile::getLayerRenderData(const style::Layer::Impl& laye
     return layoutResult ? layoutResult->getLayerRenderData(layerImpl) : nullptr;
 }
 
+bool GeometryTile::hasBucket(const style::Layer::Impl& layerImpl) const {
+    const LayerRenderData* data = layoutResult ? layoutResult->getLayerRenderData(layerImpl) : nullptr;
+    return data && data->bucket;
+}
+
 float GeometryTile::getQueryPadding(const std::unordered_map<std::string, const RenderLayer*>& layers) {
     MLN_TRACE_FUNC();
 

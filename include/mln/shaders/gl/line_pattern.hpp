@@ -52,7 +52,7 @@ layout (std140) uniform LinePatternDrawableUBO {
     lowp float u_pattern_to_t;
     lowp float u_floorwidth_t;
     lowp float drawable_pad1;
-    lowp float drawable_pad2;
+    lowp float u_tile_fade_remaining;
     lowp float drawable_pad3;
     // Elevated lines
     highp vec4 u_dem_coords;
@@ -99,6 +99,7 @@ out vec2 v_width2;
 out float v_linesofar;
 out float v_gamma_scale;
 out highp float v_horizon_distance;
+out lowp float v_tile_fade;
 out float v_floorwidth;
 
 #ifndef HAS_UNIFORM_u_blur
@@ -240,6 +241,7 @@ mediump vec4 pattern_to = u_pattern_to;
     v_width2 = vec2(outset, inset);
 
     v_horizon_distance = u_horizon_fade != 0.0 ? gl_Position.w / u_camera_to_center_distance : 0.0;
+    v_tile_fade = 1.0 - u_tile_fade_remaining;
 }
 )";
     static constexpr const char* fragment = R"(layout (std140) uniform LinePatternTilePropsUBO {
@@ -279,6 +281,7 @@ in vec2 v_width2;
 in float v_linesofar;
 in float v_gamma_scale;
 in highp float v_horizon_distance;
+in lowp float v_tile_fade;
 in float v_floorwidth;
 
 #ifndef HAS_UNIFORM_u_pattern_from
@@ -356,7 +359,7 @@ lowp float opacity = u_opacity;
 
     fragColor = color * alpha * opacity;
 
-    fragColor *= horizon_fade(v_horizon_distance);
+    fragColor *= horizon_fade(v_horizon_distance) * v_tile_fade;
 
 #ifdef OVERDRAW_INSPECTOR
     fragColor = vec4(1.0);

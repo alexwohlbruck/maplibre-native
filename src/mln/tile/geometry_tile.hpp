@@ -101,6 +101,7 @@ public:
     void setObserver(TileObserver*) override;
 
     bool holdForFade() const override;
+    bool hasBucket(const style::Layer::Impl&) const override;
     void markRenderedIdeal() override;
     void markRenderedPreviously() override;
     void performedFadePlacement() override;

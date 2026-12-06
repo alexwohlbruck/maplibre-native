@@ -3,6 +3,7 @@
 #include <mln/layout/pattern_layout.hpp>
 #include <mln/renderer/buckets/fill_bucket.hpp>
 #include <mln/renderer/render_layer.hpp>
+#include <mln/renderer/tile_fades.hpp>
 #include <mln/style/layers/fill_layer_impl.hpp>
 #include <mln/style/layers/fill_layer_properties.hpp>
 
@@ -42,6 +43,8 @@ private:
     void evaluate(const PropertyEvaluationParameters &) override;
     bool hasTransition() const override;
     bool hasCrossfade() const override;
+    bool isFadingTiles() const override { return tileFades->isFading(); }
+    void prepare(const LayerPrepareParameters &) override;
 
     bool queryIntersectsFeature(const GeometryCoordinates &,
                                 const GeometryTileFeature &,
@@ -60,6 +63,8 @@ private:
 
     // Paint properties
     style::FillPaintProperties::Unevaluated unevaluated;
+
+    std::shared_ptr<TileFades> tileFades = std::make_shared<TileFades>();
 
     gfx::ShaderGroupPtr fillShaderGroup;
     gfx::ShaderGroupPtr outlineShaderGroup;

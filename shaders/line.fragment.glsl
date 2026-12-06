@@ -23,6 +23,7 @@ in vec2 v_width2;
 in vec2 v_normal;
 in float v_gamma_scale;
 in highp float v_horizon_distance;
+in lowp float v_tile_fade;
 
 #pragma mapbox: define highp vec4 color
 #pragma mapbox: define lowp float blur
@@ -47,7 +48,7 @@ void main() {
 
     fragColor = color * (alpha * opacity);
 
-    fragColor *= horizon_fade(v_horizon_distance);
+    fragColor *= horizon_fade(v_horizon_distance) * v_tile_fade;
 
 #ifdef OVERDRAW_INSPECTOR
     fragColor = vec4(1.0);
