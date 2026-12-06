@@ -204,7 +204,8 @@ done (iOS/Android). Done features have a section under [Ported features](#ported
 | Shading | [Ground occlusion handed to casters; shading textures on their own unit](https://github.com/alexwohlbruck/maplibre-gl-js/blob/v6.20.0-transit.1-terrain.7/FORK.md#ground-occlusion-handed-to-casters-shading-textures-on-their-own-unit) | not started |
 | Shading | [Lamplight (light map from overhead, building spill)](https://github.com/alexwohlbruck/maplibre-gl-js/blob/v6.20.0-transit.1-terrain.7/FORK.md#lamplight-light-map-from-overhead-building-spill) | not started |
 | Shading | [Terrain relief shading](https://github.com/alexwohlbruck/maplibre-gl-js/blob/v6.20.0-transit.1-terrain.7/FORK.md#terrain-relief-shading) | parsed, not rendered (`terrain.shading` on `style::Terrain`, `MLNTerrain.shading`, Android `Terrain.shading`) |
-| Bridge decks and tunnels | Deck data in: `BRM1`/`BDT1` decoding, field-20 pieces, the deck bucket (B9a phase P1; not a web fork feature, the web draws decks app-side) | in progress: decoded on the tile worker, not drawn until P3. See [Bridge decks](#bridge-decks) |
+| Bridge decks and tunnels | Deck data in: `BRM1`/`BDT1` decoding, field-20 pieces, the deck bucket (B9a phase P1; not a web fork feature, the web draws decks app-side) | done (P1) |
+| Bridge decks and tunnels | The `parchment-decks` layer, deck shader, `Map::setDecks`, flat-bridge muting, palette from style metadata (B9a phase P3) | done (core, iOS/Android APIs; Metal render-tested, GLSL written but no Android run). See [Bridge decks](#bridge-decks) |
 
 ## Ported features
 
@@ -783,8 +784,8 @@ flat fixtures in `metrics/integration`, and it reproduces draw-order's committed
 ### Bridge decks
 
 Bridges are drawn as 3D decks Barrelman bakes, ported from the web app's `web/src/lib/map-decks/baked/` (not the web
-fork: the web draws them as a custom layer). The plan is the app's `docs/native/features/04b-decks-tunnels.md`; P1, the
-data path, is done: the meshes are decoded, nothing draws them yet.
+fork: the web draws them as a custom layer). The plan is the app's `docs/native/features/04b-decks-tunnels.md`; P1 (the
+data path) and P3 (the layer that draws them, below) are done.
 
 **Formats** (`src/mln/decks/`).
 - `mesh_file`: `BRM1` meshes. Little-endian magic `0x314d5242`, the header's byte length, the offset of the first
@@ -821,7 +822,7 @@ web defers the surfaces to a second worker message; here they are read with the 
 
 **Tile worker.** `GeometryTileData::getRawData()` hands back the bytes a vector tile was read from
 (`VectorMVTTileData` keeps them). `GeometryTileWorker::parse` builds a `DeckBucket` for a layer of the internal type
-`parchment-decks` (`style::DeckLayerImpl`, `DeckLayerProperties`; no public layer, factory or render layer until P3)
+`parchment-decks` (`style::DeckLayer::Impl`, `DeckLayerProperties`)
 before the check that skips a group whose source-layer the tile lacks, so pieces are read from a tile with no
 `bridge_decks` features. The bucket holds:
 - `pieces`: `decks::readTilePieces(data)`, null when the tile has no field 20, otherwise the decoded `DeckTile`
@@ -843,6 +844,89 @@ worker; `mesh-index` belongs to the per-mesh path, which is not ported). Golden 
 version 2 one as its test does, and four tiles; `DeckMeshFile.MatchesTheWebDecoderForEveryVersion` and the `DeckTile`
 cases compare every stream, index and surface field within a relative 1e-6. `DeckBucket.*` runs the tile worker on
 vector tiles with and without a `bridge_decks` layer, an unreadable payload, and two tiles sharing bytes.
+
+#### The deck layer (P3)
+
+**APIs.**
+
+| | Core | iOS | Android |
+|---|---|---|---|
+| Decks | `Map::setDecks(std::optional<DeckOptions>)`, `getDecks()`, `getDecksCovered()`; `MapObserver::onDecksChanged(version, covered)` | `MLNMapView.decks` (`MLNDeckOptions`, `nil` = off) | `MapLibreMap.setDecks(@Nullable DeckOptions)`, `getDecks()` |
+
+`DeckOptions` (`include/mln/map/decks.hpp`): `detailSourceID`, `deckSourceLayer` (`bridge_decks`), `beforeLayerID` (empty
+or missing: the first symbol layer), `drawn`, `opacity`, `hdRoads`, optional `palette` (`DeckPalette`, rgb per
+`deckMaterials` slot). The render tests take `["setDecks", {...} | null]`.
+
+**Layer.** `style::DeckLayer` (public, `include/mln/style/layers/deck_layer.hpp`, type `parchment-decks`, source and
+source-layer only; `drawn`, `opacity`, `hdRoads` and `palette` live on its `Impl` like paint, so changing them never
+lays tiles out again). `DeckLayerFactory` is registered in the default `LayerManager`, and core-only on Android and
+darwin (darwin hands it a plain `MLNStyleLayer` peer so enumerating `style.layers` never inserts nil).
+`RenderDeckLayer` (`is3D()` true) draws into a plain `LayerGroup` in the translucent pass.
+
+**Controller** (`src/mln/map/decks_controller.cpp`, map thread, from `Map::Impl::onUpdate`), the web's `applyDecks`:
+the layer is in the style only while decks are set, the style has terrain and the detail source exists, as on the
+web; the engine inserts, updates and removes it. While the decks cover, every layer `decks::isFlatBridge` holds (the
+web's `isFlatBridge`: `transportation` lines and fills with "bridge" in the id, `road_*` layers ending " bridge") is
+muted with `setMuted` (B5), and unmuted when they stop covering; layers muted by the app are left alone.
+
+**Render layer, per frame** (`update`):
+- *Tiles:* each render tile at z14+ maps to its deck tile (`deckTileOf`: itself, or its z16 ancestor); a tile draws
+  unless all its area is drawn by its children (`childrenDrawn`); a tile dropped from the cover keeps drawing, its
+  pieces held, until the drawn tiles cover it (`coveredBy`) — the web's `wantTiles`.
+- *View:* the screen corners (top clamped to GL JS's horizon, `tan(π/2 − pitch) × d × 0.85`) in mercator, padded by a
+  quarter for what is wanted and unpadded for what must be drawn to cover, both clamped to 2,500 m from the centre.
+- *Cover:* `deckCover` (P1) with `missing` (a deck in view without a baked mesh), `failed` (a tile in view whose pieces
+  failed), the pieces of drawn tiles in the view, those on the GPU, and the source's `isLoaded()` as `settled`.
+- *Budgets:* uploads take the view's own pieces first, 4 MB a frame, the view's own up to 12 MB once the decks cover
+  (the web's 4 ms and 12 ms); still mode uploads everything. Meshes not wanted are evicted once the resident bytes pass
+  96 MB × clamp(physical memory / 8 GB, ⅓, 1). Pending uploads call `onInvalidate` for another frame.
+- *Culling:* a part draws only while its vertex extent meets the view padded by 150 m × tan(min(pitch, 85°)).
+- *Change:* when the decks drawn (sorted resident ids, exaggeration) or the cover change, `version` bumps and
+  `RenderOrchestrator::updateLayers` reports `RendererObserver::onDecksChanged`, which the Android frontend and the
+  snapshotter forward. The map mutes or unmutes the flat bridges and tells `MapObserver`.
+
+**Meshes.** `decks::segmentMesh` cuts a mesh's 32-bit indices into 16-bit segments (≤ 65,536 vertices, vertices
+duplicated per segment and per range) for four ranges: deck `[0, paintFrom)`, paint, rails, routes. Each part is
+uploaded once as one interleaved `DeckVertex` buffer, and drawn as two passes × the non-empty ranges, ordered by draw
+priority `zoom << 48 | sequence << 3 | pass << 2 | range` (coarser tiles first, as the web sorts).
+
+**Passes** (the web's `drawPart`), each drawable with a depth override (`LessEqual`, range [0, 1] of the 3D range):
+1. Colour with the touchdown bias (`a_bias` metres toward the eye, `u_per_metre` on), depth read-only.
+2. Colour with true depth, depth written. Paint never writes depth (a decal); rails and routes write it in pass 2.
+Paint, rails and routes take the clip-z bias (P0) of 2⁻¹⁷ of the depth range in place of `polygonOffset(-2, -2)`.
+Paint draws only while `hd > 0`, rails from z17.5. Below opacity 1, pass 1 is skipped and pass 2 writes no depth; the
+shader outputs premultiplied `colour × opacity` with the alpha-blended colour mode, the web's constant-alpha blend.
+
+**Shader** (`DeckShader`: `shaders/deck.{vertex,fragment}.glsl`, `mtl/deck.hpp`; ids and blocks in
+`shaders/deck_layer_ubo.hpp`). Attributes: position `Float3`, normal `Byte4` (÷ 127 in the shader), slots `UByte4`,
+bias, spread `Float3`, lift, all from one interleaved buffer. Uniform blocks:
+- `DeckPropsUBO` (layer, per frame, 368 B): `palette[19]` (vec4), `light` (normalised `FillExtrusionBucket::lightPosition`,
+  w = intensity), `tiles` (`decks::tileZoomFrame`, the web's `tile-zoom.ts`), `view` (drawing buffer size, hd, its
+  zoom 16), `params` (min line width 1 px × pixel ratio, exaggeration, relief strength, opacity). Relief strength is 0
+  until B6.
+- `DeckDrawableUBO` (per drawable, 96 B): `matrix`, `eye` (xyz about the origin, w = per metre), `flags` (travelled,
+  lifted, clip-z bias, depth-far). Travelled is −1 for parts (P7 sets it for routes); depth-far, `z = w`, is for P4.
+The matrix is `projMatrix × scale(worldSize, worldSize, metresPerUnit(origin.y)) × translate(origin)`, in doubles,
+remapped to [0, 1] clip z off GL as the terrain is; the eye is the web's `eyeOf` of the matrix before the translate.
+Lighting, hd, the minimum line width and the bias are the web's `mesh-program.ts` line for line; sun shadows and
+ground occlusion wait for B6.
+
+**Palette.** The style root metadata `parchment:deck-palette`: `{material: [r, g, b] | "hsl(...)"}`, each material
+missing taking the light palette (`DeckPalette::light()`, the web's `DECK_PALETTE.light`). Read by `style::Parser`,
+kept on `Style::Impl::getDeckPalette()`. `DeckOptions::palette` overrides it.
+
+**Differences from the web.** `missing` comes from the deck tiles' buckets in view, not a feature query; pieces are
+decoded with their tile, so a tile in the cover always has them (no per-tile read-ahead, retries or per-mesh fetch
+path); budgets are bytes, not milliseconds.
+
+**Tests.** Unit: `DeckPalette.*` (the web's `hsl` case and the metadata), `FlatBridges.*` (against the web style's own
+layers), `TileZoom.*`, `DeckTileCover.*`, `MeshSegments.*`, plus P1's `DeckCover.*`. Render tests, macOS Metal,
+`decks/{arch, terrain-off, covered-mutes-flat, opacity}` on a synthetic fixture written by
+`scripts/parchment/deck-fixtures.ts` (`metrics/integration/tiles/parchment-decks/`, inserted into
+`metrics/cache-style.db`): a z16 tile with the web's `arched-bridge.brm` in field 20 (its `deck-tiles.ts` helpers), a
+`bridge_decks` feature and a flat bridge line, and terrarium tiles of a 15 m valley. Their `expected.png` are the web
+fork's (`v6.20.0-transit.1-terrain.7`) with the web's own `BakedBridgeLayer` in headless Chromium, waiting for cover
+and idle, flat bridges muted as `applyDecks` does, shading off. `arch` allows 0.1% for parapet edge pixels.
 
 ### Terrain carving
 
