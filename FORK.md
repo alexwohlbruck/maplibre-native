@@ -205,8 +205,8 @@ done (iOS/Android). Done features have a section under [Ported features](#ported
 | Shading | [Lamplight (light map from overhead, building spill)](https://github.com/alexwohlbruck/maplibre-gl-js/blob/v6.20.0-transit.1-terrain.7/FORK.md#lamplight-light-map-from-overhead-building-spill) | not started |
 | Shading | [Terrain relief shading](https://github.com/alexwohlbruck/maplibre-gl-js/blob/v6.20.0-transit.1-terrain.7/FORK.md#terrain-relief-shading) | parsed, not rendered (`terrain.shading` on `style::Terrain`, `MLNTerrain.shading`, Android `Terrain.shading`) |
 | Bridge decks and tunnels | Deck data in: `BRM1`/`BDT1` decoding, field-20 pieces, the deck bucket (B9a phase P1; not a web fork feature, the web draws decks app-side) | done (P1) |
-| Bridge decks and tunnels | The `parchment-decks` layer, deck shader, `Map::setDecks`, flat-bridge muting, palette from style metadata (B9a phase P3) | done (core, iOS/Android APIs; Metal render-tested, GLSL written but no Android run). See [Bridge decks](#bridge-decks) |
-| Bridge decks and tunnels | Tunnel cuts: the `parchment-tunnels` layer, portal meshes, the stencil sequence, tunnel carving, flat-tunnel muting, `Map::setTunnels` (B9a phase P4; the web draws them app-side) | done (iOS/Android APIs; drawn on Metal; the GL path is written, its GLSL links in WebGL2, not run on Android). See [Tunnel cuts](#tunnel-cuts) |
+| Bridge decks and tunnels | The `parchment-decks` layer, deck shader, `Map::setDecks`, flat-bridge muting, palette from style metadata (B9a phase P3) | done (core, iOS/Android APIs; render-tested on Metal and on the Android emulator's OpenGL ES). See [Bridge decks](#bridge-decks) |
+| Bridge decks and tunnels | Tunnel cuts: the `parchment-tunnels` layer, portal meshes, the stencil sequence, tunnel carving, flat-tunnel muting, `Map::setTunnels` (B9a phase P4; the web draws them app-side) | done (iOS/Android APIs; render-tested on Metal and on the Android emulator's OpenGL ES). See [Tunnel cuts](#tunnel-cuts) |
 
 ## Ported features
 
@@ -863,13 +863,17 @@ vector tiles with and without a `bridge_decks` layer, an unreadable payload, and
 | Decks | `Map::setDecks(std::optional<DeckOptions>)`, `getDecks()`, `getDecksCovered()`; `MapObserver::onDecksChanged(version, covered)` | `MLNMapView.decks` (`MLNDeckOptions`, `nil` = off) | `MapLibreMap.setDecks(@Nullable DeckOptions)`, `getDecks()` |
 
 `DeckOptions` (`include/mln/map/decks.hpp`): `detailSourceID`, `deckSourceLayer` (`bridge_decks`), `beforeLayerID` (empty
-or missing: the first symbol layer), `drawn`, `opacity`, `hdRoads`, optional `palette` (`DeckPalette`, rgb per
-`deckMaterials` slot). The render tests take `["setDecks", {...} | null]`.
+or missing: the [object anchor](#object-anchor), or the first symbol layer when the style has none), `drawn`,
+`opacity`, `hdRoads`, optional `palette` (`DeckPalette`, rgb per `deckMaterials` slot). The render tests take
+`["setDecks", {...} | null]`.
 
 **Layer.** `style::DeckLayer` (public, `include/mln/style/layers/deck_layer.hpp`, type `parchment-decks`, source and
 source-layer only; `drawn`, `opacity`, `hdRoads` and `palette` live on its `Impl` like paint, so changing them never
 lays tiles out again). `DeckLayerFactory` is registered in the default `LayerManager`, and core-only on Android and
-darwin (darwin hands it a plain `MLNStyleLayer` peer so enumerating `style.layers` never inserts nil).
+darwin. Listing the style's layers gives it a plain peer, so the list never holds nil or null: darwin an
+`MLNStyleLayer`, Android an `EngineLayer` (`org.maplibre.android.style.layers.EngineLayer`, a final `Layer` with no
+properties of its own; `LayerManagerAndroid::createJavaLayerPeer` falls back to it for any layer type without a Java
+class, and it has a native finalizer and no initializer, since only native code makes one).
 `RenderDeckLayer` (`is3D()` true) draws into a plain `LayerGroup` in the translucent pass.
 
 **Controller** (`src/mln/map/decks_controller.cpp`, map thread, from `Map::Impl::onUpdate`), the web's `applyDecks`:
@@ -909,33 +913,49 @@ shader outputs premultiplied `colour × opacity` with the alpha-blended colour m
 **Shader** (`DeckShader`: `shaders/deck.{vertex,fragment}.glsl`, `mtl/deck.hpp`; ids and blocks in
 `shaders/deck_layer_ubo.hpp`). Attributes: position `Float3`, normal `Byte4` (÷ 127 in the shader), slots `UByte4`,
 bias, spread `Float3`, lift, all from one interleaved buffer. Uniform blocks:
-- `DeckPropsUBO` (layer, per frame, 368 B): `palette[19]` (vec4), `light` (normalised `FillExtrusionBucket::lightPosition`,
-  w = intensity), `tiles` (`decks::tileZoomFrame`, the web's `tile-zoom.ts`), `view` (drawing buffer size, hd, its
-  zoom 16), `params` (min line width 1 px × pixel ratio, exaggeration, relief strength, opacity). Relief strength is 0
-  until B6.
+- `DeckPropsUBO` (layer, per frame, 352 B): `palette[19]` (vec4), `light` (normalised `FillExtrusionBucket::lightPosition`,
+  w = intensity), `view` (drawing buffer size, hd, w unused), `params` (min line width 1 px × pixel ratio,
+  exaggeration, relief strength, opacity). Relief strength is 0 until B6.
 - `DeckDrawableUBO` (per drawable, 96 B): `matrix`, `eye` (xyz about the origin, w = per metre), `flags` (travelled,
   lifted, clip-z bias, depth-far). Travelled is −1 for parts (P7 sets it for routes); depth-far, `z = w`, is for P4.
 The matrix is `projMatrix × scale(worldSize, worldSize, metresPerUnit(origin.y)) × translate(origin)`, in doubles,
 remapped to [0, 1] clip z off GL as the terrain is; the eye is the web's `eyeOf` of the matrix before the translate.
 Lighting, hd, the minimum line width and the bias are the web's `mesh-program.ts` line for line; sun shadows and
-ground occlusion wait for B6.
+ground occlusion wait for B6. Every deck vertex takes the frame's hd: the web's shader also scales hd by a per-vertex
+test of the zoom GL JS loads tiles at there (`tile-zoom.ts`, dropping to the low-zoom colours past about the camera's
+distance to the centre), but `baked-bridge-layer.ts` reads its frame from `map.transform`, which the web fork's built
+`maplibre-gl.mjs` does not expose, so the web always sends a zero frame and the test never runs. Native ran it, and
+the far deck tops at the Brooklyn Bridge camera turned to `lowRoad` past a sharp line on both GL and Metal; it is left
+out until the web's frame reaches its shader.
 
 **Palette.** The style root metadata `parchment:deck-palette`: `{material: [r, g, b] | "hsl(...)"}`, each material
 missing taking the light palette (`DeckPalette::light()`, the web's `DECK_PALETTE.light`). Read by `style::Parser`,
-kept on `Style::Impl::getDeckPalette()`. `DeckOptions::palette` overrides it.
+kept on `Style::Impl::getDeckPalette()`. `DeckOptions::palette` overrides it; the tunnels take their colours from it
+too.
+
+<a id="object-anchor"></a>**Object anchor.** The style root metadata `parchment:object-anchor` names the layer the decks
+and tunnels go under when no `beforeLayerID` is given: the web's `firstLabelLayer`, the first symbol layer after the
+flat tree and furniture layers, written by the style export. Read by `style::Parser`;
+`Style::Impl::getObjectAnchor()` gives it while the style has that layer. Without it the decks go under the first
+symbol layer and the tunnels on top of the style, as before.
 
 **Differences from the web.** `missing` comes from the deck tiles' buckets in view, not a feature query; pieces are
 decoded with their tile, so a tile in the cover always has them (no per-tile read-ahead, retries or per-mesh fetch
 path); budgets are bytes, not milliseconds.
 
 **Tests.** Unit: `DeckPalette.*` (the web's `hsl` case and the metadata), `FlatBridges.*` (against the web style's own
-layers), `TileZoom.*`, `DeckTileCover.*`, `MeshSegments.*`, plus P1's `DeckCover.*`. Render tests, macOS Metal,
-`decks/{arch, terrain-off, covered-mutes-flat, opacity}` on a synthetic fixture written by
+layers), `DeckTileCover.*`, `MeshSegments.*`, plus P1's `DeckCover.*`; `Map.DecksAndTunnelsGoUnderTheObjectAnchor`
+(the anchor, one the style lacks and none). Android `RuntimeStyleTests.testListLayersWithEngineLayers`. Render tests,
+macOS Metal, `decks/{arch, terrain-off, covered-mutes-flat, opacity, far-paint}` on a synthetic fixture written by
 `scripts/parchment/deck-fixtures.ts` (`metrics/integration/tiles/parchment-decks/`, inserted into
 `metrics/cache-style.db`): a z16 tile with the web's `arched-bridge.brm` in field 20 (its `deck-tiles.ts` helpers), a
 `bridge_decks` feature and a flat bridge line, and terrarium tiles of a 15 m valley. Their `expected.png` are the web
 fork's (`v6.20.0-transit.1-terrain.7`) with the web's own `BakedBridgeLayer` in headless Chromium, waiting for cover
-and idle, flat bridges muted as `applyDecks` does, shading off. `arch` allows 0.1% for parapet edge pixels.
+and idle, flat bridges muted as `applyDecks` does, shading off:
+`node scripts/parchment/render-web-reference.mjs --bundle scripts/parchment/reference/decks.ts <tests>`, which
+reproduces `arch`'s image exactly (the script bundles the web's module workers, `mesh-worker.ts` here, from its
+sources when the page asks for them). `arch` and `far-paint` allow 0.1% for parapet edge pixels. `far-paint` pitches
+the arch to 75° at zoom 16.6, where its far half lies past the web's tile-zoom line: it keeps its street colour.
 
 ### Terrain carving
 
@@ -1031,17 +1051,23 @@ Not a web fork feature: the web draws them as a custom layer.
 |---|---|---|
 | `setTunnels(std::optional<TunnelOptions>)`, `getTunnels()` (`include/mln/map/tunnel_options.hpp`) | `MLNMapView.tunnels` (`MLNTunnelOptions`, `nil` = off) | `MapLibreMap.setTunnels(@Nullable TunnelOptions)`, `getTunnels()` |
 
-`TunnelOptions` holds `tunnelCutsURL` (Barrelman's `tunnel_cuts` tiles, `{z}/{x}/{y}`), `beforeLayerID` (the top of the
-style when unset or missing), a `TunnelPalette` (`surface`, `concrete`, `parapet`; defaults are the web's light deck
-palette, the bore drawn in concrete) and `objects`, whether the map's 3D objects are drawn. A separate struct from P3's
-`DeckOptions`, as planned. The render tests take `["setTunnels", {"tunnelCutsURL", "beforeLayerID", "palette":
-{"surface", "concrete", "parapet": [r, g, b]}, "objects"} | null]`.
+`TunnelOptions` holds `tunnelCutsURL` (Barrelman's `tunnel_cuts` tiles, `{z}/{x}/{y}`), `beforeLayerID` (unset or
+missing: the [object anchor](#object-anchor), or the top of the style when the style has none), a `TunnelPalette`
+(`surface`, `concrete`, `parapet`, each an optional colour, the bore drawn in concrete) and `objects`, whether the
+map's 3D objects are drawn. Each colour unset takes the deck material of the same name from the style's
+`parchment:deck-palette`, or the light palette without it, so the apps pass none; one set overrides the style's. iOS
+`MLNTunnelOptions.surfaceColor`/`concreteColor`/`parapetColor` are nullable and `nil` by default; Android's
+`TunnelOptions` colours are nullable `Integer`s, null from `TunnelOptions(url)` (its JNI call passes a bit per colour
+set; the `DEFAULT_*_COLOR` constants are gone). A separate struct from P3's `DeckOptions`, as planned. The render
+tests take `["setTunnels", {"tunnelCutsURL", "beforeLayerID", "palette": {"surface", "concrete", "parapet": [r, g,
+b]}, "objects"} | null]`, each optional but the URL.
 
 **Controller** (`tunnels::TunnelController`, map thread, owned by `Map::Impl`). Applied on `setTunnels`, on style
 load and on every `Map::Impl::onUpdate` (so a layer added later is judged too; it guards against its own changes).
 While the options are set, `objects` is true, the URL is not empty and the style has terrain, it adds the vector
 source `parchment:tunnel-cuts` (tiles `[tunnelCutsURL]`, zooms 0-14) and the layer `parchment-tunnels` (that source,
-source-layer `tunnel_cuts`, minzoom 15) before `beforeLayerID`, keeps the layer's colours in step with the palette,
+source-layer `tunnel_cuts`, minzoom 15) before `beforeLayerID` or the object anchor, keeps the layer's colours in step
+with the palette and the style's,
 and replaces a source whose URL changed. Otherwise it removes both. A new style starts afresh. The layer is
 registered core-only in the default, darwin and Android `LayerManager`s; on iOS it is listed in `MLNStyle.layers` as a
 plain `MLNStyleLayer`.
@@ -1120,9 +1146,18 @@ smoothstep(0.85, 0.95, n.z))`. P3's `DeckShader` is that program with its palett
 `u_palette`); tunnel vertices carry their colours, so the tunnels keep a program of their own rather than give the
 deck shader a second colour path.
 
+**Drawables rebuilt when cleared.** The meshes are built only when the keys, origin, exaggeration or colours change,
+so an update whose layer group has no drawables but whose walls are built adds the drawables again. The Android
+emulator's GL mitigation (`Renderer::enableAndroidEmulatorGoldfishMitigation`, turned on by `MapRenderer` in the
+emulator) clears every layer's drawables before each frame; the tunnels were drawn for one frame and then never
+again, while their tiles loaded, rendered and carved as usual. Real devices don't take that path. The mitigation is
+now callable on every backend (it was GL-only), so `Map.TunnelsRedrawAfterTheirDrawablesAreCleared` runs it on Metal.
+
 **GL.** The GL path is written to the same overrides (`DrawableGL::draw` sets the stencil override on every draw;
-`LayerGroupGL` clears the stencil around the group) and the GLSL compiles and links under WebGL2 with Native's GL
-prelude, but it has not been run on Android.
+`LayerGroupGL` clears the stencil around the group). On the Android emulator (OpenGL ES through ANGLE on
+SwiftShader), the render-test runner app (`render-test/android`, `assembleOpenglDebug`) passes `tunnels/portal`,
+`tunnels/holland-z17`, `decks/arch` and `decks/far-paint` against the web's images, and the SDK draws the Holland
+portals in continuous mode.
 
 **Differences from the web.**
 - The cut tiles come through a vector source and the tile pyramid (its cache in place of the web's 64 tiles); a tile
@@ -1139,8 +1174,9 @@ the layer extent Native's reader needs; the road-bed case checks the beds are no
 `test/fixtures/parchment/tunnels/flat_layers.json`, the web style's 148 line layers with the web's verdict on each,
 through Native's own filters), `TunnelBuild.*` (carving, exaggeration, joined headwalls, exposed floors) and
 `Map.TunnelsFollowTheTerrainAndMuteTheFlatTunnels` (source and layer placement, muting and restoring, gating on
-terrain and objects, a new style) and `Map.TunnelsCarveTheirCutsFromStreetZoom` (the render tests' cut tile carves
-two footprints at zoom 18 and none at 14). iOS `MLNMapViewTunnelsTests`; Android `MapLibreMapTest.testSetTunnelsForwardsAndReadsBack`.
+terrain and objects, a new style), `Map.TunnelsCarveTheirCutsFromStreetZoom` (the render tests' cut tile carves
+two footprints at zoom 18 and none at 14), `Map.TunnelsTakeTheirColoursFromTheDeckPalette` (the metadata, a colour
+set over it, the light palette without it) and `Map.DecksAndTunnelsGoUnderTheObjectAnchor`. iOS `MLNMapViewTunnelsTests`; Android `MapLibreMapTest.testSetTunnelsForwardsAndReadsBack`.
 Render tests, macOS Metal: `tunnels/{portal, bore-through-mouth}`, on a synthetic fixture written by
 `scripts/parchment/make-tunnel-fixture.mjs` (one handwritten `tunnel_cuts` z14 tile with the web's portal-mesh test
 cut, and a generated terrarium DEM, zooms 12-15 at 512 px with the fine zooms to 18; the files are in
@@ -1151,6 +1187,11 @@ rendered by the web's own `TunnelLayer`, `TerrainCarver` and `FineTerrain` in he
 to be idle and the module's `settled()` (cut tiles read and built, every terrain tile carved) to hold twice running;
 without it the script renders as before. Both allow 0.1%: the engines triangulate the carved DEM differently, so the
 ground crosses the walls' feet and the mouth's lower corners a pixel apart (0.04% and 0.07% differ).
+`tunnels/holland-z17` renders production data at street zoom: the Holland Tunnel's Jersey City portals at zoom 17.5,
+pitch 62, from Barrelman's `tunnel_cuts` tiles and Mapterhorn's DEM (`scripts/parchment/capture-holland-fixture.mjs`
+captures them into `metrics/integration/tiles/holland` and the runner's cache), set as the apps set them: no colours
+and no layer, so the cuts take the dark deck palette and go under the style's object anchor. The reference hook
+resolves colours and the anchor from the metadata as the engine does.
 
 ## GLSL uniform block check
 
