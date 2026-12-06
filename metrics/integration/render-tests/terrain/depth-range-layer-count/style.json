@@ -1,0 +1,621 @@
+{
+  "version": 8,
+  "metadata": {
+    "test": {
+      "width": 512,
+      "height": 384,
+      "centerClampedToGround": true,
+      "description": "line-elevation/draw-order with 20 more 3D-drawn layers that draw nothing (the line again, transparent). Under terrain the 3D layers, extrusions and elevated lines draw into the whole depth range, whatever the layer count, so the image is draw-order's. Drawn by the web fork (v6.20.0-transit.1-terrain.7) in Chromium."
+    }
+  },
+  "center": [
+    35.4101,
+    31.5315
+  ],
+  "zoom": 15.8,
+  "pitch": 45,
+  "bearing": 0,
+  "sources": {
+    "lines": {
+      "type": "geojson",
+      "data": {
+        "type": "FeatureCollection",
+        "features": [
+          {
+            "type": "Feature",
+            "properties": {
+              "elevation": "~354078000,315317000,0,2000,0,-300,18000,0,-300,2000,0,0;~354106000,315317000,0,2000,0,300,16000,0,300,2000,0,0"
+            },
+            "geometry": {
+              "type": "LineString",
+              "coordinates": [
+                [
+                  35.407,
+                  31.5317
+                ],
+                [
+                  35.4132,
+                  31.5317
+                ]
+              ]
+            }
+          }
+        ]
+      }
+    },
+    "terrain": {
+      "type": "raster-dem",
+      "tiles": [
+        "local://tiles/terrain/{z}-{x}-{y}.terrain.png"
+      ],
+      "minzoom": 7,
+      "maxzoom": 12,
+      "tileSize": 256
+    },
+    "buildings": {
+      "type": "geojson",
+      "data": {
+        "type": "FeatureCollection",
+        "features": [
+          {
+            "type": "Feature",
+            "properties": {
+              "height": 70,
+              "color": "#6f86b8"
+            },
+            "geometry": {
+              "type": "Polygon",
+              "coordinates": [
+                [
+                  [
+                    35.4105,
+                    31.5321
+                  ],
+                  [
+                    35.4127,
+                    31.5321
+                  ],
+                  [
+                    35.4127,
+                    31.5324
+                  ],
+                  [
+                    35.4105,
+                    31.5324
+                  ],
+                  [
+                    35.4105,
+                    31.5321
+                  ]
+                ]
+              ]
+            }
+          },
+          {
+            "type": "Feature",
+            "properties": {
+              "height": 45,
+              "color": "#c8a878"
+            },
+            "geometry": {
+              "type": "Polygon",
+              "coordinates": [
+                [
+                  [
+                    35.4092,
+                    31.531200000000002
+                  ],
+                  [
+                    35.4104,
+                    31.531200000000002
+                  ],
+                  [
+                    35.4104,
+                    31.5315
+                  ],
+                  [
+                    35.4092,
+                    31.5315
+                  ],
+                  [
+                    35.4092,
+                    31.531200000000002
+                  ]
+                ]
+              ]
+            }
+          }
+        ]
+      }
+    }
+  },
+  "layers": [
+    {
+      "id": "background",
+      "type": "background",
+      "paint": {
+        "background-color": "#e8ecdf"
+      }
+    },
+    {
+      "id": "line",
+      "type": "line",
+      "source": "lines",
+      "layout": {
+        "line-elevation-profile": [
+          "coalesce",
+          [
+            "get",
+            "elevation"
+          ],
+          ""
+        ],
+        "line-cap": "round",
+        "line-join": "round"
+      },
+      "paint": {
+        "line-color": "#d04020",
+        "line-width": 6
+      }
+    },
+    {
+      "id": "empty-0",
+      "type": "line",
+      "source": "lines",
+      "layout": {
+        "line-elevation-profile": [
+          "coalesce",
+          [
+            "get",
+            "elevation"
+          ],
+          ""
+        ],
+        "line-cap": "round",
+        "line-join": "round"
+      },
+      "paint": {
+        "line-color": "#d04020",
+        "line-width": 6,
+        "line-opacity": 0
+      }
+    },
+    {
+      "id": "empty-1",
+      "type": "line",
+      "source": "lines",
+      "layout": {
+        "line-elevation-profile": [
+          "coalesce",
+          [
+            "get",
+            "elevation"
+          ],
+          ""
+        ],
+        "line-cap": "round",
+        "line-join": "round"
+      },
+      "paint": {
+        "line-color": "#d04020",
+        "line-width": 6,
+        "line-opacity": 0
+      }
+    },
+    {
+      "id": "empty-2",
+      "type": "line",
+      "source": "lines",
+      "layout": {
+        "line-elevation-profile": [
+          "coalesce",
+          [
+            "get",
+            "elevation"
+          ],
+          ""
+        ],
+        "line-cap": "round",
+        "line-join": "round"
+      },
+      "paint": {
+        "line-color": "#d04020",
+        "line-width": 6,
+        "line-opacity": 0
+      }
+    },
+    {
+      "id": "empty-3",
+      "type": "line",
+      "source": "lines",
+      "layout": {
+        "line-elevation-profile": [
+          "coalesce",
+          [
+            "get",
+            "elevation"
+          ],
+          ""
+        ],
+        "line-cap": "round",
+        "line-join": "round"
+      },
+      "paint": {
+        "line-color": "#d04020",
+        "line-width": 6,
+        "line-opacity": 0
+      }
+    },
+    {
+      "id": "empty-4",
+      "type": "line",
+      "source": "lines",
+      "layout": {
+        "line-elevation-profile": [
+          "coalesce",
+          [
+            "get",
+            "elevation"
+          ],
+          ""
+        ],
+        "line-cap": "round",
+        "line-join": "round"
+      },
+      "paint": {
+        "line-color": "#d04020",
+        "line-width": 6,
+        "line-opacity": 0
+      }
+    },
+    {
+      "id": "empty-5",
+      "type": "line",
+      "source": "lines",
+      "layout": {
+        "line-elevation-profile": [
+          "coalesce",
+          [
+            "get",
+            "elevation"
+          ],
+          ""
+        ],
+        "line-cap": "round",
+        "line-join": "round"
+      },
+      "paint": {
+        "line-color": "#d04020",
+        "line-width": 6,
+        "line-opacity": 0
+      }
+    },
+    {
+      "id": "empty-6",
+      "type": "line",
+      "source": "lines",
+      "layout": {
+        "line-elevation-profile": [
+          "coalesce",
+          [
+            "get",
+            "elevation"
+          ],
+          ""
+        ],
+        "line-cap": "round",
+        "line-join": "round"
+      },
+      "paint": {
+        "line-color": "#d04020",
+        "line-width": 6,
+        "line-opacity": 0
+      }
+    },
+    {
+      "id": "empty-7",
+      "type": "line",
+      "source": "lines",
+      "layout": {
+        "line-elevation-profile": [
+          "coalesce",
+          [
+            "get",
+            "elevation"
+          ],
+          ""
+        ],
+        "line-cap": "round",
+        "line-join": "round"
+      },
+      "paint": {
+        "line-color": "#d04020",
+        "line-width": 6,
+        "line-opacity": 0
+      }
+    },
+    {
+      "id": "empty-8",
+      "type": "line",
+      "source": "lines",
+      "layout": {
+        "line-elevation-profile": [
+          "coalesce",
+          [
+            "get",
+            "elevation"
+          ],
+          ""
+        ],
+        "line-cap": "round",
+        "line-join": "round"
+      },
+      "paint": {
+        "line-color": "#d04020",
+        "line-width": 6,
+        "line-opacity": 0
+      }
+    },
+    {
+      "id": "empty-9",
+      "type": "line",
+      "source": "lines",
+      "layout": {
+        "line-elevation-profile": [
+          "coalesce",
+          [
+            "get",
+            "elevation"
+          ],
+          ""
+        ],
+        "line-cap": "round",
+        "line-join": "round"
+      },
+      "paint": {
+        "line-color": "#d04020",
+        "line-width": 6,
+        "line-opacity": 0
+      }
+    },
+    {
+      "id": "empty-10",
+      "type": "line",
+      "source": "lines",
+      "layout": {
+        "line-elevation-profile": [
+          "coalesce",
+          [
+            "get",
+            "elevation"
+          ],
+          ""
+        ],
+        "line-cap": "round",
+        "line-join": "round"
+      },
+      "paint": {
+        "line-color": "#d04020",
+        "line-width": 6,
+        "line-opacity": 0
+      }
+    },
+    {
+      "id": "empty-11",
+      "type": "line",
+      "source": "lines",
+      "layout": {
+        "line-elevation-profile": [
+          "coalesce",
+          [
+            "get",
+            "elevation"
+          ],
+          ""
+        ],
+        "line-cap": "round",
+        "line-join": "round"
+      },
+      "paint": {
+        "line-color": "#d04020",
+        "line-width": 6,
+        "line-opacity": 0
+      }
+    },
+    {
+      "id": "empty-12",
+      "type": "line",
+      "source": "lines",
+      "layout": {
+        "line-elevation-profile": [
+          "coalesce",
+          [
+            "get",
+            "elevation"
+          ],
+          ""
+        ],
+        "line-cap": "round",
+        "line-join": "round"
+      },
+      "paint": {
+        "line-color": "#d04020",
+        "line-width": 6,
+        "line-opacity": 0
+      }
+    },
+    {
+      "id": "empty-13",
+      "type": "line",
+      "source": "lines",
+      "layout": {
+        "line-elevation-profile": [
+          "coalesce",
+          [
+            "get",
+            "elevation"
+          ],
+          ""
+        ],
+        "line-cap": "round",
+        "line-join": "round"
+      },
+      "paint": {
+        "line-color": "#d04020",
+        "line-width": 6,
+        "line-opacity": 0
+      }
+    },
+    {
+      "id": "empty-14",
+      "type": "line",
+      "source": "lines",
+      "layout": {
+        "line-elevation-profile": [
+          "coalesce",
+          [
+            "get",
+            "elevation"
+          ],
+          ""
+        ],
+        "line-cap": "round",
+        "line-join": "round"
+      },
+      "paint": {
+        "line-color": "#d04020",
+        "line-width": 6,
+        "line-opacity": 0
+      }
+    },
+    {
+      "id": "empty-15",
+      "type": "line",
+      "source": "lines",
+      "layout": {
+        "line-elevation-profile": [
+          "coalesce",
+          [
+            "get",
+            "elevation"
+          ],
+          ""
+        ],
+        "line-cap": "round",
+        "line-join": "round"
+      },
+      "paint": {
+        "line-color": "#d04020",
+        "line-width": 6,
+        "line-opacity": 0
+      }
+    },
+    {
+      "id": "empty-16",
+      "type": "line",
+      "source": "lines",
+      "layout": {
+        "line-elevation-profile": [
+          "coalesce",
+          [
+            "get",
+            "elevation"
+          ],
+          ""
+        ],
+        "line-cap": "round",
+        "line-join": "round"
+      },
+      "paint": {
+        "line-color": "#d04020",
+        "line-width": 6,
+        "line-opacity": 0
+      }
+    },
+    {
+      "id": "empty-17",
+      "type": "line",
+      "source": "lines",
+      "layout": {
+        "line-elevation-profile": [
+          "coalesce",
+          [
+            "get",
+            "elevation"
+          ],
+          ""
+        ],
+        "line-cap": "round",
+        "line-join": "round"
+      },
+      "paint": {
+        "line-color": "#d04020",
+        "line-width": 6,
+        "line-opacity": 0
+      }
+    },
+    {
+      "id": "empty-18",
+      "type": "line",
+      "source": "lines",
+      "layout": {
+        "line-elevation-profile": [
+          "coalesce",
+          [
+            "get",
+            "elevation"
+          ],
+          ""
+        ],
+        "line-cap": "round",
+        "line-join": "round"
+      },
+      "paint": {
+        "line-color": "#d04020",
+        "line-width": 6,
+        "line-opacity": 0
+      }
+    },
+    {
+      "id": "empty-19",
+      "type": "line",
+      "source": "lines",
+      "layout": {
+        "line-elevation-profile": [
+          "coalesce",
+          [
+            "get",
+            "elevation"
+          ],
+          ""
+        ],
+        "line-cap": "round",
+        "line-join": "round"
+      },
+      "paint": {
+        "line-color": "#d04020",
+        "line-width": 6,
+        "line-opacity": 0
+      }
+    },
+    {
+      "id": "buildings",
+      "type": "fill-extrusion",
+      "source": "buildings",
+      "paint": {
+        "fill-extrusion-color": [
+          "get",
+          "color"
+        ],
+        "fill-extrusion-height": [
+          "get",
+          "height"
+        ]
+      }
+    }
+  ],
+  "terrain": {
+    "source": "terrain",
+    "exaggeration": 1
+  }
+}
