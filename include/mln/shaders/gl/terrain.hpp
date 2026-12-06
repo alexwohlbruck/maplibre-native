@@ -29,9 +29,10 @@ layout (std140) uniform TerrainDrawableUBO {
     highp mat4 u_matrix;
     highp vec4 u_dem_tile_coords;
     highp float u_skirt_edges; // edges with a neighbor tile: north 1, east 2, south 4, west 8
+    highp float u_relief_unit_metres;
+    highp float u_relief_intensity;
     lowp float drawable_pad1;
-    lowp float drawable_pad2;
-    lowp float drawable_pad3;
+    highp vec4 u_relief; // the light's unit direction in tile space, and the relief's strength
 };
 
 layout (std140) uniform TerrainEvaluatedPropsUBO {
@@ -50,6 +51,23 @@ layout (std140) uniform TerrainEvaluatedPropsUBO {
 layout (location = 0) in vec4 a_pos; // xy = tile position, z = skirt flag (1 = skirt vertex)
 
 uniform sampler2D u_dem;
+
+out float v_relief;
+
+// The light on the slope here against the light on flat ground, as the extrusions are lit, by the relief's strength.
+float relief_shade(vec2 pos) {
+    const float reach = 128.0;
+    float w = u_dem_tile_coords.w;
+    highp float dx = get_elevation(pos + vec2(reach, 0.0), u_dem, u_dem_tile_coords, u_unpack, w, u_exaggeration, 1.0) -
+                     get_elevation(pos - vec2(reach, 0.0), u_dem, u_dem_tile_coords, u_unpack, w, u_exaggeration, 1.0);
+    highp float dy = get_elevation(pos + vec2(0.0, reach), u_dem, u_dem_tile_coords, u_unpack, w, u_exaggeration, 1.0) -
+                     get_elevation(pos - vec2(0.0, reach), u_dem, u_dem_tile_coords, u_unpack, w, u_exaggeration, 1.0);
+    highp vec3 n = normalize(vec3(-dx, -dy, 2.0 * reach * u_relief_unit_metres));
+    float floor_light = 1.0 - u_relief_intensity;
+    float slope = mix(floor_light, 1.0, clamp(dot(n, u_relief.xyz), 0.0, 1.0));
+    float level = mix(floor_light, 1.0, clamp(u_relief.z, 0.0, 1.0));
+    return clamp(mix(1.0, slope / max(level, 0.05), u_relief.w), 0.3, 1.5);
+}
 
 void main() {
     // The mesh was generated with coordinates from 0 to EXTENT (8192)
@@ -76,12 +94,14 @@ void main() {
     // The view depth, for the distance haze
     v_depth = gl_Position.w;
     v_horizon_distance = gl_Position.w / u_camera_to_center_distance;
+    v_relief = u_relief.w > 0.0 ? relief_shade(pos) : 1.0;
 }
 )";
     static constexpr const char* fragment = R"(in vec2 v_uv;
 in float v_elevation;
 in highp float v_depth;
 in highp float v_horizon_distance;
+in float v_relief;
 
 layout (std140) uniform TerrainEvaluatedPropsUBO {
     highp vec4 u_unpack;
@@ -102,6 +122,7 @@ void main() {
     // Sample the map texture (render-to-texture output) for the surface color
     // Note: Y-coordinate is flipped (1.0 - y) to match OpenGL convention
     fragColor = texture(u_map, vec2(v_uv.x, 1.0 - v_uv.y));
+    fragColor.rgb *= v_relief;
 
     // Distance haze: past where it begins the ground fades toward the haze color, as gl-js's terrain fog
     // does, to the full color (its alpha) where it ends (the ramp is TerrainLayerTweaker's). A zero

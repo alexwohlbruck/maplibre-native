@@ -5,7 +5,9 @@
 #include <mln/math/angles.hpp>
 #include <mln/renderer/layer_group.hpp>
 #include <mln/renderer/paint_parameters.hpp>
+#include <mln/renderer/buckets/fill_extrusion_bucket.hpp>
 #include <mln/renderer/render_terrain.hpp>
+#include <mln/shading/terrain_relief.hpp>
 #include <mln/shaders/terrain_layer_ubo.hpp>
 #include <mln/shaders/shader_defines.hpp>
 #include <mln/util/constants.hpp>
@@ -63,6 +65,11 @@ void TerrainLayerTweaker::execute(LayerGroupBase& layerGroup, const PaintParamet
         .horizon_haze_color = {horizonHaze.r, horizonHaze.g, horizonHaze.b, horizonHaze.a}};
     layerUniforms.createOrUpdate(idTerrainEvaluatedPropsUBO, &propsUBO, context);
 
+    // The slopes are lit by the style's light, as the extrusions are
+    const float reliefStrength = terrain->getImpl()->shading;
+    const auto lightPosition = FillExtrusionBucket::lightPosition(parameters.evaluatedLight, parameters.state);
+    const float lightIntensity = FillExtrusionBucket::lightIntensity(parameters.evaluatedLight);
+
 #if MLN_UBO_CONSOLIDATION
     int i = 0;
     std::vector<TerrainDrawableUBO> drawableUBOVector(layerGroup.getDrawableCount());
@@ -75,6 +82,8 @@ void TerrainLayerTweaker::execute(LayerGroupBase& layerGroup, const PaintParamet
         }
 
         const UnwrappedTileID tileID = drawable.getTileID()->toUnwrapped();
+        const auto relief = shading::terrainRelief(
+            lightPosition, lightIntensity, reliefStrength, tileID.canonical.z, tileID.canonical.y);
 
         // Calculate transformation matrix for this terrain tile
         // This uses the same matrix calculation as other layers. The metres->world
@@ -106,9 +115,10 @@ void TerrainLayerTweaker::execute(LayerGroupBase& layerGroup, const PaintParamet
             .matrix = util::cast<float>(matrix),
             .dem_coords = terrain->getDrawableDemCoords(*drawable.getTileID()),
             .skirt_edges = terrain->getDrawableSkirtEdges(*drawable.getTileID()),
+            .relief_unit_metres = relief.scale[0],
+            .relief_intensity = relief.scale[1],
             .pad1 = 0.0f,
-            .pad2 = 0.0f,
-            .pad3 = 0.0f
+            .relief = relief.light
         };
 
 #if !MLN_UBO_CONSOLIDATION

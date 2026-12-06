@@ -949,6 +949,8 @@ list(APPEND SRC_FILES
     ${PROJECT_SOURCE_DIR}/src/mln/terrain/pad.hpp
     ${PROJECT_SOURCE_DIR}/src/mln/shading/sun_light.cpp
     ${PROJECT_SOURCE_DIR}/src/mln/shading/sun_light.hpp
+    ${PROJECT_SOURCE_DIR}/src/mln/shading/terrain_relief.cpp
+    ${PROJECT_SOURCE_DIR}/src/mln/shading/terrain_relief.hpp
     ${PROJECT_SOURCE_DIR}/src/mln/terrain/terrain_carver.cpp
     ${PROJECT_SOURCE_DIR}/src/mln/terrain/terrain_carver.hpp
     ${PROJECT_SOURCE_DIR}/src/mln/tunnels/cut_tile.cpp

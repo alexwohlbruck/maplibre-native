@@ -1,0 +1,52 @@
+{
+  "version": 8,
+  "metadata": {
+    "test": {
+      "description": "Terrain relief shading over exaggerated terrain: slopes are measured in exaggerated metres",
+      "height": 256,
+      "width": 256,
+      "centerClampedToGround": true,
+      "allowed": 0.001,
+      "nativeAllowedReason": "The image is the web fork's (v6.20.0-transit.1-terrain.7). Native binds a finer DEM under each mesh tile than GL JS (which reads one zoom below its 512 px terrain tiles), so a few slope edges differ by a shade (0.03% of the pixels)."
+    }
+  },
+  "center": [
+    11.0378,
+    47.4908
+  ],
+  "zoom": 12,
+  "pitch": 0,
+  "light": {
+    "anchor": "map",
+    "position": [
+      1.15,
+      300,
+      50
+    ],
+    "intensity": 0.5
+  },
+  "sources": {
+    "terrain": {
+      "type": "raster-dem",
+      "tiles": [
+        "local://tiles/terrain-shading/{z}-{x}-{y}.terrain.png"
+      ],
+      "maxzoom": 12,
+      "tileSize": 256
+    }
+  },
+  "layers": [
+    {
+      "id": "background",
+      "type": "background",
+      "paint": {
+        "background-color": "#d6e4c8"
+      }
+    }
+  ],
+  "terrain": {
+    "source": "terrain",
+    "exaggeration": 2,
+    "shading": 1
+  }
+}

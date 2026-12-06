@@ -405,8 +405,9 @@ void RenderDeckLayer::update(gfx::ShaderRegistry& shaders,
                   static_cast<float>(size.height * paint.pixelRatio),
                   hd,
                   0.0f};
-    // Relief shading waits for B6, so its strength stays 0.
-    props.params = {minLinePx * paint.pixelRatio, exaggeration, 0.0f, std::clamp(options.opacity, 0.0f, 1.0f)};
+    // A deck's top is shaded as the terrain shades the road draped on it, so it meets that road in one colour
+    const float relief = paint.terrain ? paint.terrain->getImpl()->shading : 0.0f;
+    props.params = {minLinePx * paint.pixelRatio, exaggeration, relief, std::clamp(options.opacity, 0.0f, 1.0f)};
     group.mutableUniformBuffers().createOrUpdate(shaders::idDeckPropsUBO, &props, context);
 
     std::map<util::SimpleIdentity, const Part*> owners;
