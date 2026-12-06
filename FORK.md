@@ -756,9 +756,10 @@ cover everything:
 
 **Render pass clears on Metal.** `mtl::RenderPass` applies the descriptor's `clearDepth` and `clearStencil` as
 `LoadActionClear` on the depth and stencil attachments, as GL and Vulkan already did; it used to apply only
-`clearColor`. The offscreen stencil is memoryless, so without the clear it started each pass undefined. A 3D drawable
-tests `NotEqual` against `stencilModeFor3D()`'s reference, so before any clip mask was drawn it could be dropped
-wherever the leftover stencil happened to match. A deck or tunnel drawn first in a pass hit this. The offscreen
+`clearColor`. The offscreen stencil is memoryless, so without the clear it started each pass undefined. On Apple
+silicon that dropped every draw of a pass at random, even draws with the stencil test off (the depth-override pixel
+test, whose drawables don't enable the stencil). A 3D drawable that does enable it tests `NotEqual` against
+`stencilModeFor3D()`'s reference, so leftover stencil could also hide it before any clip mask was drawn. The offscreen
 readback logs the command buffer's error when the GPU fails a frame.
 
 **Clip-z bias.** Shaders use this in place of polygon offset, for example the deck's paint and route overlay
