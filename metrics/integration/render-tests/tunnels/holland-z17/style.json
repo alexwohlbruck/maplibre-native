@@ -1,0 +1,92 @@
+{
+  "version": 8,
+  "metadata": {
+    "test": {
+      "width": 512,
+      "height": 384,
+      "centerClampedToGround": true,
+      "description": "The Holland Tunnel's Jersey City portals at street zoom (17), from production data: Barrelman's tunnel_cuts tiles and Mapterhorn's DEM, captured by scripts/parchment/capture-holland-fixture.mjs. The tunnels are set with no colours or layer, so they take the dark palette and go under the anchor the style's metadata names.",
+      "operations": [
+        [
+          "setTunnels",
+          {
+            "tunnelCutsURL": "local://tiles/holland/cuts/{z}-{x}-{y}.mvt"
+          }
+        ],
+        [
+          "wait"
+        ]
+      ]
+    },
+    "parchment:deck-palette": {
+      "surface": [
+        0.2375,
+        0.245,
+        0.2625
+      ],
+      "concrete": [
+        0.17,
+        0.18,
+        0.21
+      ],
+      "parapet": [
+        0.29,
+        0.3,
+        0.34
+      ]
+    },
+    "parchment:object-anchor": "Labels"
+  },
+  "center": [
+    -74.03578,
+    40.72996
+  ],
+  "zoom": 17.5,
+  "pitch": 62,
+  "bearing": 110,
+  "sources": {
+    "terrain-dem": {
+      "type": "raster-dem",
+      "tiles": [
+        "local://tiles/holland/dem/{z}-{x}-{y}.png"
+      ],
+      "encoding": "terrarium",
+      "tileSize": 512,
+      "minzoom": 12,
+      "maxzoom": 15,
+      "parchment:fine-maxzoom": 18
+    },
+    "labels": {
+      "type": "geojson",
+      "data": {
+        "type": "FeatureCollection",
+        "features": []
+      }
+    }
+  },
+  "terrain": {
+    "source": "terrain-dem",
+    "exaggeration": 1
+  },
+  "layers": [
+    {
+      "id": "background",
+      "type": "background",
+      "paint": {
+        "background-color": "#2b2d33"
+      }
+    },
+    {
+      "id": "Labels",
+      "type": "symbol",
+      "source": "labels"
+    },
+    {
+      "id": "Above",
+      "type": "background",
+      "paint": {
+        "background-color": "rgba(0,0,0,0)"
+      }
+    }
+  ]
+}
