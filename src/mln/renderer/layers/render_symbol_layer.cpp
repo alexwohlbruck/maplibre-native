@@ -318,6 +318,20 @@ void updateTileAttributes(const SymbolBucket::Buffer& buffer,
                                sizeof(SymbolLayoutAttributes),
                                gfx::AttributeDataType::UShort2);
     }
+    if (const auto& attr = attribs.set(idSymbolHeightOffsetAttribute)) {
+        attr->setSharedRawData(buffer.sharedAttributeData,
+                               offsetof(SymbolLayoutAttributes, a7),
+                               /*vertexOffset=*/0,
+                               sizeof(SymbolLayoutAttributes),
+                               gfx::AttributeDataType::Float2);
+    }
+    if (const auto& attr = attribs.set(idSymbolAnchorOffsetAttribute)) {
+        attr->setSharedRawData(buffer.sharedAttributeData,
+                               offsetof(SymbolLayoutAttributes, a8),
+                               /*vertexOffset=*/0,
+                               sizeof(SymbolLayoutAttributes),
+                               gfx::AttributeDataType::Short2);
+    }
 #else
     if (const auto& attr = attribs.set(idSymbolPosOffsetAttribute)) {
         attr->setSharedRawData(buffer.sharedAttributeData,
@@ -339,6 +353,20 @@ void updateTileAttributes(const SymbolBucket::Buffer& buffer,
                                /*vertexOffset=*/0,
                                sizeof(SymbolLayoutAttributes),
                                gfx::AttributeDataType::Short4);
+    }
+    if (const auto& attr = attribs.set(idSymbolHeightOffsetAttribute)) {
+        attr->setSharedRawData(buffer.sharedAttributeData,
+                               offsetof(SymbolLayoutAttributes, a4),
+                               /*vertexOffset=*/0,
+                               sizeof(SymbolLayoutAttributes),
+                               gfx::AttributeDataType::Float2);
+    }
+    if (const auto& attr = attribs.set(idSymbolAnchorOffsetAttribute)) {
+        attr->setSharedRawData(buffer.sharedAttributeData,
+                               offsetof(SymbolLayoutAttributes, a5),
+                               /*vertexOffset=*/0,
+                               sizeof(SymbolLayoutAttributes),
+                               gfx::AttributeDataType::Short2);
     }
 #endif
 
@@ -416,6 +444,13 @@ gfx::VertexAttributeArrayPtr getCollisionVertexAttributes(gfx::Context& context,
                                /*vertexOffset=*/0,
                                sizeof(CollisionBoxLayoutVertexAttributes),
                                gfx::AttributeDataType::Short2);
+    }
+    if (const auto& attr = vertexAttrs->set(idCollisionHeightOffsetVertexAttribute)) {
+        attr->setSharedRawData(buffer.sharedVertices,
+                               offsetof(CollisionBoxLayoutVertexAttributes, a4),
+                               /*vertexOffset=*/0,
+                               sizeof(CollisionBoxLayoutVertexAttributes),
+                               gfx::AttributeDataType::Float2);
     }
 
     if (const auto& attr = vertexAttrs->set(idCollisionPlacedVertexAttribute)) {
@@ -661,6 +696,8 @@ void RenderSymbolLayer::captureRenderedFeatures(const RenderTile& tile,
                     staticVertex.a5[0] + static_cast<double>(cornerX) * (staticVertex.a5[2] - staticVertex.a5[0]),
                     staticVertex.a5[1] + static_cast<double>(cornerY) * (staticVertex.a5[3] - staticVertex.a5[1])};
                 const vec2 a_minFontScale = {staticVertex.a1[2] / 256.0, staticVertex.a1[3] / 256.0};
+                const auto& heightOffset = staticVertex.a7;
+                const auto& anchorOffset = staticVertex.a8;
 #else
                 const auto& staticVertex = staticVertices.at(startIndex + i);
                 const auto& dynamicVertex = dynamicVertices.at(startIndex + i);
@@ -672,14 +709,19 @@ void RenderSymbolLayer::captureRenderedFeatures(const RenderTile& tile,
                 const vec2 a_pxoffset = {static_cast<double>(staticVertex.a3[0]),
                                          static_cast<double>(staticVertex.a3[1])};
                 const vec2 a_minFontScale = {staticVertex.a3[2] / 256.0, staticVertex.a3[3] / 256.0};
+                const auto& heightOffset = staticVertex.a4;
+                const auto& anchorOffset = staticVertex.a5;
 #endif
+                // Without the terrain: a symbol over the ground stands at its offset over sea level
+                const double ele = heightOffset[0];
+                const vec2 anchor_shift = {anchorOffset[0] / 16.0, anchorOffset[1] / 16.0};
                 const auto a_size_min = floor(a_size[0] / 2);
                 const vec2 in_projected_pos = {dynamicVertex.a1[0], dynamicVertex.a1[1]};
                 const auto segment_angle = -dynamicVertex.a1[2];
                 const auto& drawableMatrix = isText ? textDrawableMatrix : iconDrawableMatrix;
                 const auto& labelPlaneMatrix = isText ? textLabelPlaneMatrix : iconLabelPlaneMatrix;
                 const auto& glCoordMatrix = isText ? textGLCoordMatrix : iconGLCoordMatrix;
-                const vec4 projectedPoint = matrix::transformMat4({a_pos[0], a_pos[1], 0, 1}, drawableMatrix);
+                const vec4 projectedPoint = matrix::transformMat4({a_pos[0], a_pos[1], ele, 1}, drawableMatrix);
                 const auto camera_to_anchor_distance = projectedPoint[3];
                 const auto aspect_ratio = state.getSize().aspectRatio();
 
@@ -703,7 +745,7 @@ void RenderSymbolLayer::captureRenderedFeatures(const RenderTile& tile,
 
                 float symbol_rotation = 0.0;
                 if (rotateInShader) {
-                    const vec4 offsetProjectedPoint = drawableMatrix * vec(a_pos + vec2{1, 0}, 0, 1);
+                    const vec4 offsetProjectedPoint = drawableMatrix * vec(a_pos + vec2{1, 0}, ele, 1);
                     const vec2 a = slice<0, 2>(projectedPoint) / projectedPoint[3];
                     const vec2 b = slice<0, 2>(offsetProjectedPoint) / offsetProjectedPoint[3];
                     symbol_rotation = std::atan2((b[1] - a[1]) / aspect_ratio, b[0] - a[0]);
@@ -713,11 +755,11 @@ void RenderSymbolLayer::captureRenderedFeatures(const RenderTile& tile,
                 const auto angle_cos = std::cos(segment_angle + symbol_rotation);
                 const mat2 rotation_matrix{angle_cos, -1.0 * angle_sin, angle_sin, angle_cos};
 
-                const vec4 projected_pos = labelPlaneMatrix * vec(in_projected_pos, 0, 1);
+                const vec4 projected_pos = labelPlaneMatrix * vec(in_projected_pos, ele, 1);
                 const vec2 pos0 = {projected_pos[0] / projected_pos[3], projected_pos[1] / projected_pos[3]};
                 const vec2 posOffset = a_offset * max(a_minFontScale, fontScale) / 32.0 + a_pxoffset / 16.0;
 
-                const vec4 outPos = glCoordMatrix * vec(pos0 + rotation_matrix * posOffset, 0.0, 1.0);
+                const vec4 outPos = glCoordMatrix * vec(pos0 + rotation_matrix * posOffset + anchor_shift, 0.0, 1.0);
                 return slice<0, 3>(outPos) / outPos[3];
             };
             if (const auto bound = computeFeatureNDCBound(vertexCount, getVertex)) {

@@ -54,17 +54,22 @@ using SymbolLayoutAttributes = gfx::Vertex<TypeList<attributes::pos_scale,
                                                     attributes::offset_blbr,
                                                     attributes::texture_rect,
                                                     attributes::pixeloffset,
-                                                    attributes::size_sdf>>;
+                                                    attributes::size_sdf,
+                                                    attributes::height_offset,
+                                                    attributes::anchor_offset>>;
 #else
-using SymbolLayoutAttributes =
-    gfx::Vertex<TypeList<attributes::pos_offset, attributes::data<uint16_t, 4>, attributes::pixeloffset>>;
+using SymbolLayoutAttributes = gfx::Vertex<TypeList<attributes::pos_offset,
+                                                    attributes::data<uint16_t, 4>,
+                                                    attributes::pixeloffset,
+                                                    attributes::height_offset,
+                                                    attributes::anchor_offset>>;
 #endif
 
 using SymbolDynamicLayoutAttributes = gfx::Vertex<TypeList<attributes::projected_pos>>;
 using SymbolOpacityAttributes = gfx::Vertex<TypeList<attributes::fade_opacity>>;
 
 using CollisionBoxLayoutVertexAttributes =
-    gfx::Vertex<TypeList<attributes::pos, attributes::anchor_pos, attributes::extrude>>;
+    gfx::Vertex<TypeList<attributes::pos, attributes::anchor_pos, attributes::extrude, attributes::height_offset>>;
 using CollisionBoxDynamicVertexAttributes = gfx::Vertex<TypeList<attributes::placed, attributes::shift>>;
 
 const uint16_t MAX_GLYPH_ICON_SIZE = 255;
@@ -250,6 +255,7 @@ public:
     // support placement for orientation variants.
     std::optional<style::TextWritingModeType> placedOrientation;
     float angle = 0;
+    SymbolHeight height;
 
     // Reference to placed icon, only applicable for text symbols.
     std::optional<size_t> placedIconIndex;
@@ -318,7 +324,9 @@ public:
 #if MLN_USE_SYMBOL_INSTANCING
     static SymbolLayoutAttributes layoutAttributes(const SymbolQuad& symbol,
                                                    const Anchor& labelAnchor,
-                                                   const Range<float>& sizeData) {
+                                                   const Range<float>& sizeData,
+                                                   const SymbolHeight& height,
+                                                   const std::array<float, 2>& anchorOffset) {
         const uint16_t aSizeMin = (std::min(MAX_PACKED_SIZE, static_cast<uint16_t>(sizeData.min * SIZE_PACK_FACTOR))
                                    << 1) +
                                   uint16_t(symbol.isSDF);
@@ -346,10 +354,10 @@ public:
                        static_cast<int16_t>(symbol.pixelOffsetBR.x * 16),
                        static_cast<int16_t>(symbol.pixelOffsetBR.y * 16)},
 
-                .a6 = {
-                    aSizeMin,
-                    aSizeMax
-                }};
+                .a6 = {aSizeMin, aSizeMax},
+
+                .a7 = heightOffsetAttribute(height),
+                .a8 = anchorOffsetAttribute(anchorOffset)};
     }
 #else
     static SymbolLayoutAttributes layoutAttributes(Point<float> labelAnchor,
@@ -360,7 +368,9 @@ public:
                                                    const Range<float>& sizeData,
                                                    bool isSDF,
                                                    Point<float> pixelOffset,
-                                                   Point<float> minFontScale) {
+                                                   Point<float> minFontScale,
+                                                   const SymbolHeight& height,
+                                                   const std::array<float, 2>& anchorOffset) {
         const uint16_t aSizeMin = (std::min(MAX_PACKED_SIZE, static_cast<uint16_t>(sizeData.min * SIZE_PACK_FACTOR))
                                    << 1) +
                                   uint16_t(isSDF);
@@ -377,9 +387,22 @@ public:
                     static_cast<int16_t>(pixelOffset.y * 16),
                     static_cast<int16_t>(minFontScale.x * 256),
                     static_cast<int16_t>(minFontScale.y * 256)}},
+            .a4 = heightOffsetAttribute(height),
+            .a5 = anchorOffsetAttribute(anchorOffset),
         };
     }
 #endif
+
+    /// `[metres, 1 over the terrain or 0 over sea level]`
+    static std::array<float, 2> heightOffsetAttribute(const SymbolHeight& height) {
+        return {height.offset, height.ground ? 1.0f : 0.0f};
+    }
+
+    /// `symbol-anchor-offset` in 1/16 pixels
+    static std::array<int16_t, 2> anchorOffsetAttribute(const std::array<float, 2>& anchorOffset) {
+        return {static_cast<int16_t>(std::round(anchorOffset[0] * 16)),
+                static_cast<int16_t>(std::round(anchorOffset[1] * 16))};
+    }
 
     static SymbolDynamicLayoutAttributes dynamicLayoutAttributes(Point<float> anchorPoint, float labelAngle) {
         return {{{anchorPoint.x, anchorPoint.y, labelAngle}}};
@@ -543,10 +566,12 @@ public:
 
     static CollisionBoxLayoutVertexAttributes collisionLayoutVertex(Point<float> a,
                                                                     Point<float> anchor,
-                                                                    Point<float> o) {
+                                                                    Point<float> o,
+                                                                    const SymbolHeight& height) {
         return {.a1 = {{static_cast<int16_t>(a.x), static_cast<int16_t>(a.y)}},
                 .a2 = {{static_cast<int16_t>(anchor.x), static_cast<int16_t>(anchor.y)}},
-                .a3 = {{static_cast<int16_t>(::round(o.x)), static_cast<int16_t>(::round(o.y))}}};
+                .a3 = {{static_cast<int16_t>(::round(o.x)), static_cast<int16_t>(::round(o.y))}},
+                .a4 = heightOffsetAttribute(height)};
     }
 
     static CollisionBoxDynamicVertexAttributes collisionDynamicVertex(bool placed, bool notUsed, Point<float> shift) {
