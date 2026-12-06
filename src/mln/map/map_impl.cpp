@@ -114,6 +114,8 @@ void Map::Impl::onUpdate() {
     // Ahead of the still-mode return below: a camera the app sets before the next still render
     // has to know that the terrain went (see settleCenterAwaitingSeaLevel).
     noteTerrainRemoval();
+    // A layer added since is muted under the tunnels; terrain turned off takes them away
+    tunnels.apply(*style);
 
     // Don't load/render anything in still mode until explicitly requested.
     if (mode != MapMode::Continuous && !stillImageRequest) {
@@ -211,6 +213,7 @@ void Map::Impl::onUpdate() {
 
 void Map::Impl::onStyleLoading() {
     loading = true;
+    tunnels.styleLoading();
     rendererFullyLoaded = false;
     observer.onWillStartLoadingMap();
 
@@ -223,6 +226,7 @@ void Map::Impl::onStyleLoaded() {
     if (!cameraMutated) {
         jumpTo(style->getDefaultCamera());
     }
+    tunnels.apply(*style);
     if (LayerManager::annotationsEnabled) {
         annotationManager.onStyleLoaded();
     }

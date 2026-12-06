@@ -618,5 +618,18 @@ const std::vector<TextureInfo> TerrainDepthShaderInfo::textures = {
     TextureInfo{"u_dem_array", idTerrainDEMArrayTexture},
 };
 
+// Tunnel
+using TunnelShaderInfo = ShaderInfo<BuiltIn::TunnelShader, gfx::Backend::Type::OpenGL>;
+
+const std::vector<UniformBlockInfo> TunnelShaderInfo::uniformBlocks = {
+    UniformBlockInfo{"TunnelDrawableUBO", idTunnelDrawableUBO},
+};
+const std::vector<AttributeInfo> TunnelShaderInfo::attributes = {
+    AttributeInfo{"a_pos", idTunnelPosVertexAttribute},
+    AttributeInfo{"a_normal", idTunnelNormalVertexAttribute},
+    AttributeInfo{"a_color", idTunnelColorVertexAttribute},
+};
+const std::vector<TextureInfo> TunnelShaderInfo::textures = {};
+
 } // namespace shaders
 } // namespace mln

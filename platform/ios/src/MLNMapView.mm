@@ -4168,6 +4168,36 @@ static void *windowScreenContext = &windowScreenContext;
   self.mbglMap.setIsolatedCollisionLayers(layerIDs);
 }
 
+- (nullable MLNTunnelOptions *)tunnels {
+  const auto &options = self.mbglMap.getTunnels();
+  if (!options) return nil;
+  MLNTunnelOptions *tunnels =
+      [[MLNTunnelOptions alloc] initWithTunnelCutsURLTemplate:@(options->tunnelCutsURL.c_str())];
+  tunnels.beforeLayerIdentifier = options->beforeLayerID ? @(options->beforeLayerID->c_str()) : nil;
+  tunnels.surfaceColor = [UIColor mgl_colorWithColor:options->palette.surface];
+  tunnels.concreteColor = [UIColor mgl_colorWithColor:options->palette.concrete];
+  tunnels.parapetColor = [UIColor mgl_colorWithColor:options->palette.parapet];
+  tunnels.objectsDrawn = options->objects;
+  return tunnels;
+}
+
+- (void)setTunnels:(nullable MLNTunnelOptions *)tunnels {
+  if (!tunnels) {
+    self.mbglMap.setTunnels(std::nullopt);
+    return;
+  }
+  mln::TunnelOptions options;
+  options.tunnelCutsURL = tunnels.tunnelCutsURLTemplate.UTF8String;
+  if (tunnels.beforeLayerIdentifier) {
+    options.beforeLayerID = std::string(tunnels.beforeLayerIdentifier.UTF8String);
+  }
+  options.palette = {.surface = tunnels.surfaceColor.mgl_color,
+                     .concrete = tunnels.concreteColor.mgl_color,
+                     .parapet = tunnels.parapetColor.mgl_color};
+  options.objects = tunnels.objectsDrawn;
+  self.mbglMap.setTunnels(options);
+}
+
 - (void)setNearFarZ:(MLNNearFarZ)nearFarZ {
   MLNLogDebug(@"Setting nearFarZ: %f, %f", nearFarZ.nearZ, nearFarZ.farZ);
   if (nearFarZ.nearZ == 0 && nearFarZ.farZ == 0) {

@@ -1,6 +1,7 @@
 #include <mln/renderer/render_orchestrator.hpp>
 
 #include <mln/style/layers/raster_layer_impl.hpp>
+#include <mln/style/layers/tunnel_layer_impl.hpp>
 
 #include <mln/annotation/annotation_manager.hpp>
 #include <mln/layermanager/layer_manager.hpp>
@@ -607,13 +608,19 @@ std::unique_ptr<RenderTree> RenderOrchestrator::createRenderTree(
                 updateList[index] = !layer.isMuted();
             }
         }
+        // The tunnel layer reads its cut tiles over the view and a little past it
+        const bool coversBounds = std::ranges::any_of(orderedLayers, [&](const RenderLayer& layer) {
+            return layer.baseImpl->getTypeInfo() == style::TunnelLayerImpl::staticTypeInfo() &&
+                   layer.baseImpl->source == sourceImpl->id;
+        });
+        tileParameters.boundsCoverPadding = coversBounds ? std::optional(tunnels::cutPad) : std::nullopt;
         // Mark DEM source as needed for terrain rendering
         const bool isDemSource = renderTerrain && renderTerrain->isEnabled() &&
                                  sourceImpl->id == renderTerrain->getSourceID();
         if (isDemSource) {
             sourceNeedsRendering = true;
         }
-        tileParameters.coverTileLimit = isDemSource ? 0 : coverTileLimit;
+        tileParameters.coverTileLimit = isDemSource || coversBounds ? 0 : coverTileLimit;
         tileParameters.coverMinZoomReach = terrainEnabled && !isDemSource ? RenderTerrain::sourceMinZoomReach()
                                                                           : std::nullopt;
         tileParameters.alsoCover = isDemSource ? terrainGroundToKnow : std::vector<LatLng>{};
@@ -627,7 +634,8 @@ std::unique_ptr<RenderTree> RenderOrchestrator::createRenderTree(
             tileParameters.meshTiles = std::make_shared<const std::vector<UnwrappedTileID>>(meshCover.begin(),
                                                                                             meshCover.end());
         }
-        tileParameters.leaveOutEmptyTiles = terrainEnabled && !isDemSource && RenderTerrain::leavesOutEmptyTiles();
+        tileParameters.leaveOutEmptyTiles = terrainEnabled && !isDemSource && !coversBounds &&
+                                            RenderTerrain::leavesOutEmptyTiles();
         tileParameters.carvings = isDemSource ? terrainCarver.getCarvings() : nullptr;
 
         tileParameters.isUpdateSynchronous = sourceImpl->isUpdateSynchronous();

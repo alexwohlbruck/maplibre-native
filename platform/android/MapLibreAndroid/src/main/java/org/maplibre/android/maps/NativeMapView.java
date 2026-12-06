@@ -1027,6 +1027,19 @@ final class NativeMapView implements NativeMap {
   }
 
   @Override
+  public void setTunnels(@Nullable TunnelOptions tunnels) {
+    if (checkState("setTunnels")) {
+      return;
+    }
+    if (tunnels == null) {
+      nativeSetTunnels(false, "", "", 0, 0, 0, false);
+      return;
+    }
+    nativeSetTunnels(true, tunnels.tunnelCutsUrl, tunnels.beforeLayerId != null ? tunnels.beforeLayerId : "",
+      tunnels.surfaceColor, tunnels.concreteColor, tunnels.parapetColor, tunnels.objectsDrawn);
+  }
+
+  @Override
   public void setCenterFromEye(double centerLatitude, double centerLongitude, double centerAltitude,
                                double eyeLatitude, double eyeLongitude, double eyeAltitude) {
     if (checkState("setCenterFromEye")) {
@@ -2155,6 +2168,11 @@ final class NativeMapView implements NativeMap {
   @NonNull
   @Keep
   private native String[] nativeGetIsolatedCollisionLayers();
+
+  @Keep
+  private native void nativeSetTunnels(boolean enabled, String tunnelCutsUrl, String beforeLayerId,
+                                       int surfaceColor, int concreteColor, int parapetColor,
+                                       boolean objectsDrawn);
 
   @Keep
   private native void nativeSetCenterFromEye(double centerLatitude, double centerLongitude,

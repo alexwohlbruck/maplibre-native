@@ -670,6 +670,7 @@ const std::string setLayerMutedOp("setLayerMuted");
 const std::string setSymbolClipOp("setSymbolClip");
 const std::string setIsolatedCollisionLayersOp("setIsolatedCollisionLayers");
 const std::string setTerrainCarvingOp("setTerrainCarving");
+const std::string setTunnelsOp("setTunnels");
 const std::string setCenterAltitudeOp("setCenterElevation");
 const std::string setCenterClampedToGroundOp("setCenterClampedToGround");
 const std::string setTerrainOp("setTerrain");
@@ -1025,6 +1026,33 @@ TestOperations parseTestOperations(TestMetadata& metadata) {
             for (const auto& id : operationArray[1].GetArray()) layerIDs.emplace_back(id.GetString());
             result.emplace_back([layerIDs](TestContext& ctx) {
                 ctx.getMap().setIsolatedCollisionLayers(layerIDs);
+                return true;
+            });
+        } else if (operationArray[0].GetString() == setTunnelsOp) {
+            // setTunnels, with {"tunnelCutsURL", "beforeLayerID", "palette": {"surface", "concrete", "parapet": [r, g,
+            // b]}, "objects"} or null
+            assert(operationArray.Size() >= 2u);
+            std::optional<mln::TunnelOptions> options;
+            if (operationArray[1].IsObject()) {
+                const auto& spec = operationArray[1];
+                options = mln::TunnelOptions{};
+                options->tunnelCutsURL = spec["tunnelCutsURL"].GetString();
+                if (spec.HasMember("beforeLayerID")) options->beforeLayerID = spec["beforeLayerID"].GetString();
+                if (spec.HasMember("objects")) options->objects = spec["objects"].GetBool();
+                if (spec.HasMember("palette")) {
+                    const auto& palette = spec["palette"];
+                    const auto color = [&](const char* name, mln::Color& out) {
+                        if (!palette.HasMember(name)) return;
+                        const auto& rgb = palette[name];
+                        out = {rgb[0].GetFloat(), rgb[1].GetFloat(), rgb[2].GetFloat(), 1.0f};
+                    };
+                    color("surface", options->palette.surface);
+                    color("concrete", options->palette.concrete);
+                    color("parapet", options->palette.parapet);
+                }
+            }
+            result.emplace_back([options](TestContext& ctx) {
+                ctx.getMap().setTunnels(options);
                 return true;
             });
         } else if (operationArray[0].GetString() == setCenterAltitudeOp) {

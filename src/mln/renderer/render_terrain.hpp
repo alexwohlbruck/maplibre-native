@@ -383,6 +383,9 @@ public:
      */
     const std::string& getSourceID() const;
 
+    /// The DEM tiles of `minZoom` or finer whose ground is as the carvings of `revision` leave it
+    std::vector<CanonicalTileID> carvedTiles(uint8_t minZoom, uint64_t revision) const;
+
     /**
      * @brief Check if terrain is enabled and has DEM data
      */

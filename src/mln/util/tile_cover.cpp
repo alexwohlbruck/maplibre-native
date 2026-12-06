@@ -9,9 +9,11 @@
 #include <mln/util/tile_lod.hpp>
 
 #include <algorithm>
+#include <cmath>
 #include <functional>
 #include <limits>
 #include <list>
+#include <numbers>
 
 using namespace std::numbers;
 
@@ -648,6 +650,45 @@ void keepNearestTiles(std::vector<OverscaledTileID>& tiles, size_t maxTiles, con
         return da < db || (da == db && a < b);
     });
     tiles.erase(keep, tiles.end());
+}
+
+std::vector<OverscaledTileID> boundsCover(const TransformState& state, uint8_t z, uint8_t overscaledZ, double padding) {
+    const auto size = state.getSize();
+    const double width = size.width;
+    const double height = size.height;
+    const double horizon = std::tan(std::numbers::pi / 2 - state.getPitch()) * state.getCameraToCenterDistance() * 0.85;
+    const double top = std::max(0.0, height / 2 - horizon);
+    double minX = std::numeric_limits<double>::infinity(), minY = minX;
+    double maxX = -minX, maxY = -minX;
+    for (const auto& corner : {ScreenCoordinate{0, top},
+                               ScreenCoordinate{width, top},
+                               ScreenCoordinate{width, height},
+                               ScreenCoordinate{0, height}}) {
+        // In mercator units
+        const auto at = Projection::project(state.screenCoordinateToLatLng(corner), int32_t{0});
+        minX = std::min(minX, at.x);
+        maxX = std::max(maxX, at.x);
+        minY = std::min(minY, at.y);
+        maxY = std::max(maxY, at.y);
+    }
+    const double n = std::exp2(z);
+    const auto span = [&](double lo, double hi) {
+        return std::pair{static_cast<int64_t>(std::floor(lo * n - padding)),
+                         static_cast<int64_t>(std::floor(hi * n + padding))};
+    };
+    const auto [x0, x1] = span(minX, maxX);
+    auto [y0, y1] = span(minY, maxY);
+    const auto tiles = static_cast<int64_t>(n);
+    y0 = std::max<int64_t>(y0, 0);
+    y1 = std::min<int64_t>(y1, tiles - 1);
+    std::vector<OverscaledTileID> out;
+    for (int64_t x = x0; x <= x1; x++) {
+        const auto wrap = static_cast<int16_t>(std::floor(static_cast<double>(x) / n));
+        for (int64_t y = y0; y <= y1; y++) {
+            out.emplace_back(overscaledZ, wrap, z, static_cast<uint32_t>(x - wrap * tiles), static_cast<uint32_t>(y));
+        }
+    }
+    return out;
 }
 
 } // namespace util

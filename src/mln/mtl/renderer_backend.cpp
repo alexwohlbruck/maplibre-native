@@ -29,6 +29,7 @@
 #include <mln/shaders/mtl/symbol.hpp>
 #include <mln/shaders/mtl/terrain.hpp>
 #include <mln/shaders/mtl/terrain_depth.hpp>
+#include <mln/shaders/mtl/tunnel.hpp>
 #include <mln/shaders/mtl/widevector.hpp>
 
 #include <cassert>
@@ -121,7 +122,8 @@ void RendererBackend::initShaders(gfx::ShaderRegistry& shaders, const ProgramPar
                   shaders::BuiltIn::SymbolTextAndIconShader,
                   shaders::BuiltIn::TerrainShader,
                   shaders::BuiltIn::TerrainDepthShader,
-                  shaders::BuiltIn::WideVectorShader>(shaders, programParameters);
+                  shaders::BuiltIn::WideVectorShader,
+                  shaders::BuiltIn::TunnelShader>(shaders, programParameters);
 }
 
 } // namespace mtl

@@ -233,6 +233,8 @@ list(APPEND SRC_FILES
     ${PROJECT_SOURCE_DIR}/src/mln/renderer/layers/line_layer_tweaker.hpp
     ${PROJECT_SOURCE_DIR}/src/mln/renderer/layers/location_indicator_layer_tweaker.cpp
     ${PROJECT_SOURCE_DIR}/src/mln/renderer/layers/location_indicator_layer_tweaker.hpp
+    ${PROJECT_SOURCE_DIR}/src/mln/renderer/layers/tunnel_layer_tweaker.cpp
+    ${PROJECT_SOURCE_DIR}/src/mln/renderer/layers/tunnel_layer_tweaker.hpp
     ${PROJECT_SOURCE_DIR}/src/mln/renderer/layers/raster_layer_tweaker.cpp
     ${PROJECT_SOURCE_DIR}/src/mln/renderer/layers/raster_layer_tweaker.hpp
     ${PROJECT_SOURCE_DIR}/src/mln/renderer/layers/symbol_layer_tweaker.cpp
@@ -287,6 +289,7 @@ list(APPEND INCLUDE_FILES
     ${PROJECT_SOURCE_DIR}/include/mln/layermanager/layer_manager.hpp
     ${PROJECT_SOURCE_DIR}/include/mln/layermanager/line_layer_factory.hpp
     ${PROJECT_SOURCE_DIR}/include/mln/layermanager/location_indicator_layer_factory.hpp
+    ${PROJECT_SOURCE_DIR}/include/mln/layermanager/tunnel_layer_factory.hpp
     ${PROJECT_SOURCE_DIR}/include/mln/layermanager/raster_layer_factory.hpp
     ${PROJECT_SOURCE_DIR}/include/mln/layermanager/symbol_layer_factory.hpp
     ${PROJECT_SOURCE_DIR}/include/mln/map/bound_options.hpp
@@ -297,6 +300,7 @@ list(APPEND INCLUDE_FILES
     ${PROJECT_SOURCE_DIR}/include/mln/map/map_projection.hpp
     ${PROJECT_SOURCE_DIR}/include/mln/map/map.hpp
     ${PROJECT_SOURCE_DIR}/include/mln/map/mode.hpp
+    ${PROJECT_SOURCE_DIR}/include/mln/map/tunnel_options.hpp
     ${PROJECT_SOURCE_DIR}/include/mln/map/projection_mode.hpp
     ${PROJECT_SOURCE_DIR}/include/mln/math/angles.hpp
     ${PROJECT_SOURCE_DIR}/include/mln/math/clamp.hpp
@@ -557,8 +561,11 @@ list(APPEND SRC_FILES
     ${PROJECT_SOURCE_DIR}/src/mln/layermanager/raster_layer_factory.cpp
     ${PROJECT_SOURCE_DIR}/src/mln/layermanager/symbol_layer_factory.cpp
     ${PROJECT_SOURCE_DIR}/src/mln/layermanager/location_indicator_layer_factory.cpp
+    ${PROJECT_SOURCE_DIR}/src/mln/layermanager/tunnel_layer_factory.cpp
     ${PROJECT_SOURCE_DIR}/src/mln/renderer/layers/render_location_indicator_layer.cpp
     ${PROJECT_SOURCE_DIR}/src/mln/renderer/layers/render_location_indicator_layer.hpp
+    ${PROJECT_SOURCE_DIR}/src/mln/renderer/layers/render_tunnel_layer.cpp
+    ${PROJECT_SOURCE_DIR}/src/mln/renderer/layers/render_tunnel_layer.hpp
     ${PROJECT_SOURCE_DIR}/src/mln/style/layers/location_indicator_layer.cpp
     ${PROJECT_SOURCE_DIR}/src/mln/style/layers/location_indicator_layer_impl.cpp
     ${PROJECT_SOURCE_DIR}/src/mln/style/layers/location_indicator_layer_impl.hpp
@@ -600,6 +607,8 @@ list(APPEND SRC_FILES
     ${PROJECT_SOURCE_DIR}/src/mln/renderer/buckets/circle_bucket.hpp
     ${PROJECT_SOURCE_DIR}/src/mln/renderer/buckets/deck_bucket.cpp
     ${PROJECT_SOURCE_DIR}/src/mln/renderer/buckets/deck_bucket.hpp
+    ${PROJECT_SOURCE_DIR}/src/mln/renderer/buckets/tunnel_bucket.cpp
+    ${PROJECT_SOURCE_DIR}/src/mln/renderer/buckets/tunnel_bucket.hpp
     ${PROJECT_SOURCE_DIR}/src/mln/renderer/buckets/debug_bucket.cpp
     ${PROJECT_SOURCE_DIR}/src/mln/renderer/buckets/debug_bucket.hpp
     ${PROJECT_SOURCE_DIR}/src/mln/renderer/buckets/fill_bucket.cpp
@@ -818,6 +827,8 @@ list(APPEND SRC_FILES
     ${PROJECT_SOURCE_DIR}/src/mln/style/layers/circle_layer_properties.hpp
     ${PROJECT_SOURCE_DIR}/src/mln/style/layers/deck_layer_impl.cpp
     ${PROJECT_SOURCE_DIR}/src/mln/style/layers/deck_layer_impl.hpp
+    ${PROJECT_SOURCE_DIR}/src/mln/style/layers/tunnel_layer_impl.cpp
+    ${PROJECT_SOURCE_DIR}/src/mln/style/layers/tunnel_layer_impl.hpp
     ${PROJECT_SOURCE_DIR}/src/mln/style/layers/fill_extrusion_layer.cpp
     ${PROJECT_SOURCE_DIR}/src/mln/style/layers/fill_extrusion_layer_impl.cpp
     ${PROJECT_SOURCE_DIR}/src/mln/style/layers/fill_extrusion_layer_impl.hpp
@@ -920,6 +931,18 @@ list(APPEND SRC_FILES
     ${PROJECT_SOURCE_DIR}/src/mln/terrain/pad.hpp
     ${PROJECT_SOURCE_DIR}/src/mln/terrain/terrain_carver.cpp
     ${PROJECT_SOURCE_DIR}/src/mln/terrain/terrain_carver.hpp
+    ${PROJECT_SOURCE_DIR}/src/mln/tunnels/cut_tile.cpp
+    ${PROJECT_SOURCE_DIR}/src/mln/tunnels/cut_tile.hpp
+    ${PROJECT_SOURCE_DIR}/src/mln/tunnels/flat_tunnels.cpp
+    ${PROJECT_SOURCE_DIR}/src/mln/tunnels/flat_tunnels.hpp
+    ${PROJECT_SOURCE_DIR}/src/mln/tunnels/mesh.cpp
+    ${PROJECT_SOURCE_DIR}/src/mln/tunnels/mesh.hpp
+    ${PROJECT_SOURCE_DIR}/src/mln/tunnels/portal_mesh.cpp
+    ${PROJECT_SOURCE_DIR}/src/mln/tunnels/portal_mesh.hpp
+    ${PROJECT_SOURCE_DIR}/src/mln/tunnels/tunnel_build.cpp
+    ${PROJECT_SOURCE_DIR}/src/mln/tunnels/tunnel_build.hpp
+    ${PROJECT_SOURCE_DIR}/src/mln/tunnels/tunnel_controller.cpp
+    ${PROJECT_SOURCE_DIR}/src/mln/tunnels/tunnel_controller.hpp
     ${PROJECT_SOURCE_DIR}/src/mln/text/bidi.hpp
     ${PROJECT_SOURCE_DIR}/src/mln/text/check_max_angle.cpp
     ${PROJECT_SOURCE_DIR}/src/mln/text/check_max_angle.hpp

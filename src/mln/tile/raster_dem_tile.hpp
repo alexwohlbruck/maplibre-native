@@ -94,6 +94,11 @@ public:
     /// neighbours are copied again both ways
     bool takeReplacedDEM();
 
+    /// Whether the tile's ground is as the carvings of `revision` leave it: it was handed them and has parsed since
+    bool carvedWith(uint64_t revision) const {
+        return carvings && carvings->getRevision() == revision && bucket && !pending;
+    }
+
     void onParsed(std::unique_ptr<HillshadeBucket> result, uint64_t correlationID);
     void onError(std::exception_ptr, uint64_t correlationID);
 

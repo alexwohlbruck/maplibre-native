@@ -5,6 +5,7 @@
 #include <mln/renderer/bucket_parameters.hpp>
 #include <mln/renderer/buckets/deck_bucket.hpp>
 #include <mln/renderer/buckets/symbol_bucket.hpp>
+#include <mln/renderer/buckets/tunnel_bucket.hpp>
 #include <mln/renderer/group_by_layout.hpp>
 #include <mln/renderer/layers/render_fill_extrusion_layer.hpp>
 #include <mln/renderer/layers/render_fill_layer.hpp>
@@ -13,6 +14,7 @@
 #include <mln/style/filter.hpp>
 #include <mln/style/layers/deck_layer_impl.hpp>
 #include <mln/style/layers/symbol_layer_impl.hpp>
+#include <mln/style/layers/tunnel_layer_impl.hpp>
 #include <mln/tile/geometry_tile_data.hpp>
 #include <mln/tile/geometry_tile_worker.hpp>
 #include <mln/tile/geometry_tile.hpp>
@@ -511,6 +513,16 @@ void GeometryTileWorker::parse() {
         }
 
         if (!geometryLayer) {
+            continue;
+        }
+
+        if (leaderImpl.getTypeInfo() == style::TunnelLayerImpl::staticTypeInfo()) {
+            if (auto bucket = TunnelBucket::create(*geometryLayer)) {
+                for (const auto& layer : group) {
+                    renderData.emplace(layer->baseImpl->id,
+                                       LayerRenderData{.bucket = bucket, .layerProperties = layer});
+                }
+            }
             continue;
         }
 

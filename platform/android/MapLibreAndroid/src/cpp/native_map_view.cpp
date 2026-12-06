@@ -78,6 +78,16 @@ void withNativePeer(
         f(*env, jni::Class<NativeMapView>::Singleton(*env), peer);
     }
 }
+
+/// An Android color is non-premultiplied ARGB, and mln::Color is premultiplied
+mln::Color colorFromArgb(jni::jint argb) {
+    const auto bits = static_cast<std::uint32_t>(argb);
+    const float a = static_cast<float>((bits >> 24) & 0xFF) / 255.0f;
+    const float r = static_cast<float>((bits >> 16) & 0xFF) / 255.0f;
+    const float g = static_cast<float>((bits >> 8) & 0xFF) / 255.0f;
+    const float b = static_cast<float>(bits & 0xFF) / 255.0f;
+    return mln::Color{r * a, g * a, b * a, a};
+}
 } // namespace
 
 NativeMapView::NativeMapView(jni::JNIEnv& _env,
@@ -1436,6 +1446,29 @@ jni::Local<jni::Array<jni::String>> NativeMapView::getIsolatedCollisionLayers(JN
     return result;
 }
 
+void NativeMapView::setTunnels(JNIEnv& env,
+                               jni::jboolean enabled,
+                               const jni::String& tunnelCutsUrl,
+                               const jni::String& beforeLayerId,
+                               jni::jint surfaceColor,
+                               jni::jint concreteColor,
+                               jni::jint parapetColor,
+                               jni::jboolean objectsDrawn) {
+    if (!enabled) {
+        map->setTunnels(std::nullopt);
+        return;
+    }
+    const auto before = jni::Make<std::string>(env, beforeLayerId);
+    map->setTunnels(mln::TunnelOptions{
+        .tunnelCutsURL = jni::Make<std::string>(env, tunnelCutsUrl),
+        .beforeLayerID = before.empty() ? std::nullopt : std::optional<std::string>(before),
+        .palette = {.surface = colorFromArgb(surfaceColor),
+                    .concrete = colorFromArgb(concreteColor),
+                    .parapet = colorFromArgb(parapetColor)},
+        .objects = objectsDrawn != 0,
+    });
+}
+
 void NativeMapView::setCenterFromEye(JNIEnv&,
                                      jni::jdouble centerLatitude,
                                      jni::jdouble centerLongitude,
@@ -1498,13 +1531,7 @@ jni::jint NativeMapView::getTerrainSkirtLength(JNIEnv&) {
 }
 
 void NativeMapView::setTerrainHazeColor(JNIEnv&, jni::jint argb) {
-    // An Android color is non-premultiplied ARGB, and mln::Color is premultiplied.
-    const auto bits = static_cast<std::uint32_t>(argb);
-    const float a = static_cast<float>((bits >> 24) & 0xFF) / 255.0f;
-    const float r = static_cast<float>((bits >> 16) & 0xFF) / 255.0f;
-    const float g = static_cast<float>((bits >> 8) & 0xFF) / 255.0f;
-    const float b = static_cast<float>(bits & 0xFF) / 255.0f;
-    map->setTerrainHaze(mln::Color{r * a, g * a, b * a, a}, map->getTerrainHazeRange());
+    map->setTerrainHaze(colorFromArgb(argb), map->getTerrainHazeRange());
 }
 
 jni::jint NativeMapView::getTerrainHazeColor(JNIEnv&) {
@@ -1734,6 +1761,7 @@ void NativeMapView::registerNative(jni::JNIEnv& env) {
         METHOD(&NativeMapView::setSymbolClip, "nativeSetSymbolClip"),
         METHOD(&NativeMapView::setIsolatedCollisionLayers, "nativeSetIsolatedCollisionLayers"),
         METHOD(&NativeMapView::getIsolatedCollisionLayers, "nativeGetIsolatedCollisionLayers"),
+        METHOD(&NativeMapView::setTunnels, "nativeSetTunnels"),
         METHOD(&NativeMapView::setCenterFromEye, "nativeSetCenterFromEye"),
         METHOD(&NativeMapView::getTerrainElevation, "nativeGetTerrainElevation"),
         METHOD(&NativeMapView::setTerrainSkirtLength, "nativeSetTerrainSkirtLength"),

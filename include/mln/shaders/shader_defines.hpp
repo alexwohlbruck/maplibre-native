@@ -286,6 +286,11 @@ enum {
     wideVectorUBOCount
 };
 
+enum {
+    idTunnelDrawableUBO = getEnumValue(drawableReservedUBOCount, drawableUBOStartId), // UBO
+    tunnelUBOCount
+};
+
 #undef getEnumValue
 
 static constexpr uint32_t maxUBOCountPerShader = std::max({static_cast<uint32_t>(backgroundUBOCount),
@@ -305,7 +310,8 @@ static constexpr uint32_t maxUBOCountPerShader = std::max({static_cast<uint32_t>
                                                            static_cast<uint32_t>(rasterUBOCount),
                                                            static_cast<uint32_t>(symbolUBOCount),
                                                            static_cast<uint32_t>(terrainUBOCount),
-                                                           static_cast<uint32_t>(wideVectorUBOCount)});
+                                                           static_cast<uint32_t>(wideVectorUBOCount),
+                                                           static_cast<uint32_t>(tunnelUBOCount)});
 
 static constexpr uint32_t maxSSBOCountPerLayer = layerUBOStartId - layerSSBOStartId;
 static constexpr uint32_t maxUBOCountPerLayer = drawableSSBOStartId - layerUBOStartId;
@@ -609,6 +615,13 @@ enum {
     wideVectorInstanceAttributeCount
 };
 
+enum {
+    idTunnelPosVertexAttribute,
+    idTunnelNormalVertexAttribute,
+    idTunnelColorVertexAttribute,
+    tunnelVertexAttributeCount
+};
+
 static constexpr uint32_t maxAttributeCountPerShader = std::max({
 #if MLN_WITH_PLUGINS
     static_cast<uint32_t>(MLN_PLUGIN_MAX_VERTEX_ATTRIBUTES),
@@ -630,6 +643,7 @@ static constexpr uint32_t maxAttributeCountPerShader = std::max({
     static_cast<uint32_t>(terrainVertexAttributeCount),
     static_cast<uint32_t>(wideVectorAttributeCount),
     static_cast<uint32_t>(wideVectorInstanceAttributeCount),
+    static_cast<uint32_t>(tunnelVertexAttributeCount),
 });
 
 } // namespace shaders

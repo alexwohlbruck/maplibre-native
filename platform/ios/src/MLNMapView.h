@@ -7,6 +7,7 @@
 #import "MLNMapCamera.h"
 #import "MLNMapOptions.h"
 #import "MLNStyle.h"
+#import "MLNTunnelOptions.h"
 #import "MLNTypes.h"
 
 NS_ASSUME_NONNULL_BEGIN
@@ -1337,6 +1338,16 @@ of north, the map will automatically snap to exact north.
  with every other.
  */
 @property (nonatomic, copy) NSArray<NSString *> *isolatedCollisionLayerIdentifiers;
+
+/**
+ Road tunnels cut into the terrain at their portals, or `nil`, the default, for none.
+
+ While the style has terrain and the options' ``MLNTunnelOptions/objectsDrawn`` is `YES`, the map
+ adds a hidden source of the tunnel cuts and a layer drawing them (`parchment-tunnels`), carves the
+ cuts into the terrain, and mutes the flat tunnel lines under them from zoom level 15, keeping them
+ so as the style changes.
+ */
+@property (nonatomic, copy, nullable) MLNTunnelOptions *tunnels;
 
 /**
  Resets the map rotation to a northern heading — a `direction` of `0` degrees.

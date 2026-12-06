@@ -310,6 +310,18 @@ class MapLibreMapTest : BaseTest() {
     }
 
     @Test
+    fun testSetTunnelsForwardsAndReadsBack() {
+        val tunnels = TunnelOptions("https://example.com/tunnel_cuts/{z}/{x}/{y}")
+        maplibreMap.setTunnels(tunnels)
+        verify { nativeMapView.setTunnels(tunnels) }
+        assertEquals(tunnels, maplibreMap.tunnels)
+
+        maplibreMap.setTunnels(null)
+        verify { nativeMapView.setTunnels(null) }
+        assertEquals(null, maplibreMap.tunnels)
+    }
+
+    @Test
     fun testGetTerrainElevationReturnsTheNativeHeight() {
         every { nativeMapView.getTerrainElevation(47.5, 11.5) } returns 1234.5
         assertEquals(1234.5, maplibreMap.getTerrainElevation(LatLng(47.5, 11.5))!!, 0.0)

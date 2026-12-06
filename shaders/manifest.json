@@ -248,5 +248,12 @@
         "glsl_vert": "_empty.glsl",
         "glsl_frag": "_empty.glsl",
         "uses_ubos": true
+    },
+    {
+        "name": "TunnelShader",
+        "header": "tunnel",
+        "glsl_vert": "tunnel.vertex.glsl",
+        "glsl_frag": "tunnel.fragment.glsl",
+        "uses_ubos": true
     }
 ]

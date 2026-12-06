@@ -374,6 +374,15 @@ public:
 
     jni::Local<jni::Array<jni::String>> getIsolatedCollisionLayers(JNIEnv&);
 
+    void setTunnels(JNIEnv&,
+                    jni::jboolean enabled,
+                    const jni::String& tunnelCutsUrl,
+                    const jni::String& beforeLayerId,
+                    jni::jint surfaceColor,
+                    jni::jint concreteColor,
+                    jni::jint parapetColor,
+                    jni::jboolean objectsDrawn);
+
     void setCenterFromEye(JNIEnv&, jni::jdouble, jni::jdouble, jni::jdouble, jni::jdouble, jni::jdouble, jni::jdouble);
 
     jni::jdouble getTerrainElevation(JNIEnv&, jni::jdouble, jni::jdouble);
