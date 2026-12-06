@@ -105,10 +105,17 @@ Parchment's flat top-down view narrows the vertical field of view to 0.5° and c
 (the web's `plan-view.ts`: `nearZ = 0.5 × d`, `farZ = 2 × d`, `d` the camera-to-centre distance at that field of
 view), and restores both at any pitch.
 
-- **Field of view** is upstream's, reused as is: core `CameraOptions::fov` in degrees (`Map::jumpTo(CameraOptions().withFov(deg))`,
-  read back from `Map::getCameraOptions().fov`), held in radians by `TransformState::setFieldOfView`/`getFieldOfView`,
-  clamped to 0.1–150°. The camera distance follows it as in GL JS: `getCameraToCenterDistance() = 0.5 × height / tan(fov / 2)`,
-  keeping centre and zoom. iOS `MLNMapView.fieldOfView`; Android `MapLibreMap.setFieldOfView(double)`/`getFieldOfView()`.
+- **Field of view** is upstream's `CameraOptions::fov` in degrees (`jumpTo`/`easeTo` ease it with the camera; read back
+  from `Map::getCameraOptions().fov`), held in radians by `TransformState::setFieldOfView`/`getFieldOfView`, clamped to
+  0.1–150°. The camera distance follows it as in GL JS: `getCameraToCenterDistance() = 0.5 × height / tan(fov / 2)`,
+  keeping centre and zoom. The fork adds `Map::setFieldOfView(double degrees)` (via `Transform::setFieldOfView(radians)`,
+  clamped; NaN ignored with a warning), which writes the state and requests a render like `setNearFarZ`: no camera
+  events, and a running transition keeps its frame function, `transitionStart` and `transitionDuration`. Going through
+  `jumpTo` instead would finish that transition and restart the clock under it, snapping a 0 → 30° pitch ease (the app
+  switches the field of view as the pitch leaves 0) to its end. A running `easeTo`/`flyTo` only writes the field of view
+  when its own target differs, so the new value holds. iOS `MLNMapView.fieldOfView` and Android
+  `MapLibreMap.setFieldOfView(double)`/`getFieldOfView()` call it; Android refreshes its cached `CameraPosition`
+  (`onCameraMove`) but no longer cancels transitions or notifies developer-animation listeners.
 - **Clip distances** (`Map::setNearFarZ(std::optional<NearFarZ>)`, `getNearFarZ()`; `NearFarZ` in
   `include/mln/map/camera.hpp`), in the units of the camera-to-centre distance (logical pixels at the map's centre).
   `TransformState` keeps the override and `getProjMatrix` uses it in place of both the `nearZ` argument and the computed
@@ -128,7 +135,7 @@ view), and restores both at any pitch.
   (`calculate_visibility`) is scaled for a one-pixel near plane; the plan planes spread depth far wider, so it would fade
   labels behind terrain much sooner. Nothing hides behind terrain looking straight down, but clear the planes at any pitch. `MLNMapCamera.altitude` and
   `viewingDistance` still describe the camera at the default field of view.
-- Tests: `Transform.FieldOfViewMovesTheCamera`, `Transform.NearFarZ`, `Map.NearFarZ`, `TileCover.PlanViewCoversTheSameTiles`; iOS `MLNMapViewFieldOfViewTests`,
+- Tests: `Transform.FieldOfViewMovesTheCamera`, `Transform.FieldOfViewLeavesARunningEaseAlone`, `Transform.NearFarZ`, `Map.FieldOfView`, `Map.NearFarZ`, `TileCover.PlanViewCoversTheSameTiles`; iOS `MLNMapViewFieldOfViewTests` (incl. `testFieldOfViewLeavesARunningAnimationAlone`),
   Android `FieldOfViewTest`; render tests `fill-extrusion-plan-view/`: `narrow-fov` (roofs only, on their footprints), `default-field-of-view`
   (its control: walls, leaning roofs) and `near-plane-clips` (roofs and upper walls cut at `nearZ`). The render tests
   take `["setVerticalFieldOfView", deg]` and `["setNearFarZ", {"nearZ", "farZ"} | null]`. The web fork has no render test
