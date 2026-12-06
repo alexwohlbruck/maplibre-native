@@ -52,5 +52,16 @@ void Terrain::setExaggeration(float exaggeration) {
     observer->onTerrainChanged(*this);
 }
 
+float Terrain::getShading() const {
+    return impl->shading;
+}
+
+void Terrain::setShading(float shading) {
+    auto impl_ = mutableImpl();
+    impl_->shading = shading;
+    impl = std::move(impl_);
+    observer->onTerrainChanged(*this);
+}
+
 } // namespace style
 } // namespace mln

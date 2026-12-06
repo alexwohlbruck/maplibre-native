@@ -42,6 +42,13 @@ public:
      */
     void setExaggeration(float exaggeration);
 
+    /**
+     * @brief How strongly the style's light shades the terrain's slopes (Parchment fork; parsed, not rendered)
+     * @return 0 leaves terrain unshaded, 1 shades it like fill extrusions, more exaggerates (default: 0)
+     */
+    float getShading() const;
+    void setShading(float shading);
+
     // Internal implementation
     class Impl;
     Immutable<Impl> impl;

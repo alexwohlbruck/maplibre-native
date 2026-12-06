@@ -37,7 +37,17 @@ std::optional<Terrain> Converter<Terrain>::operator()(const Convertible& value, 
         exaggeration = *converted;
     }
 
-    return Terrain(*source, exaggeration);
+    Terrain terrain(*source, exaggeration);
+    if (std::optional<Convertible> shadingValue = objectMember(value, "shading")) {
+        std::optional<float> shading = toNumber(*shadingValue);
+        if (!shading) {
+            error.message = "terrain shading must be a number";
+            return std::nullopt;
+        }
+        terrain.setShading(*shading);
+    }
+
+    return terrain;
 }
 
 } // namespace conversion

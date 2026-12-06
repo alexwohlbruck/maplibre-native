@@ -17,9 +17,10 @@ public:
 
     std::string sourceID;
     float exaggeration;
+    float shading = 0.0f;
 
     bool operator==(const Impl& other) const {
-        return sourceID == other.sourceID && exaggeration == other.exaggeration;
+        return sourceID == other.sourceID && exaggeration == other.exaggeration && shading == other.shading;
     }
 };
 

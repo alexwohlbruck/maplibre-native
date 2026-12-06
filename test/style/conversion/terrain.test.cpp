@@ -65,3 +65,12 @@ TEST(StyleConversion, TerrainExaggerationMustBeANumber) {
     EXPECT_FALSE(parseTerrain(R"({"source": "dem", "exaggeration": "high"})", message));
     EXPECT_EQ("terrain exaggeration must be a number", message);
 }
+
+TEST(StyleConversion, TerrainShading) {
+    std::string message;
+    EXPECT_FLOAT_EQ(0.0f, parseTerrain(R"({"source": "dem"})", message)->getShading());
+    EXPECT_FLOAT_EQ(2.5f, parseTerrain(R"({"source": "dem", "shading": 2.5})", message)->getShading());
+
+    EXPECT_FALSE(parseTerrain(R"({"source": "dem", "shading": "strong"})", message));
+    EXPECT_EQ("terrain shading must be a number", message);
+}

@@ -9,7 +9,7 @@ export function addParchmentProperties(spec) {
   const layoutFillExtrusion = spec["layout_fill-extrusion"];
   const paintFillExtrusion = spec["paint_fill-extrusion"];
 
-  // The terrain object has no generated code; the parser reads it once upstream's terrain lands.
+  // The terrain object has no generated code: src/mln/style/conversion/terrain.cpp reads it by hand.
   spec.terrain["shading"] ||= {
     "type": "number",
     "default": 0,
