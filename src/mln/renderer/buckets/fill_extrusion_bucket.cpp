@@ -286,6 +286,7 @@ void FillExtrusionBucket::update(const FeatureStates& states,
     if (it != paintPropertyBinders.end()) {
         it->second.updateVertexVectors(states, layer, imagePositions);
         uploaded = false;
+        paintRevision++;
 
         sharedVertices->updateModified();
     }

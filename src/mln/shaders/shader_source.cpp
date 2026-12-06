@@ -45,7 +45,11 @@ MBGL_DEFINE_ENUM(BuiltIn, {
 {BuiltIn::TerrainDepthShader, "TerrainDepthShader"},
 {BuiltIn::WideVectorShader, "WideVectorShader"},
 {BuiltIn::TunnelShader, "TunnelShader"},
-{BuiltIn::DeckShader, "DeckShader"}
+{BuiltIn::DeckShader, "DeckShader"},
+{BuiltIn::ShadingCastShader, "ShadingCastShader"},
+{BuiltIn::ShadingCastInstancedShader, "ShadingCastInstancedShader"},
+{BuiltIn::ShadingBlurShader, "ShadingBlurShader"},
+{BuiltIn::ShadingGroundShader, "ShadingGroundShader"}
 });
 
 } // namespace mln

@@ -1,0 +1,143 @@
+#pragma once
+
+#include <mln/gfx/drawable.hpp>
+#include <mln/gfx/offscreen_texture.hpp>
+#include <mln/gfx/uniform_buffer.hpp>
+#include <mln/map/shading_options.hpp>
+#include <mln/shading/sun_light.hpp>
+#include <mln/tile/tile_id.hpp>
+
+#include <array>
+#include <functional>
+#include <memory>
+#include <optional>
+#include <string>
+#include <vector>
+
+namespace mln {
+
+namespace gfx {
+class Context;
+class ShaderRegistry;
+class UploadPass;
+} // namespace gfx
+
+class LayerGroupBase;
+class PaintParameters;
+class RenderFillExtrusionLayer;
+class RenderOrchestrator;
+class RenderTree;
+
+/// The map's shading (the web fork's `Shading`): a sun shadow map, a ground occlusion and a lamplight map, drawn from
+/// the fill-extrusion layers marked `fill-extrusion-cast-shadows` and read by those layers, the terrain and the flat
+/// ground. Each map covers a square of ground that holds still while the camera moves, and is drawn again only when
+/// what it shows changes.
+class RenderShading {
+public:
+    RenderShading();
+    ~RenderShading();
+
+    void setOptions(std::shared_ptr<const ShadingOptions>);
+
+    /// Ready the frame, after the layers have updated and before their tweakers run: which layers cast, the maps'
+    /// regions and keys, the receivers' uniforms.
+    void prepare(gfx::Context&, gfx::ShaderRegistry&, PaintParameters&, const RenderTree&);
+    void upload(gfx::UploadPass&);
+    /// Draw the maps whose keys changed, before the main passes
+    void renderMaps(RenderOrchestrator&, PaintParameters&);
+    /// Lay the shading on flat ground, in the main pass just before `getGroundLayer()`; terrain is shaded as drawn
+    void drawGround(PaintParameters&);
+
+    /// Whether extrusions of this layer are drawn shaded this frame
+    bool shades(const std::string& layerID) const;
+    /// Whether anything is laid on the ground this frame
+    bool shadesGround() const;
+    /// The layer the flat ground's shading goes under: the bottom-most that casts. Empty with terrain on.
+    const std::string& getGroundLayer() const { return groundLayer; }
+
+    /// The receivers' uniforms; `shaded` for a layer whose extrusions are shaded
+    const gfx::UniformBufferPtr& getUniformBuffer(bool shaded) const { return shaded ? shadedUBO : plainUBO; }
+    /// The maps, or stand-ins that read as no shading
+    const gfx::Texture2DPtr& getSunTexture() const;
+    const gfx::Texture2DPtr& getOcclusionTexture() const;
+    const gfx::Texture2DPtr& getLightsTexture() const;
+    /// From a tile's units (z in metres) into the sun's clip space, and into the ground textures; identity with none
+    std::array<float, 16> sunMatrix(const OverscaledTileID&) const;
+    std::array<float, 16> occlusionMatrix(const OverscaledTileID&) const;
+
+    /// How many times each map has been drawn: a camera move alone should add to none
+    struct Drawn {
+        uint64_t sun = 0;
+        uint64_t occlusion = 0;
+        uint64_t lights = 0;
+    };
+    const Drawn& getDrawn() const { return drawn; }
+
+private:
+    struct Target {
+        std::unique_ptr<gfx::OffscreenTexture> texture;
+        uint32_t size = 0;
+    };
+    struct SunFrame {
+        shading::SunLight light;
+        shading::Region region;
+        uint32_t size = 0;
+    };
+    struct GroundMap {
+        shading::Region region;
+        shading::Mat4 uv{};
+        shading::Mat4 overhead{};
+        double radius = 0;
+        double sigma = 0;
+    };
+    using Key = std::vector<double>;
+
+    void ensureResources(gfx::Context&, gfx::ShaderRegistry&);
+    void updateUniforms(gfx::Context&, const PaintParameters&);
+    void castKey(Key&, double zoom, const PaintParameters&) const;
+    void drawCasts(int pass, RenderOrchestrator&, PaintParameters&, const std::function<shading::Mat4(const OverscaledTileID&)>&);
+    void blur(RenderOrchestrator&, PaintParameters&, const gfx::Texture2DPtr& source, std::array<Target, 2>& targets,
+              std::array<gfx::Drawable*, 2>& drawables, double sigma);
+    double groundOpacity() const;
+
+    std::shared_ptr<const ShadingOptions> options;
+
+    // This frame
+    bool active = false;
+    double zoom = 0;
+    double pitch = 0;
+    double fade = 0;
+    std::string groundLayer;
+    std::vector<std::reference_wrapper<RenderFillExtrusionLayer>> castLayers;
+    std::optional<SunFrame> frame;
+    std::optional<GroundMap> occlusion;
+    std::optional<GroundMap> lights;
+    bool drawSun = false;
+    bool drawOcclusion = false;
+    bool drawLights = false;
+    bool placeholdersCleared = false;
+    std::optional<shading::Region> groundRegion;
+
+    Key sunKey, occlusionKey, lightsKey;
+    Drawn drawn;
+
+    Target sunTarget;
+    Target coverage;
+    std::array<Target, 2> blurred;
+    Target lamps;
+    std::array<Target, 2> lit;
+    Target emptySun;
+    Target emptyColor;
+
+    gfx::UniformBufferPtr shadedUBO;
+    gfx::UniformBufferPtr plainUBO;
+    gfx::ShaderProgramBasePtr blurShader;
+    gfx::ShaderProgramBasePtr groundShader;
+    // The quads, owned by one plain group: the blur passes and the flat ground
+    std::shared_ptr<LayerGroupBase> quadGroup;
+    std::array<gfx::Drawable*, 2> occlusionBlur{};
+    std::array<gfx::Drawable*, 2> lightsBlur{};
+    gfx::Drawable* ground = nullptr;
+};
+
+} // namespace mln

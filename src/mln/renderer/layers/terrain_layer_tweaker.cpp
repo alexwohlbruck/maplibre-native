@@ -6,6 +6,7 @@
 #include <mln/renderer/layer_group.hpp>
 #include <mln/renderer/paint_parameters.hpp>
 #include <mln/renderer/buckets/fill_extrusion_bucket.hpp>
+#include <mln/renderer/render_shading.hpp>
 #include <mln/renderer/render_terrain.hpp>
 #include <mln/shading/terrain_relief.hpp>
 #include <mln/shaders/terrain_layer_ubo.hpp>
@@ -21,6 +22,10 @@
 namespace mln {
 
 using namespace shaders;
+
+namespace {
+constexpr std::array<float, 16> identity = {1, 0, 0, 0, 0, 1, 0, 0, 0, 0, 1, 0, 0, 0, 0, 1};
+} // namespace
 
 void TerrainLayerTweaker::execute(LayerGroupBase& layerGroup, const PaintParameters& parameters) {
     if (layerGroup.empty() || !terrain) {
@@ -64,6 +69,11 @@ void TerrainLayerTweaker::execute(LayerGroupBase& layerGroup, const PaintParamet
         .pad4 = 0.0f,
         .horizon_haze_color = {horizonHaze.r, horizonHaze.g, horizonHaze.b, horizonHaze.a}};
     layerUniforms.createOrUpdate(idTerrainEvaluatedPropsUBO, &propsUBO, context);
+    // The shading laid over the drape
+    const RenderShading* renderShading = parameters.shading;
+    if (renderShading) {
+        layerUniforms.set(idTerrainShadingUBO, renderShading->getUniformBuffer(false));
+    }
 
     // The slopes are lit by the style's light, as the extrusions are
     const float reliefStrength = terrain->getImpl()->shading;
@@ -118,8 +128,15 @@ void TerrainLayerTweaker::execute(LayerGroupBase& layerGroup, const PaintParamet
             .relief_unit_metres = relief.scale[0],
             .relief_intensity = relief.scale[1],
             .pad1 = 0.0f,
-            .relief = relief.light
+            .relief = relief.light,
+            .sun_matrix = renderShading ? renderShading->sunMatrix(*drawable.getTileID()) : identity,
+            .occlusion_matrix = renderShading ? renderShading->occlusionMatrix(*drawable.getTileID()) : identity
         };
+        if (renderShading) {
+            drawable.setTexture(renderShading->getSunTexture(), idTerrainSunShadowTexture);
+            drawable.setTexture(renderShading->getOcclusionTexture(), idTerrainOcclusionTexture);
+            drawable.setTexture(renderShading->getLightsTexture(), idTerrainLightsTexture);
+        }
 
 #if !MLN_UBO_CONSOLIDATION
         drawableUniforms.createOrUpdate(idTerrainDrawableUBO, &drawableUBO, context);

@@ -1,6 +1,7 @@
 #pragma once
 
 #include <mln/map/mode.hpp>
+#include <mln/map/shading_options.hpp>
 #include <mln/map/transform_state.hpp>
 #include <mln/style/light.hpp>
 #include <mln/style/terrain.hpp>
@@ -86,6 +87,8 @@ public:
     // Symbol layers that collide only among themselves (Map::setIsolatedCollisionLayers). A new pointer forces a
     // placement.
     std::shared_ptr<const std::set<std::string>> isolatedCollisionLayers;
+    // The shading of the casting extrusions (Map::setShading), or null when it is off.
+    std::shared_ptr<const ShadingOptions> shading;
 };
 
 } // namespace mln

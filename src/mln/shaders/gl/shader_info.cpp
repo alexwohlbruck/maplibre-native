@@ -204,9 +204,11 @@ const std::vector<TextureInfo> FillOutlineTriangulatedShaderInfo::textures = {};
 using FillExtrusionShaderInfo = ShaderInfo<BuiltIn::FillExtrusionShader, gfx::Backend::Type::OpenGL>;
 
 const std::vector<UniformBlockInfo> FillExtrusionShaderInfo::uniformBlocks = {
+    UniformBlockInfo{"GlobalPaintParamsUBO", idGlobalPaintParamsUBO},
     UniformBlockInfo{"FillExtrusionDrawableUBO", idFillExtrusionDrawableUBO},
     UniformBlockInfo{"FillExtrusionTilePropsUBO", idFillExtrusionTilePropsUBO},
     UniformBlockInfo{"FillExtrusionPropsUBO", idFillExtrusionPropsUBO},
+    UniformBlockInfo{"ShadingUBO", idFillExtrusionShadingUBO},
 };
 const std::vector<AttributeInfo> FillExtrusionShaderInfo::attributes = {
     AttributeInfo{"a_pos", idFillExtrusionPosVertexAttribute},
@@ -216,9 +218,15 @@ const std::vector<AttributeInfo> FillExtrusionShaderInfo::attributes = {
     AttributeInfo{"a_base", idFillExtrusionBaseVertexAttribute},
     AttributeInfo{"a_height", idFillExtrusionHeightVertexAttribute},
     AttributeInfo{"a_color", idFillExtrusionColorVertexAttribute},
+    AttributeInfo{"a_roof_color", idFillExtrusionRoofColorVertexAttribute},
+    AttributeInfo{"a_facade_style", idFillExtrusionFacadeStyleVertexAttribute},
+    AttributeInfo{"a_facade_seed", idFillExtrusionFacadeSeedVertexAttribute},
 };
 const std::vector<TextureInfo> FillExtrusionShaderInfo::textures = {
     TextureInfo{"u_dem", idFillExtrusionDEMTexture},
+    TextureInfo{"u_sun_shadow", idFillExtrusionSunShadowTexture},
+    TextureInfo{"u_occlusion", idFillExtrusionOcclusionTexture},
+    TextureInfo{"u_lights", idFillExtrusionLightsTexture},
 };
 
 // Fill Extrusion Pattern
@@ -591,6 +599,7 @@ const std::vector<UniformBlockInfo> TerrainShaderInfo::uniformBlocks = {
     UniformBlockInfo{"GlobalPaintParamsUBO", idGlobalPaintParamsUBO},
     UniformBlockInfo{"TerrainDrawableUBO", idTerrainDrawableUBO},
     UniformBlockInfo{"TerrainEvaluatedPropsUBO", idTerrainEvaluatedPropsUBO},
+    UniformBlockInfo{"ShadingUBO", idTerrainShadingUBO},
 };
 const std::vector<AttributeInfo> TerrainShaderInfo::attributes = {
     AttributeInfo{"a_pos", idTerrainPosVertexAttribute},
@@ -599,6 +608,9 @@ const std::vector<AttributeInfo> TerrainShaderInfo::attributes = {
 const std::vector<TextureInfo> TerrainShaderInfo::textures = {
     TextureInfo{"u_dem", idTerrainDEMTexture},
     TextureInfo{"u_map", idTerrainMapTexture},
+    TextureInfo{"u_sun_shadow", idTerrainSunShadowTexture},
+    TextureInfo{"u_occlusion", idTerrainOcclusionTexture},
+    TextureInfo{"u_lights", idTerrainLightsTexture},
 };
 
 // Terrain Depth
@@ -648,6 +660,55 @@ const std::vector<AttributeInfo> DeckShaderInfo::attributes = {
     AttributeInfo{"a_lift", idDeckLiftVertexAttribute},
 };
 const std::vector<TextureInfo> DeckShaderInfo::textures = {};
+
+// Shading cast: extrusions into the shading's maps
+using ShadingCastShaderInfo = ShaderInfo<BuiltIn::ShadingCastShader, gfx::Backend::Type::OpenGL>;
+
+const std::vector<UniformBlockInfo> ShadingCastShaderInfo::uniformBlocks = {
+    UniformBlockInfo{"ShadingCastDrawableUBO", idShadingCastDrawableUBO},
+    UniformBlockInfo{"ShadingUBO", idShadingCastShadingUBO},
+};
+const std::vector<AttributeInfo> ShadingCastShaderInfo::attributes = {
+    AttributeInfo{"a_pos", idShadingCastPosVertexAttribute},
+    AttributeInfo{"a_decimals_ed", idShadingCastDecimalsEdAttribute},
+    AttributeInfo{"a_centroid", idShadingCastCentroidVertexAttribute},
+    AttributeInfo{"a_base", idShadingCastBaseVertexAttribute},
+    AttributeInfo{"a_height", idShadingCastHeightVertexAttribute},
+    AttributeInfo{"a_facade_style", idShadingCastFacadeStyleVertexAttribute},
+    AttributeInfo{"a_facade_seed", idShadingCastFacadeSeedVertexAttribute},
+};
+const std::vector<TextureInfo> ShadingCastShaderInfo::textures = {
+    TextureInfo{"u_dem", idShadingCastDEMTexture},
+};
+
+// Shading blur
+using ShadingBlurShaderInfo = ShaderInfo<BuiltIn::ShadingBlurShader, gfx::Backend::Type::OpenGL>;
+
+const std::vector<UniformBlockInfo> ShadingBlurShaderInfo::uniformBlocks = {
+    UniformBlockInfo{"ShadingBlurUBO", idShadingBlurUBO},
+};
+const std::vector<AttributeInfo> ShadingBlurShaderInfo::attributes = {
+    AttributeInfo{"a_pos", idShadingQuadPosVertexAttribute},
+};
+const std::vector<TextureInfo> ShadingBlurShaderInfo::textures = {
+    TextureInfo{"u_image", idShadingBlurImageTexture},
+};
+
+// Shading ground
+using ShadingGroundShaderInfo = ShaderInfo<BuiltIn::ShadingGroundShader, gfx::Backend::Type::OpenGL>;
+
+const std::vector<UniformBlockInfo> ShadingGroundShaderInfo::uniformBlocks = {
+    UniformBlockInfo{"ShadingGroundDrawableUBO", idShadingGroundDrawableUBO},
+    UniformBlockInfo{"ShadingUBO", idShadingGroundShadingUBO},
+};
+const std::vector<AttributeInfo> ShadingGroundShaderInfo::attributes = {
+    AttributeInfo{"a_pos", idShadingQuadPosVertexAttribute},
+};
+const std::vector<TextureInfo> ShadingGroundShaderInfo::textures = {
+    TextureInfo{"u_sun_shadow", idShadingGroundSunShadowTexture},
+    TextureInfo{"u_occlusion", idShadingGroundOcclusionTexture},
+    TextureInfo{"u_lights", idShadingGroundLightsTexture},
+};
 
 } // namespace shaders
 } // namespace mln

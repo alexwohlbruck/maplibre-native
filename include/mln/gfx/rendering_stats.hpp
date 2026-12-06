@@ -100,6 +100,10 @@ struct RenderingStats {
     /// one each time it is rendered: still frames and pans that re-render nothing leave it alone
     int numMipmapChainsBuilt = 0;
 
+    /// Number of times a shading map (sun depth, ground occlusion, lamplight) was drawn: a camera move that stays over
+    /// the maps' steady regions adds none
+    int numShadingMapsDrawn = 0;
+
     /// Number of terrain drape targets that ran the full per-target coverage scan
     /// this frame (i.e. did not hit the global-signature fast path). Should be ~0
     /// on a static scene; if it stays high, the short-circuit is not engaging

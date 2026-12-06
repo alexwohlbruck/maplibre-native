@@ -23,6 +23,8 @@ layout (std140) uniform TerrainDrawableUBO {
     highp float u_relief_intensity;
     lowp float drawable_pad1;
     highp vec4 u_relief; // the light's unit direction in tile space, and the relief's strength
+    highp mat4 u_sun_matrix; // the shading's sun view, and its ground texture, from the tile
+    highp mat4 u_occlusion_matrix;
 };
 
 layout (std140) uniform TerrainEvaluatedPropsUBO {
@@ -43,6 +45,8 @@ layout (location = 0) in vec4 a_pos; // xy = tile position, z = skirt flag (1 = 
 uniform sampler2D u_dem;
 
 out float v_relief;
+out highp vec4 v_sun;
+out highp vec2 v_occlusion;
 
 // The light on the slope here against the light on flat ground, as the extrusions are lit, by the relief's strength.
 float relief_shade(vec2 pos) {
@@ -85,4 +89,6 @@ void main() {
     v_depth = gl_Position.w;
     v_horizon_distance = gl_Position.w / u_camera_to_center_distance;
     v_relief = u_relief.w > 0.0 ? relief_shade(pos) : 1.0;
+    v_sun = u_sun_matrix * vec4(pos, v_elevation, 1.0);
+    v_occlusion = (u_occlusion_matrix * vec4(pos, 0.0, 1.0)).xy;
 }

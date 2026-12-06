@@ -3,6 +3,8 @@ in float v_elevation;
 in highp float v_depth;
 in highp float v_horizon_distance;
 in float v_relief;
+in highp vec4 v_sun;
+in highp vec2 v_occlusion;
 
 layout (std140) uniform TerrainEvaluatedPropsUBO {
     highp vec4 u_unpack;
@@ -19,11 +21,16 @@ layout (std140) uniform TerrainEvaluatedPropsUBO {
 
 uniform sampler2D u_map;
 
+#include "_shading.glsl"
+
 void main() {
     // Sample the map texture (render-to-texture output) for the surface color
     // Note: Y-coordinate is flipped (1.0 - y) to match OpenGL convention
     fragColor = texture(u_map, vec2(v_uv.x, 1.0 - v_uv.y));
     fragColor.rgb *= v_relief;
+    // Laid over the drape as over everything draped on it: the drape is premultiplied
+    vec4 shade = ground_shade(v_sun, v_occlusion);
+    fragColor.rgb = fragColor.rgb * (1.0 - shade.a) + shade.rgb * fragColor.a;
 
     // Distance haze: past where it begins the ground fades toward the haze color, as gl-js's terrain fog
     // does, to the full color (its alpha) where it ends (the ramp is TerrainLayerTweaker's). A zero

@@ -46,7 +46,11 @@ enum class BuiltIn {
     TerrainDepthShader,
     WideVectorShader,
     TunnelShader,
-    DeckShader
+    DeckShader,
+    ShadingCastShader,
+    ShadingCastInstancedShader,
+    ShadingBlurShader,
+    ShadingGroundShader
 };
 
 /// @brief Select shader source based on a program type and a desired

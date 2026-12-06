@@ -9,7 +9,9 @@
 #include <mln/renderer/render_tile.hpp>
 #include <mln/renderer/render_tree.hpp>
 #include <mln/renderer/paint_parameters.hpp>
+#include <mln/renderer/render_shading.hpp>
 #include <mln/renderer/render_terrain.hpp>
+#include <mln/shading/shading_frame.hpp>
 #include <mln/renderer/paint_property_binder.hpp>
 #include <mln/shaders/fill_extrusion_layer_ubo.hpp>
 #include <mln/shaders/shader_program_base.hpp>
@@ -23,6 +25,10 @@ namespace mln {
 
 using namespace shaders;
 using namespace style;
+
+namespace {
+constexpr std::array<float, 16> identity = {1, 0, 0, 0, 0, 1, 0, 0, 0, 0, 1, 0, 0, 0, 0, 1};
+} // namespace
 
 void FillExtrusionLayerTweaker::execute(LayerGroupBase& layerGroup, const PaintParameters& parameters) {
     if (layerGroup.empty()) {
@@ -55,9 +61,18 @@ void FillExtrusionLayerTweaker::execute(LayerGroupBase& layerGroup, const PaintP
         .fade = crossfade.t,
         .from_scale = crossfade.fromScale,
         .to_scale = crossfade.toScale,
-        .pad2 = 0};
+        .pad2 = 0,
+        .roof_color = constOrDefault<FillExtrusionRoofColor>(evaluated),
+        .facade_style = constOrDefault<FillExtrusionFacadeStyle>(evaluated),
+        .facade_seed = constOrDefault<FillExtrusionFacadeSeed>(evaluated),
+        .pad3 = 0,
+        .pad4 = 0};
     auto& layerUniforms = layerGroup.mutableUniformBuffers();
     layerUniforms.createOrUpdate(idFillExtrusionPropsUBO, &propsUBO, context);
+    const RenderShading* renderShading = parameters.shading;
+    if (renderShading) {
+        layerUniforms.set(idFillExtrusionShadingUBO, renderShading->getUniformBuffer(renderShading->shades(id)));
+    }
 
     propertiesUpdated = false;
 
@@ -131,6 +146,13 @@ void FillExtrusionLayerTweaker::execute(LayerGroupBase& layerGroup, const PaintP
             binders->setPatternParameters(patternPosA, patternPosB, crossfade);
         }
 
+        const auto wall = shading::wallGrid(tileID.canonical.z, tileID.canonical.x, tileID.canonical.y);
+        if (renderShading) {
+            drawable.setTexture(renderShading->getSunTexture(), idFillExtrusionSunShadowTexture);
+            drawable.setTexture(renderShading->getOcclusionTexture(), idFillExtrusionOcclusionTexture);
+            drawable.setTexture(renderShading->getLightsTexture(), idFillExtrusionLightsTexture);
+        }
+
         // When terrain is enabled, bind the covering DEM tile so the vertex
         // shader can displace the extrusion by the terrain elevation
         std::optional<RenderTerrain::TerrainData> terrainData;
@@ -167,7 +189,17 @@ void FillExtrusionLayerTweaker::execute(LayerGroupBase& layerGroup, const PaintP
             .dem_dim = terrainData ? terrainData->demDim : 0.0f,
             .dem_exaggeration = parameters.terrain ? parameters.terrain->getExaggeration() : 0.0f,
             .dem_enabled = terrainData ? 1.0f : 0.0f,
-            .pad2 = 0
+            .pad2 = 0,
+
+            .roof_color_t = std::get<0>(binders->get<FillExtrusionRoofColor>()->interpolationFactor(zoom)),
+            .facade_style_t = std::get<0>(binders->get<FillExtrusionFacadeStyle>()->interpolationFactor(zoom)),
+            .facade_seed_t = std::get<0>(binders->get<FillExtrusionFacadeSeed>()->interpolationFactor(zoom)),
+            .pad3 = 0,
+            .sun_matrix = renderShading ? renderShading->sunMatrix(*drawable.getTileID()) : identity,
+            .occlusion_matrix = renderShading ? renderShading->occlusionMatrix(*drawable.getTileID()) : identity,
+            .wall_origin = wall.origin,
+            .unit_metres = wall.unitMetres,
+            .pad4 = 0
         };
 
 #if MLN_UBO_CONSOLIDATION

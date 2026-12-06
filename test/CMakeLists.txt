@@ -29,6 +29,7 @@ add_library(
     ${PROJECT_SOURCE_DIR}/test/plugin/plugin.test.cpp
     ${PROJECT_SOURCE_DIR}/test/renderer/dynamic_texture_atlas.test.cpp
     ${PROJECT_SOURCE_DIR}/test/renderer/drawable_overrides.test.cpp
+    ${PROJECT_SOURCE_DIR}/test/renderer/shading.test.cpp
     ${PROJECT_SOURCE_DIR}/test/renderer/fill_bucket.test.cpp
     ${PROJECT_SOURCE_DIR}/test/renderer/fill_extrusion_bucket.test.cpp
     ${PROJECT_SOURCE_DIR}/test/renderer/line_bucket.test.cpp
@@ -127,6 +128,7 @@ add_library(
     ${PROJECT_SOURCE_DIR}/test/terrain/ground_fill.test.cpp
     ${PROJECT_SOURCE_DIR}/test/terrain/pad.test.cpp
     ${PROJECT_SOURCE_DIR}/test/terrain/terrain_carver.test.cpp
+    ${PROJECT_SOURCE_DIR}/test/shading/shading_frame.test.cpp
     ${PROJECT_SOURCE_DIR}/test/shading/sun_light.test.cpp
     ${PROJECT_SOURCE_DIR}/test/shading/terrain_relief.test.cpp
     ${PROJECT_SOURCE_DIR}/test/tunnels/cut_tile.test.cpp
