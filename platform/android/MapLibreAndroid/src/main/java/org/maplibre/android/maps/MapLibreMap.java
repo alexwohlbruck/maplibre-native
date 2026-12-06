@@ -67,6 +67,8 @@ public final class MapLibreMap {
   private final NativeMap nativeMapView;
   @Nullable
   private TunnelOptions tunnels;
+  @Nullable
+  private ShadingOptions shading;
   private final UiSettings uiSettings;
   private final Projection projection;
   private final Transform transform;
@@ -702,6 +704,27 @@ public final class MapLibreMap {
   @Nullable
   public TunnelOptions getTunnels() {
     return tunnels;
+  }
+
+  /**
+   * Shades the fill-extrusion layers marked {@code fill-extrusion-cast-shadows}, or turns the
+   * shading off with {@code null}, the default: sun shadows, ground occlusion and, at night,
+   * lamplight. To change a value, set the options again; the map draws its shading maps again only
+   * when what they show changes.
+   *
+   * @param shading the shading, or null for none
+   */
+  public void setShading(@Nullable ShadingOptions shading) {
+    this.shading = shading;
+    nativeMapView.setShading(shading);
+  }
+
+  /**
+   * @return the options set with {@link #setShading(ShadingOptions)}
+   */
+  @Nullable
+  public ShadingOptions getShading() {
+    return shading;
   }
 
   /**

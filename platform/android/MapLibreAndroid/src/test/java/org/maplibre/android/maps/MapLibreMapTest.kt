@@ -310,6 +310,22 @@ class MapLibreMapTest : BaseTest() {
     }
 
     @Test
+    fun testSetShadingForwardsAndReadsBack() {
+        val shading = ShadingOptions().apply {
+            shadowOffset = floatArrayOf(0.6f, -0.6f)
+            facades = FacadeOptions().apply { night = 1f }
+            lightIntensity = 0.6f
+        }
+        maplibreMap.setShading(shading)
+        verify { nativeMapView.setShading(shading) }
+        assertEquals(shading, maplibreMap.shading)
+        assertEquals(53, shading.toArray().size)
+        maplibreMap.setShading(null)
+        verify { nativeMapView.setShading(null) }
+        assertNull(maplibreMap.shading)
+    }
+
+    @Test
     fun testSetTunnelsForwardsAndReadsBack() {
         val tunnels = TunnelOptions("https://example.com/tunnel_cuts/{z}/{x}/{y}")
         maplibreMap.setTunnels(tunnels)

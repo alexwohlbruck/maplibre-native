@@ -1041,6 +1041,14 @@ final class NativeMapView implements NativeMap {
   }
 
   @Override
+  public void setShading(@Nullable ShadingOptions shading) {
+    if (checkState("setShading")) {
+      return;
+    }
+    nativeSetShading(shading != null ? shading.toArray() : null);
+  }
+
+  @Override
   public void setTunnels(@Nullable TunnelOptions tunnels) {
     if (checkState("setTunnels")) {
       return;
@@ -2194,6 +2202,8 @@ final class NativeMapView implements NativeMap {
   private native String[] nativeGetIsolatedCollisionLayers();
 
   @Keep
+  private native void nativeSetShading(@Nullable float[] shading);
+
   private native void nativeSetTunnels(boolean enabled, String tunnelCutsUrl, String beforeLayerId,
                                        int colorsSet, int surfaceColor, int concreteColor, int parapetColor,
                                        boolean objectsDrawn);
