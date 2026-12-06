@@ -3,6 +3,7 @@ package org.maplibre.android.testapp.maps
 import androidx.test.internal.runner.junit4.AndroidJUnit4ClassRunner
 import androidx.test.rule.ActivityTestRule
 import org.junit.Assert.assertEquals
+import org.junit.Assert.assertNull
 import org.junit.Assert.assertTrue
 import org.junit.Before
 import org.junit.Rule
@@ -12,6 +13,7 @@ import org.maplibre.android.AppCenter
 import org.maplibre.android.camera.CameraPosition
 import org.maplibre.android.geometry.LatLng
 import org.maplibre.android.maps.MapLibreMap
+import org.maplibre.android.maps.NearFarZ
 import org.maplibre.android.testapp.activity.espresso.DeviceIndependentTestActivity
 import java.util.concurrent.CountDownLatch
 import java.util.concurrent.TimeUnit
@@ -92,6 +94,39 @@ class FieldOfViewTest : AppCenter() {
             assertEquals(before.target!!.longitude, after.target!!.longitude, 0.000001)
             assertEquals(50.0, after.tilt, 0.001)
             assertEquals(30.0, after.bearing, 0.001)
+        }
+    }
+
+    @Test
+    fun testPlanViewFieldOfViewKeepsTheCamera() {
+        onUiThread {
+            map.cameraPosition = CameraPosition.Builder().target(LatLng(38.7, -120.07)).zoom(16.0).build()
+
+            map.fieldOfView = 0.5
+
+            assertEquals(0.5, map.fieldOfView, 0.0001)
+            assertEquals(16.0, map.cameraPosition.zoom, 0.0001)
+            assertEquals(38.7, map.cameraPosition.target!!.latitude, 0.000001)
+        }
+    }
+
+    @Test
+    fun testNearFarZ() {
+        onUiThread {
+            assertNull(map.nearFarZ)
+
+            map.nearFarZ = NearFarZ(5000.0, 20000.0)
+            assertEquals(NearFarZ(5000.0, 20000.0), map.nearFarZ)
+
+            map.cameraPosition = CameraPosition.Builder().zoom(5.0).build()
+            assertEquals(NearFarZ(5000.0, 20000.0), map.nearFarZ)
+
+            // A far plane nearer than the near plane is ignored.
+            map.nearFarZ = NearFarZ(20000.0, 5000.0)
+            assertEquals(NearFarZ(5000.0, 20000.0), map.nearFarZ)
+
+            map.nearFarZ = null
+            assertNull(map.nearFarZ)
         }
     }
 

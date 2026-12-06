@@ -964,6 +964,28 @@ final class NativeMapView implements NativeMap {
   }
 
   @Override
+  public void setNearFarZ(@Nullable NearFarZ nearFarZ) {
+    if (checkState("setNearFarZ")) {
+      return;
+    }
+    if (nearFarZ == null) {
+      nativeResetNearFarZ();
+    } else {
+      nativeSetNearFarZ(nearFarZ.nearZ, nearFarZ.farZ);
+    }
+  }
+
+  @Nullable
+  @Override
+  public NearFarZ getNearFarZ() {
+    if (checkState("getNearFarZ")) {
+      return null;
+    }
+    double[] nearFarZ = nativeGetNearFarZ();
+    return nearFarZ == null ? null : new NearFarZ(nearFarZ[0], nearFarZ[1]);
+  }
+
+  @Override
   public void setCenterFromEye(double centerLatitude, double centerLongitude, double centerAltitude,
                                double eyeLatitude, double eyeLongitude, double eyeAltitude) {
     if (checkState("setCenterFromEye")) {
@@ -2063,6 +2085,16 @@ final class NativeMapView implements NativeMap {
 
   @Keep
   private native double nativeGetFieldOfView();
+
+  @Keep
+  private native void nativeSetNearFarZ(double nearZ, double farZ);
+
+  @Keep
+  private native void nativeResetNearFarZ();
+
+  @Nullable
+  @Keep
+  private native double[] nativeGetNearFarZ();
 
   @Keep
   private native void nativeSetCenterFromEye(double centerLatitude, double centerLongitude,

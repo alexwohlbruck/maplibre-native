@@ -1376,6 +1376,25 @@ jni::jdouble NativeMapView::getFieldOfView(JNIEnv&) {
     return jni::jdouble(map->getCameraOptions().fov.value_or(mln::util::rad2deg(mln::util::DEFAULT_FOV)));
 }
 
+void NativeMapView::setNearFarZ(JNIEnv&, jni::jdouble nearZ, jni::jdouble farZ) {
+    map->setNearFarZ(mln::NearFarZ{.nearZ = nearZ, .farZ = farZ});
+}
+
+void NativeMapView::resetNearFarZ(JNIEnv&) {
+    map->setNearFarZ(std::nullopt);
+}
+
+jni::Local<jni::Array<jni::jdouble>> NativeMapView::getNearFarZ(JNIEnv& env) {
+    const auto nearFarZ = map->getNearFarZ();
+    if (!nearFarZ) {
+        return jni::Local<jni::Array<jni::jdouble>>(env, nullptr);
+    }
+    const std::vector<jni::jdouble> values{nearFarZ->nearZ, nearFarZ->farZ};
+    auto result = jni::Array<jni::jdouble>::New(env, 2);
+    result.SetRegion<std::vector<jni::jdouble>>(env, 0, values);
+    return result;
+}
+
 void NativeMapView::setCenterFromEye(JNIEnv&,
                                      jni::jdouble centerLatitude,
                                      jni::jdouble centerLongitude,
@@ -1665,6 +1684,9 @@ void NativeMapView::registerNative(jni::JNIEnv& env) {
         METHOD(&NativeMapView::getCenterAltitude, "nativeGetCenterAltitude"),
         METHOD(&NativeMapView::setFieldOfView, "nativeSetFieldOfView"),
         METHOD(&NativeMapView::getFieldOfView, "nativeGetFieldOfView"),
+        METHOD(&NativeMapView::setNearFarZ, "nativeSetNearFarZ"),
+        METHOD(&NativeMapView::resetNearFarZ, "nativeResetNearFarZ"),
+        METHOD(&NativeMapView::getNearFarZ, "nativeGetNearFarZ"),
         METHOD(&NativeMapView::setCenterFromEye, "nativeSetCenterFromEye"),
         METHOD(&NativeMapView::getTerrainElevation, "nativeGetTerrainElevation"),
         METHOD(&NativeMapView::setTerrainSkirtLength, "nativeSetTerrainSkirtLength"),

@@ -356,6 +356,12 @@ public:
 
     jni::jdouble getFieldOfView(JNIEnv&);
 
+    void setNearFarZ(JNIEnv&, jni::jdouble, jni::jdouble);
+
+    void resetNearFarZ(JNIEnv&);
+
+    jni::Local<jni::Array<jni::jdouble>> getNearFarZ(JNIEnv&);
+
     void setCenterFromEye(JNIEnv&, jni::jdouble, jni::jdouble, jni::jdouble, jni::jdouble, jni::jdouble, jni::jdouble);
 
     jni::jdouble getTerrainElevation(JNIEnv&, jni::jdouble, jni::jdouble);
