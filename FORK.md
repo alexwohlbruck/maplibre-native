@@ -135,9 +135,15 @@ view), and restores both at any pitch.
   (`calculate_visibility`) is scaled for a one-pixel near plane; the plan planes spread depth far wider, so it would fade
   labels behind terrain much sooner. Nothing hides behind terrain looking straight down, but clear the planes at any pitch. `MLNMapCamera.altitude` and
   `viewingDistance` still describe the camera at the default field of view.
+- **Labels along lines** are pitched with the map, so their clip w is the camera distance: 73,338 px for a 640 px view
+  at 0.5°. The Metal SDF shaders passed it to the fragment stage as `half` (max 65,504), which overflowed to infinity and
+  drew each glyph as a flat grey quad. It is a `float` now, and the GLSL `v_data1` varyings and gamma locals are
+  `highp`: the web fork's distant label gamma precision fix.
 - Tests: `Transform.FieldOfViewMovesTheCamera`, `Transform.FieldOfViewLeavesARunningEaseAlone`, `Transform.NearFarZ`, `Map.FieldOfView`, `Map.NearFarZ`, `TileCover.PlanViewCoversTheSameTiles`; iOS `MLNMapViewFieldOfViewTests` (incl. `testFieldOfViewLeavesARunningAnimationAlone`),
   Android `FieldOfViewTest`; render tests `fill-extrusion-plan-view/`: `narrow-fov` (roofs only, on their footprints), `default-field-of-view`
-  (its control: walls, leaning roofs) and `near-plane-clips` (roofs and upper walls cut at `nearZ`). The render tests
+  (its control: walls, leaning roofs) and `near-plane-clips` (roofs and upper walls cut at `nearZ`);
+  `plan-view/line-labels-narrow-fov` (line labels at 0.5° with the plan planes; its image is the web fork's, rendered in
+  Chromium). The render tests
   take `["setVerticalFieldOfView", deg]` and `["setNearFarZ", {"nearZ", "farZ"} | null]`. The web fork has no render test
   for `setNearFarZ` to port.
 
@@ -162,7 +168,7 @@ done (iOS/Android). Done features have a section under [Ported features](#ported
 | Line elevation | Upstream GL JS `symbol-height-offset` and `symbol-height-anchor` ([#7827](https://github.com/maplibre/maplibre-gl-js/pull/7827)) | done (iOS; see [Symbol attributes](#symbol-attributes)) |
 | Line elevation | [symbol-height-anchor per feature](https://github.com/alexwohlbruck/maplibre-gl-js/blob/v6.20.0-transit.1-terrain.7/FORK.md#symbol-height-anchor-per-feature) | done (iOS; see [Symbol attributes](#symbol-attributes)) |
 | Line elevation | [Symbol elevation profiles (`symbol-elevation-profile`)](https://github.com/alexwohlbruck/maplibre-gl-js/blob/v6.20.0-transit.1-terrain.7/FORK.md#symbol-elevation-profiles-symbol-elevation-profile) | done (iOS; see [Symbol attributes](#symbol-attributes)) |
-| Symbols and fading | [Distant label gamma precision](https://github.com/alexwohlbruck/maplibre-gl-js/blob/v6.20.0-transit.1-terrain.7/FORK.md#distant-label-gamma-precision) | not started |
+| Symbols and fading | [Distant label gamma precision](https://github.com/alexwohlbruck/maplibre-gl-js/blob/v6.20.0-transit.1-terrain.7/FORK.md#distant-label-gamma-precision) | done (iOS; the GLSL is written but no Android render checked; see [Plan view](#plan-view-field-of-view-and-clip-distances)) |
 | Symbols and fading | [Decal icons (`parchment:decal`)](https://github.com/alexwohlbruck/maplibre-gl-js/blob/v6.20.0-transit.1-terrain.7/FORK.md#decal-icons-parchmentdecal) | not started |
 | Symbols and fading | [Horizon fade for lines, symbols and circles (`parchment:horizon-fade`)](https://github.com/alexwohlbruck/maplibre-gl-js/blob/v6.20.0-transit.1-terrain.7/FORK.md#horizon-fade-for-lines-symbols-and-circles-parchmenthorizon-fade) | not started |
 | Symbols and fading | [Tile fade-in (`parchment:tile-fade`)](https://github.com/alexwohlbruck/maplibre-gl-js/blob/v6.20.0-transit.1-terrain.7/FORK.md#tile-fade-in-parchmenttile-fade) | not started |

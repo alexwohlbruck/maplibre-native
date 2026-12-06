@@ -1,0 +1,150 @@
+{
+  "version": 8,
+  "metadata": {
+    "test": {
+      "description": "Flat on, a 0.5 degree field of view with the plan clip planes puts the camera 73,338 px from the map, past half precision's 65,504; labels along lines (pitched with the map, so their clip w is that distance) still draw as crisp text with halos, not flat grey quads.",
+      "width": 256,
+      "height": 640,
+      "operations": [
+        [
+          "setVerticalFieldOfView",
+          0.5
+        ],
+        [
+          "setNearFarZ",
+          {
+            "nearZ": 36669.066,
+            "farZ": 146676.265
+          }
+        ],
+        [
+          "wait"
+        ]
+      ]
+    }
+  },
+  "center": [
+    0,
+    0
+  ],
+  "zoom": 16,
+  "pitch": 0,
+  "glyphs": "local://glyphs/{fontstack}/{range}.pbf",
+  "sources": {
+    "roads": {
+      "type": "geojson",
+      "data": {
+        "type": "FeatureCollection",
+        "features": [
+          {
+            "type": "Feature",
+            "properties": {
+              "name": "Plan View Avenue"
+            },
+            "geometry": {
+              "type": "LineString",
+              "coordinates": [
+                [
+                  -0.0006,
+                  -0.0034
+                ],
+                [
+                  -0.0006,
+                  -0.0008
+                ],
+                [
+                  -0.0002,
+                  0.0004
+                ],
+                [
+                  -0.0002,
+                  0.0034
+                ]
+              ]
+            }
+          },
+          {
+            "type": "Feature",
+            "properties": {
+              "name": "Narrow Field Street"
+            },
+            "geometry": {
+              "type": "LineString",
+              "coordinates": [
+                [
+                  -0.0004,
+                  0.0033
+                ],
+                [
+                  0.0014,
+                  0.0021
+                ]
+              ]
+            }
+          },
+          {
+            "type": "Feature",
+            "properties": {
+              "name": "Halfway Road"
+            },
+            "geometry": {
+              "type": "LineString",
+              "coordinates": [
+                [
+                  -0.0004,
+                  -0.0022
+                ],
+                [
+                  0.0014,
+                  -0.0022
+                ]
+              ]
+            }
+          }
+        ]
+      }
+    }
+  },
+  "layers": [
+    {
+      "id": "background",
+      "type": "background",
+      "paint": {
+        "background-color": "#f2efe9"
+      }
+    },
+    {
+      "id": "road",
+      "type": "line",
+      "source": "roads",
+      "layout": {
+        "line-cap": "round",
+        "line-join": "round"
+      },
+      "paint": {
+        "line-color": "#ffffff",
+        "line-width": 14
+      }
+    },
+    {
+      "id": "road-label",
+      "type": "symbol",
+      "source": "roads",
+      "layout": {
+        "symbol-placement": "line",
+        "symbol-spacing": 150,
+        "text-field": "{name}",
+        "text-font": [
+          "Open Sans Semibold",
+          "Arial Unicode MS Bold"
+        ],
+        "text-size": 13
+      },
+      "paint": {
+        "text-color": "#333333",
+        "text-halo-color": "#ffffff",
+        "text-halo-width": 1.5
+      }
+    }
+  ]
+}
