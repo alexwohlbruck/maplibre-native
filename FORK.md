@@ -161,10 +161,10 @@ done (iOS/Android). Done features have a section under [Ported features](#ported
 | Transit lines | [`line-rounded-corner-distance`](https://github.com/alexwohlbruck/maplibre-gl-js/blob/v6.20.0-transit.1-terrain.7/FORK.md#line-rounded-corner-distance) | done (iOS/Android; see [Line ext buffer](#line-ext-buffer-variable-offset-eased-offset-on-vector-tiles-clipped-lines-rounded-corners)) |
 | Transit lines | [`symbol-anchor-offset` and `symbol-anchor-offset-alignment`](https://github.com/alexwohlbruck/maplibre-gl-js/blob/v6.20.0-transit.1-terrain.7/FORK.md#symbol-anchor-offset-and-symbol-anchor-offset-alignment) | done (iOS; see [Symbol attributes](#symbol-attributes)) |
 | Transit lines | [Isolated collision layers](https://github.com/alexwohlbruck/maplibre-gl-js/blob/v6.20.0-transit.1-terrain.7/FORK.md#isolated-collision-layers) | not started |
-| Line elevation | [Elevation profiles (`line-elevation-profile`)](https://github.com/alexwohlbruck/maplibre-gl-js/blob/v6.20.0-transit.1-terrain.7/FORK.md#elevation-profiles-line-elevation-profile) | parsed, not rendered |
-| Line elevation | [Datum heights and `line-pitch-alignment`](https://github.com/alexwohlbruck/maplibre-gl-js/blob/v6.20.0-transit.1-terrain.7/FORK.md#datum-heights-and-line-pitch-alignment) | parsed, not rendered |
-| Line elevation | [Draw order: underground in place, overground after the last 3D layer](https://github.com/alexwohlbruck/maplibre-gl-js/blob/v6.20.0-transit.1-terrain.7/FORK.md#draw-order-underground-in-place-overground-after-the-last-3d-layer) | not started |
-| Line elevation | [Profile point snapping and run paths](https://github.com/alexwohlbruck/maplibre-gl-js/blob/v6.20.0-transit.1-terrain.7/FORK.md#profile-point-snapping-and-run-paths) | not started |
+| Line elevation | [Elevation profiles (`line-elevation-profile`)](https://github.com/alexwohlbruck/maplibre-gl-js/blob/v6.20.0-transit.1-terrain.7/FORK.md#elevation-profiles-line-elevation-profile) | done (iOS; see [Line elevation](#line-elevation)) |
+| Line elevation | [Datum heights and `line-pitch-alignment`](https://github.com/alexwohlbruck/maplibre-gl-js/blob/v6.20.0-transit.1-terrain.7/FORK.md#datum-heights-and-line-pitch-alignment) | done (iOS; see [Line elevation](#line-elevation)) |
+| Line elevation | [Draw order: underground in place, overground after the last 3D layer](https://github.com/alexwohlbruck/maplibre-gl-js/blob/v6.20.0-transit.1-terrain.7/FORK.md#draw-order-underground-in-place-overground-after-the-last-3d-layer) | done (iOS; see [Line elevation](#line-elevation)) |
+| Line elevation | [Profile point snapping and run paths](https://github.com/alexwohlbruck/maplibre-gl-js/blob/v6.20.0-transit.1-terrain.7/FORK.md#profile-point-snapping-and-run-paths) | done (iOS; see [Line elevation](#line-elevation)) |
 | Line elevation | Upstream GL JS `symbol-height-offset` and `symbol-height-anchor` ([#7827](https://github.com/maplibre/maplibre-gl-js/pull/7827)) | done (iOS; see [Symbol attributes](#symbol-attributes)) |
 | Line elevation | [symbol-height-anchor per feature](https://github.com/alexwohlbruck/maplibre-gl-js/blob/v6.20.0-transit.1-terrain.7/FORK.md#symbol-height-anchor-per-feature) | done (iOS; see [Symbol attributes](#symbol-attributes)) |
 | Line elevation | [Symbol elevation profiles (`symbol-elevation-profile`)](https://github.com/alexwohlbruck/maplibre-gl-js/blob/v6.20.0-transit.1-terrain.7/FORK.md#symbol-elevation-profiles-symbol-elevation-profile) | done (iOS; see [Symbol attributes](#symbol-attributes)) |
@@ -216,8 +216,8 @@ measured along the offset line (#9094). Their render tests (`line-offset/loop`, 
   bits stay in `a_data.z`, which the Vulkan and WebGPU shaders still read.
 - `LineBucket::sharedExtVertices` (`LineExtLayoutVertex`, one float, `a_line_offset`) is the second per-vertex buffer,
   created only when a layer's `line-offset` reads `line-progress`. GL JS's ext buffer also carries `a_uv_x` and
-  `a_split_index`; Native's gradient reads progress from `linesofar`, so the offset is its only member. Line elevation
-  appends `a_elevation` here.
+  `a_split_index`; Native's gradient reads progress from `linesofar`, so the offset was its only member until line
+  elevation appended `a_elevation` (see [Line elevation](#line-elevation)).
 - `LineBucket::sharedOffsetDistances` (`LineOffsetDistanceVertex`, one float, `a_offset_distance`), created only when a
   layer has `line-dasharray` and a `line-offset` that is not 0, filled by reading the line's vertices back after
   `PolylineGenerator` adds them, as GL JS's `addOffsetDistances` does.
@@ -384,3 +384,83 @@ follows the bearing but not pitch foreshortening.
   0.01% of the pixels.
 - Not ported: `projection/globe/symbol-height-offset-{behind-horizon,tile-retention}`, which need the globe (B7) and,
   for the second, the tile retention above.
+
+### Line elevation
+
+The web doc's four line elevation features: profiles, datum heights and `line-pitch-alignment`, the draw order, and
+profile point snapping with run paths. "done (iOS)": Metal is run by the render tests; the OpenGL ES shaders are written
+alongside, and every permutation compiles and links in WebGL2 with its attribute locations checked against
+`shader_info.cpp`, but no Android render has been checked yet. With terrain off, or for a layer without a profile, the
+line is built and drawn exactly as before.
+
+**Layout** (`LineBucket`, `util/elevation_profile.cpp`). A bucket is elevated when `line-elevation-profile` is an
+expression or a non-empty constant (`LineLayer::Impl::isElevated` asks the same of the layer). Per feature the profile
+is evaluated and parsed with `util::parseElevationProfile` (shared with `symbol-elevation-profile`). Each line is cut by
+`util::subdivideLine` at 64 cells per tile side (GL JS's `subdivideVertexLine`; Native has no globe, so 64 is always the
+granularity), then `util::elevateLine` places the run points on it (GL JS's `elevateLine`: snapping within 8 tile units
+of a vertex, interpolation by distance between points of one run, and run paths within a reach of 4 m,
+`tileUnitsForMeters` from `line-rounded-corner-distance`). The new vertices are truncated to `int16`, as GL JS's
+`x << 1` packs them, before `PolylineGenerator` builds the line. The generator's `vertexSource` callback (it replaced
+`vertexProgress`) reports each vertex's progress, the index of the line vertex it belongs to, and the normal it is
+extruded along: the normal passed to `addCurrentVertex`, or the join's bisector for a round join's fan, which gives the
+tangent `(n.y, -n.x) / |n|` as GL JS's `setTangent` does.
+
+**Buffers.** `LineExtLayoutVertex` is `[a_line_offset (float), a_elevation (float x4)]`, 20 bytes, filled when the
+bucket has a `line-progress` offset or is elevated; `a_elevation` is `[metres, share of the terrain (0 absolute, 1 `~`
+or off a run), tangent.x, tangent.y]`. GL JS's ext buffer is 28 bytes (it also holds `a_uv_x` and `a_split_index`).
+`a_line_offset` is bound only for a `line-progress` offset, so a raised line that does not need it keeps its paint
+offset. Each line drawable UBO ends in a `LineElevationUBO` (48 bytes: the tile's DEM coordinates, unpack vector,
+dimension, exaggeration, whether a DEM is bound, and the pass), so the drawable UBOs grow to 144 (line, gradient), 160
+(pattern) and 176 bytes (SDF); the Vulkan and WebGPU structs are padded to the same stride but do not read it.
+`LineEvaluatedPropsUBO::pad1` is now `viewport_aligned` (`line-pitch-alignment: viewport`).
+
+**Shaders** (`shaders/line*.glsl`, `_prelude.*.glsl`, `include/mln/shaders/mtl/line.hpp`, all five line programs). A
+bound `a_elevation` selects the variant, the way `a_line_offset` does: without it the layer adds `a_elevation` to
+`propertiesAsUniforms` and the shader is compiled with `HAS_UNIFORM_u_elevation`, which is GL JS's `LINE_ELEVATION`
+left undefined. The raised variant samples the DEM under the line's centre with `get_elevation` (texture
+`idLineDEMTexture`, bound by the tweaker from `RenderTerrain::getTerrainData`) and projects the vertex with
+`elevated_line_vertex`: elevation `h × exaggeration + share × ground`, depth from a second projection 2 m higher
+(`LINE_ELEVATION_DEPTH_BIAS`), `v_lift = elevation − ground`, and for `viewport` alignment the extrusion laid along and
+across the line on screen from two probes 8 tile units ahead and beside (`line_viewport_extrusion`; Native's
+`units_to_pixels` stands in for GL JS's `u_viewport_size / 2`). `v_gamma_scale` is computed from the raised positions,
+or 1 for viewport alignment. Every fragment shader first discards outside its tile (`[0, 8192]²`) and on the side of the
+terrain its pass does not draw (`elevated_line_fragment` / `elevated_line_discards`). GL JS selects the pass with
+`LINE_UNDERGROUND` / `LINE_OVERGROUND` / `LINE_VIEWPORT` defines; here the pass is `LineElevationUBO::pass` (0 whole,
+1 underground, 2 overground) and alignment `viewport_aligned`, so a layer has one raised variant. GLSL: `a_elevation`
+is at location 4 in `line` and the SDF programs, 3 in gradient and pattern; Metal: the last attribute of each program,
+in buffer `lineUBOCount + 3`. The line's tile matrix is the camera's (not the drape's), not near-clipped, and on Metal
+its clip z is remapped to `[0, 1]` like the terrain mesh it is depth tested against.
+
+**Draw order.** With terrain on, `RenderLineLayer` builds a raised line's tiles twice: an underground drawable
+(`RenderPass::Translucent`, depth off) and an overground one (`RenderPass::Overground`, a new pass bit, depth `LEQUAL`
+read-only in the 3D range), both 3D with the stencil off, sharing the bucket's buffers. `line-depth-occlusion-factor: 0`
+builds one whole drawable instead, in the overground pass with depth off. The layer group is taken out of the drape
+(`LayerGroupBase::setRenderToTerrain(false)`) and marked `drawsOverground`. In the translucent pass the renderer finds the
+last group whose layer `is3D()` (fill extrusions, 3D plugin layers): an elevated group before it draws its underground
+pass in place and its overground pass right after that group, in style order; one after it, or with no 3D layer, draws
+both in place. Turning terrain on or off, or crossing `line-depth-occlusion-factor` 0, rebuilds the layer's drawables.
+A bucket laid out before the layer took its profile is skipped while terrain is on, as in GL JS.
+
+**Differences from GL JS.**
+- Ramps and the terrain followed between vertices come from the cells of the tile the line is in; Native's tile cover
+  under pitch differs (see Terrain), so a ramp left to the subdivision can bend at a different place. Profiles that spell
+  out their ramps as run points, as Parchment's do, are unaffected.
+- `v_tile_pos` leaves out `line-translate` (Native carries it in the matrix), so a translated raised line clips at its
+  untranslated tile edge.
+- The globe's growing depth bias (`10000 × u_projection_transition`) waits for the globe (B7).
+- The tangent carried over a zero-length normal starts afresh for each line rather than each bucket.
+
+**Tests.** Unit: `ElevateLine.*` (GL JS's `line_elevation.test.ts` cases: run points inserted and interpolated, points
+off the line ignored, snapping onto a vertex and a sliver from one, run paths for a piece holding none of a run's
+points, no interpolation across runs), `SubdivideLine.CutsTheLineAtEachCellBoundary`,
+`LineBucket.ElevationProfilePacksHeightsAndDirection`, `LineBucket.FlatLineHasNoExtBuffer`. The web fork has no render
+test for line elevation, so these are new, with `expected.png` drawn by the web fork (`maplibre-gl` at
+`v6.20.0-transit.1-terrain.7`) in headless Chromium from the `cache-style.db` fixtures, over the Dead Sea escarpment DEM
+the terrain symbol tests use. All pass on the macOS Metal runner at the default threshold:
+- `line-elevation/absolute` (a 250 m deck over a cliff), `line-elevation/terrain-off` (the same layer, flat),
+  `line-pitch-alignment/viewport`;
+- `line-elevation/draw-order` (a tunnel and a viaduct before two extrusions: the terrain does not hide the tunnel, the
+  extrusion in front of it does, and the viaduct passes in front of the one behind) and
+  `line-depth-occlusion-factor/zero` (the same, drawn over both);
+- `line-elevation/run-path` (a raised piece in tiles holding none of its run's points), and the same line through the
+  other programs: `line-elevation/{dasharray, gradient, gradient-dasharray, pattern}`.
