@@ -749,8 +749,11 @@ void RenderTerrain::update(RenderOrchestrator& orchestrator,
                 // image is shared and already changed; the copy on the GPU is not. Send it
                 // again, as gl-js does (needsDEMTextureUpload), or the edge keeps the stand-in
                 // border and steps against its neighbour.
-                if (existing->second.borderRevision != demData->getBorderRevision()) {
+                // A tile parsed again with new carvings has a new image: its content revision changes.
+                if (existing->second.borderRevision != demData->getBorderRevision() ||
+                    existing->second.contentRevision != demData->getContentRevision()) {
                     existing->second.borderRevision = demData->getBorderRevision();
+                    existing->second.contentRevision = demData->getContentRevision();
                     existing->second.texture->setImage(demData->getImagePtr());
 #if MLN_RENDER_BACKEND_OPENGL
                     // OpenGL uploads at once; Metal does it when the texture is next bound
@@ -770,7 +773,8 @@ void RenderTerrain::update(RenderOrchestrator& orchestrator,
                     demTextures[loaded.id] = {.texture = texture,
                                               .dim = demData->dim,
                                               .lastUsed = demUpdateCounter,
-                                              .borderRevision = demData->getBorderRevision()};
+                                              .borderRevision = demData->getBorderRevision(),
+                                              .contentRevision = demData->getContentRevision()};
                 }
             }
         }
@@ -1206,7 +1210,7 @@ std::optional<LatLng> RenderTerrain::pickLatLng(const TransformState& state, con
 }
 
 bool RenderTerrain::ElevationGridCopy::isCopyOf(const DEMData* dem) const {
-    return source == dem && borderRevision == dem->getBorderRevision();
+    return source == dem && borderRevision == dem->getBorderRevision() && contentRevision == dem->getContentRevision();
 }
 
 bool RenderTerrain::updateElevationIndex() {
@@ -1243,6 +1247,7 @@ bool RenderTerrain::updateElevationIndex() {
         } else {
             copy = {.source = tile.data,
                     .borderRevision = tile.data->getBorderRevision(),
+                    .contentRevision = tile.data->getContentRevision(),
                     .grid = std::make_shared<const TerrainElevationIndex::Grid>(*tile.data)};
         }
         tiles.push_back({.id = tile.id, .grid = copy.grid});

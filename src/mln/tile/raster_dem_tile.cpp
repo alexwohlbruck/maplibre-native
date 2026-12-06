@@ -14,6 +14,25 @@
 
 namespace mln {
 
+namespace {
+
+std::optional<CanonicalTileID> fineAncestor(const OverscaledTileID& id, const Tileset& tileset) {
+    if (!tileset.fineMaxZoom || id.canonical.z <= tileset.zoomRange.max) {
+        return std::nullopt;
+    }
+    return id.canonical.scaledTo(tileset.zoomRange.max);
+}
+
+/// The tile whose data is requested: a fine tile's ancestor, or the tile itself
+OverscaledTileID requestedID(const OverscaledTileID& id, const Tileset& tileset) {
+    if (const auto ancestor = fineAncestor(id, tileset)) {
+        return {ancestor->z, id.wrap, *ancestor};
+    }
+    return id;
+}
+
+} // namespace
+
 RasterDEMTile::RasterDEMTile(const OverscaledTileID& id_,
                              std::string sourceID_,
                              const TileParameters& parameters,
@@ -28,23 +47,30 @@ RasterDEMTile::RasterDEMTile(const OverscaledTileID& id_,
       // raster-dem source asks the same then. Without terrain (a hillshade
       // layer alone) nothing waits for them.
       loader(*this,
-             id_,
+             requestedID(id_, tileset),
              parameters,
              tileset,
              parameters.elevationProvider ? Resource::Priority::High : Resource::Priority::Regular),
       threadPool(parameters.threadPool),
       mailbox(std::make_shared<Mailbox>(*Scheduler::GetCurrent())),
-      worker(parameters.threadPool, ActorRef<RasterDEMTile>(*this, mailbox)) {
+      worker(parameters.threadPool, ActorRef<RasterDEMTile>(*this, mailbox)),
+      carvings(parameters.carvings),
+      fineFrom(fineAncestor(id_, tileset)) {
     encoding = tileset.rasterEncoding.value_or(Tileset::RasterEncoding::Mapbox);
+    neighboringTiles = initialNeighbors();
+}
+
+DEMTileNeighbors RasterDEMTile::initialNeighbors() const {
+    auto neighbors = DEMTileNeighbors::Empty;
     if (id.canonical.y == 0) {
         // this tile doesn't have upper neighboring tiles so marked those as backfilled
-        neighboringTiles = neighboringTiles | DEMTileNeighbors::NoUpper;
+        neighbors = neighbors | DEMTileNeighbors::NoUpper;
     }
-
     if (id.canonical.y + 1 == std::pow(2, id.canonical.z)) {
         // this tile doesn't have lower neighboring tiles so marked those as backfilled
-        neighboringTiles = neighboringTiles | DEMTileNeighbors::NoLower;
+        neighbors = neighbors | DEMTileNeighbors::NoLower;
     }
+    return neighbors;
 }
 
 RasterDEMTile::~RasterDEMTile() {
@@ -75,7 +101,12 @@ void RasterDEMTile::setMetadata(std::optional<Timestamp> modified_, std::optiona
     expires = std::move(expires_);
 }
 
-void RasterDEMTile::setData(const std::shared_ptr<const std::string>& data) {
+void RasterDEMTile::setData(const std::shared_ptr<const std::string>& data_) {
+    data = data_;
+    parse();
+}
+
+void RasterDEMTile::parse() {
     if (!obsolete) {
         ++correlationID;
 
@@ -84,12 +115,29 @@ void RasterDEMTile::setData(const std::shared_ptr<const std::string>& data) {
         }
 
         pending = true;
-        worker.self().invoke(&RasterDEMTileWorker::parse, data, correlationID, encoding);
+        worker.self().invoke(
+            &RasterDEMTileWorker::parse, data, correlationID, encoding, id.canonical, fineFrom, carvings);
     }
+}
+
+void RasterDEMTile::setCarvings(terrain::CarvingSetPtr carvings_, bool reparse) {
+    carvings = std::move(carvings_);
+    if (reparse && data) {
+        parse();
+    }
+}
+
+bool RasterDEMTile::takeReplacedDEM() {
+    return std::exchange(replacedDEM, false);
 }
 
 void RasterDEMTile::onParsed(std::unique_ptr<HillshadeBucket> result, const uint64_t resultCorrelationID) {
     if (!obsolete) {
+        if (result) {
+            // Its border is the stand-in again, and its neighbours hold its old edge
+            replacedDEM = replacedDEM || bucket != nullptr;
+            neighboringTiles = initialNeighbors();
+        }
         bucket = std::move(result);
         loaded = true;
         if (resultCorrelationID == correlationID) {

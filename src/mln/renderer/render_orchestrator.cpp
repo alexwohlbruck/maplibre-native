@@ -157,6 +157,7 @@ RenderOrchestrator::RenderOrchestrator(bool backgroundLayerAsColor_,
       threadPool(threadPool_) {
     glyphManager->setObserver(this);
     imageManager->setObserver(this);
+    terrainCarver.setChangeCallback([this] { observer->onInvalidate(); });
 }
 
 RenderOrchestrator::~RenderOrchestrator() {
@@ -627,6 +628,7 @@ std::unique_ptr<RenderTree> RenderOrchestrator::createRenderTree(
                                                                                             meshCover.end());
         }
         tileParameters.leaveOutEmptyTiles = terrainEnabled && !isDemSource && RenderTerrain::leavesOutEmptyTiles();
+        tileParameters.carvings = isDemSource ? terrainCarver.getCarvings() : nullptr;
 
         tileParameters.isUpdateSynchronous = sourceImpl->isUpdateSynchronous();
         // The DEM source additionally keeps the coarser ancestors of its cover that are already

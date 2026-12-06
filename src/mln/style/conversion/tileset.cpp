@@ -44,6 +44,9 @@ std::optional<Tileset> Converter<Tileset>::operator()(const Convertible& value, 
         if (const auto encoding = options->rasterEncoding) {
             result.rasterEncoding = encoding;
         }
+        if (options->fineMaxzoom) {
+            result.fineMaxZoom = options->fineMaxzoom;
+        }
         if (const auto encoding = options->vectorEncoding) {
             result.vectorEncoding = encoding;
         }

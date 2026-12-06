@@ -157,6 +157,10 @@ const std::vector<PlacedSymbolData>& Renderer::getPlacedSymbolsData() const {
     return impl->orchestrator.getPlacedSymbolsData();
 }
 
+terrain::TerrainCarver& Renderer::getTerrainCarver() {
+    return impl->orchestrator.getTerrainCarver();
+}
+
 void Renderer::setTileCacheEnabled(bool enable) {
     impl->orchestrator.setTileCacheEnabled(enable);
 }

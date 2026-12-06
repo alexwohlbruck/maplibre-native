@@ -35,6 +35,14 @@ public:
     /// tile's edge, so a copy of the image uploaded earlier is stale once this changes.
     uint32_t getBorderRevision() const { return borderRevision; }
 
+    /// Set pixel (x, y), border included, to a height in meters, packed in the tile's encoding. Widens the
+    /// elevation range for a pixel inside the tile.
+    void set(int32_t x, int32_t y, double meters);
+
+    /// Unique to this image's content: every DEMData starts with a fresh one and every set() changes it, so a copy
+    /// keyed on it is never mistaken for one of an earlier image, even one at the same address.
+    uint64_t getContentRevision() const { return contentRevision; }
+
     const int32_t dim;
     const int32_t stride;
     const Tileset::RasterEncoding encoding;
@@ -44,6 +52,7 @@ private:
     int32_t minElevation = 0;
     int32_t maxElevation = 0;
     uint32_t borderRevision = 0;
+    uint64_t contentRevision;
 
     size_t idx(const int32_t x, const int32_t y) const {
         assert(x >= -2);

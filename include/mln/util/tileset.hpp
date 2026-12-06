@@ -35,6 +35,9 @@ public:
     std::optional<LatLngBounds> bounds;
     // Not in the TileJSON spec, but servers publish it and maplibre-gl-js honours it.
     std::optional<uint16_t> tileSize;
+    /// raster-dem only: tiles past the most detailed zoom, up to this one, are upsampled from it where terrain
+    /// carvings ask for them, and empty elsewhere (the style's `parchment:fine-maxzoom`)
+    std::optional<uint8_t> fineMaxZoom;
 
     Tileset(std::vector<std::string> tiles_ = std::vector<std::string>(),
             Range<uint8_t> zoomRange_ = {0, util::DEFAULT_MAX_ZOOM},

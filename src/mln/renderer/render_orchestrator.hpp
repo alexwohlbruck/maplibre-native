@@ -4,6 +4,7 @@
 #include <mln/actor/scheduler.hpp>
 #include <mln/renderer/renderer.hpp>
 #include <mln/renderer/render_source_observer.hpp>
+#include <mln/terrain/terrain_carver.hpp>
 #include <mln/renderer/render_light.hpp>
 #include <mln/renderer/texture_pool.hpp>
 #include <mln/style/image.hpp>
@@ -107,6 +108,9 @@ public:
     void clearData();
 
     void update(const std::shared_ptr<UpdateParameters>&);
+
+    /// What is carved into the terrain's DEM tiles
+    terrain::TerrainCarver& getTerrainCarver() { return terrainCarver; }
 
     bool addLayerGroup(LayerGroupBasePtr);
     bool removeLayerGroup(const LayerGroupBasePtr&);
@@ -235,6 +239,7 @@ private:
     std::unordered_map<std::string, std::unique_ptr<RenderLayer>> renderLayers;
     RenderLight renderLight;
     std::unique_ptr<RenderTerrain> renderTerrain;
+    terrain::TerrainCarver terrainCarver;
 
     CrossTileSymbolIndex crossTileSymbolIndex;
     PlacementController placementController;

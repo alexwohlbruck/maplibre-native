@@ -42,12 +42,15 @@
 #include <mln/style/sources/vector_source.hpp>
 #include <mln/style/style_impl.hpp>
 #include <mln/style/style.hpp>
+#include <mln/terrain/footprint_carve.hpp>
+#include <mln/terrain/terrain_carver.hpp>
 #include <mln/util/async_task.hpp>
 #include <mln/util/client_options.hpp>
 #include <mln/util/color.hpp>
 #include <mln/util/image.hpp>
 #include <mln/util/geo.hpp>
 #include <mln/util/io.hpp>
+#include <mln/util/projection.hpp>
 #include <mln/util/logging.hpp>
 #include <mln/util/run_loop.hpp>
 #include <mln/util/timer.hpp>
@@ -728,6 +731,154 @@ TEST(Map, LayerMuted) {
     test.map.setLayerMuted("missing", true);
     EXPECT_EQ(log.count({EventSeverity::Error, Event::General, -1, R"(Cannot mute non-existing layer "missing".)"}),
               1u);
+}
+
+namespace {
+
+// A Terrarium tile of one whole number of metres everywhere
+std::string uniformDEMTile(uint32_t size, uint32_t metres) {
+    PremultipliedImage image({size, size});
+    const uint32_t value = metres + 32768;
+    for (uint32_t i = 0; i < size * size; i++) {
+        image.data[i * 4] = static_cast<uint8_t>(value >> 8);
+        image.data[i * 4 + 1] = static_cast<uint8_t>(value & 0xff);
+        image.data[i * 4 + 2] = 0;
+        image.data[i * 4 + 3] = 255;
+    }
+    return encodePNG(image);
+}
+
+size_t differences(const PremultipliedImage& a, const PremultipliedImage& b) {
+    size_t count = 0;
+    for (size_t i = 0; i < a.bytes(); i += 4) {
+        count += !std::equal(a.data.get() + i, a.data.get() + i + 4, b.data.get() + i);
+    }
+    return count;
+}
+
+} // namespace
+
+TEST(Map, TerrainCarverRecarves) {
+    MapTest<> test;
+    const std::string dem = uniformDEMTile(256, 1000);
+    test.fileSource->tileResponse = [&](const Resource&) {
+        Response response;
+        response.data = std::make_shared<std::string>(dem);
+        return response;
+    };
+    // Inside a z14 tile, about 7 m a DEM pixel, the view some 900 m across
+    constexpr double middleX = 0.3751;
+    constexpr double middleY = 0.3751;
+    const LatLng middle = Projection::unproject({middleX * util::tileSize_D, middleY * util::tileSize_D}, 1);
+    // Lines running north and south over the trench, draped: at a pitch they bend down into it
+    std::string lines;
+    for (int i = -4; i <= 4; i++) {
+        const std::string lng = std::to_string(middle.longitude() + i * 0.0015);
+        lines += std::string(lines.empty() ? "" : ",") + "[[" + lng + "," + std::to_string(middle.latitude() - 0.01) +
+                 "],[" + lng + "," + std::to_string(middle.latitude() + 0.01) + "]]";
+    }
+    test.map.getStyle().loadJSON(R"STYLE({
+      "version": 8,
+      "sources": {
+        "dem": {"type": "raster-dem", "tiles": ["http://example.com/{z}-{x}-{y}.png"], "encoding": "terrarium",
+                "maxzoom": 14, "tileSize": 256},
+        "grid": {"type": "geojson", "data": {"type": "Feature", "properties": {}, "geometry": {
+          "type": "MultiLineString", "coordinates": [)STYLE" +
+                                 lines + R"STYLE(]}}}
+      },
+      "terrain": {"source": "dem", "exaggeration": 1.0},
+      "layers": [
+        {"id": "background", "type": "background", "paint": {"background-color": "#ffffff"}},
+        {"id": "grid", "type": "line", "source": "grid", "paint": {"line-color": "#000000", "line-width": 3}}
+      ]
+    })STYLE");
+    test.map.jumpTo(CameraOptions().withCenter(middle).withZoom(15).withPitch(60));
+    test.map.setCenterClampedToGround(true);
+
+    const auto renderUntil = [&](double metres) {
+        PremultipliedImage image;
+        for (int frame = 0; frame < 50; frame++) {
+            image = test.frontend.render(test.map).image;
+            test.runLoop.runOnce();
+            const auto elevation = test.map.getTerrainElevation(middle);
+            if (elevation && std::abs(*elevation - metres) < 0.5) break;
+        }
+        return image;
+    };
+    const auto uncarved = renderUntil(1000);
+    EXPECT_NEAR(test.map.getTerrainElevation(middle).value_or(0), 1000, 0.5);
+
+    auto& carver = test.frontend.getRenderer()->getTerrainCarver();
+    // A trench running east along `y`: a 60 m floor 100 m down, banking up to the ground 130 m out
+    const auto cut = [](double y) {
+        return terrain::cutCarving(terrain::footprint({{middleX - 0.00002, y}, {middleX + 0.00002, y}},
+                                                      {900, 900},
+                                                      {{{900, 900}, {900, 900}}},
+                                                      {30, 30},
+                                                      {30, 30},
+                                                      {200, 200}));
+    };
+    carver.set("tunnels", {{"cut", cut(middleY)}}, {});
+    const auto carved = renderUntil(900);
+    EXPECT_NEAR(test.map.getTerrainElevation(middle).value_or(0), 900, 0.5) << "getElevation reads the carved ground";
+    EXPECT_GT(differences(carved, uncarved), 0u) << "the lines bend into the trench";
+
+    // Moved 600 m north: parsed again from the tile's bytes, the ground under the old one comes back
+    carver.set("tunnels", {{"moved", cut(middleY - 600 / terrain::metresPerUnit(middleY))}}, {});
+    renderUntil(1000);
+    EXPECT_NEAR(test.map.getTerrainElevation(middle).value_or(0), 1000, 0.5) << "the old trench is gone";
+
+    carver.clear("tunnels");
+    EXPECT_TRUE(carver.getCarvings()->empty());
+    EXPECT_EQ(differences(renderUntil(1000), uncarved), 0u) << "cleared, the ground is as it was";
+}
+
+TEST(Map, FineDEMZoomsOnlyWhereCarvingsFocus) {
+    MapTest<> test;
+    const std::string dem = uniformDEMTile(64, 1000);
+    std::set<int> requestedZooms;
+    test.fileSource->tileResponse = [&](const Resource& resource) {
+        requestedZooms.insert(resource.tileData->z);
+        Response response;
+        response.data = std::make_shared<std::string>(dem);
+        return response;
+    };
+    test.map.getStyle().loadJSON(R"STYLE({
+      "version": 8,
+      "sources": {
+        "dem": {"type": "raster-dem", "tiles": ["http://example.com/{z}-{x}-{y}.png"], "encoding": "terrarium",
+                "maxzoom": 2, "tileSize": 64, "parchment:fine-maxzoom": 4}
+      },
+      "terrain": {"source": "dem", "exaggeration": 1.0},
+      "layers": [{"id": "background", "type": "background", "paint": {"background-color": "#ffffff"}}]
+    })STYLE");
+    // Half a z2 pixel south of a pixel corner of tile 2/1/1: 59 km from the nearest z2 pixel, on a z4 pixel corner
+    constexpr double lineY = 96.5 / 256;
+    const LatLng middle = Projection::unproject({0.375 * util::tileSize_D, lineY * util::tileSize_D}, 1);
+    test.map.jumpTo(CameraOptions().withCenter(middle).withZoom(4).withPitch(0));
+    const auto elevationAfterRendering = [&] {
+        for (int frame = 0; frame < 20; frame++) {
+            test.frontend.render(test.map);
+            test.runLoop.runOnce();
+        }
+        return test.map.getTerrainElevation(middle).value_or(0);
+    };
+    EXPECT_NEAR(elevationAfterRendering(), 1000, 0.5);
+
+    // 50 km of floor either side: no z2 pixel is that near it, three rows of z4 pixels are
+    auto& carver = test.frontend.getRenderer()->getTerrainCarver();
+    const auto narrowCut = terrain::cutCarving(terrain::footprint({{0.3, lineY}, {0.45, lineY}},
+                                                                  {600, 600},
+                                                                  {{{600, 600}, {600, 600}}},
+                                                                  {50000, 50000},
+                                                                  {50000, 50000},
+                                                                  {50000, 50000}));
+    carver.set("tunnels", {{"cut", narrowCut}}, {});
+    EXPECT_NEAR(elevationAfterRendering(), 1000, 0.5) << "without focus the fine tiles are empty and z2 misses the cut";
+
+    carver.set("tunnels", {{"focused cut", narrowCut}}, {.rank = 0, .focus = true, .widens = false});
+    EXPECT_NEAR(elevationAfterRendering(), 600, 0.5) << "a fine tile upsampled from z2 is carved finely";
+    EXPECT_EQ(requestedZooms, std::set<int>{2}) << "fine tiles read their ancestor's data, never their own";
 }
 
 TEST(Map, MutedSymbolsAreStillPlaced) {

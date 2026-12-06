@@ -628,8 +628,9 @@ private:
         std::shared_ptr<gfx::Texture2D> texture;
         int32_t dim;
         uint64_t lastUsed = 0;
-        // DEMData::getBorderRevision() of the image the texture holds
+        // DEMData::getBorderRevision() and getContentRevision() of the image the texture holds
         uint32_t borderRevision = 0;
+        uint64_t contentRevision = 0;
         // demUpdateCounter of the last frame an elevated layer (symbol, circle, heatmap,
         // fill-extrusion) bound this texture through getTerrainData. Mutable because that
         // lookup is const and runs after update(), in the frame's draw.
@@ -646,9 +647,11 @@ private:
     /// copies only its new tiles. `source` identifies the DEM the copy was taken from, and
     /// `borderRevision` its border then: a neighbour that loads later backfills the border in
     /// place, which the pointer cannot show, and the copy reads the border near the tile's edge.
+    /// `contentRevision` tells a carved or re-parsed image from the one copied, even at the same address.
     struct ElevationGridCopy {
         const DEMData* source = nullptr;
         uint32_t borderRevision = 0;
+        uint64_t contentRevision = 0;
         std::shared_ptr<const TerrainElevationIndex::Grid> grid;
 
         bool isCopyOf(const DEMData* dem) const;
