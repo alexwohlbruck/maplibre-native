@@ -116,7 +116,6 @@ void TileLayerGroup::render(RenderOrchestrator&, PaintParameters& parameters) {
 
         if (stencil3d) {
             stencilMode3d = parameters.stencilModeFor3D();
-            renderPass.setStencilReference(stencilMode3d.ref);
         }
     } else if (stencilTiles && !stencilTiles->empty()) {
         parameters.renderTileClippingMasks(stencilTiles);
@@ -157,6 +156,10 @@ void TileLayerGroup::render(RenderOrchestrator&, PaintParameters& parameters) {
             }
         }
 
+            // A drawable with a stencil override leaves its own reference behind
+            if (drawable.getEnableStencil()) {
+                renderPass.setStencilReference(stencilMode3d.ref);
+            }
         drawable.draw(parameters);
     });
 }
