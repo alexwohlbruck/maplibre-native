@@ -177,4 +177,13 @@ struct FreeCameraOptions {
     void setRollPitchBearing(double roll, double pitch, double bearing) noexcept;
 };
 
+/// Clip distances for the projection, in the camera's units: pixels at the map's centre, the units of
+/// the camera's distance to the centre (0.5 * height / tan(fov / 2)).
+struct NearFarZ {
+    double nearZ;
+    double farZ;
+
+    bool operator==(const NearFarZ&) const = default;
+};
+
 } // namespace mln

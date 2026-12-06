@@ -8,8 +8,12 @@
 #include <mln/renderer/render_source.hpp>
 #include <mln/renderer/render_tile.hpp>
 #include <mln/renderer/update_parameters.hpp>
+#include <mln/util/constants.hpp>
 #include <mln/util/convert.hpp>
 #include <mln/util/logging.hpp>
+#include <mln/util/mat4.hpp>
+
+#include <cmath>
 
 #if MLN_RENDER_BACKEND_OPENGL
 #include <mln/gl/context.hpp>
@@ -34,8 +38,27 @@
 
 namespace mln {
 
+namespace {
+
+TransformState withBackendClipPlanes(const TransformState& state) {
+#if MLN_RENDER_BACKEND_OPENGL
+    return state;
+#else
+    // Layers project to GL's clip z in [-1, 1] and these backends clip at 0, not -1: move the near
+    // plane so that 0 lands on the near distance asked for.
+    const auto& nearFarZ = state.getNearFarZ();
+    if (!nearFarZ) return state;
+    TransformState clipped = state;
+    clipped.setNearFarZ(NearFarZ{.nearZ = nearFarZ->nearZ * nearFarZ->farZ / (2 * nearFarZ->farZ - nearFarZ->nearZ),
+                                 .farZ = nearFarZ->farZ});
+    return clipped;
+#endif
+}
+
+} // namespace
+
 TransformParameters::TransformParameters(const TransformState& state_)
-    : state(state_) {
+    : state(withBackendClipPlanes(state_)) {
     // Update the default matrices to the current viewport dimensions.
     state.getProjMatrix(projMatrix);
 
@@ -47,7 +70,7 @@ TransformParameters::TransformParameters(const TransformState& state_)
     // to a tenth of the far value, so as not to waste depth buffer precision on
     // very close empty space, for layer types (fill-extrusion) that use the
     // depth buffer to emulate real-world space.
-    state.getProjMatrix(nearClippedProjMatrix, static_cast<uint16_t>(0.1 * state.getCameraToCenterDistance()));
+    state.getProjMatrix(nearClippedProjMatrix, std::floor(0.1 * state.getCameraToCenterDistance()));
 }
 
 PaintParameters::PaintParameters(gfx::Context& context_,
@@ -61,6 +84,7 @@ PaintParameters::PaintParameters(gfx::Context& context_,
                                  RenderStaticData& staticData_,
                                  LineAtlas& lineAtlas_,
                                  PatternAtlas& patternAtlas_,
+                                 TexturePool& texturePool_,
                                  uint64_t frameCount_,
                                  double tileLodMinRadius_,
                                  double tileLodScale_,
@@ -78,6 +102,7 @@ PaintParameters::PaintParameters(gfx::Context& context_,
       staticData(staticData_),
       lineAtlas(lineAtlas_),
       patternAtlas(patternAtlas_),
+      texturePool(texturePool_),
       mapMode(mode_),
       debugOptions(debugOptions_),
       timePoint(timePoint_),
@@ -116,6 +141,71 @@ mat4 PaintParameters::matrixForTile(const UnwrappedTileID& tileID, bool aligned)
     mat4 matrix;
     state.matrixFor(matrix, tileID);
     matrix::multiply(matrix, aligned ? transformParams.alignedProjMatrix : transformParams.projMatrix, matrix);
+    return matrix;
+}
+
+mat4 PaintParameters::clipMatrixForTile(const UnwrappedTileID& tileID) const {
+    if (currentDrapeTile[3] == 0.0f) {
+        return matrixForTile(tileID);
+    }
+
+    // Tile-local orthographic matrix, as LayerTweaker::getTileMatrix builds for draped
+    // geometry.
+    mat4 matrix;
+    matrix::ortho(matrix, 0, util::EXTENT, util::EXTENT, 0, 0, 1);
+
+    // Then the placement apply_drape_transform performs in the vertex shader, evaluated
+    // here instead. Keep this in sync with _prelude.vertex.glsl.
+    const double z = tileID.canonical.z;
+    const double x = tileID.canonical.x + tileID.wrap * std::exp2(z);
+    const double y = tileID.canonical.y;
+    const double k = currentDrapeTile[0] - z;
+    const double scale = std::exp2(k);
+    double offsetX;
+    double offsetY;
+    if (k >= 0.0) {
+        offsetX = x * scale - currentDrapeTile[1];
+        offsetY = y * scale - currentDrapeTile[2];
+    } else {
+        offsetX = (x - currentDrapeTile[1] * std::exp2(-k)) * scale;
+        offsetY = (y - currentDrapeTile[2] * std::exp2(-k)) * scale;
+    }
+
+    // clip.xy = clip.xy * scale + (scale - 1 + 2 * offset.x, 1 - scale - 2 * offset.y);
+    // the draped ortho matrix gives w = 1, so this is an affine premultiply.
+    mat4 affine;
+    matrix::identity(affine);
+    affine[0] = scale;
+    affine[5] = scale;
+    affine[12] = scale - 1.0 + 2.0 * offsetX;
+    affine[13] = 1.0 - scale - 2.0 * offsetY;
+    matrix::multiply(matrix, affine, matrix);
+
+#if !MLN_RENDER_BACKEND_OPENGL
+    // Remap clip z from GL's [-1, 1] to Vulkan/Metal/WebGPU's [0, 1], exactly as
+    // LayerTweaker::getTileMatrix does for the draped drawable matrix. The tile
+    // clipping-mask quad has in_position.z = 0, so matrix::ortho puts its clip z at
+    // -1 — behind the near plane on those backends, so the mask is clipped away and no
+    // stencil is written. Stencil-tested draped layers (fill, line) then fail the
+    // stencil test everywhere and draw nothing over the terrain (a fill/line vector
+    // basemap draped on terrain renders blank; color-relief/hillshade, which don't
+    // stencil-test, were unaffected). The affine above only touches x/y, so remapping
+    // the final matrix's z is equivalent to remapping the ortho.
+    matrix::remapClipZToUnitRange(matrix);
+#endif
+
+#if MLN_RENDER_BACKEND_VULKAN
+    // Vulkan's clipping-mask vertex shader flips y for its framebuffer, but the draped geometry the masks
+    // clip is not flipped (applySurfaceTransform returns before its flip when drawing into a drape target).
+    // A mask for a tile that fills the target is the same either way; one placed in part of it (a tile of
+    // another zoom than the target's) landed mirrored and clipped the tile's content away. Flip here, so
+    // the shader's flip puts the mask where the geometry is.
+    mat4 flipY;
+    matrix::identity(flipY);
+    flipY[5] = -1.0;
+    matrix::multiply(matrix, flipY, matrix);
+#endif
+
     return matrix;
 }
 
@@ -180,9 +270,30 @@ void PaintParameters::clearStencil() {
 #endif
 }
 
-bool PaintParameters::renderTileClippingMasks(const RenderTiles& renderTiles) {
+const RenderTiles& PaintParameters::overlappingDrapeTiles(const RenderTiles& tiles) {
+    if (tiles != drapeMaskSource) {
+        std::vector<std::reference_wrapper<const RenderTile>> overlapping;
+        for (const auto& tile : *tiles) {
+            if (tilesOverlap(tile.get().id, *currentDrapeTileID)) {
+                overlapping.push_back(tile);
+            }
+        }
+        context.renderingStats().numDrapeMasksSkipped += static_cast<int>(tiles->size() - overlapping.size());
+        drapeMaskSource = tiles;
+        drapeMaskTiles = std::make_shared<const std::vector<std::reference_wrapper<const RenderTile>>>(
+            std::move(overlapping));
+    }
+    return drapeMaskTiles;
+}
+
+bool PaintParameters::renderTileClippingMasks(const RenderTiles& sourceTiles) {
+    // A drape target is only drawn into by the tiles that overlap it; the masks of the rest
+    // would land outside the target.
+    const bool drape = currentDrapeTileID && sourceTiles;
+    const RenderTiles& renderTiles = drape ? overlappingDrapeTiles(sourceTiles) : sourceTiles;
+
     // We can avoid updating the mask if it already contains the same set of tiles.
-    if (!renderTiles || tileIDsCovered(renderTiles, tileClippingMaskIDs)) {
+    if (!renderTiles || renderTiles->empty() || tileIDsCovered(renderTiles, tileClippingMaskIDs)) {
         return true;
     }
 
@@ -216,7 +327,7 @@ bool PaintParameters::renderTileClippingMasks(const RenderTiles& renderTiles) {
             tileUBOs.reserve(count);
         }
 
-        tileUBOs.emplace_back(shaders::ClipUBO{/* .matrix = */ util::cast<float>(matrixForTile(tileID)),
+        tileUBOs.emplace_back(shaders::ClipUBO{/* .matrix = */ util::cast<float>(clipMatrixForTile(tileID)),
                                                /* .stencil_ref = */ static_cast<uint32_t>(stencilID),
                                                /* .pad1 = */ 0,
                                                /* .pad2 = */ 0,
@@ -252,7 +363,7 @@ bool PaintParameters::renderTileClippingMasks(const RenderTiles& renderTiles) {
             tileUBOs.reserve(count);
         }
 
-        tileUBOs.emplace_back(shaders::ClipUBO{.matrix = util::cast<float>(matrixForTile(tileID)),
+        tileUBOs.emplace_back(shaders::ClipUBO{.matrix = util::cast<float>(clipMatrixForTile(tileID)),
                                                .stencil_ref = static_cast<uint32_t>(stencilID),
                                                .pad1 = 0,
                                                .pad2 = 0,
@@ -290,7 +401,7 @@ bool PaintParameters::renderTileClippingMasks(const RenderTiles& renderTiles) {
             tileUBOs.reserve(count);
         }
 
-        tileUBOs.emplace_back(shaders::ClipUBO{.matrix = matrixForTile(tileID), .stencil_ref = stencilID});
+        tileUBOs.emplace_back(shaders::ClipUBO{.matrix = clipMatrixForTile(tileID), .stencil_ref = stencilID});
     }
 
     if (!tileUBOs.empty()) {
@@ -342,7 +453,7 @@ bool PaintParameters::renderTileClippingMasks(const RenderTiles& renderTiles) {
                            staticData.clippingMaskSegments,
                            ClippingMaskProgram::computeAllUniformValues(
                                ClippingMaskProgram::LayoutUniformValues{
-                                   uniforms::matrix::Value(matrixForTile(tileID)),
+                                   uniforms::matrix::Value(clipMatrixForTile(tileID)),
                                },
                                paintAttributeData,
                                properties,
@@ -357,6 +468,9 @@ bool PaintParameters::renderTileClippingMasks(const RenderTiles& renderTiles) {
     static_cast<gl::Context&>(context).renderingStats().stencilUpdates++;
 #endif // MLN_RENDER_BACKEND_OPENGL
 
+    if (currentDrapeTileID) {
+        context.renderingStats().numDrapeMasksDrawn += static_cast<int>(tileClippingMaskIDs.size());
+    }
     return true;
 }
 

@@ -2,6 +2,7 @@ cmake_minimum_required(VERSION 3.25 FATAL_ERROR)
 
 option(MLN_WITH_CORE_ONLY "Build only the core bits, no platform code" OFF)
 option(MLN_WITH_PLUGINS "Build source-bound native plugin layers" OFF)
+option(MLN_WITH_LEGACY_ANNOTATIONS "Build the legacy annotation API and add its source and layer to every style" ON)
 option(MLN_WITH_CLANG_TIDY "Build with clang-tidy checks enabled" OFF)
 option(MLN_WITH_COVERAGE "Enable code coverage collection" OFF)
 option(MLN_WITH_QT "Build MapLibre Native Qt bindings" OFF)
@@ -147,6 +148,13 @@ endif()
 
 include(cmake/plugins.cmake)
 
+if(NOT MLN_WITH_LEGACY_ANNOTATIONS)
+    target_compile_definitions(
+        mbgl-core
+        PUBLIC MLN_LEGACY_ANNOTATIONS_DISABLED
+    )
+endif()
+
 # Override visibility for mbgl-core when building amalgamation
 if(MLN_CREATE_AMALGAMATION)
     target_compile_options(mbgl-core PRIVATE
@@ -173,6 +181,7 @@ list(APPEND INCLUDE_FILES
     ${PROJECT_SOURCE_DIR}/include/mln/renderer/layer_group.hpp
     ${PROJECT_SOURCE_DIR}/include/mln/renderer/layer_tweaker.hpp
     ${PROJECT_SOURCE_DIR}/include/mln/renderer/render_target.hpp
+    ${PROJECT_SOURCE_DIR}/include/mln/renderer/terrain_cache_policy.hpp
     ${PROJECT_SOURCE_DIR}/include/mln/shaders/shader_program_base.hpp
     ${PROJECT_SOURCE_DIR}/include/mln/util/suppress_copies.hpp
 )
@@ -200,6 +209,10 @@ list(APPEND SRC_FILES
     ${PROJECT_SOURCE_DIR}/src/mln/renderer/layer_group.cpp
     ${PROJECT_SOURCE_DIR}/src/mln/renderer/tile_layer_group.cpp
     ${PROJECT_SOURCE_DIR}/src/mln/renderer/layer_tweaker.cpp
+    ${PROJECT_SOURCE_DIR}/src/mln/renderer/render_terrain.cpp
+    ${PROJECT_SOURCE_DIR}/src/mln/renderer/terrain_elevation_index.cpp
+    ${PROJECT_SOURCE_DIR}/src/mln/renderer/dem_elevation_provider.cpp
+    ${PROJECT_SOURCE_DIR}/src/mln/renderer/texture_pool.cpp
     ${PROJECT_SOURCE_DIR}/src/mln/renderer/layers/background_layer_tweaker.cpp
     ${PROJECT_SOURCE_DIR}/src/mln/renderer/layers/background_layer_tweaker.hpp
     ${PROJECT_SOURCE_DIR}/src/mln/renderer/layers/circle_layer_tweaker.cpp
@@ -224,6 +237,7 @@ list(APPEND SRC_FILES
     ${PROJECT_SOURCE_DIR}/src/mln/renderer/layers/raster_layer_tweaker.hpp
     ${PROJECT_SOURCE_DIR}/src/mln/renderer/layers/symbol_layer_tweaker.cpp
     ${PROJECT_SOURCE_DIR}/src/mln/renderer/layers/symbol_layer_tweaker.hpp
+    ${PROJECT_SOURCE_DIR}/src/mln/renderer/layers/terrain_layer_tweaker.cpp
     ${PROJECT_SOURCE_DIR}/src/mln/renderer/layers/collision_layer_tweaker.cpp
     ${PROJECT_SOURCE_DIR}/src/mln/renderer/layers/collision_layer_tweaker.hpp
     ${PROJECT_SOURCE_DIR}/src/mln/shaders/shader_program_base.cpp
@@ -327,6 +341,7 @@ list(APPEND INCLUDE_FILES
     ${PROJECT_SOURCE_DIR}/include/mln/style/conversion/rotation.hpp
     ${PROJECT_SOURCE_DIR}/include/mln/style/conversion/source.hpp
     ${PROJECT_SOURCE_DIR}/include/mln/style/conversion/source_options.hpp
+    ${PROJECT_SOURCE_DIR}/include/mln/style/conversion/terrain.hpp
     ${PROJECT_SOURCE_DIR}/include/mln/style/conversion/tileset.hpp
     ${PROJECT_SOURCE_DIR}/include/mln/style/conversion/transition_options.hpp
     ${PROJECT_SOURCE_DIR}/include/mln/style/expression/assertion.hpp
@@ -405,6 +420,8 @@ list(APPEND INCLUDE_FILES
     ${PROJECT_SOURCE_DIR}/include/mln/style/style_property.hpp
     ${PROJECT_SOURCE_DIR}/include/mln/style/style.hpp
     ${PROJECT_SOURCE_DIR}/include/mln/style/transition_options.hpp
+    ${PROJECT_SOURCE_DIR}/include/mln/style/terrain.hpp
+    ${PROJECT_SOURCE_DIR}/include/mln/style/terrain_observer.hpp
     ${PROJECT_SOURCE_DIR}/include/mln/style/types.hpp
     ${PROJECT_SOURCE_DIR}/include/mln/style/undefined.hpp
     ${PROJECT_SOURCE_DIR}/include/mln/style/variable_anchor_offset_collection.hpp
@@ -697,6 +714,8 @@ list(APPEND SRC_FILES
     ${PROJECT_SOURCE_DIR}/src/mln/storage/resource_transform.cpp
     ${PROJECT_SOURCE_DIR}/src/mln/storage/response.cpp
     ${PROJECT_SOURCE_DIR}/src/mln/style/collection.hpp
+    ${PROJECT_SOURCE_DIR}/src/mln/style/terrain.cpp
+    ${PROJECT_SOURCE_DIR}/src/mln/style/terrain_impl.hpp
     ${PROJECT_SOURCE_DIR}/src/mln/style/conversion/color_ramp_property_value.cpp
     ${PROJECT_SOURCE_DIR}/src/mln/style/conversion/constant.cpp
     ${PROJECT_SOURCE_DIR}/src/mln/style/conversion/sprite.cpp
@@ -717,6 +736,7 @@ list(APPEND SRC_FILES
     ${PROJECT_SOURCE_DIR}/src/mln/style/conversion/source.cpp
     ${PROJECT_SOURCE_DIR}/src/mln/style/conversion/source_options.cpp
     ${PROJECT_SOURCE_DIR}/src/mln/style/conversion/stringify.hpp
+    ${PROJECT_SOURCE_DIR}/src/mln/style/conversion/terrain.cpp
     ${PROJECT_SOURCE_DIR}/src/mln/style/conversion/tileset.cpp
     ${PROJECT_SOURCE_DIR}/src/mln/style/conversion/transition_options.cpp
     ${PROJECT_SOURCE_DIR}/src/mln/style/custom_tile_loader.cpp
@@ -1004,6 +1024,8 @@ list(APPEND SRC_FILES
     ${PROJECT_SOURCE_DIR}/src/mln/util/tile_cover.hpp
     ${PROJECT_SOURCE_DIR}/src/mln/util/tile_cover_impl.cpp
     ${PROJECT_SOURCE_DIR}/src/mln/util/tile_cover_impl.hpp
+    ${PROJECT_SOURCE_DIR}/src/mln/util/tile_lod.cpp
+    ${PROJECT_SOURCE_DIR}/src/mln/util/tile_lod.hpp
     ${PROJECT_SOURCE_DIR}/src/mln/util/tile_range.hpp
     ${PROJECT_SOURCE_DIR}/src/mln/util/default_style.cpp
     ${PROJECT_SOURCE_DIR}/src/mln/util/tile_server_options.cpp

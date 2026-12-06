@@ -1,0 +1,238 @@
+{
+  "version": 8,
+  "metadata": {
+    "test": {
+      "description": "Flat on, a 0.5 degree field of view with the plan clip planes (0.5 and 2 times the camera's distance) draws tall extrusions as their roofs alone, sitting on their footprints, with no walls.",
+      "width": 256,
+      "height": 256,
+      "operations": [
+        [
+          "setVerticalFieldOfView",
+          0.5
+        ],
+        [
+          "setNearFarZ",
+          {
+            "nearZ": 14667.626,
+            "farZ": 58670.506
+          }
+        ],
+        [
+          "wait"
+        ]
+      ]
+    }
+  },
+  "center": [
+    0,
+    0
+  ],
+  "zoom": 16,
+  "pitch": 0,
+  "sources": {
+    "geojson": {
+      "type": "geojson",
+      "data": {
+        "type": "FeatureCollection",
+        "features": [
+          {
+            "type": "Feature",
+            "properties": {
+              "height": 120
+            },
+            "geometry": {
+              "type": "Polygon",
+              "coordinates": [
+                [
+                  [
+                    -0.00085,
+                    0.00055
+                  ],
+                  [
+                    -0.00085,
+                    0.00085
+                  ],
+                  [
+                    -0.00055,
+                    0.00085
+                  ],
+                  [
+                    -0.00055,
+                    0.00055
+                  ],
+                  [
+                    -0.00085,
+                    0.00055
+                  ]
+                ]
+              ]
+            }
+          },
+          {
+            "type": "Feature",
+            "properties": {
+              "height": 120
+            },
+            "geometry": {
+              "type": "Polygon",
+              "coordinates": [
+                [
+                  [
+                    0.00055,
+                    0.00055
+                  ],
+                  [
+                    0.00055,
+                    0.00085
+                  ],
+                  [
+                    0.00085,
+                    0.00085
+                  ],
+                  [
+                    0.00085,
+                    0.00055
+                  ],
+                  [
+                    0.00055,
+                    0.00055
+                  ]
+                ]
+              ]
+            }
+          },
+          {
+            "type": "Feature",
+            "properties": {
+              "height": 120
+            },
+            "geometry": {
+              "type": "Polygon",
+              "coordinates": [
+                [
+                  [
+                    -0.00085,
+                    -0.00085
+                  ],
+                  [
+                    -0.00085,
+                    -0.00055
+                  ],
+                  [
+                    -0.00055,
+                    -0.00055
+                  ],
+                  [
+                    -0.00055,
+                    -0.00085
+                  ],
+                  [
+                    -0.00085,
+                    -0.00085
+                  ]
+                ]
+              ]
+            }
+          },
+          {
+            "type": "Feature",
+            "properties": {
+              "height": 120
+            },
+            "geometry": {
+              "type": "Polygon",
+              "coordinates": [
+                [
+                  [
+                    0.00055,
+                    -0.00085
+                  ],
+                  [
+                    0.00055,
+                    -0.00055
+                  ],
+                  [
+                    0.00085,
+                    -0.00055
+                  ],
+                  [
+                    0.00085,
+                    -0.00085
+                  ],
+                  [
+                    0.00055,
+                    -0.00085
+                  ]
+                ]
+              ]
+            }
+          },
+          {
+            "type": "Feature",
+            "properties": {
+              "height": 60
+            },
+            "geometry": {
+              "type": "Polygon",
+              "coordinates": [
+                [
+                  [
+                    -0.00015,
+                    -0.00015
+                  ],
+                  [
+                    -0.00015,
+                    0.00015
+                  ],
+                  [
+                    0.00015,
+                    0.00015
+                  ],
+                  [
+                    0.00015,
+                    -0.00015
+                  ],
+                  [
+                    -0.00015,
+                    -0.00015
+                  ]
+                ]
+              ]
+            }
+          }
+        ]
+      }
+    }
+  },
+  "layers": [
+    {
+      "id": "background",
+      "type": "background",
+      "paint": {
+        "background-color": "white"
+      }
+    },
+    {
+      "id": "footprints",
+      "type": "line",
+      "source": "geojson",
+      "paint": {
+        "line-color": "red",
+        "line-width": 1
+      }
+    },
+    {
+      "id": "extrusion",
+      "type": "fill-extrusion",
+      "source": "geojson",
+      "paint": {
+        "fill-extrusion-color": "#3b6fb6",
+        "fill-extrusion-height": [
+          "get",
+          "height"
+        ],
+        "fill-extrusion-vertical-gradient": false
+      }
+    }
+  ]
+}

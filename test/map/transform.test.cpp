@@ -4,7 +4,9 @@
 #include <cmath>
 #include <mln/map/transform.hpp>
 #include <mln/math/angles.hpp>
+#include <mln/util/constants.hpp>
 #include <mln/util/geo.hpp>
+#include <mln/util/projection.hpp>
 #include <mln/util/quaternion.hpp>
 
 #include <numbers>
@@ -145,6 +147,107 @@ TEST(Transform, PerspectiveProjection) {
     transform.jumpTo(CameraOptions().withCenter(LatLng{38.0, -77.0}).withZoom(18.0).withPitch(51.56620156));
     point = transform.getState().latLngToScreenCoordinate({7.692872969426375, -76.75823239205641}, p);
     ASSERT_LT(p[3], 0.0);
+}
+
+TEST(TransformState, CenterAltitudeStaysInMetersAcrossZoomAndLatitude) {
+    TransformState state;
+    state.setSize({1000, 1000});
+    state.setLatLngZoom(LatLng{50.7, 15.0}, 12.0);
+    state.setCenterAltitude(1500.0);
+    ASSERT_NEAR(1500.0, state.getCenterAltitude(), 1e-6);
+
+    // A height over sea level, not a length on screen: zooming or moving north keeps it.
+    // (Transform's transitions re-apply the altitude after each step; the state alone did not.)
+    state.setLatLngZoom(LatLng{50.7, 15.0}, 14.5);
+    EXPECT_NEAR(1500.0, state.getCenterAltitude(), 1e-6);
+    state.setLatLngZoom(LatLng{51.4, 15.0}, 14.5);
+    EXPECT_NEAR(1500.0, state.getCenterAltitude(), 1e-6);
+    state.setScale(state.getScale() / 2);
+    EXPECT_NEAR(1500.0, state.getCenterAltitude(), 1e-6);
+}
+
+// Constraining the view to the world's height can move the centre or raise the zoom; the centre's
+// altitude in metres comes through either. Its old size in pixels, put back afterwards, did not.
+TEST(Transform, ConstrainingKeepsTheCenterAltitudeInMeters) {
+    const auto elevated = CameraOptions().withCenter(LatLng{50.7, 15.0}).withZoom(1.0).withCenterAltitude(1500.0);
+
+    // A taller view at zoom 1 leaves no room to pan north or south: the centre moves to the equator.
+    Transform resized;
+    resized.resize({512, 512});
+    resized.jumpTo(elevated);
+    resized.resize({512, 1024});
+    ASSERT_NEAR(0.0, resized.getLatLng().latitude(), 1e-6);
+    EXPECT_NEAR(1500.0, resized.getState().getCenterAltitude(), 1e-6);
+
+    // Constraining a view zoomed out past the world's height raises the zoom too.
+    Transform unconstrained(TransformObserver::nullObserver(), ConstrainMode::None);
+    unconstrained.resize({1024, 1024});
+    unconstrained.jumpTo(CameraOptions(elevated).withZoom(0.0));
+    unconstrained.setConstrainMode(ConstrainMode::HeightOnly);
+    ASSERT_NEAR(1.0, unconstrained.getZoom(), 1e-6);
+    EXPECT_NEAR(1500.0, unconstrained.getState().getCenterAltitude(), 1e-6);
+
+    // With north sideways, the view's width is what has to fit in the world's height.
+    Transform rotated;
+    rotated.resize({1024, 512});
+    rotated.jumpTo(elevated);
+    rotated.setNorthOrientation(NorthOrientation::Rightwards);
+    ASSERT_NEAR(0.0, rotated.getLatLng().latitude(), 1e-6);
+    EXPECT_NEAR(1500.0, rotated.getState().getCenterAltitude(), 1e-6);
+}
+
+namespace {
+// A pitched camera whose centre sits 1500 m up, on terrain.
+void placeElevatedCamera(Transform& transform) {
+    transform.resize({1000, 1000});
+    transform.jumpTo(
+        CameraOptions().withCenter(LatLng{50.7, 15.0}).withZoom(12.0).withPitch(60.0).withCenterAltitude(1500.0));
+}
+
+// A pixel's worth of ground at the elevated camera's zoom and latitude.
+const double onePixel = Projection::getMetersPerPixelAtLatitude(50.7, 12.0);
+
+double metersBetween(const LatLng& a, const LatLng& b) {
+    return util::EARTH_RADIUS_M * util::deg2rad(1.0) *
+           std::hypot(a.latitude() - b.latitude(),
+                      (a.longitude() - b.longitude()) * std::cos(util::deg2rad(a.latitude())));
+}
+} // namespace
+
+TEST(Transform, MoveByKeepsAnElevatedCenterOnItsPlane) {
+    Transform transform;
+    placeElevatedCamera(transform);
+    const LatLng before = transform.getLatLng();
+
+    // No movement is no movement (to within a pixel). Unprojected onto sea level, the centre
+    // would jump altitude * tan(pitch), ~2.6 km here, along the view on every step.
+    transform.moveBy({0, 0});
+    EXPECT_LT(metersBetween(before, transform.getLatLng()), onePixel);
+
+    // The camera sits where it does relative to the centre whatever the centre's altitude, so a
+    // drag moves the map as far over raised ground as over sea level.
+    Transform seaLevel;
+    seaLevel.resize({1000, 1000});
+    seaLevel.jumpTo(CameraOptions().withCenter(LatLng{50.7, 15.0}).withZoom(12.0).withPitch(60.0));
+    const LatLng seaBefore = seaLevel.getLatLng();
+    seaLevel.moveBy({0, 100});
+    const LatLng elevatedBefore = transform.getLatLng();
+    transform.moveBy({0, 100});
+    const double seaLevelMove = metersBetween(seaBefore, seaLevel.getLatLng());
+    EXPECT_GT(seaLevelMove, 1000.0);
+    EXPECT_NEAR(metersBetween(elevatedBefore, transform.getLatLng()), seaLevelMove, seaLevelMove * 0.01);
+}
+
+TEST(Transform, ZoomAnchoredAtTheCenterKeepsAnElevatedCenter) {
+    Transform transform;
+    placeElevatedCamera(transform);
+    const LatLng before = transform.getLatLng();
+    // Pinch and rotate gestures anchored to the screen centre (as MLNMapView does over terrain)
+    // turn round the centre: it stays put, to within a pixel.
+    transform.jumpTo(CameraOptions().withZoom(13.0).withAnchor(ScreenCoordinate{500, 500}));
+    EXPECT_LT(metersBetween(before, transform.getLatLng()), onePixel);
+    transform.jumpTo(CameraOptions().withBearing(40.0).withAnchor(ScreenCoordinate{500, 500}));
+    EXPECT_LT(metersBetween(before, transform.getLatLng()), onePixel);
 }
 
 TEST(Transform, UnwrappedLatLng) {
@@ -1309,4 +1412,61 @@ TEST(Camera, SetOrientationWithRollNoPitch) {
     EXPECT_NEAR(bearing - roll, bearing_, 1.0e-9);
     EXPECT_NEAR(pitch, pitch_, 1.0e-9);
     EXPECT_NEAR(0.0, roll_, 1.0e-9);
+}
+
+TEST(Transform, FieldOfViewMovesTheCamera) {
+    Transform transform;
+    transform.resize({1000, 800});
+    transform.jumpTo(CameraOptions().withCenter(LatLng{40.7, -74.0}).withZoom(15));
+
+    const std::vector<LatLng> points{{40.7, -74.0}, {40.705, -74.008}, {40.696, -73.993}};
+    std::vector<ScreenCoordinate> before;
+    for (const auto& point : points) before.push_back(transform.latLngToScreenCoordinate(point));
+
+    transform.jumpTo(CameraOptions().withFov(0.5));
+    EXPECT_NEAR(transform.getFieldOfView(), util::deg2rad(0.5), 1e-7);
+    EXPECT_NEAR(transform.getZoom(), 15, 1e-9);
+    EXPECT_NEAR(transform.getLatLng().latitude(), 40.7, 1e-9);
+    EXPECT_NEAR(transform.getState().getCameraToCenterDistance(), 0.5 * 800 / std::tan(util::deg2rad(0.5) / 2), 0.05);
+    EXPECT_NEAR(*transform.getCameraOptions(std::nullopt).fov, 0.5, 1e-5);
+
+    // Flat on, a narrower lens draws the same plan.
+    for (size_t i = 0; i < points.size(); ++i) {
+        const auto after = transform.latLngToScreenCoordinate(points[i]);
+        EXPECT_NEAR(after.x, before[i].x, 1e-3);
+        EXPECT_NEAR(after.y, before[i].y, 1e-3);
+        const auto back = transform.screenCoordinateToLatLng(after);
+        EXPECT_NEAR(back.latitude(), points[i].latitude(), 1e-7);
+        EXPECT_NEAR(back.longitude(), points[i].longitude(), 1e-7);
+    }
+
+    transform.jumpTo(CameraOptions().withFov(util::rad2deg(util::DEFAULT_FOV)));
+    EXPECT_NEAR(transform.getState().getCameraToCenterDistance(), 1200, 1e-3);
+}
+
+TEST(Transform, NearFarZ) {
+    Transform transform;
+    transform.resize({1000, 800});
+    transform.jumpTo(CameraOptions().withCenter(LatLng{40.7, -74.0}).withZoom(15).withFov(0.5));
+
+    const auto centerDepth = [&] {
+        vec4 p;
+        transform.getState().latLngToScreenCoordinate(transform.getLatLng(), p);
+        return p[2] / p[3];
+    };
+    const double computed = centerDepth();
+    const double d = transform.getState().getCameraToCenterDistance();
+
+    transform.setNearFarZ(NearFarZ{.nearZ = 0.5 * d, .farZ = 2 * d});
+    EXPECT_EQ(transform.getNearFarZ(), (NearFarZ{.nearZ = 0.5 * d, .farZ = 2 * d}));
+    // (f + n) / (f - n) - 2fn / ((f - n) d), with the map plane at d
+    EXPECT_NEAR(centerDepth(), 1.0 / 3.0, 1e-6);
+
+    transform.jumpTo(CameraOptions().withZoom(16).withBearing(30));
+    EXPECT_NEAR(centerDepth(), 1.0 / 3.0, 1e-6);
+
+    transform.jumpTo(CameraOptions().withZoom(15).withBearing(0));
+    transform.setNearFarZ(std::nullopt);
+    EXPECT_FALSE(transform.getNearFarZ());
+    EXPECT_DOUBLE_EQ(centerDepth(), computed);
 }

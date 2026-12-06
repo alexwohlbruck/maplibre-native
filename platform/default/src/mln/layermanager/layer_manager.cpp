@@ -78,7 +78,7 @@ LayerManagerDefault::LayerManagerDefault() {
 #if !defined(MBGL_LAYER_HEATMAP_DISABLE_ALL)
     addLayerType(std::make_unique<HeatmapLayerFactory>());
 #endif
-#ifdef MLN_RENDER_BACKEND_OPENGL
+#if MLN_RENDER_BACKEND_OPENGL || MLN_RENDER_BACKEND_VULKAN
 #if !defined(MBGL_LAYER_CUSTOM_DISABLE_ALL)
     addLayerType(std::make_unique<CustomLayerFactory>());
 #endif
@@ -123,7 +123,7 @@ LayerManager* LayerManager::get() noexcept {
 }
 
 #if defined(MBGL_LAYER_LINE_DISABLE_ALL) || defined(MBGL_LAYER_SYMBOL_DISABLE_ALL) || \
-    defined(MBGL_LAYER_FILL_DISABLE_ALL)
+    defined(MBGL_LAYER_FILL_DISABLE_ALL) || defined(MLN_LEGACY_ANNOTATIONS_DISABLED)
 const bool LayerManager::annotationsEnabled = false;
 #else
 const bool LayerManager::annotationsEnabled = true;

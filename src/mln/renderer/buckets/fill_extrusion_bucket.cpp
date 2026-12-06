@@ -19,7 +19,11 @@
 #pragma warning(pop)
 #endif
 
+#include <algorithm>
 #include <cassert>
+#include <cmath>
+#include <concepts>
+#include <ranges>
 
 namespace mapbox {
 namespace util {
@@ -73,13 +77,17 @@ void FillExtrusionBucket::addFeature(const GeometryTileFeature& feature,
     const auto vertexOffset = vertices.elements();
 
     for (auto& rawPolygon : classifyRings(geometry)) {
+        // A copy of a polygon that lies wholly in the tile buffer is cut off at the buffer edge, so
+        // its centroid, and with it its terrain elevation, differs from the copy in the tile that
+        // holds it. Drawn together they step across the roof. Like maplibre-gl-js, draw it only there.
+        if (rawPolygon.empty() || isEntirelyOutside(rawPolygon.front())) continue;
+
         // Optimize polygons with many interior rings for earcut tessellation.
         limitHoles(rawPolygon, 500);
 
-        // Rounded corners differ between tiles where a tile cut the polygon, so with rounding each polygon is drawn
-        // only by the tiles it reaches, and without the walls along the cuts.
+        // Rounded corners differ between tiles where a tile cut the polygon, so rounded walls along the cuts are not
+        // drawn.
         const bool rounded = roundedCornerDistance > 0;
-        if (rawPolygon.empty() || (rounded && isEntirelyOutside(rawPolygon[0]))) continue;
 
         const GeometryCollection polygon = roundPolygonCorners(rawPolygon, roundedCornerDistance);
 
@@ -90,6 +98,26 @@ void FillExtrusionBucket::addFeature(const GeometryTileFeature& feature,
         }
 
         if (totalVertices == 0) continue;
+
+        // Polygon centroid, so the whole extrusion is raised by a single terrain elevation
+        // instead of shearing across a slope (as gl-js does). Every ring takes part, holes included.
+        Point<int16_t> centroid{0, 0};
+        Point<double> accum{0.0, 0.0};
+        std::size_t sampled = 0;
+        for (const auto& ring : polygon) {
+            for (std::size_t i = 0; i < ring.size(); ++i) {
+                // A closed ring repeats its first vertex at the end. Counting it twice pulls the
+                // centroid towards wherever the ring happens to start, so leave it out.
+                if (i + 1 == ring.size() && ring.size() > 1 && ring.front() == ring.back()) continue;
+                accum.x += ring[i].x;
+                accum.y += ring[i].y;
+                ++sampled;
+            }
+        }
+        if (sampled > 0) {
+            centroid.x = static_cast<int16_t>(std::floor(accum.x / static_cast<double>(sampled)));
+            centroid.y = static_cast<int16_t>(std::floor(accum.y / static_cast<double>(sampled)));
+        }
 
         std::vector<uint32_t> flatIndices;
         flatIndices.reserve(totalVertices);
@@ -113,7 +141,7 @@ void FillExtrusionBucket::addFeature(const GeometryTileFeature& feature,
                                            const std::optional<WallNormals>& normals,
                                            std::size_t& edgeDistance) {
 #if MLN_USE_FILL_EXTRUSION_INSTANCING
-            vertices.emplace_back(layoutVertex(p1, edgeDistance, !p2, normals));
+            vertices.emplace_back(layoutVertex(p1, edgeDistance, !p2, centroid, normals));
             flatIndices.emplace_back(triangleIndex);
             triangleIndex++;
 
@@ -126,7 +154,7 @@ void FillExtrusionBucket::addFeature(const GeometryTileFeature& feature,
                 edgeDistance += dist;
             }
 #else
-            vertices.emplace_back(FillExtrusionBucket::layoutVertex(p1, 0, 0, 1, edgeDistance));
+            vertices.emplace_back(FillExtrusionBucket::layoutVertex(p1, 0, 0, 1, edgeDistance, centroid));
             flatIndices.emplace_back(triangleIndex);
             triangleIndex++;
 
@@ -140,13 +168,15 @@ void FillExtrusionBucket::addFeature(const GeometryTileFeature& feature,
                     edgeDistance = 0;
                 }
 
-                vertices.emplace_back(FillExtrusionBucket::layoutVertex(*p2, end.x, end.y, 0, edgeDistance));
-                vertices.emplace_back(FillExtrusionBucket::layoutVertex(*p2, end.x, end.y, 1, edgeDistance));
+                vertices.emplace_back(FillExtrusionBucket::layoutVertex(*p2, end.x, end.y, 0, edgeDistance, centroid));
+                vertices.emplace_back(FillExtrusionBucket::layoutVertex(*p2, end.x, end.y, 1, edgeDistance, centroid));
 
                 edgeDistance += dist;
 
-                vertices.emplace_back(FillExtrusionBucket::layoutVertex(p1, start.x, start.y, 0, edgeDistance));
-                vertices.emplace_back(FillExtrusionBucket::layoutVertex(p1, start.x, start.y, 1, edgeDistance));
+                vertices.emplace_back(
+                    FillExtrusionBucket::layoutVertex(p1, start.x, start.y, 0, edgeDistance, centroid));
+                vertices.emplace_back(
+                    FillExtrusionBucket::layoutVertex(p1, start.x, start.y, 1, edgeDistance, centroid));
 
                 // ┌──────┐
                 // │ 0  1 │ Counter-Clockwise winding order.
@@ -166,7 +196,8 @@ void FillExtrusionBucket::addFeature(const GeometryTileFeature& feature,
             const std::size_t nVertices = ring.size();
             if (nVertices == 0) continue;
 
-            const bool hasWalls = !rounded || !isEntirelyOutside(ring);
+            // No wall on a ring that lies wholly outside the tile.
+            const bool hasWalls = !isEntirelyOutside(ring);
             const auto wallNormals = rounded && hasWalls ? roundedWallNormals(ring)
                                                          : std::vector<std::optional<WallNormals>>();
             std::size_t edgeDistance = 0;

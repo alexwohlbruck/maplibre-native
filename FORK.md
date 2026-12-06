@@ -9,13 +9,25 @@ own fork history (from mapbox-gl-native) is in [upstream's `FORK.md`](https://gi
 ## Base
 
 - **Branch:** `parchment/main`, the default for fork work. Feature branches come off it.
-- **Upstream base:** `ios-v7.1.0` (`73bf38e49e6`), which is `android-v13.8.0` (`d2a1ce968cb`) plus the iOS release
-  commit; both platforms build from the same core.
-- **Syncing:** merge upstream's next release tags into `parchment/main` (never rebase: published tags point into this
-  history), preferring upstream's fix where both sides changed the same code, then update the table below wherever a
-  feature had to be reworked.
-- **Terrain:** upstream's 3D terrain is on `upstream/feature/terrain-3d` (all four backends) and not yet released.
-  Every terrain-dependent feature below builds on it, so merge that branch (or the release that ships it) first.
+- **Upstream base:** `upstream/feature/terrain-3d`, upstream's unreleased 3D terrain branch (all four backends),
+  merged at `7e429095c77`. It branched from `ios-v7.1.0` (`73bf38e49e6`), which is `android-v13.8.0` (`d2a1ce968cb`)
+  plus the iOS release commit; both platforms build from the same core. Every terrain-dependent feature below builds on
+  it.
+- **Terrain camera differs from GL JS by default:** upstream leaves `Map::setCenterClampedToGround` off, where GL JS
+  clamps the centre to the ground. Off, the camera orbits a sea-level point under the terrain, so it sits closer and
+  higher ground fills more of the frame. To match the web, the apps turn it on (`MLNMapView.centerClampedToGround`,
+  `MapLibreMap.setCenterClampedToGround(true)`); headless renders set the centre altitude to the ground instead
+  (`mbgl-render -A <metres>`).
+- **Syncing:** merge, never rebase: published tags point into this history.
+  - Until terrain ships in a release, merge `upstream/feature/terrain-3d` into `parchment/main` as it moves
+    (`git fetch upstream feature/terrain-3d && git merge upstream/feature/terrain-3d`). Check how far behind we are with
+    `git rev-list --count parchment/main..upstream/feature/terrain-3d`.
+  - Once upstream releases terrain, merge its release tags instead (`ios-v…`/`android-v…`), which also carry the branch.
+  - Prefer upstream's fix where both sides changed the same code. After each merge, regenerate the style code (see
+    below; the diff should be empty), run `StyleParser.ParchmentForkProperties`, `StyleConversion.Terrain*` and the
+    terrain render tests on the macOS Metal runner (`mbgl-render-test-runner --manifestPath
+    metrics/ios-metal-render-test-runner-style.json -f render-tests/terrain/`), and update the table below wherever a
+    feature had to be reworked.
 
 ## Versioning
 
@@ -80,12 +92,47 @@ support for a new property:
 - `test/style/style_parser.test.cpp` (`StyleParser.ParchmentForkProperties`) loads a style using every property, with
   the root `projection`, `sky` and `terrain` keys, and checks that nothing is logged or dropped.
 
-Not representable yet: `terrain.shading` is in the spec, but this base has no terrain object, so the parser skips the
-whole `terrain` key. Add the field to `style::Terrain` when upstream's terrain is merged. The root `projection` and `sky`
-keys are likewise skipped without a warning, so they never drop a layer.
+`terrain.shading` is read by hand: the root `terrain` object has no generated code, so `style::Terrain` carries it
+(`getShading`/`setShading`, default 0) and `conversion/terrain.cpp` parses it; `StyleConversion.TerrainShading` covers
+it. The root `projection` and `sky` keys are skipped without a warning, so they never drop a layer.
 
 Layer metadata keys (`parchment:decal`, `parchment:horizon-fade`, `parchment:tile-fade`) are read from the layer's
 `metadata`, not the spec.
+
+## Plan view: field of view and clip distances
+
+Parchment's flat top-down view narrows the vertical field of view to 0.5° and closes the clip planes around the map
+(the web's `plan-view.ts`: `nearZ = 0.5 × d`, `farZ = 2 × d`, `d` the camera-to-centre distance at that field of
+view), and restores both at any pitch.
+
+- **Field of view** is upstream's, reused as is: core `CameraOptions::fov` in degrees (`Map::jumpTo(CameraOptions().withFov(deg))`,
+  read back from `Map::getCameraOptions().fov`), held in radians by `TransformState::setFieldOfView`/`getFieldOfView`,
+  clamped to 0.1–150°. The camera distance follows it as in GL JS: `getCameraToCenterDistance() = 0.5 × height / tan(fov / 2)`,
+  keeping centre and zoom. iOS `MLNMapView.fieldOfView`; Android `MapLibreMap.setFieldOfView(double)`/`getFieldOfView()`.
+- **Clip distances** (`Map::setNearFarZ(std::optional<NearFarZ>)`, `getNearFarZ()`; `NearFarZ` in
+  `include/mln/map/camera.hpp`), in the units of the camera-to-centre distance (logical pixels at the map's centre).
+  `TransformState` keeps the override and `getProjMatrix` uses it in place of both the `nearZ` argument and the computed
+  far plane, so it replaces the near plane of every projection matrix (`projMatrix`, `alignedProjMatrix` and the
+  fill-extrusion `nearClippedProjMatrix`) and the matrices used for queries and unprojection. Kept through camera changes;
+  empty hands the planes back. Ignored with a warning unless `0 < nearZ < farZ`, both finite; the same value again is a
+  no-op. Metal (and Vulkan, WebGPU) clip z at 0 where most layers still project to GL's [-1, 1], which would put the
+  near plane at `2nf / (n + f)` (0.8 × d for the plan planes); `TransformParameters` moves the renderer's near plane to
+  `nf / (2f - n)` there so the clip lands on `nearZ`; layers remapped to [0, 1] (terrain, draped, extrusions on terrain)
+  clip a little nearer. iOS `MLNMapView.nearFarZ` (`MLNNearFarZ`, `{0, 0}` = computed); Android `MapLibreMap.setNearFarZ(NearFarZ)` /
+  `getNearFarZ()` (`null` = computed). No globe yet, so nothing to exempt.
+- `getProjMatrix` takes its near plane as a `double`: the old `uint16_t` wrapped `0.1 × d` once the camera retreats past
+  65,535 px (a 0.5° field of view on a view over ~5,700 px tall, or 0.1° over ~1,150 px).
+- A far plane short of the map plane drops every tile, as in GL JS: the tile cover's frustum test uses flat tiles.
+- **Narrow field of view:** tile cover and symbol placement need nothing (flat on, every tile and label is at the same
+  distance; `TileZoomFunction` takes the field of view, as GL JS's does). The terrain symbol-occlusion ramp
+  (`calculate_visibility`) is scaled for a one-pixel near plane; the plan planes spread depth far wider, so it would fade
+  labels behind terrain much sooner. Nothing hides behind terrain looking straight down, but clear the planes at any pitch. `MLNMapCamera.altitude` and
+  `viewingDistance` still describe the camera at the default field of view.
+- Tests: `Transform.FieldOfViewMovesTheCamera`, `Transform.NearFarZ`, `Map.NearFarZ`, `TileCover.PlanViewCoversTheSameTiles`; iOS `MLNMapViewFieldOfViewTests`,
+  Android `FieldOfViewTest`; render tests `fill-extrusion-plan-view/`: `narrow-fov` (roofs only, on their footprints), `default-field-of-view`
+  (its control: walls, leaning roofs) and `near-plane-clips` (roofs and upper walls cut at `nearZ`). The render tests
+  take `["setVerticalFieldOfView", deg]` and `["setNearFarZ", {"nearZ", "farZ"} | null]`. The web fork has no render test
+  for `setNearFarZ` to port.
 
 ## Features
 
@@ -95,6 +142,7 @@ done (iOS/Android). Done features have a section under [Ported features](#ported
 
 | Area | Feature | Status |
 |---|---|---|
+| Terrain and draping | 3D terrain (upstream `feature/terrain-3d`: raster-dem `terrain`, draping, terrain-aware camera and queries) | done (merged from upstream; iOS/Android) |
 | Transit lines | [Variable `line-offset` along `line-progress`](https://github.com/alexwohlbruck/maplibre-gl-js/blob/v6.20.0-transit.1-terrain.7/FORK.md#variable-line-offset-along-line-progress) | done (iOS/Android) |
 | Transit lines | [Eased `line-offset` on vector tiles, and lines clipped rather than clamped](https://github.com/alexwohlbruck/maplibre-gl-js/blob/v6.20.0-transit.1-terrain.7/FORK.md#eased-line-offset-on-vector-tiles-and-lines-clipped-rather-than-clamped) | done (iOS/Android) |
 | Transit lines | [`line-rounded-corner-distance`](https://github.com/alexwohlbruck/maplibre-gl-js/blob/v6.20.0-transit.1-terrain.7/FORK.md#line-rounded-corner-distance) | done (iOS/Android) |
@@ -119,7 +167,8 @@ done (iOS/Android). Done features have a section under [Ported features](#ported
 | Terrain and draping | [Anchors kept on the GPU for custom layers](https://github.com/alexwohlbruck/maplibre-gl-js/blob/v6.20.0-transit.1-terrain.7/FORK.md#anchors-kept-on-the-gpu-for-custom-layers) | not started |
 | Terrain and draping | [Whole depth range under terrain](https://github.com/alexwohlbruck/maplibre-gl-js/blob/v6.20.0-transit.1-terrain.7/FORK.md#whole-depth-range-under-terrain) | not started |
 | Terrain and draping | [3D depth range for custom layers](https://github.com/alexwohlbruck/maplibre-gl-js/blob/v6.20.0-transit.1-terrain.7/FORK.md#3d-depth-range-for-custom-layers) | not started |
-| Terrain and draping | [Clip distances (`setNearFarZ`)](https://github.com/alexwohlbruck/maplibre-gl-js/blob/v6.20.0-transit.1-terrain.7/FORK.md#clip-distances-setnearfarz) | not started |
+| Terrain and draping | [Clip distances (`setNearFarZ`)](https://github.com/alexwohlbruck/maplibre-gl-js/blob/v6.20.0-transit.1-terrain.7/FORK.md#clip-distances-setnearfarz) | done (iOS/Android; see [Plan view](#plan-view-field-of-view-and-clip-distances)) |
+| Terrain and draping | Field of view (GL JS `setVerticalFieldOfView`) | done (upstream's; iOS/Android; see [Plan view](#plan-view-field-of-view-and-clip-distances)) |
 | Performance | [Clipping-mask reuse across sources, redrawing only missing masks](https://github.com/alexwohlbruck/maplibre-gl-js/blob/v6.20.0-transit.1-terrain.7/FORK.md#clipping-mask-reuse-across-sources-redrawing-only-missing-masks) | not started |
 | Performance | [Tile cache kept through a layer change](https://github.com/alexwohlbruck/maplibre-gl-js/blob/v6.20.0-transit.1-terrain.7/FORK.md#tile-cache-kept-through-a-layer-change) | not started |
 | Performance | [Parse a tile's layers as they are read (main thread)](https://github.com/alexwohlbruck/maplibre-gl-js/blob/v6.20.0-transit.1-terrain.7/FORK.md#parse-a-tiles-layers-as-they-are-read-main-thread) | not started |
@@ -135,7 +184,7 @@ done (iOS/Android). Done features have a section under [Ported features](#ported
 | Shading | [Sun shadows and ground occlusion](https://github.com/alexwohlbruck/maplibre-gl-js/blob/v6.20.0-transit.1-terrain.7/FORK.md#sun-shadows-and-ground-occlusion) | parsed, not rendered (`fill-extrusion-cast-shadows`, `-roof-color`, `-facade-style`, `-facade-seed`) |
 | Shading | [Ground occlusion handed to casters; shading textures on their own unit](https://github.com/alexwohlbruck/maplibre-gl-js/blob/v6.20.0-transit.1-terrain.7/FORK.md#ground-occlusion-handed-to-casters-shading-textures-on-their-own-unit) | not started |
 | Shading | [Lamplight (light map from overhead, building spill)](https://github.com/alexwohlbruck/maplibre-gl-js/blob/v6.20.0-transit.1-terrain.7/FORK.md#lamplight-light-map-from-overhead-building-spill) | not started |
-| Shading | [Terrain relief shading](https://github.com/alexwohlbruck/maplibre-gl-js/blob/v6.20.0-transit.1-terrain.7/FORK.md#terrain-relief-shading) | not started (`terrain.shading` in the spec; no terrain object to parse it into) |
+| Shading | [Terrain relief shading](https://github.com/alexwohlbruck/maplibre-gl-js/blob/v6.20.0-transit.1-terrain.7/FORK.md#terrain-relief-shading) | parsed, not rendered (`terrain.shading` on `style::Terrain`) |
 
 ## Ported features
 
@@ -158,9 +207,10 @@ measured along the offset line (#9094). Their render tests (`line-offset/loop`, 
 - `LineBucket::sharedOffsetDistances` (`LineOffsetDistanceVertex`, one float, `a_offset_distance`), created only when a
   layer has `line-dasharray` and a `line-offset` that is not 0, filled by reading the line's vertices back after
   `PolylineGenerator` adds them, as GL JS's `addOffsetDistances` does.
-- With rounded corners under Metal's instanced extrusions, `FillExtrusionLayoutVertex` gains `a3`,
-  `attributes::wall_normals` (`Byte4`, ×127): the normals at the start and end of the wall to the next vertex, zero for
-  a wall that keeps its own. 8 to 12 bytes per vertex in instancing builds; the non-instanced (OpenGL) path already has a
+- With rounded corners under Metal's instanced extrusions, `FillExtrusionLayoutVertex` gains `a4`,
+  `attributes::wall_normals` (`Byte4`, ×127) after terrain's centroid: the normals at the start and end of the wall to
+  the next vertex, zero for a wall that keeps its own. 12 to 16 bytes per vertex in instancing builds; the shaders'
+  `OutlineInstance` (Metal, and Vulkan for the stride) carry it. The non-instanced (OpenGL) path already has a
   per-vertex normal.
 
 **Geometry.**
@@ -187,9 +237,9 @@ measured along the offset line (#9094). Their render tests (`line-offset/loop`, 
   units, drew 3 fixed arc points and rounded cut corners: `fill-extrusion-rounded-corner-distance` is now in metres, as
   the spec says.
 - `line-rounded-corner-distance` rounds a `Polygon` feature's rings in `LineBucket::addFeature`, before line building.
-- A rounded fill extrusion follows GL JS: a polygon wholly in the buffer is left to its own tile, walls along cuts are
-  not drawn, and walls blend their normals across shallow turns. Without rounding, extrusions keep Native's behaviour,
-  which still draws buffer copies and cut walls.
+- Every fill extrusion leaves a polygon wholly in the buffer to its own tile, and draws no walls for a ring wholly
+  outside (from the terrain merge). A rounded one also leaves out walls along cuts and blends wall normals across
+  shallow turns, as GL JS does; without rounding, cut walls are still drawn.
 
 **Shaders** (`shaders/line*.vertex.glsl`, generated `include/mln/shaders/gl/line*.hpp`, `include/mln/shaders/mtl/line.hpp`,
 `mtl/fill_extrusion.hpp`):

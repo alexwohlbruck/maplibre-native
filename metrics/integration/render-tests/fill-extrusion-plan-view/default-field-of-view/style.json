@@ -1,0 +1,222 @@
+{
+  "version": 8,
+  "metadata": {
+    "test": {
+      "description": "Control for narrow-fov: at the default field of view the same extrusions show their walls, and their roofs lean off their footprints.",
+      "width": 256,
+      "height": 256
+    }
+  },
+  "center": [
+    0,
+    0
+  ],
+  "zoom": 16,
+  "pitch": 0,
+  "sources": {
+    "geojson": {
+      "type": "geojson",
+      "data": {
+        "type": "FeatureCollection",
+        "features": [
+          {
+            "type": "Feature",
+            "properties": {
+              "height": 120
+            },
+            "geometry": {
+              "type": "Polygon",
+              "coordinates": [
+                [
+                  [
+                    -0.00085,
+                    0.00055
+                  ],
+                  [
+                    -0.00085,
+                    0.00085
+                  ],
+                  [
+                    -0.00055,
+                    0.00085
+                  ],
+                  [
+                    -0.00055,
+                    0.00055
+                  ],
+                  [
+                    -0.00085,
+                    0.00055
+                  ]
+                ]
+              ]
+            }
+          },
+          {
+            "type": "Feature",
+            "properties": {
+              "height": 120
+            },
+            "geometry": {
+              "type": "Polygon",
+              "coordinates": [
+                [
+                  [
+                    0.00055,
+                    0.00055
+                  ],
+                  [
+                    0.00055,
+                    0.00085
+                  ],
+                  [
+                    0.00085,
+                    0.00085
+                  ],
+                  [
+                    0.00085,
+                    0.00055
+                  ],
+                  [
+                    0.00055,
+                    0.00055
+                  ]
+                ]
+              ]
+            }
+          },
+          {
+            "type": "Feature",
+            "properties": {
+              "height": 120
+            },
+            "geometry": {
+              "type": "Polygon",
+              "coordinates": [
+                [
+                  [
+                    -0.00085,
+                    -0.00085
+                  ],
+                  [
+                    -0.00085,
+                    -0.00055
+                  ],
+                  [
+                    -0.00055,
+                    -0.00055
+                  ],
+                  [
+                    -0.00055,
+                    -0.00085
+                  ],
+                  [
+                    -0.00085,
+                    -0.00085
+                  ]
+                ]
+              ]
+            }
+          },
+          {
+            "type": "Feature",
+            "properties": {
+              "height": 120
+            },
+            "geometry": {
+              "type": "Polygon",
+              "coordinates": [
+                [
+                  [
+                    0.00055,
+                    -0.00085
+                  ],
+                  [
+                    0.00055,
+                    -0.00055
+                  ],
+                  [
+                    0.00085,
+                    -0.00055
+                  ],
+                  [
+                    0.00085,
+                    -0.00085
+                  ],
+                  [
+                    0.00055,
+                    -0.00085
+                  ]
+                ]
+              ]
+            }
+          },
+          {
+            "type": "Feature",
+            "properties": {
+              "height": 60
+            },
+            "geometry": {
+              "type": "Polygon",
+              "coordinates": [
+                [
+                  [
+                    -0.00015,
+                    -0.00015
+                  ],
+                  [
+                    -0.00015,
+                    0.00015
+                  ],
+                  [
+                    0.00015,
+                    0.00015
+                  ],
+                  [
+                    0.00015,
+                    -0.00015
+                  ],
+                  [
+                    -0.00015,
+                    -0.00015
+                  ]
+                ]
+              ]
+            }
+          }
+        ]
+      }
+    }
+  },
+  "layers": [
+    {
+      "id": "background",
+      "type": "background",
+      "paint": {
+        "background-color": "white"
+      }
+    },
+    {
+      "id": "footprints",
+      "type": "line",
+      "source": "geojson",
+      "paint": {
+        "line-color": "red",
+        "line-width": 1
+      }
+    },
+    {
+      "id": "extrusion",
+      "type": "fill-extrusion",
+      "source": "geojson",
+      "paint": {
+        "fill-extrusion-color": "#3b6fb6",
+        "fill-extrusion-height": [
+          "get",
+          "height"
+        ],
+        "fill-extrusion-vertical-gradient": false
+      }
+    }
+  ]
+}

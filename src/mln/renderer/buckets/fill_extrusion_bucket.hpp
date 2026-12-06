@@ -18,11 +18,18 @@ using FillExtrusionBinders = PaintPropertyBinders<style::FillExtrusionPaintPrope
 using FillExtrusionStaticVertex = gfx::Vertex<TypeList<attributes::pos>>;
 
 #if MLN_USE_FILL_EXTRUSION_INSTANCING
+// NOTE: this struct is aliased directly as the OutlineInstance SSBO on
+// Metal/Vulkan (the shared vertex buffer IS the instance buffer, see
+// vulkan::Drawable::setSharedBuffers), so its byte layout must match the
+// shader-side OutlineInstance struct exactly: pos and centroid each pack two
+// int16 into one 32-bit word, and wall_normals four int8 (std430 stride 16). Do not add members with
+// wider alignment (e.g. a GLSL ivec2 aligns to 8 and desyncs the stride).
 // wall_normals holds the normals at the start and end of the wall to the next vertex, or zeros for its own normal.
 using FillExtrusionLayoutVertex =
-    gfx::Vertex<TypeList<attributes::pos, attributes::decimals_ed, attributes::wall_normals>>;
+    gfx::Vertex<TypeList<attributes::pos, attributes::decimals_ed, attributes::centroid, attributes::wall_normals>>;
 #else
-using FillExtrusionLayoutVertex = gfx::Vertex<TypeList<attributes::pos, attributes::decimals_ed, attributes::normal2d>>;
+using FillExtrusionLayoutVertex =
+    gfx::Vertex<TypeList<attributes::pos, attributes::decimals_ed, attributes::normal2d, attributes::centroid>>;
 #endif
 
 class FillExtrusionBucket final : public Bucket {
@@ -55,6 +62,7 @@ public:
     static FillExtrusionLayoutVertex layoutVertex(const Point<double>& p,
                                                   uint16_t edgeDistance,
                                                   bool isDiscarded,
+                                                  Point<int16_t> centroid,
                                                   const std::optional<WallNormals>& normals = std::nullopt) {
         auto intPart = Point<double>(std::floor(p.x), std::floor(p.y));
         // Multiply factional part by 2^7 to pack them into integers [0..127]
@@ -70,15 +78,21 @@ public:
                  static_cast<uint16_t>((fracPart.x * 256 + fracPart.y) * 2 + (isDiscarded ? 1 : 0)),
                  // The edgeDistance attribute is used for wrapping fill_extrusion patterns
                  edgeDistance},
-            .a3 = normals ? std::array<int8_t, 4>{pack(normals->start.x),
+            // Per-polygon centroid, so the extrusion is raised by one terrain elevation
+            .a3 = {centroid.x, centroid.y},
+            .a4 = normals ? std::array<int8_t, 4>{pack(normals->start.x),
                                                   pack(normals->start.y),
                                                   pack(normals->end.x),
                                                   pack(normals->end.y)}
                           : std::array<int8_t, 4>{0, 0, 0, 0}};
     }
 #else
-    static FillExtrusionLayoutVertex layoutVertex(
-        const Point<double>& p, double nx, double ny, unsigned short t, uint16_t edgeDistance) {
+    static FillExtrusionLayoutVertex layoutVertex(const Point<double>& p,
+                                                  double nx,
+                                                  double ny,
+                                                  unsigned short t,
+                                                  uint16_t edgeDistance,
+                                                  Point<int16_t> centroid) {
         const auto factor = pow(2, 14);
         auto intPart = Point<double>(std::floor(p.x), std::floor(p.y));
         // Multiply factional part by 2^7 to pack them into integers [0..127]
@@ -92,7 +106,9 @@ public:
                  // The edgedistance attribute is used for wrapping fill_extrusion patterns
                  edgeDistance},
             // Multiply normal vector components in the 2D plane by 2^14 to pack them into integers
-            .a3 = {static_cast<int16_t>(nx * factor), static_cast<int16_t>(ny * factor)}};
+            .a3 = {static_cast<int16_t>(nx * factor), static_cast<int16_t>(ny * factor)},
+            // Per-polygon centroid, so the extrusion is raised by one terrain elevation
+            .a4 = {centroid.x, centroid.y}};
     }
 #endif
 

@@ -365,6 +365,10 @@ TEST(StyleParser, ParchmentForkProperties) {
     EXPECT_EQ(0u, log.uncheckedCount()) << log.unchecked();
     ASSERT_EQ(3u, parser.layers.size());
 
+    ASSERT_TRUE(parser.terrain);
+    EXPECT_EQ("dem", parser.terrain->getSource());
+    EXPECT_EQ(1.5f, parser.terrain->getShading());
+
     const auto& line = static_cast<const LineLayer&>(*parser.layers[0]);
     EXPECT_EQ(2.f, line.getLineRoundedCornerDistance().asConstant());
     EXPECT_TRUE(line.getLineElevationProfile().isDataDriven());
