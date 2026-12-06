@@ -11,6 +11,7 @@
 #include "circle_layer.hpp"
 #include "color_relief_layer.hpp"
 #include "custom_layer.hpp"
+#include "engine_layer.hpp"
 #include "fill_extrusion_layer.hpp"
 #include "fill_layer.hpp"
 #include "heatmap_layer.hpp"
@@ -96,7 +97,7 @@ jni::Local<jni::Object<Layer>> LayerManagerAndroid::createJavaLayerPeer(jni::JNI
     if (JavaLayerPeerFactory* factory = getPeerFactory(layer.getTypeInfo())) {
         return factory->createJavaLayerPeer(env, layer);
     }
-    return jni::Local<jni::Object<Layer>>();
+    return EngineLayer::createJavaPeer(env, layer);
 }
 
 jni::Local<jni::Object<Layer>> LayerManagerAndroid::createJavaLayerPeer(jni::JNIEnv& env,
@@ -104,7 +105,7 @@ jni::Local<jni::Object<Layer>> LayerManagerAndroid::createJavaLayerPeer(jni::JNI
     if (JavaLayerPeerFactory* factory = getPeerFactory(layer->getTypeInfo())) {
         return factory->createJavaLayerPeer(env, std::move(layer));
     }
-    return jni::Local<jni::Object<Layer>>();
+    return EngineLayer::createJavaPeer(env, std::move(layer));
 }
 
 void LayerManagerAndroid::registerNative(jni::JNIEnv& env) {
@@ -113,6 +114,7 @@ void LayerManagerAndroid::registerNative(jni::JNIEnv& env) {
     }
 
     Layer::registerNative(env);
+    EngineLayer::registerNative(env);
     for (const auto& factory : peerFactories) {
         factory->registerNative(env);
     }

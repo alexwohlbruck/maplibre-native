@@ -15,6 +15,7 @@ import org.maplibre.android.style.expressions.Expression;
 import org.maplibre.android.style.layers.CannotAddLayerException;
 import org.maplibre.android.style.layers.BackgroundLayer;
 import org.maplibre.android.style.layers.CircleLayer;
+import org.maplibre.android.style.layers.EngineLayer;
 import org.maplibre.android.style.layers.FillLayer;
 import org.maplibre.android.style.layers.Layer;
 import org.maplibre.android.style.layers.LineLayer;
@@ -22,18 +23,24 @@ import org.maplibre.android.style.layers.Property;
 import org.maplibre.android.style.layers.PropertyFactory;
 import org.maplibre.android.style.sources.CannotAddSourceException;
 import org.maplibre.android.style.sources.GeoJsonSource;
+import org.maplibre.android.style.sources.RasterDemSource;
+import org.maplibre.android.style.sources.TileSet;
 import org.maplibre.android.style.sources.RasterSource;
 import org.maplibre.android.style.sources.Source;
 import org.maplibre.android.style.sources.VectorSource;
 import org.maplibre.android.testapp.R;
 import org.maplibre.android.testapp.activity.EspressoTest;
+import org.maplibre.android.maps.DeckOptions;
 import org.maplibre.android.maps.Style;
+import org.maplibre.android.maps.TunnelOptions;
+import org.maplibre.android.style.terrain.Terrain;
 
 import org.hamcrest.Matcher;
 import org.junit.Assert;
 import org.junit.Test;
 import org.junit.runner.RunWith;
 
+import java.util.ArrayList;
 import java.util.List;
 import java.util.Objects;
 
@@ -71,6 +78,30 @@ public class RuntimeStyleTests extends EspressoTest {
         }
       }
 
+    });
+  }
+
+  @Test
+  public void testListLayersWithEngineLayers() {
+    validateTestSetup();
+    invoke(maplibreMap, (uiController, maplibreMap) -> {
+      Style style = maplibreMap.getStyle();
+      style.addSource(new RasterDemSource("dem", new TileSet("2.2.0", "https://example.com/dem/{z}/{x}/{y}.png")));
+      style.addSource(new VectorSource("detail", new TileSet("2.2.0", "https://example.com/detail/{z}/{x}/{y}")));
+      style.setTerrain(new Terrain("dem"));
+      maplibreMap.setDecks(new DeckOptions("detail"));
+      maplibreMap.setTunnels(new TunnelOptions("https://example.com/tunnel_cuts/{z}/{x}/{y}"));
+
+      List<String> engineLayers = new ArrayList<>();
+      for (Layer layer : style.getLayers()) {
+        assertNotNull(layer);
+        if (layer instanceof EngineLayer) {
+          engineLayers.add(layer.getId());
+        }
+      }
+      assertTrue(engineLayers.contains("parchment-decks"));
+      assertTrue(engineLayers.contains("parchment-tunnels"));
+      assertTrue(style.getLayer("parchment-tunnels") instanceof EngineLayer);
     });
   }
 
