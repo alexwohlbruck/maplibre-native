@@ -94,7 +94,11 @@ support for a new property:
 
 `terrain.shading` is read by hand: the root `terrain` object has no generated code, so `style::Terrain` carries it
 (`getShading`/`setShading`, default 0) and `conversion/terrain.cpp` parses it; `StyleConversion.TerrainShading` covers
-it. The root `projection` and `sky` keys are skipped without a warning, so they never drop a layer.
+it. The apps set it with the terrain: iOS `MLNTerrain.shading` (`-initWithSourceIdentifier:exaggeration:shading:`, the
+designated initializer; the other two give 0), Android `Terrain(source, exaggeration, shading)` (`shading` defaults to
+0; JNI `nativeSetTerrain(source, exaggeration, shading)`, `nativeGetTerrainShading`). Both read it back from the style,
+and it is part of equality. Tests: `MLNTerrainTests` (`testShadingReadsBack`,
+`testTerrainsDifferingOnlyInShadingAreNotEqual`), Android `TerrainTest`. The root `projection` and `sky` keys are skipped without a warning, so they never drop a layer.
 
 Layer metadata keys (`parchment:decal`, `parchment:horizon-fade`, `parchment:tile-fade`) are read from the layer's
 `metadata`, not the spec.
@@ -198,7 +202,7 @@ done (iOS/Android). Done features have a section under [Ported features](#ported
 | Shading | [Sun shadows and ground occlusion](https://github.com/alexwohlbruck/maplibre-gl-js/blob/v6.20.0-transit.1-terrain.7/FORK.md#sun-shadows-and-ground-occlusion) | parsed, not rendered (`fill-extrusion-cast-shadows`, `-roof-color`, `-facade-style`, `-facade-seed`) |
 | Shading | [Ground occlusion handed to casters; shading textures on their own unit](https://github.com/alexwohlbruck/maplibre-gl-js/blob/v6.20.0-transit.1-terrain.7/FORK.md#ground-occlusion-handed-to-casters-shading-textures-on-their-own-unit) | not started |
 | Shading | [Lamplight (light map from overhead, building spill)](https://github.com/alexwohlbruck/maplibre-gl-js/blob/v6.20.0-transit.1-terrain.7/FORK.md#lamplight-light-map-from-overhead-building-spill) | not started |
-| Shading | [Terrain relief shading](https://github.com/alexwohlbruck/maplibre-gl-js/blob/v6.20.0-transit.1-terrain.7/FORK.md#terrain-relief-shading) | parsed, not rendered (`terrain.shading` on `style::Terrain`) |
+| Shading | [Terrain relief shading](https://github.com/alexwohlbruck/maplibre-gl-js/blob/v6.20.0-transit.1-terrain.7/FORK.md#terrain-relief-shading) | parsed, not rendered (`terrain.shading` on `style::Terrain`, `MLNTerrain.shading`, Android `Terrain.shading`) |
 
 ## Ported features
 
@@ -470,6 +474,56 @@ the terrain symbol tests use. All pass on the macOS Metal runner at the default 
   `line-depth-occlusion-factor/zero` (the same, drawn over both);
 - `line-elevation/run-path` (a raised piece in tiles holding none of its run's points), and the same line through the
   other programs: `line-elevation/{dasharray, gradient, gradient-dasharray, pattern}`.
+
+### Terrain parity: layout zoom and the camera
+
+Fixes found comparing iOS against the web with terrain on.
+
+**Layout zoom under terrain.** GL JS's Mercator cover gives every tile its own zoom (`createCalculateTileZoomFunction`)
+whenever terrain is present, and a vector or GeoJSON tile past its source's max zoom is laid out at that zoom
+(`reparseOverscaled`: `overscaledZ = max(z, desired zoom)`). Native laid every such tile out at the centre's zoom. At the
+Brooklyn Bridge (z16.5, pitch 60, over the z14 basemap) the tiles under the camera want 17, where the `Road labels`
+layer's `text-transform: ["step", ["zoom"], "none", 17, "uppercase"]` turns to capitals, so the web drew `BROOKLYN
+BRIDGE` and Native mixed case, and the `DUMBO/Fulton Ferry` station label, missing from Native's layout, now shows.
+- `TileCoverParameters::overscaledZoomPerTile`: a tile at the cover's deepest zoom gets `max(z, floor(desired))`
+  (rounded for raster), `desired` from `TileZoomFunction` on the tile's flat box, the same as the `Adaptive` cover's
+  split test. `TilePyramid` sets it for vector, GeoJSON, annotation and custom-geometry sources while terrain is on, or
+  with `TileLodMode::Adaptive`. Layout properties are evaluated at the tile's `overscaledZ`, so labels under the camera
+  take their z17 values and the far ones their coarser ones, as on the web.
+- Only the overscaled zoom changes; the tiles covered do not. Native's default cover keeps one zoom up to
+  `tileLodPitchThreshold` where GL JS varies it under terrain, so the far field still draws finer tiles than the web
+  (extra minor roads and shields at Grandfather Mountain). Switching sources to the `Adaptive` cover under terrain was
+  tried and left out: raster drapes got very coarse far tiles and uncovered ground (8 terrain render tests failed),
+  draped fill outlines grew thicker on tiles finer than their drape target, and with the mesh on `Adaptive` too a fast
+  fling carried the eye onto DEM the elevation index did not hold
+  (`TerrainCamera.AFlingUpAClimbKeepsTheEyeOverTheGroundInTheSameUpdate`).
+- Road casings at Grandfather Mountain: the web's thinner, greyer major roads are its relief shading (`shading: 2.5` in
+  Parchment's `controls.json`), which darkens the white casing; it is not drawn here yet (B6). With shading 0, and with
+  terrain off, both engines draw the casings at the same width and colour.
+- Test: `TileCover.OverscaledZoomPerTileKeepsTheTilesAndVariesTheirZoom` (the Brooklyn view: the same tiles, some at
+  17, some below 16). The terrain, line-elevation and symbol render tests pass unchanged.
+
+**Terrain removed with the centre clamped.** GL JS's `applyTerrainChange` puts a clamped centre at elevation 0 and keeps
+its centre and zoom (`setViewElevation(0)`); setting terrain again lifts it back the same way. Native's return to sea
+level kept the *view* instead, moving the centre along the line of sight by `h × tan(pitch)` and lowering the zoom (2.3
+km north at 36.1, -81.81, z13, pitch 60), and the clamp then lifted the centre without moving it back, so every off/on
+cycle moved the camera further. `Map::Impl::returnCenterToSeaLevel` now keeps the centre and zoom when
+`centerClampedToGround` is on; unclamped, it still keeps the view (upstream's behaviour for a centre a gesture anchored,
+which GL JS does not have). Test: `TerrainCamera.TerrainOffAndOnLeavesTheCameraWhereItWas` (three cycles, centre,
+zoom, pitch and bearing unchanged, the eye back where it started).
+
+**Label differences that remain** (placement, not evaluation; checked with `text-allow-overlap` and
+`text-ignore-placement` on in both engines):
+- GL JS (5.x, `zoomLevelsToOverscale`, default 4) covers a vector source past its max zoom with real child tiles up to
+  `map.maxZoom - 4` (18), each cut out of the max-zoom tile and laid out at overscale 1, with its lines clipped to the
+  child. Native overscales the max-zoom tile whole. Line-label anchors start from different tile edges, so they fall
+  half a spacing apart at z15 over a z14 source; this is why the web's `Pier 11 – …` ferry labels cross the Brooklyn
+  Bridge where Native's do not. Not ported.
+- Native offsets each glyph of a line label from its own segment (`text-offset[1]`); GL JS walks the offset line
+  through the segments' intersections (`findOffsetIntersectionPoint`), and builds line-label collision circles from that
+  projected path, where Native tests circles laid on the original line. The `Ferry` layer's 0.8 em offset shows both
+  (letters spread on the outside of curves, `D U MBO`). Not ported.
+- On curving waterways (`River labels`), Native finds anchors GL JS rejects at layout. Not investigated further.
 
 ## GLSL uniform block check
 
