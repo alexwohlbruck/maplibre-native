@@ -7,11 +7,16 @@ layout (std140) uniform LineEvaluatedPropsUBO {
     mediump float u_width;
     lowp float u_floorwidth;
     lowp float props_pad1;
-    lowp float props_pad2;
+    lowp float u_viewport_aligned;
 };
 
 uniform sampler2D u_image;
 
+#ifndef HAS_UNIFORM_u_elevation
+in highp vec2 v_tile_pos;
+in highp float v_lift;
+in float v_elevation_pass;
+#endif
 in vec2 v_width2;
 in vec2 v_normal;
 in float v_gamma_scale;
@@ -21,6 +26,9 @@ in highp float v_lineprogress;
 #pragma mapbox: define lowp float opacity
 
 void main() {
+#ifndef HAS_UNIFORM_u_elevation
+    elevated_line_fragment(v_tile_pos, v_lift, v_elevation_pass);
+#endif
     #pragma mapbox: initialize lowp float blur
     #pragma mapbox: initialize lowp float opacity
 

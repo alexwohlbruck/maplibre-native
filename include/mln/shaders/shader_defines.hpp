@@ -377,6 +377,7 @@ enum {
 enum {
     idLineImageTexture,
     idLineDashTexture,
+    idLineDEMTexture,
     lineTextureCount
 };
 
@@ -523,6 +524,7 @@ enum {
     idLineOffsetNormalVertexAttribute,
     idLineVariableOffsetVertexAttribute,
     idLineOffsetDistanceVertexAttribute,
+    idLineElevationVertexAttribute,
 
     // Data driven
     idLineColorVertexAttribute,

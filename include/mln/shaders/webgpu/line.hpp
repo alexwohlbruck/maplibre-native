@@ -81,6 +81,9 @@ struct LineDrawableEntry {
     data: LineDrawableUBO,
     pad0: vec4<f32>,
     pad1: vec4<f32>,
+    elevation0: vec4<f32>,
+    elevation1: vec4<f32>,
+    elevation2: vec4<f32>,
 };
 
 @group(0) @binding(0) var<uniform> paintParams: GlobalPaintParamsUBO;
@@ -306,6 +309,9 @@ struct LineGradientDrawableEntry {
     data: LineGradientDrawableUBO,
     pad0: vec4<f32>,
     pad1: vec4<f32>,
+    elevation0: vec4<f32>,
+    elevation1: vec4<f32>,
+    elevation2: vec4<f32>,
 };
 
 @group(0) @binding(0) var<uniform> paintParams: GlobalPaintParamsUBO;
@@ -533,6 +539,9 @@ struct GlobalIndexUBO {
 struct LinePatternDrawableEntry {
     data: LinePatternDrawableUBO,
     pad0: vec4<f32>,
+    elevation0: vec4<f32>,
+    elevation1: vec4<f32>,
+    elevation2: vec4<f32>,
 };
 
 struct LinePatternTilePropsEntry {
@@ -856,6 +865,9 @@ struct GlobalIndexUBO {
 
 struct LineSDFDrawableEntry {
     data: LineSDFDrawableUBO,
+    elevation0: vec4<f32>,
+    elevation1: vec4<f32>,
+    elevation2: vec4<f32>,
 };
 
 struct LineSDFTilePropsEntry {
@@ -1147,6 +1159,9 @@ struct GlobalIndexUBO {
 
 struct LineSDFDrawableEntry {
     data: LineSDFDrawableUBO,
+    elevation0: vec4<f32>,
+    elevation1: vec4<f32>,
+    elevation2: vec4<f32>,
 };
 
 @group(0) @binding(0) var<uniform> paintParams: GlobalPaintParamsUBO;

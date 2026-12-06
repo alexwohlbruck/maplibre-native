@@ -70,6 +70,10 @@ struct LineDrawableUBO {
     float pad1;
     vec4 pad2;
     vec4 pad3;
+    // Elevated lines: unread here, the stride of the shared drawable buffer
+    vec4 elevation0;
+    vec4 elevation1;
+    vec4 elevation2;
 };
 
 layout(std140, set = LAYER_SET_INDEX, binding = idLineDrawableUBO) readonly buffer LineDrawableUBOVector {
@@ -313,6 +317,10 @@ struct LineGradientDrawableUBO {
     float pad2;
     vec4 pad3;
     vec4 pad4;
+    // Elevated lines: unread here, the stride of the shared drawable buffer
+    vec4 elevation0;
+    vec4 elevation1;
+    vec4 elevation2;
 };
 
 layout(std140, set = LAYER_SET_INDEX, binding = idLineDrawableUBO) readonly buffer LineGradientDrawableUBOVector {
@@ -558,6 +566,10 @@ struct LinePatternDrawableUBO {
     float pad2;
     float pad3;
     vec4 pad4;
+    // Elevated lines: unread here, the stride of the shared drawable buffer
+    vec4 elevation0;
+    vec4 elevation1;
+    vec4 elevation2;
 };
 
 layout(std140, set = LAYER_SET_INDEX, binding = idLineDrawableUBO) readonly buffer LinePatternDrawableUBOVector {
@@ -897,6 +909,10 @@ struct LineSDFDrawableUBO {
     float floorwidth_t;
     float pad1;
     float pad2;
+    // Elevated lines: unread here, the stride of the shared drawable buffer
+    vec4 elevation0;
+    vec4 elevation1;
+    vec4 elevation2;
 };
 
 layout(std140, set = LAYER_SET_INDEX, binding = idLineDrawableUBO) readonly buffer LineSDFDrawableUBOVector {
@@ -1205,6 +1221,10 @@ struct LineSDFDrawableUBO {
     float floorwidth_t;
     float pad1;
     float pad2;
+    // Elevated lines: unread here, the stride of the shared drawable buffer
+    vec4 elevation0;
+    vec4 elevation1;
+    vec4 elevation2;
 };
 
 layout(std140, set = LAYER_SET_INDEX, binding = idLineDrawableUBO) readonly buffer LineSDFDrawableUBOVector {

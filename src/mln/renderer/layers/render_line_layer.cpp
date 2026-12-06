@@ -13,6 +13,7 @@
 #include <mln/renderer/layers/line_layer_tweaker.hpp>
 #include <mln/renderer/paint_parameters.hpp>
 #include <mln/renderer/render_source.hpp>
+#include <mln/renderer/render_terrain.hpp>
 #include <mln/renderer/render_tile.hpp>
 #include <mln/renderer/render_tree.hpp>
 #include <mln/renderer/tile_render_data.hpp>
@@ -351,10 +352,39 @@ void RenderLineLayer::update(gfx::ShaderRegistry& shaders,
     const RenderPass renderPass = static_cast<RenderPass>(evaluatedProperties->renderPasses &
                                                           ~mln::underlying_type(RenderPass::Opaque));
 
+    // With terrain on, a line with an elevation profile is drawn in 3D rather than draped: underground where it
+    // stands in the style, and over the ground once every 3D layer is in the depth buffer (RenderPass::Overground).
+    // A line that nothing hides is drawn whole at that point instead.
+    const bool terrainOn = paintParameters.terrain && paintParameters.terrain->isEnabled();
+    const auto& evaluatedLayer = static_cast<const LineLayerProperties&>(*evaluatedProperties).evaluated;
+    const bool elevatedNow = terrainOn && impl_cast(baseImpl).isElevated();
+    const bool unoccluded = evaluatedLayer.get<LineDepthOcclusionFactor>() == 0;
+    const auto mode = !elevatedNow ? ElevationMode::Flat
+                                   : (unoccluded ? ElevationMode::Unoccluded : ElevationMode::Split);
+    std::vector<std::optional<LineElevationPass>> linePasses;
+    switch (mode) {
+        case ElevationMode::Flat:
+            linePasses = {std::nullopt};
+            break;
+        case ElevationMode::Unoccluded:
+            linePasses = {LineElevationPass::Unoccluded};
+            break;
+        case ElevationMode::Split:
+            linePasses = {LineElevationPass::Underground, LineElevationPass::Overground};
+            break;
+    }
+    const bool modeChanged = mode != elevationMode;
+    elevationMode = mode;
+    tileLayerGroup->setRenderToTerrain(!elevatedNow);
+    tileLayerGroup->setDrawsOverground(elevatedNow);
+
     stats.drawablesRemoved += tileLayerGroup->removeDrawablesIf([&](gfx::Drawable& drawable) {
-        // If the render pass has changed or the tile has  dropped out of the cover set, remove it.
+        // If the render pass or the way the line is raised has changed, or the tile has dropped out of the cover set,
+        // remove it.
         const auto& tileID = drawable.getTileID();
-        return drawable.getRenderPass() != passes || (tileID && !hasRenderTile(*tileID));
+        const bool passChanged = passes == RenderPass::None || (drawable.getRenderPass() != passes &&
+                                                                drawable.getRenderPass() != RenderPass::Overground);
+        return modeChanged || passChanged || (tileID && !hasRenderTile(*tileID));
     });
 
     StringIDSetsPair propertiesAsUniforms;
@@ -408,17 +438,22 @@ void RenderLineLayer::update(gfx::ShaderRegistry& shaders,
 
     // An optional per-vertex attribute is bound when the bucket has it; otherwise the shader variant leaves it out,
     // as it does a paint attribute that is a uniform.
-    const auto bindOptionalAttribute =
-        [&](gfx::VertexAttributeArray& vertexAttrs, std::size_t id, std::string_view name, const auto& data) {
-            if (data) {
-                if (const auto& attr = vertexAttrs.set(id)) {
-                    attr->setSharedRawData(data, 0, /*vertexOffset=*/0, sizeof(float), gfx::AttributeDataType::Float);
-                }
-            } else {
-                propertiesAsUniforms.first.emplace(name);
-                propertiesAsUniforms.second.emplace(id);
+    const auto bindOptionalAttribute = [&](gfx::VertexAttributeArray& vertexAttrs,
+                                           std::size_t id,
+                                           std::string_view name,
+                                           const auto& data,
+                                           std::size_t offset,
+                                           std::size_t stride,
+                                           gfx::AttributeDataType type) {
+        if (data) {
+            if (const auto& attr = vertexAttrs.set(id)) {
+                attr->setSharedRawData(data, offset, /*vertexOffset=*/0, stride, type);
             }
-        };
+        } else {
+            propertiesAsUniforms.first.emplace(name);
+            propertiesAsUniforms.second.emplace(id);
+        }
+    };
 
     tileLayerGroup->setStencilTiles(renderTiles);
 
@@ -443,7 +478,8 @@ void RenderLineLayer::update(gfx::ShaderRegistry& shaders,
         }
 
         auto& bucket = static_cast<LineBucket&>(*renderData->bucket);
-        if (!bucket.sharedTriangles->elements()) {
+        // A bucket laid out before the layer took its profile has no heights to draw with
+        if (!bucket.sharedTriangles->elements() || (elevatedNow && !bucket.isElevated())) {
             removeTile(renderPass, tileID);
             continue;
         }
@@ -478,6 +514,7 @@ void RenderLineLayer::update(gfx::ShaderRegistry& shaders,
             continue;
         }
 
+        std::optional<LineElevationPass> elevationPass;
         const auto addDrawable = [&](std::unique_ptr<gfx::Drawable>&& drawable, LineLayerTweaker::LineType type) {
             drawable->setTileID(tileID);
             drawable->setType(mln::underlying_type(type));
@@ -487,187 +524,219 @@ void RenderLineLayer::update(gfx::ShaderRegistry& shaders,
 
             const bool roundCap = bucket.layout.get<LineCap>() == LineCapType::Round;
             const auto capType = roundCap ? LinePatternCap::Round : LinePatternCap::Square;
-            drawable->setData(std::make_unique<gfx::LineDrawableData>(capType));
+            auto data = std::make_unique<gfx::LineDrawableData>(capType);
+            data->elevationPass = elevationPass;
+            drawable->setData(std::move(data));
+
+            if (elevationPass) {
+                // The tile's clipping mask lies flat at sea level, so an elevated line clips itself to its tile. Only
+                // the overground pass is tested against the depth of the terrain and the 3D layers; neither writes it.
+                drawable->setIs3D(true);
+                drawable->setEnableStencil(false);
+                drawable->setEnableDepth(*elevationPass == LineElevationPass::Overground);
+                drawable->setDepthMaskFor3D(gfx::DepthMaskType::ReadOnly);
+                drawable->setRenderPass(*elevationPass == LineElevationPass::Underground ? RenderPass::Translucent
+                                                                                         : RenderPass::Overground);
+            }
 
             tileLayerGroup->addDrawable(renderPass, tileID, std::move(drawable));
             ++stats.drawablesAdded;
         };
 
-        propertiesAsUniforms.first.clear();
-        propertiesAsUniforms.second.clear();
+        for (const auto& pass : linePasses) {
+            elevationPass = pass;
+            propertiesAsUniforms.first.clear();
+            propertiesAsUniforms.second.clear();
 
-        auto vertexAttrs = context.createVertexAttributeArray();
-        vertexAttrs->readDataDrivenPaintProperties<LineColor,
-                                                   LineBlur,
-                                                   LineOpacity,
-                                                   LineGapWidth,
-                                                   LineOffset,
-                                                   LineWidth,
-                                                   LineFloorWidth,
-                                                   LinePattern>(
-            paintPropertyBinders, evaluated, propertiesAsUniforms, idLineColorVertexAttribute);
-
-        const bool dashed = !evaluated.get<LineDasharray>().from.empty();
-        if (dashed) {
-            bindOptionalAttribute(
-                *vertexAttrs, idLineOffsetDistanceVertexAttribute, "a_offset_distance", bucket.sharedOffsetDistances);
-        }
-
-        if (dashed && !unevaluated.get<LineGradient>().getValue().isUndefined()) {
-            // dash array over a gradient
-            if (!lineGradientSDFShaderGroup) {
-                lineGradientSDFShaderGroup = shaders.getShaderGroup("LineGradientSDFShader");
-                if (!lineGradientSDFShaderGroup) {
-                    continue;
-                }
-            }
-
-            auto shader = lineGradientSDFShaderGroup->getOrCreateShader(
-                context, propertiesAsUniforms, posNormalAttribName);
-            if (!shader) {
-                continue;
-            }
-
-            auto builder = createLineBuilder("lineGradientSDF", std::move(shader));
-
-            // vertices and attributes
-            addAttributes(*builder, bucket, std::move(vertexAttrs));
-
-            ensureColorRampTexture();
-            if (colorRampTexture2D) {
-                builder->setTexture(colorRampTexture2D, idLineImageTexture);
-
-                setSegments(builder, bucket);
-
-                builder->flush(context);
-                for (auto& drawable : builder->clearDrawables()) {
-                    addDrawable(std::move(drawable), LineLayerTweaker::LineType::GradientSDF);
-                }
-            }
-        } else if (dashed) {
-            // dash array line (SDF)
-            if (!lineSDFShaderGroup) {
-                lineSDFShaderGroup = shaders.getShaderGroup("LineSDFShader");
-                if (!lineSDFShaderGroup) {
-                    continue;
-                }
-            }
-
-            auto shader = lineSDFShaderGroup->getOrCreateShader(context, propertiesAsUniforms, posNormalAttribName);
-            if (!shader) {
-                continue;
-            }
-
-            auto builder = createLineBuilder("lineSDF", std::move(shader));
-
-            // vertices, attributes and segments
-            addAttributes(*builder, bucket, std::move(vertexAttrs));
-            setSegments(builder, bucket);
-
-            builder->flush(context);
-            for (auto& drawable : builder->clearDrawables()) {
-                addDrawable(std::move(drawable), LineLayerTweaker::LineType::SDF);
-            }
-        } else if (!unevaluated.get<LinePattern>().isUndefined()) {
-            // pattern line
-            if (!linePatternShaderGroup) {
-                linePatternShaderGroup = shaders.getShaderGroup("LinePatternShader");
-                if (!linePatternShaderGroup) {
-                    continue;
-                }
-            }
-
-            auto shader = linePatternShaderGroup->getOrCreateShader(context, propertiesAsUniforms, posNormalAttribName);
-            if (!shader) {
-                continue;
-            }
-
-            auto builder = createLineBuilder("linePattern", std::move(shader));
-
-            // vertices and attributes
-            addAttributes(*builder, bucket, std::move(vertexAttrs));
-
-            // texture
-            if (const auto& atlases = tile.getAtlasTextures(); atlases && atlases->icon) {
-                auto iconTweaker = std::make_shared<gfx::DrawableAtlasesTweaker>(
-                    atlases,
-                    std::nullopt,
-                    idLineImageTexture,
-                    /*isText*/ false,
-                    /*sdfIcons*/ true, // to force linear filter
-                    /*rotationAlignment_*/ AlignmentType::Auto,
-                    /*iconScaled*/ false,
-                    /*textSizeIsZoomConstant_*/ false);
-
-                builder->addTweaker(std::move(iconTweaker));
-
-                setSegments(builder, bucket);
-
-                builder->flush(context);
-                for (auto& drawable : builder->clearDrawables()) {
-                    addDrawable(std::move(drawable), LineLayerTweaker::LineType::Pattern);
-                }
-            }
-        } else if (!unevaluated.get<LineGradient>().getValue().isUndefined()) {
-            // gradient line
-            if (!lineGradientShaderGroup) {
-                lineGradientShaderGroup = shaders.getShaderGroup("LineGradientShader");
-                if (!lineGradientShaderGroup) {
-                    continue;
-                }
-            }
-
-            auto shader = lineGradientShaderGroup->getOrCreateShader(
-                context, propertiesAsUniforms, posNormalAttribName);
-            if (!shader) {
-                continue;
-            }
-
-            auto builder = createLineBuilder("lineGradient", std::move(shader));
-
-            // vertices and attributes
-            addAttributes(*builder, bucket, std::move(vertexAttrs));
-
-            ensureColorRampTexture();
-            if (colorRampTexture2D) {
-                builder->setTexture(colorRampTexture2D, idLineImageTexture);
-
-                setSegments(builder, bucket);
-
-                builder->flush(context);
-                for (auto& drawable : builder->clearDrawables()) {
-                    addDrawable(std::move(drawable), LineLayerTweaker::LineType::Gradient);
-                }
-            }
-        } else {
-            // simple line, with the offset read per vertex when it follows `line-progress`
-            const bool variableOffset = impl_cast(baseImpl).variableOffset() != nullptr;
+            auto vertexAttrs = context.createVertexAttributeArray();
             bindOptionalAttribute(*vertexAttrs,
-                                  idLineVariableOffsetVertexAttribute,
-                                  "a_line_offset",
-                                  variableOffset ? bucket.sharedExtVertices : nullptr);
+                                  idLineElevationVertexAttribute,
+                                  "a_elevation",
+                                  elevationPass ? bucket.sharedExtVertices : nullptr,
+                                  offsetof(LineExtLayoutVertex, a2),
+                                  sizeof(LineExtLayoutVertex),
+                                  gfx::AttributeDataType::Float4);
+            vertexAttrs->readDataDrivenPaintProperties<LineColor,
+                                                       LineBlur,
+                                                       LineOpacity,
+                                                       LineGapWidth,
+                                                       LineOffset,
+                                                       LineWidth,
+                                                       LineFloorWidth,
+                                                       LinePattern>(
+                paintPropertyBinders, evaluated, propertiesAsUniforms, idLineColorVertexAttribute);
 
-            if (!lineShaderGroup) {
-                lineShaderGroup = shaders.getShaderGroup("LineShader");
-                if (!lineShaderGroup) {
+            const bool dashed = !evaluated.get<LineDasharray>().from.empty();
+            if (dashed) {
+                bindOptionalAttribute(*vertexAttrs,
+                                      idLineOffsetDistanceVertexAttribute,
+                                      "a_offset_distance",
+                                      bucket.sharedOffsetDistances,
+                                      0,
+                                      sizeof(LineOffsetDistanceVertex),
+                                      gfx::AttributeDataType::Float);
+            }
+
+            if (dashed && !unevaluated.get<LineGradient>().getValue().isUndefined()) {
+                // dash array over a gradient
+                if (!lineGradientSDFShaderGroup) {
+                    lineGradientSDFShaderGroup = shaders.getShaderGroup("LineGradientSDFShader");
+                    if (!lineGradientSDFShaderGroup) {
+                        continue;
+                    }
+                }
+
+                auto shader = lineGradientSDFShaderGroup->getOrCreateShader(
+                    context, propertiesAsUniforms, posNormalAttribName);
+                if (!shader) {
                     continue;
                 }
-            }
 
-            auto shader = lineShaderGroup->getOrCreateShader(context, propertiesAsUniforms, posNormalAttribName);
-            if (!shader) {
-                continue;
-            }
+                auto builder = createLineBuilder("lineGradientSDF", std::move(shader));
 
-            auto builder = createLineBuilder("line", std::move(shader));
+                // vertices and attributes
+                addAttributes(*builder, bucket, std::move(vertexAttrs));
 
-            // vertices, attributes and segments
-            addAttributes(*builder, bucket, std::move(vertexAttrs));
-            setSegments(builder, bucket);
+                ensureColorRampTexture();
+                if (colorRampTexture2D) {
+                    builder->setTexture(colorRampTexture2D, idLineImageTexture);
 
-            builder->flush(context);
-            for (auto& drawable : builder->clearDrawables()) {
-                addDrawable(std::move(drawable), LineLayerTweaker::LineType::Simple);
+                    setSegments(builder, bucket);
+
+                    builder->flush(context);
+                    for (auto& drawable : builder->clearDrawables()) {
+                        addDrawable(std::move(drawable), LineLayerTweaker::LineType::GradientSDF);
+                    }
+                }
+            } else if (dashed) {
+                // dash array line (SDF)
+                if (!lineSDFShaderGroup) {
+                    lineSDFShaderGroup = shaders.getShaderGroup("LineSDFShader");
+                    if (!lineSDFShaderGroup) {
+                        continue;
+                    }
+                }
+
+                auto shader = lineSDFShaderGroup->getOrCreateShader(context, propertiesAsUniforms, posNormalAttribName);
+                if (!shader) {
+                    continue;
+                }
+
+                auto builder = createLineBuilder("lineSDF", std::move(shader));
+
+                // vertices, attributes and segments
+                addAttributes(*builder, bucket, std::move(vertexAttrs));
+                setSegments(builder, bucket);
+
+                builder->flush(context);
+                for (auto& drawable : builder->clearDrawables()) {
+                    addDrawable(std::move(drawable), LineLayerTweaker::LineType::SDF);
+                }
+            } else if (!unevaluated.get<LinePattern>().isUndefined()) {
+                // pattern line
+                if (!linePatternShaderGroup) {
+                    linePatternShaderGroup = shaders.getShaderGroup("LinePatternShader");
+                    if (!linePatternShaderGroup) {
+                        continue;
+                    }
+                }
+
+                auto shader = linePatternShaderGroup->getOrCreateShader(
+                    context, propertiesAsUniforms, posNormalAttribName);
+                if (!shader) {
+                    continue;
+                }
+
+                auto builder = createLineBuilder("linePattern", std::move(shader));
+
+                // vertices and attributes
+                addAttributes(*builder, bucket, std::move(vertexAttrs));
+
+                // texture
+                if (const auto& atlases = tile.getAtlasTextures(); atlases && atlases->icon) {
+                    auto iconTweaker = std::make_shared<gfx::DrawableAtlasesTweaker>(
+                        atlases,
+                        std::nullopt,
+                        idLineImageTexture,
+                        /*isText*/ false,
+                        /*sdfIcons*/ true, // to force linear filter
+                        /*rotationAlignment_*/ AlignmentType::Auto,
+                        /*iconScaled*/ false,
+                        /*textSizeIsZoomConstant_*/ false);
+
+                    builder->addTweaker(std::move(iconTweaker));
+
+                    setSegments(builder, bucket);
+
+                    builder->flush(context);
+                    for (auto& drawable : builder->clearDrawables()) {
+                        addDrawable(std::move(drawable), LineLayerTweaker::LineType::Pattern);
+                    }
+                }
+            } else if (!unevaluated.get<LineGradient>().getValue().isUndefined()) {
+                // gradient line
+                if (!lineGradientShaderGroup) {
+                    lineGradientShaderGroup = shaders.getShaderGroup("LineGradientShader");
+                    if (!lineGradientShaderGroup) {
+                        continue;
+                    }
+                }
+
+                auto shader = lineGradientShaderGroup->getOrCreateShader(
+                    context, propertiesAsUniforms, posNormalAttribName);
+                if (!shader) {
+                    continue;
+                }
+
+                auto builder = createLineBuilder("lineGradient", std::move(shader));
+
+                // vertices and attributes
+                addAttributes(*builder, bucket, std::move(vertexAttrs));
+
+                ensureColorRampTexture();
+                if (colorRampTexture2D) {
+                    builder->setTexture(colorRampTexture2D, idLineImageTexture);
+
+                    setSegments(builder, bucket);
+
+                    builder->flush(context);
+                    for (auto& drawable : builder->clearDrawables()) {
+                        addDrawable(std::move(drawable), LineLayerTweaker::LineType::Gradient);
+                    }
+                }
+            } else {
+                // simple line, with the offset read per vertex when it follows `line-progress`
+                const bool variableOffset = impl_cast(baseImpl).variableOffset() != nullptr;
+                bindOptionalAttribute(*vertexAttrs,
+                                      idLineVariableOffsetVertexAttribute,
+                                      "a_line_offset",
+                                      variableOffset ? bucket.sharedExtVertices : nullptr,
+                                      offsetof(LineExtLayoutVertex, a1),
+                                      sizeof(LineExtLayoutVertex),
+                                      gfx::AttributeDataType::Float);
+
+                if (!lineShaderGroup) {
+                    lineShaderGroup = shaders.getShaderGroup("LineShader");
+                    if (!lineShaderGroup) {
+                        continue;
+                    }
+                }
+
+                auto shader = lineShaderGroup->getOrCreateShader(context, propertiesAsUniforms, posNormalAttribName);
+                if (!shader) {
+                    continue;
+                }
+
+                auto builder = createLineBuilder("line", std::move(shader));
+
+                // vertices, attributes and segments
+                addAttributes(*builder, bucket, std::move(vertexAttrs));
+                setSegments(builder, bucket);
+
+                builder->flush(context);
+                for (auto& drawable : builder->clearDrawables()) {
+                    addDrawable(std::move(drawable), LineLayerTweaker::LineType::Simple);
+                }
             }
         }
     }

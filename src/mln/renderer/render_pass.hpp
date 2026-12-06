@@ -11,6 +11,8 @@ enum class RenderPass : uint8_t {
     Opaque = 1 << 0,
     Translucent = 1 << 1,
     Pass3D = 1 << 2,
+    // An elevated line over the ground, drawn in the translucent pass once every 3D layer is in the depth buffer
+    Overground = 1 << 3,
 };
 
 // Defines whether the overdraw shaders should be used instead of the regular shaders.

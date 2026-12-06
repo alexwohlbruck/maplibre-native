@@ -7,6 +7,7 @@
 #include <mln/renderer/buckets/line_bucket.hpp>
 #include <mln/renderer/layer_group.hpp>
 #include <mln/renderer/paint_parameters.hpp>
+#include <mln/renderer/render_terrain.hpp>
 #include <mln/renderer/render_tile.hpp>
 #include <mln/shaders/line_layer_ubo.hpp>
 #include <mln/shaders/shader_program_base.hpp>
@@ -64,6 +65,25 @@ auto LineLayerTweaker::evaluate([[maybe_unused]] const PaintParameters& paramete
     return evaluated.get<Property>().constantOr(Property::defaultValue());
 }
 
+LineElevationUBO LineLayerTweaker::elevation(gfx::Drawable& drawable,
+                                             const UnwrappedTileID& tileID,
+                                             std::optional<LineElevationPass> pass,
+                                             const PaintParameters& parameters) {
+    if (!pass || !parameters.terrain) {
+        return {};
+    }
+    auto& terrain = *parameters.terrain;
+    const auto terrainData = terrain.getTerrainData(tileID);
+    drawable.setTexture(terrainData ? terrainData->demTexture : terrain.getPlaceholderDEMTexture(parameters.context),
+                        idLineDEMTexture);
+    return {.dem_coords = terrainData ? terrainData->demCoords : std::array<float, 4>{},
+            .dem_unpack = terrain.getDEMUnpackVector(),
+            .dem_dim = terrainData ? terrainData->demDim : 0.0f,
+            .dem_exaggeration = terrain.getExaggeration(),
+            .dem_enabled = terrainData ? 1.0f : 0.0f,
+            .pass = static_cast<float>(mln::underlying_type(*pass))};
+}
+
 void LineLayerTweaker::execute(LayerGroupBase& layerGroup, const PaintParameters& parameters) {
     if (layerGroup.empty()) {
         return;
@@ -100,6 +120,7 @@ void LineLayerTweaker::execute(LayerGroupBase& layerGroup, const PaintParameters
 #endif // MLN_RENDER_BACKEND_METAL
 
     if (!evaluatedPropsUniformBuffer || propertiesUpdated) {
+        const float viewportAligned = evaluated.get<LinePitchAlignment>() == AlignmentType::Viewport ? 1.0f : 0.0f;
 #if MLN_RENDER_BACKEND_METAL
         expressionMask =
             !gfx::Backend::getEnableGPUExpressionEval()
@@ -137,7 +158,7 @@ void LineLayerTweaker::execute(LayerGroupBase& layerGroup, const PaintParameters
             .floorwidth = (expressionMask & LineExpressionMask::FloorWidth) ? LineFloorWidth::defaultValue()
                                                                             : evaluate<LineFloorWidth>(parameters),
             .expressionMask = expressionMask,
-            .pad1 = 0};
+            .viewport_aligned = viewportAligned};
 #elif MLN_RENDER_BACKEND_WEBGPU
         expressionMask = LineExpressionMask::None;
         if (evaluated.get<LineColor>().isConstant()) {
@@ -171,7 +192,7 @@ void LineLayerTweaker::execute(LayerGroupBase& layerGroup, const PaintParameters
             .width = evaluated.get<LineWidth>().constantOr(LineWidth::defaultValue()),
             .floorwidth = evaluated.get<LineFloorWidth>().constantOr(LineFloorWidth::defaultValue()),
             .expressionMask = expressionMask,
-            .pad1 = 0};
+            .viewport_aligned = viewportAligned};
 #else
         const LineEvaluatedPropsUBO propsUBO{.color = evaluate<LineColor>(parameters),
                                              .blur = evaluate<LineBlur>(parameters),
@@ -181,7 +202,7 @@ void LineLayerTweaker::execute(LayerGroupBase& layerGroup, const PaintParameters
                                              .width = evaluate<LineWidth>(parameters),
                                              .floorwidth = evaluate<LineFloorWidth>(parameters),
                                              .expressionMask = LineExpressionMask::None,
-                                             .pad1 = 0};
+                                             .viewport_aligned = viewportAligned};
 #endif // MLN_RENDER_BACKEND_METAL
 
         context.emplaceOrUpdateUniformBuffer(evaluatedPropsUniformBuffer, &propsUBO);
@@ -225,16 +246,25 @@ void LineLayerTweaker::execute(LayerGroupBase& layerGroup, const PaintParameters
         constexpr bool nearClipped = false;
         constexpr bool inViewportPixelUnits = false; // from RenderTile::translatedMatrix
         bool renderingToTerrain = false;
-        const auto matrix = getTileMatrix(tileID,
-                                          parameters,
-                                          translation,
-                                          anchor,
-                                          nearClipped,
-                                          inViewportPixelUnits,
-                                          drawable,
-                                          /*aligned=*/false,
-                                          /*renderToTerrain=*/true,
-                                          &renderingToTerrain);
+        const auto* drawableData = static_cast<const gfx::LineDrawableData*>(drawable.getData().get());
+        const auto elevationPass = drawableData ? drawableData->elevationPass : std::nullopt;
+        auto matrix = getTileMatrix(tileID,
+                                    parameters,
+                                    translation,
+                                    anchor,
+                                    nearClipped,
+                                    inViewportPixelUnits,
+                                    drawable,
+                                    /*aligned=*/false,
+                                    /*renderToTerrain=*/!elevationPass,
+                                    &renderingToTerrain);
+        const LineElevationUBO elevationUBO = elevation(drawable, tileID, elevationPass, parameters);
+#if !MLN_RENDER_BACKEND_OPENGL
+        if (elevationPass) {
+            // Tested against the terrain's depth, so projected as the terrain mesh is
+            matrix::remapClipZToUnitRange(matrix);
+        }
+#endif
 
 #if !MLN_UBO_CONSOLIDATION
         auto& drawableUniforms = drawable.mutableUniformBuffers();
@@ -255,7 +285,8 @@ void LineLayerTweaker::execute(LayerGroupBase& layerGroup, const PaintParameters
                     .gapwidth_t = std::get<0>(binders->get<LineGapWidth>()->interpolationFactor(zoom)),
                     .offset_t = std::get<0>(binders->get<LineOffset>()->interpolationFactor(zoom)),
                     .width_t = std::get<0>(binders->get<LineWidth>()->interpolationFactor(zoom)),
-                    .pad1 = renderingToTerrain ? 1.0f : 0.0f
+                    .pad1 = renderingToTerrain ? 1.0f : 0.0f,
+                    .elevation = elevationUBO
                 };
 
 #if !MLN_UBO_CONSOLIDATION
@@ -279,7 +310,8 @@ void LineLayerTweaker::execute(LayerGroupBase& layerGroup, const PaintParameters
                     .offset_t = std::get<0>(binders->get<LineOffset>()->interpolationFactor(zoom)),
                     .width_t = std::get<0>(binders->get<LineWidth>()->interpolationFactor(zoom)),
                     .pad1 = renderingToTerrain ? 1.0f : 0.0f,
-                    .pad2 = 0
+                    .pad2 = 0,
+                    .elevation = elevationUBO
                 };
 
 #if !MLN_UBO_CONSOLIDATION
@@ -310,7 +342,8 @@ void LineLayerTweaker::execute(LayerGroupBase& layerGroup, const PaintParameters
                     .floorwidth_t = std::get<0>(binders->get<LineFloorWidth>()->interpolationFactor(zoom)),
                     .pad1 = renderingToTerrain ? 1.0f : 0.0f,
                     .pad2 = 0,
-                    .pad3 = 0
+                    .pad3 = 0,
+                    .elevation = elevationUBO
                 };
 
 #if MLN_UBO_CONSOLIDATION
@@ -383,7 +416,8 @@ void LineLayerTweaker::execute(LayerGroupBase& layerGroup, const PaintParameters
                         .width_t = std::get<0>(binders->get<LineWidth>()->interpolationFactor(zoom)),
                         .floorwidth_t = std::get<0>(binders->get<LineFloorWidth>()->interpolationFactor(zoom)),
                         .pad1 = renderingToTerrain ? 1.0f : 0.0f,
-                        .pad2 = 0
+                        .pad2 = 0,
+                        .elevation = elevationUBO
                     };
 
 #if MLN_UBO_CONSOLIDATION

@@ -46,6 +46,7 @@ constexpr auto CaptureFrameCount = 1;
 #elif MLN_RENDER_BACKEND_OPENGL
 #include <mln/gl/defines.hpp>
 #include <mln/gl/drawable_gl.hpp>
+#include <unordered_set>
 #endif // !MLN_RENDER_BACKEND_METAL
 
 namespace mln {
@@ -725,6 +726,32 @@ void Renderer::Impl::render(const RenderTree& renderTree, const std::shared_ptr<
         parameters.depthRangeSize = 1 - (orchestrator.numLayerGroups() + 2) * PaintParameters::numSublayers *
                                             PaintParameters::depthEpsilon;
 
+        // An elevated line is drawn over the ground once the depth buffer holds every 3D layer that may hide it:
+        // after the last 3D layer, or in place when it comes after that.
+        const LayerGroupBase* last3D = nullptr;
+        if (parameters.terrain) {
+            std::unordered_set<std::string_view> layers3D;
+            for (const auto& item : layerRenderItems) {
+                if (item.layer.get().is3D()) {
+                    layers3D.insert(item.layer.get().getID());
+                }
+            }
+            orchestrator.visitLayerGroups([&](LayerGroupBase& layerGroup) {
+                if (layers3D.contains(layerGroup.getName())) {
+                    last3D = &layerGroup;
+                }
+            });
+        }
+        std::vector<std::pair<LayerGroupBase*, uint32_t>> deferredOverground;
+        const auto drawOverground = [&](LayerGroupBase& layerGroup, uint32_t layer) {
+            const auto current = parameters.currentLayer;
+            parameters.pass = RenderPass::Overground;
+            parameters.currentLayer = layer;
+            layerGroup.render(orchestrator, parameters);
+            parameters.pass = RenderPass::Translucent;
+            parameters.currentLayer = current;
+        };
+
         // draw layer groups, translucent pass; draped groups render only into the
         // terrain render targets (RenderTarget::renderDrapedLayerGroups)
         parameters.currentLayer = static_cast<uint32_t>(orchestrator.numLayerGroups()) - 1;
@@ -732,6 +759,19 @@ void Renderer::Impl::render(const RenderTree& renderTree, const std::shared_ptr<
             if (!parameters.terrain || layerGroup.getType() != LayerGroupBase::Type::TileLayerGroup ||
                 !layerGroup.shouldRenderToTerrain()) {
                 layerGroup.render(orchestrator, parameters);
+                if (layerGroup.drawsOverground() && parameters.terrain) {
+                    if (last3D) {
+                        deferredOverground.emplace_back(&layerGroup, parameters.currentLayer);
+                    } else {
+                        drawOverground(layerGroup, parameters.currentLayer);
+                    }
+                }
+                if (&layerGroup == last3D) {
+                    last3D = nullptr;
+                    for (const auto& [line, layer] : deferredOverground) {
+                        drawOverground(*line, layer);
+                    }
+                }
             }
             if (parameters.currentLayer > 0) {
                 parameters.currentLayer--;

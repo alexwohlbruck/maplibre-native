@@ -76,6 +76,15 @@ private:
     gfx::ShaderGroupPtr lineSDFShaderGroup;
     gfx::ShaderGroupPtr lineGradientSDFShaderGroup;
     gfx::ShaderGroupPtr linePatternShaderGroup;
+
+    /// How the drawables are built: flat (draped, or terrain off), split into an underground and an overground pass,
+    /// or whole and untested (`line-depth-occlusion-factor: 0`)
+    enum class ElevationMode : uint8_t {
+        Flat,
+        Split,
+        Unoccluded
+    };
+    ElevationMode elevationMode = ElevationMode::Flat;
 };
 
 } // namespace mln

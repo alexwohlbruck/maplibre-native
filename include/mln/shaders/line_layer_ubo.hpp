@@ -8,6 +8,25 @@
 namespace mln {
 namespace shaders {
 
+/// Which pass of an elevated line a drawable is (`LineElevationUBO::pass`)
+enum class LineElevationPass : uint8_t {
+    Unoccluded = 0, // whole, untested
+    Underground = 1,
+    Overground = 2,
+};
+
+/// The terrain under an elevated line's tile, and its pass. Zero for a line on the ground.
+struct alignas(16) LineElevationUBO {
+    /*  0 */ std::array<float, 4> dem_coords;
+    /* 16 */ std::array<float, 4> dem_unpack;
+    /* 32 */ float dem_dim;
+    /* 36 */ float dem_exaggeration;
+    /* 40 */ float dem_enabled;
+    /* 44 */ float pass;
+    /* 48 */
+};
+static_assert(sizeof(LineElevationUBO) == 3 * 16);
+
 //
 // Line
 
@@ -23,9 +42,10 @@ struct alignas(16) LineDrawableUBO {
     /* 84 */ float offset_t;
     /* 88 */ float width_t;
     /* 92 */ float pad1; // Reused padding slot to flag terrain render-to-texture tiles
-    /* 96 */
+    /* 96 */ LineElevationUBO elevation;
+    /* 144 */
 };
-static_assert(sizeof(LineDrawableUBO) == 6 * 16);
+static_assert(sizeof(LineDrawableUBO) == 9 * 16);
 
 //
 // Line gradient
@@ -42,9 +62,10 @@ struct alignas(16) LineGradientDrawableUBO {
     /* 84 */ float width_t;
     /* 88 */ float pad1; // Reused padding slot to flag terrain render-to-texture tiles
     /* 92 */ float pad2;
-    /* 96 */
+    /* 96 */ LineElevationUBO elevation;
+    /* 144 */
 };
-static_assert(sizeof(LineGradientDrawableUBO) == 6 * 16);
+static_assert(sizeof(LineGradientDrawableUBO) == 9 * 16);
 
 //
 // Line pattern
@@ -65,9 +86,10 @@ struct alignas(16) LinePatternDrawableUBO {
     /* 100 */ float pad1; // Reused padding slot to flag terrain render-to-texture tiles
     /* 104 */ float pad2;
     /* 108 */ float pad3;
-    /* 112 */
+    /* 112 */ LineElevationUBO elevation;
+    /* 160 */
 };
-static_assert(sizeof(LinePatternDrawableUBO) == 7 * 16);
+static_assert(sizeof(LinePatternDrawableUBO) == 10 * 16);
 
 struct alignas(16) LinePatternTilePropsUBO {
     /*  0 */ std::array<float, 4> pattern_from;
@@ -101,9 +123,10 @@ struct alignas(16) LineSDFDrawableUBO {
     /* 116 */ float floorwidth_t;
     /* 120 */ float pad1; // Reused padding slot to flag terrain render-to-texture tiles
     /* 124 */ float pad2;
-    /* 128 */
+    /* 128 */ LineElevationUBO elevation;
+    /* 176 */
 };
-static_assert(sizeof(LineSDFDrawableUBO) == 8 * 16);
+static_assert(sizeof(LineSDFDrawableUBO) == 11 * 16);
 
 struct alignas(16) LineSDFTilePropsUBO {
     /*  0 */ float sdfgamma;
@@ -147,7 +170,7 @@ struct alignas(16) LineEvaluatedPropsUBO {
     /* 32 */ float width;
     /* 36 */ float floorwidth;
     /* 40 */ LineExpressionMask expressionMask;
-    /* 44 */ float pad1;
+    /* 44 */ float viewport_aligned; // `line-pitch-alignment: viewport`, read by elevated lines
     /* 48 */
 };
 static_assert(sizeof(LineEvaluatedPropsUBO) == 3 * 16);
