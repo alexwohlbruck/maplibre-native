@@ -3,7 +3,6 @@
 #include <mln/decks/deck_cover.hpp>
 #include <mln/decks/deck_tile_cover.hpp>
 #include <mln/decks/mesh_segments.hpp>
-#include <mln/decks/tile_zoom.hpp>
 #include <mln/gfx/context.hpp>
 #include <mln/gfx/cull_face_mode.hpp>
 #include <mln/gfx/drawable_builder.hpp>
@@ -396,21 +395,16 @@ void RenderDeckLayer::update(gfx::ShaderRegistry& shaders,
     const float length = std::hypot(light[0], light[1], light[2]);
     for (auto& v : light) v /= length > 0 ? length : 1;
     const double worldSize = Projection::worldSize(state.getScale());
-    const auto frame = tileZoomFrame(zoom, state.getFieldOfView(), pitch, state.getCameraToCenterDistance(), worldSize);
     shaders::DeckPropsUBO props{};
     for (std::size_t i = 0; i < deckMaterials.size(); i++) {
         const auto& c = options.palette.colors[i];
         props.palette[i] = {c[0], c[1], c[2], 1};
     }
     props.light = {light[0], light[1], light[2], FillExtrusionBucket::lightIntensity(paint.evaluatedLight)};
-    props.tiles = {static_cast<float>(frame[0]),
-                   static_cast<float>(frame[1]),
-                   static_cast<float>(frame[2]),
-                   static_cast<float>(frame[3])};
     props.view = {static_cast<float>(size.width * paint.pixelRatio),
                   static_cast<float>(size.height * paint.pixelRatio),
                   hd,
-                  static_cast<float>(hdFade[0])};
+                  0.0f};
     // Relief shading waits for B6, so its strength stays 0.
     props.params = {minLinePx * paint.pixelRatio, exaggeration, 0.0f, std::clamp(options.opacity, 0.0f, 1.0f)};
     group.mutableUniformBuffers().createOrUpdate(shaders::idDeckPropsUBO, &props, context);

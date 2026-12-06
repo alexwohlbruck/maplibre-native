@@ -1,7 +1,6 @@
 layout (std140) uniform DeckPropsUBO {
     highp vec4 u_palette[19];
     highp vec4 u_light;
-    highp vec4 u_tiles;
     highp vec4 u_view;
     highp vec4 u_params;
 };
@@ -41,14 +40,7 @@ void main() {
     float slope = mix(1.0 - u_light.w, 1.0, clamp(dot(n, light), 0.0, 1.0));
     float level = mix(1.0 - u_light.w, 1.0, clamp(light.z, 0.0, 1.0));
     float relief = clamp(mix(1.0, slope / max(level, 0.05), u_params.z), 0.3, 1.5);
-    // Street detail only where the ground around is loaded at street zoom (decks/tile_zoom.hpp).
-    float hd = u_view.z;
-    if (u_tiles.y > 0.0) {
-        float across = length(a_position.xy - u_eye.xy);
-        float distance = max(length(vec2(across, u_tiles.w)), 1e-12);
-        hd *= step(u_view.w, u_tiles.x + log2(u_tiles.y / distance) + u_tiles.z * log2(u_tiles.w / distance) * 0.5);
-    }
-    vec3 color = mix(low, high, hd) * mix(max(lit, n.z), relief, smoothstep(0.85, 0.95, n.z));
+    vec3 color = mix(low, high, u_view.z) * mix(max(lit, n.z), relief, smoothstep(0.85, 0.95, n.z));
     v_color = vec4(color * u_params.w, u_params.w);
 
     vec3 p = vec3(a_position.xy, lifted ? a_position.z + (scale - 1.0) * a_lift : a_position.z * scale);

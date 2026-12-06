@@ -12,12 +12,11 @@ namespace shaders {
 struct alignas(16) DeckPropsUBO {
     /*   0 */ std::array<std::array<float, 4>, deckMaterials.size()> palette;
     /* 304 */ std::array<float, 4> light;  // direction, xyz; the light's intensity, w
-    /* 320 */ std::array<float, 4> tiles;  // decks::TileZoomFrame
-    /* 336 */ std::array<float, 4> view;   // drawing buffer size, xy; street detail, z; its zoom, w
-    /* 352 */ std::array<float, 4> params; // min line px, exaggeration, relief strength, opacity
-    /* 368 */
+    /* 320 */ std::array<float, 4> view;   // drawing buffer size, xy; street detail, z; unused, w
+    /* 336 */ std::array<float, 4> params; // min line px, exaggeration, relief strength, opacity
+    /* 352 */
 };
-static_assert(sizeof(DeckPropsUBO) == 23 * 16);
+static_assert(sizeof(DeckPropsUBO) == 22 * 16);
 
 /// One deck drawable: a part about its origin, in one of its passes.
 struct alignas(16) DeckDrawableUBO {

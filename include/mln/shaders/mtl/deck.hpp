@@ -28,12 +28,11 @@ enum {
 struct alignas(16) DeckPropsUBO {
     /*   0 */ float4 palette[19];
     /* 304 */ float4 light;
-    /* 320 */ float4 tiles;
-    /* 336 */ float4 view;
-    /* 352 */ float4 params;
-    /* 368 */
+    /* 320 */ float4 view;
+    /* 336 */ float4 params;
+    /* 352 */
 };
-static_assert(sizeof(DeckPropsUBO) == 23 * 16, "wrong size");
+static_assert(sizeof(DeckPropsUBO) == 22 * 16, "wrong size");
 
 struct alignas(16) DeckDrawableUBO {
     /*  0 */ float4x4 matrix;
@@ -83,14 +82,7 @@ FragmentStage vertex vertexMain(thread const VertexStage vertx [[stage_in]],
     const float slope = mix(1.0 - props.light.w, 1.0, clamp(dot(n, light), 0.0, 1.0));
     const float level = mix(1.0 - props.light.w, 1.0, clamp(light.z, 0.0, 1.0));
     const float relief = clamp(mix(1.0, slope / max(level, 0.05), props.params.z), 0.3, 1.5);
-    float hd = props.view.z;
-    if (props.tiles.y > 0.0) {
-        const float across = length(vertx.position.xy - drawable.eye.xy);
-        const float distance = max(length(float2(across, props.tiles.w)), 1e-12);
-        hd *= step(props.view.w,
-                   props.tiles.x + log2(props.tiles.y / distance) + props.tiles.z * log2(props.tiles.w / distance) * 0.5);
-    }
-    const float3 color = mix(low, high, hd) * mix(max(lit, n.z), relief, smoothstep(0.85, 0.95, n.z));
+    const float3 color = mix(low, high, props.view.z) * mix(max(lit, n.z), relief, smoothstep(0.85, 0.95, n.z));
 
     float3 p = float3(vertx.position.xy,
                       lifted ? vertx.position.z + (scale - 1.0) * vertx.lift : vertx.position.z * scale);

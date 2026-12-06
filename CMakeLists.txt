@@ -536,8 +536,6 @@ list(APPEND SRC_FILES
     ${PROJECT_SOURCE_DIR}/src/mln/decks/flat_bridges.hpp
     ${PROJECT_SOURCE_DIR}/src/mln/decks/mesh_segments.cpp
     ${PROJECT_SOURCE_DIR}/src/mln/decks/mesh_segments.hpp
-    ${PROJECT_SOURCE_DIR}/src/mln/decks/tile_zoom.cpp
-    ${PROJECT_SOURCE_DIR}/src/mln/decks/tile_zoom.hpp
     ${PROJECT_SOURCE_DIR}/src/mln/geometry/anchor.hpp
     ${PROJECT_SOURCE_DIR}/src/mln/geometry/debug_font_data.hpp
     ${PROJECT_SOURCE_DIR}/src/mln/geometry/dem_data.cpp

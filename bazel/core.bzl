@@ -155,8 +155,6 @@ MLN_CORE_SOURCE = [
     "src/mln/decks/flat_bridges.hpp",
     "src/mln/decks/mesh_segments.cpp",
     "src/mln/decks/mesh_segments.hpp",
-    "src/mln/decks/tile_zoom.cpp",
-    "src/mln/decks/tile_zoom.hpp",
     "src/mln/geometry/anchor.hpp",
     "src/mln/geometry/debug_font_data.hpp",
     "src/mln/geometry/dem_data.cpp",

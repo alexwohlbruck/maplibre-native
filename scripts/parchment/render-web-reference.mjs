@@ -9,7 +9,8 @@
 // the web app's own code (bundled with bun, `maplibre-gl` left to the page's) that may export `style(spec)` to
 // rewrite the style, `attach(map, maplibregl)` before it loads, `operation(map, op)` returning whether it ran an
 // operation, and `settled(map)`. `["wait"]` and the end of the operations wait for the map to be idle and
-// `settled` to hold twice running, so the web's timers have fired (scripts/parchment/reference/).
+// `settled` to hold twice running, so the web's timers have fired (scripts/parchment/reference/). The web's module
+// workers are bundled from its sources when the page asks for them.
 import { execFileSync } from 'node:child_process'
 import fs from 'node:fs'
 import os from 'node:os'
@@ -31,8 +32,25 @@ const bundleAt = args.indexOf('--bundle')
 let bundle = null
 if (bundleAt >= 0) {
   bundle = path.join(fs.mkdtempSync(path.join(os.tmpdir(), 'web-reference-')), 'bundle.js')
-  execFileSync('bun', ['build', path.resolve(args[bundleAt + 1]), '--outfile', bundle, '--format', 'esm', '--target', 'browser', '--external', 'maplibre-gl'], { cwd: web, stdio: 'inherit' })
+  build(path.resolve(args[bundleAt + 1]), bundle)
   args.splice(bundleAt, 2)
+}
+
+function build(entry, outfile) {
+  execFileSync('bun', ['build', entry, '--outfile', outfile, '--format', 'esm', '--target', 'browser', '--external', 'maplibre-gl',
+    '--define', 'import.meta.env.DEV=false'], { cwd: web, stdio: 'inherit' })
+}
+
+// The web's workers (`new Worker(new URL('./name.ts', import.meta.url))`), bundled from its sources on request
+const workers = new Map()
+function worker(name) {
+  if (!workers.has(name)) {
+    const source = execFileSync('find', [path.join(web, 'src'), '-name', name], { encoding: 'utf8' }).split('\n')[0]
+    const outfile = source && path.join(path.dirname(bundle), `${name}.js`)
+    if (source) build(source, outfile)
+    workers.set(name, outfile || null)
+  }
+  return workers.get(name)
 }
 
 const page = (style, test) => `<!doctype html><html><head><style>html,body{margin:0}</style>
@@ -80,6 +98,10 @@ try {
       const url = new URL(route.request().url())
       if (url.pathname === '/') return route.fulfill({ body: page(style, test), contentType: 'text/html' })
       if (url.pathname === '/bundle.js' && bundle) return route.fulfill({ body: fs.readFileSync(bundle), contentType: 'text/javascript' })
+      if (bundle && /^\/[\w.-]+\.ts$/.test(url.pathname)) {
+        const file = worker(url.pathname.slice(1))
+        if (file) return route.fulfill({ body: fs.readFileSync(file), contentType: 'text/javascript' })
+      }
       const file = url.pathname.startsWith('/maplibre/') ? path.join(dist, url.pathname.slice('/maplibre/'.length))
         : url.pathname.startsWith('/integration/') ? path.join(integration, decodeURIComponent(url.pathname.slice('/integration/'.length)))
           : null

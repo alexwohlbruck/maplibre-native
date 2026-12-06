@@ -1,0 +1,103 @@
+{
+  "version": 8,
+  "metadata": {
+    "test": {
+      "width": 512,
+      "height": 384,
+      "centerClampedToGround": true,
+      "allowed": 0.001,
+      "description": "The arch fixture at street zoom (16.6) pitched to 75 degrees: the deck's far half lies past where GL JS's tile cover drops below zoom 16. The web draws street paint on every deck in view (its tile-zoom test never runs), so the far half keeps the street colour rather than taking the low-zoom one.",
+      "operations": [
+        [
+          "setDecks",
+          {
+            "detailSourceID": "detail"
+          }
+        ],
+        [
+          "wait"
+        ],
+        [
+          "wait"
+        ]
+      ],
+      "nativeAllowedReason": "Native rasterizes the deck's thin parapet edges a pixel differently from Chromium's ANGLE."
+    }
+  },
+  "center": [
+    -73.999,
+    40.7
+  ],
+  "zoom": 16.6,
+  "pitch": 75,
+  "bearing": -35,
+  "sources": {
+    "terrain": {
+      "type": "raster-dem",
+      "tiles": [
+        "local://tiles/parchment-decks/{z}-{x}-{y}.terrarium.png"
+      ],
+      "encoding": "terrarium",
+      "tileSize": 256,
+      "minzoom": 10,
+      "maxzoom": 14
+    },
+    "detail": {
+      "type": "vector",
+      "tiles": [
+        "local://tiles/parchment-decks/{z}-{x}-{y}.mvt?decks=1"
+      ],
+      "minzoom": 16,
+      "maxzoom": 16
+    }
+  },
+  "layers": [
+    {
+      "id": "background",
+      "type": "background",
+      "paint": {
+        "background-color": "#e9e5dc"
+      }
+    },
+    {
+      "id": "Major road",
+      "type": "line",
+      "source": "detail",
+      "source-layer": "transportation",
+      "filter": [
+        "!=",
+        [
+          "get",
+          "brunnel"
+        ],
+        "bridge"
+      ],
+      "paint": {
+        "line-color": "#ffffff",
+        "line-width": 8
+      }
+    },
+    {
+      "id": "Major road bridge",
+      "type": "line",
+      "source": "detail",
+      "source-layer": "transportation",
+      "filter": [
+        "==",
+        [
+          "get",
+          "brunnel"
+        ],
+        "bridge"
+      ],
+      "paint": {
+        "line-color": "#c8584f",
+        "line-width": 12
+      }
+    }
+  ],
+  "terrain": {
+    "source": "terrain",
+    "exaggeration": 1
+  }
+}
