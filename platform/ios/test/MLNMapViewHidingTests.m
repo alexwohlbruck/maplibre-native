@@ -78,4 +78,18 @@
     XCTAssertEqualObjects(self.mapView.isolatedCollisionLayerIdentifiers, @[]);
 }
 
+- (void)testDecksReadBackAndNeedTerrain {
+    XCTAssertNil(self.mapView.decks);
+    MLNDeckOptions *decks = [[MLNDeckOptions alloc] initWithDetailSourceIdentifier:@"detail"];
+    decks.opacity = 0.5;
+    decks.palette = @{@"surface": [UIColor colorWithRed:1 green:0 blue:0 alpha:1]};
+    self.mapView.decks = decks;
+    XCTAssertEqualObjects(self.mapView.decks, decks);
+    XCTAssertEqual(self.mapView.decks.opacity, 0.5);
+    // No terrain and no detail source: no deck layer.
+    XCTAssertNil([self.mapView.style layerWithIdentifier:@"parchment-decks"]);
+    self.mapView.decks = nil;
+    XCTAssertNil(self.mapView.decks);
+}
+
 @end

@@ -1017,6 +1017,20 @@ final class NativeMapView implements NativeMap {
     nativeSetIsolatedCollisionLayers(layerIds);
   }
 
+  @Override
+  public void setDecks(@Nullable DeckOptions decks) {
+    if (checkState("setDecks")) {
+      return;
+    }
+    if (decks == null) {
+      nativeSetDecks(false, "", "", "", true, 1, true, null);
+    } else {
+      nativeSetDecks(true, decks.getDetailSourceId(), decks.getDeckSourceLayer(),
+        decks.getBeforeLayerId() == null ? "" : decks.getBeforeLayerId(), decks.isDrawn(), decks.getOpacity(),
+        decks.isHdRoads(), decks.paletteComponents());
+    }
+  }
+
   @NonNull
   @Override
   public String[] getIsolatedCollisionLayers() {
@@ -2151,6 +2165,11 @@ final class NativeMapView implements NativeMap {
 
   @Keep
   private native void nativeSetIsolatedCollisionLayers(String[] layerIds);
+
+  @Keep
+  private native void nativeSetDecks(boolean enabled, String detailSourceId, String deckSourceLayer,
+                                     String beforeLayerId, boolean drawn, float opacity, boolean hdRoads,
+                                     float[] palette);
 
   @NonNull
   @Keep
