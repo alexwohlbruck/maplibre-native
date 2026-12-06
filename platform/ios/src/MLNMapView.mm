@@ -4205,8 +4205,9 @@ static void *windowScreenContext = &windowScreenContext;
   if (tunnels.beforeLayerIdentifier) {
     options.beforeLayerID = std::string(tunnels.beforeLayerIdentifier.UTF8String);
   }
-  const auto color = [](UIColor *color) {
-    return color ? std::optional(color.mgl_color) : std::nullopt;
+  const auto color = [](UIColor *color) -> std::optional<mln::Color> {
+    if (!color) return std::nullopt;
+    return color.mgl_color;
   };
   options.palette = {.surface = color(tunnels.surfaceColor),
                      .concrete = color(tunnels.concreteColor),
