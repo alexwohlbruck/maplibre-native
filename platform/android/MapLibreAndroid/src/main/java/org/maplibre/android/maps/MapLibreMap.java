@@ -45,6 +45,7 @@ import org.maplibre.android.offline.OfflineRegionDefinition;
 import org.maplibre.android.style.expressions.Expression;
 
 import java.util.ArrayList;
+import java.util.Arrays;
 import java.util.List;
 
 /**
@@ -620,6 +621,41 @@ public final class MapLibreMap {
   @Nullable
   public NearFarZ getNearFarZ() {
     return nativeMapView.getNearFarZ();
+  }
+
+  /**
+   * Leaves unplaced every symbol of these layers whose anchor lies in {@code area}, as a
+   * {@code within} filter would, but at the cost of a new placement instead of a tile reload. A
+   * clipped symbol takes no collision space and fades out. One clip applies at a time: each call
+   * replaces the last, and {@code null} clears it. A layer sharing its symbols with a named layer
+   * (same source and layout) is clipped with it.
+   *
+   * @param layerIds the symbol layers to clip
+   * @param area     a {@link org.maplibre.geojson.Polygon} or {@link org.maplibre.geojson.MultiPolygon},
+   *                 or {@code null} to clear the clip; any other geometry is ignored
+   */
+  public void setSymbolClip(@NonNull List<String> layerIds, @Nullable Geometry area) {
+    nativeMapView.setSymbolClip(layerIds.toArray(new String[0]), area);
+  }
+
+  /**
+   * Sets the symbol layers that collide only among themselves: their symbols neither hide nor are
+   * hidden by any other layer's, and each of them declutters only against itself. Layers are looked
+   * up by id at each placement, so ids of layers not added yet are kept. Empty, the default, leaves
+   * every layer colliding with every other.
+   *
+   * @param layerIds the ids of the isolated layers
+   */
+  public void setIsolatedCollisionLayers(@NonNull List<String> layerIds) {
+    nativeMapView.setIsolatedCollisionLayers(layerIds.toArray(new String[0]));
+  }
+
+  /**
+   * @return the ids set with {@link #setIsolatedCollisionLayers(List)}
+   */
+  @NonNull
+  public List<String> getIsolatedCollisionLayers() {
+    return Arrays.asList(nativeMapView.getIsolatedCollisionLayers());
   }
 
   /**

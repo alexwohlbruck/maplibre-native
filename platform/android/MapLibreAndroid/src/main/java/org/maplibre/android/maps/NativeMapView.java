@@ -986,6 +986,47 @@ final class NativeMapView implements NativeMap {
   }
 
   @Override
+  public void setLayerMuted(@NonNull String layerId, boolean muted) {
+    if (checkState("setLayerMuted")) {
+      return;
+    }
+    nativeSetLayerMuted(layerId, muted);
+  }
+
+  @Override
+  public boolean isLayerMuted(@NonNull String layerId) {
+    if (checkState("isLayerMuted")) {
+      return false;
+    }
+    return nativeIsLayerMuted(layerId);
+  }
+
+  @Override
+  public void setSymbolClip(@NonNull String[] layerIds, @Nullable Geometry area) {
+    if (checkState("setSymbolClip")) {
+      return;
+    }
+    nativeSetSymbolClip(layerIds, area);
+  }
+
+  @Override
+  public void setIsolatedCollisionLayers(@NonNull String[] layerIds) {
+    if (checkState("setIsolatedCollisionLayers")) {
+      return;
+    }
+    nativeSetIsolatedCollisionLayers(layerIds);
+  }
+
+  @NonNull
+  @Override
+  public String[] getIsolatedCollisionLayers() {
+    if (checkState("getIsolatedCollisionLayers")) {
+      return new String[0];
+    }
+    return nativeGetIsolatedCollisionLayers();
+  }
+
+  @Override
   public void setCenterFromEye(double centerLatitude, double centerLongitude, double centerAltitude,
                                double eyeLatitude, double eyeLongitude, double eyeAltitude) {
     if (checkState("setCenterFromEye")) {
@@ -2095,6 +2136,22 @@ final class NativeMapView implements NativeMap {
   @Nullable
   @Keep
   private native double[] nativeGetNearFarZ();
+
+  @Keep
+  private native void nativeSetLayerMuted(String layerId, boolean muted);
+
+  @Keep
+  private native boolean nativeIsLayerMuted(String layerId);
+
+  @Keep
+  private native void nativeSetSymbolClip(String[] layerIds, Geometry area);
+
+  @Keep
+  private native void nativeSetIsolatedCollisionLayers(String[] layerIds);
+
+  @NonNull
+  @Keep
+  private native String[] nativeGetIsolatedCollisionLayers();
 
   @Keep
   private native void nativeSetCenterFromEye(double centerLatitude, double centerLongitude,
