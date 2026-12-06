@@ -4,6 +4,7 @@
 #include <mln/layermanager/circle_layer_factory.hpp>
 #include <mln/layermanager/color_relief_layer_factory.hpp>
 #include <mln/layermanager/custom_layer_factory.hpp>
+#include <mln/layermanager/deck_layer_factory.hpp>
 #include <mln/layermanager/fill_extrusion_layer_factory.hpp>
 #include <mln/layermanager/fill_layer_factory.hpp>
 #include <mln/layermanager/heatmap_layer_factory.hpp>
@@ -86,6 +87,7 @@ LayerManagerDefault::LayerManagerDefault() {
 #if !defined(MBGL_LAYER_LOCATION_INDICATOR_DISABLE_ALL)
     addLayerType(std::make_unique<LocationIndicatorLayerFactory>());
 #endif
+    addLayerType(std::make_unique<DeckLayerFactory>());
 }
 
 void LayerManagerDefault::addLayerType(std::unique_ptr<LayerFactory> factory) {

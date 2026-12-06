@@ -3,12 +3,12 @@
 namespace mln {
 namespace style {
 
-bool DeckLayerImpl::hasLayoutDifference(const Layer::Impl& other) const {
+bool DeckLayer::Impl::hasLayoutDifference(const Layer::Impl& other) const {
     assert(other.getTypeInfo() == getTypeInfo());
     return filter != other.filter || visibility != other.visibility;
 }
 
-const LayerTypeInfo* DeckLayerImpl::staticTypeInfo() noexcept {
+const LayerTypeInfo* DeckLayer::Impl::staticTypeInfo() noexcept {
     const static LayerTypeInfo typeInfo{.type = "parchment-decks",
                                         .source = LayerTypeInfo::Source::Required,
                                         .pass3d = LayerTypeInfo::Pass3D::Required,

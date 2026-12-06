@@ -2,26 +2,33 @@
 
 #include <mln/style/layer_impl.hpp>
 #include <mln/style/layer_properties.hpp>
+#include <mln/style/layers/deck_layer.hpp>
 
 namespace mln {
 namespace style {
 
-/// The `parchment-decks` layer's internals: its source and source-layer (the tile's `bridge_decks` features). It reads
-/// each tile's deck pieces whether or not the tile has that source-layer.
-class DeckLayerImpl final : public Layer::Impl {
+/// The deck layer's internals. Its tiles' deck pieces are read whether or not a tile has its source-layer.
+class DeckLayer::Impl final : public Layer::Impl {
 public:
     using Layer::Impl::Impl;
 
     bool hasLayoutDifference(const Layer::Impl&) const override;
     void stringifyLayout(rapidjson::Writer<rapidjson::StringBuffer>&) const override {}
 
+    bool drawn = true;
+    float opacity = 1;
+    bool hdRoads = true;
+    DeckPalette palette = DeckPalette::light();
+
     DECLARE_LAYER_TYPE_INFO;
 };
 
 class DeckLayerProperties final : public LayerProperties {
 public:
-    explicit DeckLayerProperties(Immutable<DeckLayerImpl> impl)
-        : LayerProperties(std::move(impl)) {}
+    explicit DeckLayerProperties(Immutable<DeckLayer::Impl> impl)
+        : LayerProperties(std::move(impl)) {
+        renderPasses = 1u << 1u; // Translucent pass.
+    }
 
     expression::Dependency getDependencies() const noexcept override { return expression::Dependency::None; }
 };

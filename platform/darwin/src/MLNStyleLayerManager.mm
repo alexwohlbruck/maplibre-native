@@ -12,6 +12,8 @@
 #import "MLNRasterStyleLayer_Private.h"
 #import "MLNSymbolStyleLayer_Private.h"
 
+#include <mln/layermanager/deck_layer_factory.hpp>
+#include <string_view>
 #include <vector>
 
 namespace mln {
@@ -72,6 +74,7 @@ LayerManagerDarwin::LayerManagerDarwin() {
 #elif !defined(MBGL_LAYER_CUSTOM_DISABLE_ALL)
   addLayerType(std::make_unique<CustomStyleLayerPeerFactory>());
 #endif
+  addLayerTypeCoreOnly(std::make_unique<DeckLayerFactory>());
 }
 
 LayerManagerDarwin::~LayerManagerDarwin() = default;
@@ -79,6 +82,11 @@ LayerManagerDarwin::~LayerManagerDarwin() = default;
 MLNStyleLayer* LayerManagerDarwin::createPeer(style::Layer* layer) {
   if (auto* factory = getPeerFactory(layer->getTypeInfo())) {
     return factory->createPeer(layer);
+  }
+  // An engine-managed layer has no peer class of its own; enumerating the style must still never
+  // insert a nil peer.
+  if (std::string_view(layer->getTypeInfo()->type) == "parchment-decks") {
+    return [[MLNStyleLayer alloc] initWithRawLayer:layer];
   }
 #if MLN_WITH_PLUGINS
   // Runtime plugins register core factories through the C API, without an
