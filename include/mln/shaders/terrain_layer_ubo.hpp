@@ -10,12 +10,13 @@ struct alignas(16) TerrainDrawableUBO {
     /* 64 */ std::array<float, 4> dem_coords; // scale, x offset, y offset into the bound DEM
                                               // tile ({1,0,0,0} unless an ancestor is bound)
     /* 80 */ float skirt_edges;               // edges with a neighbor tile: north 1, east 2, south 4, west 8
-    /* 84 */ float pad1;
-    /* 88 */ float pad2;
-    /* 92 */ float pad3;
-    /* 96 */
+    /* 84 */ float relief_unit_metres;        // metres a tile unit spans, for the relief's slopes
+    /* 88 */ float relief_intensity;          // the style light's intensity
+    /* 92 */ float pad1;
+    /* 96 */ std::array<float, 4> relief;     // the light's unit direction in tile space, and the relief's strength
+    /* 112 */
 };
-static_assert(sizeof(TerrainDrawableUBO) == 6 * 16);
+static_assert(sizeof(TerrainDrawableUBO) == 7 * 16);
 
 // One entry per instance of the instanced GL terrain depth pass. The whole array is bound as
 // the TerrainDrawableUBO block and indexed by gl_InstanceID in terrain_depth.vertex. Kept

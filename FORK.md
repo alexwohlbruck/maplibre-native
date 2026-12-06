@@ -203,7 +203,7 @@ done (iOS/Android). Done features have a section under [Ported features](#ported
 | Shading | [Sun shadows and ground occlusion](https://github.com/alexwohlbruck/maplibre-gl-js/blob/v6.20.0-transit.1-terrain.7/FORK.md#sun-shadows-and-ground-occlusion) | parsed, not rendered (`fill-extrusion-cast-shadows`, `-roof-color`, `-facade-style`, `-facade-seed`) |
 | Shading | [Ground occlusion handed to casters; shading textures on their own unit](https://github.com/alexwohlbruck/maplibre-gl-js/blob/v6.20.0-transit.1-terrain.7/FORK.md#ground-occlusion-handed-to-casters-shading-textures-on-their-own-unit) | not started |
 | Shading | [Lamplight (light map from overhead, building spill)](https://github.com/alexwohlbruck/maplibre-gl-js/blob/v6.20.0-transit.1-terrain.7/FORK.md#lamplight-light-map-from-overhead-building-spill) | not started |
-| Shading | [Terrain relief shading](https://github.com/alexwohlbruck/maplibre-gl-js/blob/v6.20.0-transit.1-terrain.7/FORK.md#terrain-relief-shading) | parsed, not rendered (`terrain.shading` on `style::Terrain`, `MLNTerrain.shading`, Android `Terrain.shading`) |
+| Shading | [Terrain relief shading](https://github.com/alexwohlbruck/maplibre-gl-js/blob/v6.20.0-transit.1-terrain.7/FORK.md#terrain-relief-shading) | done (iOS/Android; see [Terrain relief shading](#terrain-relief-shading)) |
 | Bridge decks and tunnels | Deck data in: `BRM1`/`BDT1` decoding, field-20 pieces, the deck bucket (B9a phase P1; not a web fork feature, the web draws decks app-side) | done (P1) |
 | Bridge decks and tunnels | The `parchment-decks` layer, deck shader, `Map::setDecks`, flat-bridge muting, palette from style metadata (B9a phase P3) | done (core, iOS/Android APIs; render-tested on Metal and on the Android emulator's OpenGL ES). See [Bridge decks](#bridge-decks) |
 | Bridge decks and tunnels | Tunnel cuts: the `parchment-tunnels` layer, portal meshes, the stencil sequence, tunnel carving, flat-tunnel muting, `Map::setTunnels` (B9a phase P4; the web draws them app-side) | done (iOS/Android APIs; render-tested on Metal and on the Android emulator's OpenGL ES). See [Tunnel cuts](#tunnel-cuts) |
@@ -1192,6 +1192,39 @@ pitch 62, from Barrelman's `tunnel_cuts` tiles and Mapterhorn's DEM (`scripts/pa
 captures them into `metrics/integration/tiles/holland` and the runner's cache), set as the apps set them: no colours
 and no layer, so the cuts take the dark deck palette and go under the style's object anchor. The reference hook
 resolves colours and the anchor from the metadata as the engine does.
+
+### Terrain relief shading
+
+The terrain's slopes are lit by the style's `light`, as the extrusions are (the web's `terrainRelief()` and
+`relief_shade`). Set by the terrain's `shading` (0–4, default 0; see [Spec additions](#spec-additions)); 0 draws the
+terrain exactly as before.
+
+- **Per tile** (`shading::terrainRelief`, `src/mln/shading/terrain_relief.cpp`, called by `TerrainLayerTweaker`): the
+  light's unit direction from `FillExtrusionBucket::lightPosition` (turned with the bearing when anchored to the
+  viewport, as the extrusions' is), the strength, the metres a tile unit spans at the tile row's centre
+  (`2π · 6371008.8 · cos(lat) / 2^z / 8192`, GL JS's `earthRadius`) and the light's intensity. They ride in
+  `TerrainDrawableUBO` (now 112 B: `relief_unit_metres` and `relief_intensity` in the old padding, `relief` appended).
+- **Per vertex** (`terrain.vertex.glsl`, `relief_shade` in `mtl/terrain.hpp`): the normal from central differences of
+  the exaggerated elevation either side, `n = normalize(−dx, −dy, 2 · step · metresPerUnit)`, then
+  `slope = mix(1 − I, 1, clamp(n·L, 0, 1))`, `level = mix(1 − I, 1, clamp(L.z, 0, 1))`,
+  `relief = clamp(mix(1, slope / max(level, 0.05), shading), 0.3, 1.5)`, skipped (1) at strength 0. The fragment
+  multiplies the drape's colour by it before the haze.
+- **Step:** 128 of Native's tile units where the web takes 64. GL JS's terrain tiles are twice the DEM's tile size
+  (`deltaZoom` 1), Native's mesh tiles the DEM's own size, so a Native mesh tile is one zoom finer and 128 of its units
+  span the web's 64. With 64 the slopes were measured over half the ground and came out sharper and darker than the
+  web's (7.6 grey levels apart on average against 4.3).
+- **Decks:** the deck shader's relief term, waiting for this, now takes the terrain's `shading` too
+  (`DeckPropsUBO.params.z`), as the web's `baked-bridge-layer.ts` passes `terrain.shading`.
+
+**Differences from GL JS.** Native binds a finer DEM under each mesh tile (the mesh tile's own zoom, where GL JS reads
+one below its terrain tile), and keeps one tile zoom up to the pitch threshold where GL JS's cover coarsens with
+distance, so the far slopes of a pitched view carry finer relief.
+
+**Tests.** Unit: `TerrainRelief.*` (the web's `terrain_program.test.ts` cases). Render tests, macOS Metal and the
+Android emulator: `terrain-relief/{map-light, viewport-light, exaggerated}` over the `terrain-shading` DEM, their
+`expected.png` the web fork's (`v6.20.0-transit.1-terrain.7`) from `render-web-reference.mjs`. `map-light` and
+`viewport-light` allow 2.5% and 0.8% for the far slopes past the ridges (the cover difference above), `exaggerated`
+0.1% for a few slope edges; with `shading` 0 the same view matches the web exactly.
 
 ## GLSL uniform block check
 

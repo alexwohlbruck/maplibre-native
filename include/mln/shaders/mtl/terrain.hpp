@@ -20,12 +20,13 @@ struct alignas(16) TerrainDrawableUBO {
     /*  0 */ float4x4 matrix;
     /* 64 */ float4 dem_coords;
     /* 80 */ float skirt_edges; // edges with a neighbor tile: north 1, east 2, south 4, west 8
-    /* 84 */ float pad1;
-    /* 88 */ float pad2;
-    /* 92 */ float pad3;
-    /* 96 */
+    /* 84 */ float relief_unit_metres;
+    /* 88 */ float relief_intensity;
+    /* 92 */ float pad1;
+    /* 96 */ float4 relief; // the light's unit direction in tile space, and the relief's strength
+    /* 112 */
 };
-static_assert(sizeof(TerrainDrawableUBO) == 6 * 16, "wrong size");
+static_assert(sizeof(TerrainDrawableUBO) == 7 * 16, "wrong size");
 
 struct alignas(16) TerrainTilePropsUBO {
     /*  0 */ float2 dem_tl;
@@ -50,6 +51,22 @@ struct alignas(16) TerrainEvaluatedPropsUBO {
     /* 80 */
 };
 static_assert(sizeof(TerrainEvaluatedPropsUBO) == 80, "wrong size");
+
+// The light on the slope here against the light on flat ground, as the extrusions are lit, by the relief's strength.
+float relief_shade(float2 pos, texture2d<float, access::sample> dem, sampler demSampler,
+                   device const TerrainDrawableUBO& drawable, device const TerrainEvaluatedPropsUBO& props) {
+    const float reach = 128.0;
+    const float4 coords = drawable.dem_coords;
+    const float dx = get_elevation(pos + float2(reach, 0.0), dem, demSampler, coords, props.unpack, coords.w, props.exaggeration, 1.0) -
+                     get_elevation(pos - float2(reach, 0.0), dem, demSampler, coords, props.unpack, coords.w, props.exaggeration, 1.0);
+    const float dy = get_elevation(pos + float2(0.0, reach), dem, demSampler, coords, props.unpack, coords.w, props.exaggeration, 1.0) -
+                     get_elevation(pos - float2(0.0, reach), dem, demSampler, coords, props.unpack, coords.w, props.exaggeration, 1.0);
+    const float3 n = normalize(float3(-dx, -dy, 2.0 * reach * drawable.relief_unit_metres));
+    const float floor_light = 1.0 - drawable.relief_intensity;
+    const float slope = mix(floor_light, 1.0, clamp(dot(n, drawable.relief.xyz), 0.0, 1.0));
+    const float level = mix(floor_light, 1.0, clamp(drawable.relief.z, 0.0, 1.0));
+    return clamp(mix(1.0, slope / max(level, 0.05), drawable.relief.w), 0.3, 1.5);
+}
 
 )";
 
@@ -76,6 +93,7 @@ struct FragmentStage {
     float elevation;
     float depth; // view depth, for the distance haze
     float horizon_distance; // over the camera-to-centre distance
+    float relief;
 };
 
 FragmentStage vertex vertexMain(thread const VertexStage vertx [[stage_in]],
@@ -116,6 +134,7 @@ FragmentStage vertex vertexMain(thread const VertexStage vertx [[stage_in]],
         .elevation = elevation,
         .depth     = position.w,
         .horizon_distance = position.w / paintParams.camera_to_center_distance,
+        .relief = drawable.relief.w > 0.0 ? relief_shade(pos, demTexture, demSampler, drawable, props) : 1.0,
     };
 }
 
@@ -134,6 +153,7 @@ half4 fragment fragmentMain(FragmentStage in [[stage_in]],
     // be flipped here - sampling 1.0 - uv.y flips the draped map vertically (north/south
     // swapped about the view). Sample uv.y directly on Metal.
     float4 color = mapTexture.sample(mapSampler, float2(in.uv.x, in.uv.y));
+    color.rgb *= in.relief;
 
     // Distance haze: past where it begins the ground fades toward the haze color, as gl-js's terrain fog
     // does, to the full color (its alpha) where it ends (the ramp is TerrainLayerTweaker's). A zero

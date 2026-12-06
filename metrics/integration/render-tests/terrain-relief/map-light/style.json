@@ -1,0 +1,52 @@
+{
+  "version": 8,
+  "metadata": {
+    "test": {
+      "description": "Terrain relief shading (terrain.shading) lit by a map-anchored style light",
+      "height": 256,
+      "width": 256,
+      "centerClampedToGround": true,
+      "allowed": 0.025,
+      "nativeAllowedReason": "The image is the web fork's (v6.20.0-transit.1-terrain.7). Beyond the ridge GL JS's terrain cover drops to coarser tiles with distance, where Native keeps one zoom up to the pitch threshold (FORK.md, Terrain parity), so the far slopes are measured over less ground and carry finer relief: 2% of the pixels, all past the ridge line."
+    }
+  },
+  "center": [
+    11.0378,
+    47.4908
+  ],
+  "zoom": 11.5,
+  "pitch": 50,
+  "light": {
+    "anchor": "map",
+    "position": [
+      1.2,
+      210,
+      40
+    ],
+    "intensity": 0.4
+  },
+  "sources": {
+    "terrain": {
+      "type": "raster-dem",
+      "tiles": [
+        "local://tiles/terrain-shading/{z}-{x}-{y}.terrain.png"
+      ],
+      "maxzoom": 12,
+      "tileSize": 256
+    }
+  },
+  "layers": [
+    {
+      "id": "background",
+      "type": "background",
+      "paint": {
+        "background-color": "#e8e0cc"
+      }
+    }
+  ],
+  "terrain": {
+    "source": "terrain",
+    "exaggeration": 1,
+    "shading": 2.5
+  }
+}

@@ -1,0 +1,53 @@
+{
+  "version": 8,
+  "metadata": {
+    "test": {
+      "description": "Terrain relief shading under a viewport-anchored light turns with the camera's bearing",
+      "height": 256,
+      "width": 256,
+      "centerClampedToGround": true,
+      "allowed": 0.008,
+      "nativeAllowedReason": "The image is the web fork's (v6.20.0-transit.1-terrain.7). As in map-light, the far tiles past the ridges are finer than GL JS's distance-varying cover, so their slopes carry finer relief (0.6% of the pixels)."
+    }
+  },
+  "center": [
+    11.0378,
+    47.4908
+  ],
+  "zoom": 11.5,
+  "pitch": 50,
+  "bearing": 70,
+  "light": {
+    "anchor": "viewport",
+    "position": [
+      1.2,
+      210,
+      40
+    ],
+    "intensity": 0.4
+  },
+  "sources": {
+    "terrain": {
+      "type": "raster-dem",
+      "tiles": [
+        "local://tiles/terrain-shading/{z}-{x}-{y}.terrain.png"
+      ],
+      "maxzoom": 12,
+      "tileSize": 256
+    }
+  },
+  "layers": [
+    {
+      "id": "background",
+      "type": "background",
+      "paint": {
+        "background-color": "#e8e0cc"
+      }
+    }
+  ],
+  "terrain": {
+    "source": "terrain",
+    "exaggeration": 1,
+    "shading": 2.5
+  }
+}

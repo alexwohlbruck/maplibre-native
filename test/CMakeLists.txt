@@ -127,6 +127,8 @@ add_library(
     ${PROJECT_SOURCE_DIR}/test/terrain/ground_fill.test.cpp
     ${PROJECT_SOURCE_DIR}/test/terrain/pad.test.cpp
     ${PROJECT_SOURCE_DIR}/test/terrain/terrain_carver.test.cpp
+    ${PROJECT_SOURCE_DIR}/test/shading/sun_light.test.cpp
+    ${PROJECT_SOURCE_DIR}/test/shading/terrain_relief.test.cpp
     ${PROJECT_SOURCE_DIR}/test/tunnels/cut_tile.test.cpp
     ${PROJECT_SOURCE_DIR}/test/tunnels/flat_tunnels.test.cpp
     ${PROJECT_SOURCE_DIR}/test/tunnels/portal_mesh.test.cpp
