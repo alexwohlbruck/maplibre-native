@@ -1,5 +1,6 @@
 #pragma once
 
+#include <mln/layout/symbol_height.hpp>
 #include <mln/text/quads.hpp>
 #include <mln/text/collision_feature.hpp>
 #include <mln/style/layers/symbol_layer_properties.hpp>
@@ -98,7 +99,9 @@ public:
                    float textRotation,
                    const std::optional<VariableAnchorOffsetCollection>& textVariableAnchorOffset,
                    bool allowVerticalPlacement,
-                   SymbolContent iconType = SymbolContent::None);
+                   SymbolContent iconType = SymbolContent::None,
+                   SymbolHeight height = {},
+                   std::array<float, 2> anchorOffset = {0.0f, 0.0f});
 
     std::optional<size_t> getDefaultHorizontalPlacedTextIndex() const;
     const GeometryCoordinates& line() const;
@@ -163,6 +166,9 @@ public:
         return textVariableAnchorOffset;
     }
     bool getSingleLine() const { return singleLine; }
+    SymbolHeight getHeight() const { return height; }
+    /// `symbol-anchor-offset`, in pixels
+    std::array<float, 2> getAnchorOffset() const { return anchorOffset; }
 
     uint32_t getCrossTileID() const { return crossTileID; }
     void setCrossTileID(uint32_t x) { crossTileID = x; }
@@ -253,6 +259,8 @@ private:
     SYM_GUARD_VALUE(27)
     uint32_t crossTileID = 0;
     SYM_GUARD_VALUE(28)
+    SymbolHeight height;
+    std::array<float, 2> anchorOffset;
 #if MLN_SYMBOL_GUARDS
     mutable bool isFailed = false;
 #endif

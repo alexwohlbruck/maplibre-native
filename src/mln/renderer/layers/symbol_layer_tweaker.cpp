@@ -70,13 +70,24 @@ void SymbolLayerTweaker::execute(LayerGroupBase& layerGroup, const PaintParamete
 
     const auto zoom = static_cast<float>(state.getZoom());
 
+    const bool anchorOffsetIsMap = symbolLayerProperties.layerImpl().layout.get<SymbolAnchorOffsetAlignment>().match(
+                                       [](const Undefined&) { return SymbolAnchorOffsetAlignment::defaultValue(); },
+                                       [](const SymbolAnchorOffsetAlignmentType& value) { return value; },
+                                       [&](const PropertyExpression<SymbolAnchorOffsetAlignmentType>& expression) {
+                                           return expression.evaluate(zoom);
+                                       }) == SymbolAnchorOffsetAlignmentType::Map;
+    if (anchorOffsetIsMap != lastAnchorOffsetIsMap) {
+        lastAnchorOffsetIsMap = anchorOffsetIsMap;
+        propertiesUpdated = true;
+    }
+
     if (!evaluatedPropsUniformBuffer || propertiesUpdated) {
         const SymbolEvaluatedPropsUBO propsUBO = {.text_fill_color = constOrDefault<TextColor>(evaluated),
                                                   .text_halo_color = constOrDefault<TextHaloColor>(evaluated),
                                                   .text_opacity = constOrDefault<TextOpacity>(evaluated),
                                                   .text_halo_width = constOrDefault<TextHaloWidth>(evaluated),
                                                   .text_halo_blur = constOrDefault<TextHaloBlur>(evaluated),
-                                                  .pad1 = 0,
+                                                  .anchor_offset_is_map = anchorOffsetIsMap,
 
                                                   .icon_fill_color = constOrDefault<IconColor>(evaluated),
                                                   .icon_halo_color = constOrDefault<IconHaloColor>(evaluated),

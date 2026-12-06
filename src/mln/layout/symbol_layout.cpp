@@ -13,6 +13,7 @@
 #include <mln/tile/tile.hpp>
 #include <mln/util/constants.hpp>
 #include <mln/util/containers.hpp>
+#include <mln/util/elevation_profile.hpp>
 #include <mln/util/feature.hpp>
 #include <mln/util/i18n.hpp>
 #include <mln/util/platform.hpp>
@@ -32,6 +33,9 @@ namespace mln {
 using namespace style;
 
 namespace {
+
+/// How far from a profile's path, in tile units, a symbol's anchor may lie and still take its height
+constexpr double profileReach = 16;
 
 template <class Property>
 bool has(const style::SymbolLayoutProperties::PossiblyEvaluated& layout) {
@@ -817,6 +821,20 @@ void SymbolLayout::addFeature(const std::size_t layoutFeatureIndex,
     const float iconRotation = layout->evaluate<IconRotate>(zoom, feature, canonicalID);
     const float textRotation = layout->evaluate<TextRotate>(zoom, feature, canonicalID);
     const auto variableAnchorOffsets = getTextVariableAnchorOffset(feature);
+    const auto anchorOffset = layout->evaluate<SymbolAnchorOffset>(zoom, feature, canonicalID);
+    const SymbolHeight featureHeight{
+        .offset = layout->evaluate<SymbolHeightOffset>(zoom, feature, canonicalID),
+        .ground = layout->evaluate<SymbolHeightAnchor>(zoom, feature, canonicalID) == SymbolHeightAnchorType::Ground};
+    const auto elevationRuns = util::parseElevationProfile(
+        layout->evaluate<SymbolElevationProfile>(zoom, feature, canonicalID), canonicalID);
+    // On a `symbol-elevation-profile` run, a symbol stands at the run's height under its anchor
+    const auto heightAt = [&](const Anchor& anchor) {
+        if (const auto onRun = util::nearestOnRun(elevationRuns, convertPoint<double>(anchor.point), profileReach)) {
+            return SymbolHeight{.offset = static_cast<float>(onRun->height),
+                                .ground = elevationRuns[onRun->run].relative};
+        }
+        return featureHeight;
+    };
 
     const SymbolPlacementType textPlacement = layout->get<TextRotationAlignment>() != AlignmentType::Map
                                                   ? SymbolPlacementType::Point
@@ -876,7 +894,9 @@ void SymbolLayout::addFeature(const std::size_t layoutFeatureIndex,
                                          textRotation,
                                          variableAnchorOffsets,
                                          allowVerticalPlacement,
-                                         iconType);
+                                         iconType,
+                                         heightAt(anchor),
+                                         anchorOffset);
 
             if (sortFeaturesByKey) {
                 if (!sortKeyRanges.empty() && sortKeyRanges.back().sortKey == feature.sortKey) {
@@ -1091,11 +1111,12 @@ void SymbolLayout::createBucket(const ImagePositions&,
                                                       retainFeatureId);
                 index = iconBuffer.placedSymbols.size() - 1;
                 PlacedSymbol& iconSymbol = iconBuffer.placedSymbols.back();
+                iconSymbol.height = symbolInstance.getHeight();
                 iconSymbol.angle = (allowVerticalPlacement && writingMode == WritingModeType::Vertical)
                                        ? pi_v<float> / 2
                                        : 0.0f;
                 iconSymbol.startIndex = addSymbols(
-                    iconBuffer, sizeData, iconQuads, symbolInstance.getAnchor(), iconSymbol, feature.sortKey);
+                    iconBuffer, sizeData, iconQuads, symbolInstance, iconSymbol, feature.sortKey);
             };
 
             placeIcon(*symbolInstance.iconQuads(), symbolInstance.refPlacedIconIndex(), WritingModeType::None);
@@ -1234,6 +1255,7 @@ std::size_t SymbolLayout::addSymbolGlyphQuads(SymbolBucket& bucket,
                                            placedIconIndex);
     placedIndex = bucket.text.placedSymbols.size() - 1;
     PlacedSymbol& placedSymbol = bucket.text.placedSymbols.back();
+    placedSymbol.height = symbolInstance.getHeight();
     placedSymbol.angle = (allowVerticalPlacement && writingMode == WritingModeType::Vertical) ? pi_v<float> / 2 : 0.0f;
 
     bool firstSymbol = true;
@@ -1245,7 +1267,7 @@ std::size_t SymbolLayout::addSymbolGlyphQuads(SymbolBucket& bucket,
             lastAddedSection = symbolQuad.sectionIndex;
         }
         const std::size_t index = addSymbol(
-            bucket.text, sizeData, symbolQuad, symbolInstance.getAnchor(), placedSymbol, feature.sortKey);
+            bucket.text, sizeData, symbolQuad, symbolInstance, placedSymbol, feature.sortKey);
         if (firstSymbol) {
             placedSymbol.startIndex = index;
             firstSymbol = false;
@@ -1259,9 +1281,12 @@ std::size_t SymbolLayout::addSymbolGlyphQuads(SymbolBucket& bucket,
 size_t SymbolLayout::addSymbol(SymbolBucket::Buffer& buffer,
                                const Range<float> sizeData,
                                const SymbolQuad& symbol,
-                               const Anchor& labelAnchor,
+                               const SymbolInstance& symbolInstance,
                                PlacedSymbol& placedSymbol,
                                float sortKey) {
+    const Anchor& labelAnchor = symbolInstance.getAnchor();
+    const SymbolHeight height = symbolInstance.getHeight();
+    const auto anchorOffset = symbolInstance.getAnchorOffset();
     constexpr const uint16_t instanceCount = 1;
 
     if (buffer.segments.empty() ||
@@ -1276,7 +1301,7 @@ size_t SymbolLayout::addSymbol(SymbolBucket::Buffer& buffer,
     auto& segment = buffer.segments.back();
     auto index = static_cast<uint16_t>(segment.baseInstance + segment.instanceCount);
 
-    auto attributes = SymbolBucket::layoutAttributes(symbol, labelAnchor, sizeData);
+    auto attributes = SymbolBucket::layoutAttributes(symbol, labelAnchor, sizeData, height, anchorOffset);
     buffer.attributeData().emplace_back(attributes);
 
     auto dynamicAttributes = SymbolBucket::dynamicLayoutAttributes(labelAnchor.point, 0);
@@ -1295,9 +1320,12 @@ size_t SymbolLayout::addSymbol(SymbolBucket::Buffer& buffer,
 size_t SymbolLayout::addSymbol(SymbolBucket::Buffer& buffer,
                                const Range<float> sizeData,
                                const SymbolQuad& symbol,
-                               const Anchor& labelAnchor,
+                               const SymbolInstance& symbolInstance,
                                PlacedSymbol& placedSymbol,
                                float sortKey) {
+    const Anchor& labelAnchor = symbolInstance.getAnchor();
+    const SymbolHeight height = symbolInstance.getHeight();
+    const auto anchorOffset = symbolInstance.getAnchorOffset();
     constexpr const uint16_t vertexLength = 4;
 
     const auto& tl = symbol.tl;
@@ -1332,7 +1360,9 @@ size_t SymbolLayout::addSymbol(SymbolBucket::Buffer& buffer,
                                                               sizeData,
                                                               symbol.isSDF,
                                                               pixelOffsetTL,
-                                                              minFontScale));
+                                                              minFontScale,
+                                                              height,
+                                                              anchorOffset));
     attributeData.emplace_back(SymbolBucket::layoutAttributes(labelAnchor.point,
                                                               tr,
                                                               symbol.glyphOffset.y,
@@ -1341,7 +1371,9 @@ size_t SymbolLayout::addSymbol(SymbolBucket::Buffer& buffer,
                                                               sizeData,
                                                               symbol.isSDF,
                                                               {pixelOffsetBR.x, pixelOffsetTL.y},
-                                                              minFontScale));
+                                                              minFontScale,
+                                                              height,
+                                                              anchorOffset));
     attributeData.emplace_back(SymbolBucket::layoutAttributes(labelAnchor.point,
                                                               bl,
                                                               symbol.glyphOffset.y,
@@ -1350,7 +1382,9 @@ size_t SymbolLayout::addSymbol(SymbolBucket::Buffer& buffer,
                                                               sizeData,
                                                               symbol.isSDF,
                                                               {pixelOffsetTL.x, pixelOffsetBR.y},
-                                                              minFontScale));
+                                                              minFontScale,
+                                                              height,
+                                                              anchorOffset));
     attributeData.emplace_back(SymbolBucket::layoutAttributes(labelAnchor.point,
                                                               br,
                                                               symbol.glyphOffset.y,
@@ -1359,7 +1393,9 @@ size_t SymbolLayout::addSymbol(SymbolBucket::Buffer& buffer,
                                                               sizeData,
                                                               symbol.isSDF,
                                                               pixelOffsetBR,
-                                                              minFontScale));
+                                                              minFontScale,
+                                                              height,
+                                                              anchorOffset));
 
     // Dynamic/Opacity vertices are initialized so that the vertex count always
     // agrees with the layout vertex buffer, but they will always be updated
@@ -1392,13 +1428,13 @@ size_t SymbolLayout::addSymbol(SymbolBucket::Buffer& buffer,
 size_t SymbolLayout::addSymbols(SymbolBucket::Buffer& buffer,
                                 const Range<float> sizeData,
                                 const SymbolQuads& symbols,
-                                const Anchor& labelAnchor,
+                                const SymbolInstance& symbolInstance,
                                 PlacedSymbol& placedSymbol,
                                 float sortKey) {
     bool firstSymbol = true;
     size_t firstIndex = 0;
     for (auto& symbol : symbols) {
-        const size_t index = addSymbol(buffer, sizeData, symbol, labelAnchor, placedSymbol, sortKey);
+        const size_t index = addSymbol(buffer, sizeData, symbol, symbolInstance, placedSymbol, sortKey);
         if (firstSymbol) {
             firstIndex = index;
             firstSymbol = false;
@@ -1446,14 +1482,14 @@ void SymbolLayout::addToDebugBuffers(SymbolBucket& bucket) {
                 auto& segment = collisionBuffer.segments.back();
                 auto index = static_cast<uint16_t>(segment.vertexLength);
 
-                collisionBuffer.vertices().emplace_back(
-                    SymbolBucket::collisionLayoutVertex(anchor, symbolInstance.getAnchor().point, tl));
-                collisionBuffer.vertices().emplace_back(
-                    SymbolBucket::collisionLayoutVertex(anchor, symbolInstance.getAnchor().point, tr));
-                collisionBuffer.vertices().emplace_back(
-                    SymbolBucket::collisionLayoutVertex(anchor, symbolInstance.getAnchor().point, br));
-                collisionBuffer.vertices().emplace_back(
-                    SymbolBucket::collisionLayoutVertex(anchor, symbolInstance.getAnchor().point, bl));
+                collisionBuffer.vertices().emplace_back(SymbolBucket::collisionLayoutVertex(
+                    anchor, symbolInstance.getAnchor().point, tl, symbolInstance.getHeight()));
+                collisionBuffer.vertices().emplace_back(SymbolBucket::collisionLayoutVertex(
+                    anchor, symbolInstance.getAnchor().point, tr, symbolInstance.getHeight()));
+                collisionBuffer.vertices().emplace_back(SymbolBucket::collisionLayoutVertex(
+                    anchor, symbolInstance.getAnchor().point, br, symbolInstance.getHeight()));
+                collisionBuffer.vertices().emplace_back(SymbolBucket::collisionLayoutVertex(
+                    anchor, symbolInstance.getAnchor().point, bl, symbolInstance.getHeight()));
 
                 // Dynamic vertices are initialized so that the vertex count
                 // always agrees with the layout vertex buffer, but they will

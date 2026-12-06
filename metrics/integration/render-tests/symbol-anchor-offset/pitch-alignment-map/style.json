@@ -1,0 +1,158 @@
+{
+    "version": 8,
+    "metadata": {
+        "test": {
+            "width": 256,
+            "height": 256,
+            "description": "Symbols pitched and rotated with the map, so the anchor offset applies in the map-aligned label plane; viewport and map alignment draw the same. The red dots are the anchors."
+        }
+    },
+    "center": [
+        0,
+        0
+    ],
+    "zoom": 16,
+    "bearing": 30,
+    "pitch": 45,
+    "sprite": "local://sprites/sprite",
+    "glyphs": "local://glyphs/{fontstack}/{range}.pbf",
+    "sources": {
+        "points": {
+            "type": "geojson",
+            "data": {
+                "type": "FeatureCollection",
+                "features": [
+                    {
+                        "type": "Feature",
+                        "properties": {
+                            "label": "E",
+                            "offset": [
+                                24,
+                                0
+                            ]
+                        },
+                        "geometry": {
+                            "type": "Point",
+                            "coordinates": [
+                                -0.0005,
+                                0.00035
+                            ]
+                        }
+                    },
+                    {
+                        "type": "Feature",
+                        "properties": {
+                            "label": "S",
+                            "offset": [
+                                0,
+                                24
+                            ]
+                        },
+                        "geometry": {
+                            "type": "Point",
+                            "coordinates": [
+                                0.0004,
+                                0.00035
+                            ]
+                        }
+                    },
+                    {
+                        "type": "Feature",
+                        "properties": {
+                            "label": "NW",
+                            "offset": [
+                                -18,
+                                -18
+                            ],
+                            "rotate": 45
+                        },
+                        "geometry": {
+                            "type": "Point",
+                            "coordinates": [
+                                -0.0003,
+                                -0.0004
+                            ]
+                        }
+                    },
+                    {
+                        "type": "Feature",
+                        "properties": {
+                            "label": "0",
+                            "offset": [
+                                0,
+                                0
+                            ]
+                        },
+                        "geometry": {
+                            "type": "Point",
+                            "coordinates": [
+                                0.0005,
+                                -0.00035
+                            ]
+                        }
+                    }
+                ]
+            }
+        }
+    },
+    "layers": [
+        {
+            "id": "background",
+            "type": "background",
+            "paint": {
+                "background-color": "white"
+            }
+        },
+        {
+            "id": "anchors",
+            "type": "circle",
+            "source": "points",
+            "paint": {
+                "circle-radius": 3,
+                "circle-color": "#e33"
+            }
+        },
+        {
+            "id": "symbols",
+            "type": "symbol",
+            "source": "points",
+            "layout": {
+                "icon-image": "rocket-12",
+                "icon-rotate": [
+                    "coalesce",
+                    [
+                        "get",
+                        "rotate"
+                    ],
+                    0
+                ],
+                "text-field": [
+                    "get",
+                    "label"
+                ],
+                "text-font": [
+                    "Open Sans Semibold",
+                    "Arial Unicode MS Bold"
+                ],
+                "text-size": 14,
+                "text-offset": [
+                    0,
+                    1
+                ],
+                "text-allow-overlap": true,
+                "icon-allow-overlap": true,
+                "text-ignore-placement": true,
+                "icon-ignore-placement": true,
+                "symbol-anchor-offset": [
+                    "get",
+                    "offset"
+                ],
+                "symbol-anchor-offset-alignment": "viewport",
+                "text-pitch-alignment": "map",
+                "icon-pitch-alignment": "map",
+                "text-rotation-alignment": "map",
+                "icon-rotation-alignment": "map"
+            }
+        }
+    ]
+}

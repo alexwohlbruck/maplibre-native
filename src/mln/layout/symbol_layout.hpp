@@ -91,13 +91,13 @@ private:
     size_t addSymbol(SymbolBucket::Buffer&,
                      Range<float> sizeData,
                      const SymbolQuad&,
-                     const Anchor& labelAnchor,
+                     const SymbolInstance&,
                      PlacedSymbol& placedSymbol,
                      float sortKey);
     size_t addSymbols(SymbolBucket::Buffer&,
                       Range<float> sizeData,
                       const SymbolQuads&,
-                      const Anchor& labelAnchor,
+                      const SymbolInstance&,
                       PlacedSymbol& placedSymbol,
                       float sortKey);
 

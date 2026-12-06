@@ -22,6 +22,7 @@ public:
 
 private:
     gfx::UniformBufferPtr evaluatedPropsUniformBuffer;
+    bool lastAnchorOffsetIsMap = false;
 
 #if MLN_UBO_CONSOLIDATION
     gfx::UniformBufferPtr drawableUniformBuffer;

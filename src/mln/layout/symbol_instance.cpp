@@ -101,7 +101,9 @@ SymbolInstance::SymbolInstance(Anchor& anchor_,
                                const float textRotation,
                                const std::optional<VariableAnchorOffsetCollection>& textVariableAnchorOffset_,
                                bool allowVerticalPlacement,
-                               const SymbolContent iconType)
+                               const SymbolContent iconType,
+                               const SymbolHeight height_,
+                               const std::array<float, 2> anchorOffset_)
     : sharedData(std::move(sharedData_)),
       anchor(anchor_),
       symbolContent(iconType),
@@ -127,7 +129,9 @@ SymbolInstance::SymbolInstance(Anchor& anchor_,
       key(std::move(key_)),
       textBoxScale(textBoxScale_),
       textVariableAnchorOffset(textVariableAnchorOffset_),
-      singleLine(shapedTextOrientations.singleLine) {
+      singleLine(shapedTextOrientations.singleLine),
+      height(height_),
+      anchorOffset(anchorOffset_) {
     // 'hasText' depends on finding at least one glyph in the shaping that's also in the GlyphPositionMap
     if (!sharedData->empty()) symbolContent |= SymbolContent::Text;
     if (allowVerticalPlacement && shapedTextOrientations.vertical) {
@@ -213,8 +217,8 @@ std::vector<style::SymbolAnchorType> SymbolInstance::getTextAnchors() const {
     std::vector<style::SymbolAnchorType> result;
     if (textVariableAnchorOffset) {
         result.reserve(textVariableAnchorOffset->size());
-        for (const auto& anchorOffset : *textVariableAnchorOffset) {
-            result.push_back(anchorOffset.anchorType);
+        for (const auto& variableOffset : *textVariableAnchorOffset) {
+            result.push_back(variableOffset.anchorType);
         }
     }
 

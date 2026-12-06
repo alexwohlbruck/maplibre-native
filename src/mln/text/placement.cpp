@@ -149,9 +149,68 @@ public:
                           (textAllowOverlap || !getBucket().hasTextData() || getLayout().get<style::TextOptional>());
 
     bool hasIconTextFit = getLayout().get<IconTextFit>() != IconTextFitType::None;
+    TranslateAnchorType anchorOffsetAnchor = getLayout().get<SymbolAnchorOffsetAlignment>() ==
+                                                     SymbolAnchorOffsetAlignmentType::Map
+                                                 ? TranslateAnchorType::Map
+                                                 : TranslateAnchorType::Viewport;
 
     std::optional<CollisionBoundaries> avoidEdges;
     std::optional<SymbolElevationFn> elevation;
+};
+
+/// `symbol-anchor-offset` moves a symbol's collision boxes with it: its anchor is translated in tile
+/// units at the camera zoom, turned with the bearing for viewport alignment, as `text-translate` is.
+class SymbolShift {
+public:
+    SymbolShift(const SymbolInstance& symbol, const PlacementContext& ctx_)
+        : ctx(ctx_),
+          terrain_(ctx_.getElevation()) {
+        const auto offset = symbol.getAnchorOffset();
+        if (offset[0] == 0 && offset[1] == 0) {
+            return;
+        }
+        const auto& state = ctx.getTransformState();
+        const auto& tile = ctx.getRenderTile();
+        const mat4 pos = RenderTile::translateVtxMatrix(
+            tile.id, tile.matrix, offset, ctx.anchorOffsetAnchor, state, false);
+        shifted = Matrices{.pos = pos,
+                           .textLabelPlane = getLabelPlaneMatrix(
+                               pos, ctx.pitchTextWithMap, ctx.rotateTextWithMap, state, ctx.pixelsToTileUnits),
+                           .iconLabelPlane = getLabelPlaneMatrix(
+                               pos, ctx.pitchIconWithMap, ctx.rotateIconWithMap, state, ctx.pixelsToTileUnits)};
+        if (terrain_) {
+            const auto zoom = static_cast<float>(state.getZoom());
+            const auto angle = ctx.anchorOffsetAnchor == TranslateAnchorType::Viewport
+                                   ? static_cast<float>(-state.getBearing())
+                                   : 0.0f;
+            const auto shift = util::rotate(Point<float>{offset[0], offset[1]}, angle);
+            const Point<float> tileShift{tile.id.pixelsToTileUnits(shift.x, zoom),
+                                         tile.id.pixelsToTileUnits(shift.y, zoom)};
+            shiftedTerrain = [terrain = terrain_, tileShift](const Point<float>& p) {
+                return (*terrain)(p + tileShift);
+            };
+            terrain_ = &*shiftedTerrain;
+        }
+    }
+    SymbolShift(const SymbolShift&) = delete;
+    SymbolShift& operator=(const SymbolShift&) = delete;
+
+    const mat4& posMatrix() const { return shifted ? shifted->pos : ctx.getRenderTile().matrix; }
+    const mat4& textLabelPlaneMatrix() const { return shifted ? shifted->textLabelPlane : ctx.textLabelPlaneMatrix; }
+    const mat4& iconLabelPlaneMatrix() const { return shifted ? shifted->iconLabelPlane : ctx.iconLabelPlaneMatrix; }
+    /// The terrain under the shifted anchor
+    const SymbolElevationFn* terrain() const { return terrain_; }
+
+private:
+    struct Matrices {
+        mat4 pos;
+        mat4 textLabelPlane;
+        mat4 iconLabelPlane;
+    };
+    const PlacementContext& ctx;
+    std::optional<Matrices> shifted;
+    const SymbolElevationFn* terrain_;
+    std::optional<SymbolElevationFn> shiftedTerrain;
 };
 
 // PlacementController implementation
@@ -285,7 +344,10 @@ JointPlacement Placement::placeSymbol(const SymbolInstance& symbolInstance, cons
         return kUnplaced;
     }
     const SymbolBucket& bucket = ctx.getBucket();
-    const mat4& posMatrix = ctx.getRenderTile().matrix;
+    const SymbolShift symbolShift(symbolInstance, ctx);
+    const mat4& posMatrix = symbolShift.posMatrix();
+    const SymbolElevation elevation(symbolShift.terrain(), symbolInstance.getHeight());
+    const SymbolElevationFn* getElevation = elevation.get();
     const auto& collisionGroup = ctx.collisionGroup;
     auto variableTextAnchors = symbolInstance.getTextAnchors();
     textBoxes.clear();
@@ -339,7 +401,7 @@ JointPlacement Placement::placeSymbol(const SymbolInstance& symbolInstance, cons
                 auto placedFeature = collisionIndex.placeFeature(collisionFeature,
                                                                  {},
                                                                  posMatrix,
-                                                                 ctx.textLabelPlaneMatrix,
+                                                                 symbolShift.textLabelPlaneMatrix(),
                                                                  ctx.pixelRatio,
                                                                  placedSymbol,
                                                                  ctx.scale,
@@ -350,7 +412,7 @@ JointPlacement Placement::placeSymbol(const SymbolInstance& symbolInstance, cons
                                                                  ctx.avoidEdges,
                                                                  collisionGroup.second,
                                                                  textBoxes,
-                                                                 ctx.getElevation());
+                                                                 getElevation);
                 if (placedFeature.first) {
                     placedOrientations.emplace(symbolInstance.getCrossTileID(), orientation);
                 }
@@ -426,13 +488,8 @@ JointPlacement Placement::placeSymbol(const SymbolInstance& symbolInstance, cons
                                                           ctx.pitchTextWithMap,
                                                           static_cast<float>(ctx.getTransformState().getBearing()));
                     textBoxes.clear();
-                    if (!canPlaceAtVariableAnchor(textBox,
-                                                  anchor,
-                                                  shift,
-                                                  variableTextAnchors,
-                                                  posMatrix,
-                                                  ctx.pixelRatio,
-                                                  ctx.getElevation())) {
+                    if (!canPlaceAtVariableAnchor(
+                            textBox, anchor, shift, variableTextAnchors, posMatrix, ctx.pixelRatio, getElevation)) {
                         continue;
                     }
 
@@ -450,14 +507,14 @@ JointPlacement Placement::placeSymbol(const SymbolInstance& symbolInstance, cons
                                                                 ctx.avoidEdges,
                                                                 collisionGroup.second,
                                                                 textBoxes,
-                                                                ctx.getElevation());
+                                                                getElevation);
 
                     if (doVariableIconPlacement) {
                         auto placedIconFeature = collisionIndex.placeFeature(
                             iconCollisionFeature,
                             shift,
                             posMatrix,
-                            ctx.iconLabelPlaneMatrix,
+                            symbolShift.iconLabelPlaneMatrix(),
                             ctx.pixelRatio,
                             placedSymbol,
                             ctx.scale,
@@ -468,7 +525,7 @@ JointPlacement Placement::placeSymbol(const SymbolInstance& symbolInstance, cons
                             ctx.avoidEdges,
                             collisionGroup.second,
                             iconBoxes,
-                            ctx.getElevation());
+                            getElevation);
                         iconBoxes.clear();
                         if (!placedIconFeature.first) continue;
                     }
@@ -556,7 +613,7 @@ JointPlacement Placement::placeSymbol(const SymbolInstance& symbolInstance, cons
             return collisionIndex.placeFeature(collisionFeature,
                                                shift,
                                                posMatrix,
-                                               ctx.iconLabelPlaneMatrix,
+                                               symbolShift.iconLabelPlaneMatrix(),
                                                ctx.pixelRatio,
                                                placedSymbol,
                                                ctx.scale,
@@ -567,7 +624,7 @@ JointPlacement Placement::placeSymbol(const SymbolInstance& symbolInstance, cons
                                                ctx.avoidEdges,
                                                collisionGroup.second,
                                                iconBoxes,
-                                               ctx.getElevation());
+                                               getElevation);
         };
 
         std::pair<bool, bool> placedIcon;
@@ -897,10 +954,11 @@ bool Placement::updateBucketDynamicAttributeData(SymbolBucket& bucket,
                 hideGlyphs(symbol.glyphOffsets.size(), bucket.text.dynamicAttributeData());
             } else {
                 const Point<float> tileAnchor = symbol.anchorPoint;
+                const SymbolElevation symbolElevation(getElevation, symbol.height);
                 // On 3D terrain the anchor sits on the surface, so project it with its elevation
                 // (as maplibre-gl-js does for variable anchors); the shader treats the result as final.
                 const auto projectedAnchor = project(
-                    tileAnchor, pitchWithMap ? tile.matrix : labelPlaneMatrix, getElevation);
+                    tileAnchor, pitchWithMap ? tile.matrix : labelPlaneMatrix, symbolElevation.get());
                 const float perspectiveRatio = 0.5f +
                                                0.5f * (state.getCameraToCenterDistance() / projectedAnchor.second);
                 float renderTextSize = evaluateSizeForFeature(partiallyEvaluatedSize, symbol) * perspectiveRatio /
@@ -926,7 +984,7 @@ bool Placement::updateBucketDynamicAttributeData(SymbolBucket& bucket,
                 if (pitchWithMap) {
                     shiftedAnchor = project(Point<float>(tileAnchor.x + shift.x, tileAnchor.y + shift.y),
                                             labelPlaneMatrix,
-                                            getElevation)
+                                            symbolElevation.get())
                                         .first;
                 } else if (rotateWithMap) {
                     auto rotated = util::rotate(shift, -state.getPitch());

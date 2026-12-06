@@ -13,7 +13,7 @@ const std::array<AttributeInfo, 1> SymbolIconShaderSource::attributes = {
     AttributeInfo{0, gfx::AttributeDataType::Short2, symbolUBOCount + 0, idSymbolPosAttribute},
 
 };
-const std::array<AttributeInfo, 10> SymbolIconShaderSource::instanceAttributes = {
+const std::array<AttributeInfo, 12> SymbolIconShaderSource::instanceAttributes = {
     AttributeInfo{1, gfx::AttributeDataType::UShort, symbolUBOCount + 1, idSymbolSortedInstanceAttribute},
 
     AttributeInfo{2, gfx::AttributeDataType::Short4, symbolUBOCount + 2, idSymbolPosScaleAttribute},
@@ -22,15 +22,17 @@ const std::array<AttributeInfo, 10> SymbolIconShaderSource::instanceAttributes =
     AttributeInfo{5, gfx::AttributeDataType::UShort4, symbolUBOCount + 2, idSymbolTextureRectAttribute},
     AttributeInfo{6, gfx::AttributeDataType::Short4, symbolUBOCount + 2, idSymbolPixelOffsetAttribute},
     AttributeInfo{7, gfx::AttributeDataType::UShort4, symbolUBOCount + 2, idSymbolSizeSdfAttribute},
+    AttributeInfo{8, gfx::AttributeDataType::Float2, symbolUBOCount + 2, idSymbolHeightOffsetAttribute},
+    AttributeInfo{9, gfx::AttributeDataType::Short2, symbolUBOCount + 2, idSymbolAnchorOffsetAttribute},
 
     // Dynamic
-    AttributeInfo{8, gfx::AttributeDataType::Float3, symbolUBOCount + 3, idSymbolProjectedPosAttribute},
+    AttributeInfo{10, gfx::AttributeDataType::Float3, symbolUBOCount + 3, idSymbolProjectedPosAttribute},
 
     // Opacity
-    AttributeInfo{9, gfx::AttributeDataType::Float, symbolUBOCount + 4, idSymbolFadeOpacityAttribute},
+    AttributeInfo{11, gfx::AttributeDataType::Float, symbolUBOCount + 4, idSymbolFadeOpacityAttribute},
 
     // Data driven
-    AttributeInfo{10, gfx::AttributeDataType::Float2, symbolUBOCount + 5, idSymbolOpacityAttribute},
+    AttributeInfo{12, gfx::AttributeDataType::Float2, symbolUBOCount + 5, idSymbolOpacityAttribute},
 };
 const std::array<TextureInfo, 3> SymbolIconShaderSource::textures = {
     TextureInfo{0, idSymbolImageTexture},
@@ -47,7 +49,7 @@ const std::array<AttributeInfo, 1> SymbolSDFShaderSource::attributes = {
     AttributeInfo{0, gfx::AttributeDataType::Short2, symbolUBOCount + 0, idSymbolPosAttribute},
 
 };
-const std::array<AttributeInfo, 14> SymbolSDFShaderSource::instanceAttributes = {
+const std::array<AttributeInfo, 16> SymbolSDFShaderSource::instanceAttributes = {
     AttributeInfo{1, gfx::AttributeDataType::UShort, symbolUBOCount + 1, idSymbolSortedInstanceAttribute},
 
     AttributeInfo{2, gfx::AttributeDataType::Short4, symbolUBOCount + 2, idSymbolPosScaleAttribute},
@@ -56,19 +58,21 @@ const std::array<AttributeInfo, 14> SymbolSDFShaderSource::instanceAttributes = 
     AttributeInfo{5, gfx::AttributeDataType::UShort4, symbolUBOCount + 2, idSymbolTextureRectAttribute},
     AttributeInfo{6, gfx::AttributeDataType::Short4, symbolUBOCount + 2, idSymbolPixelOffsetAttribute},
     AttributeInfo{7, gfx::AttributeDataType::UShort2, symbolUBOCount + 2, idSymbolSizeSdfAttribute},
+    AttributeInfo{8, gfx::AttributeDataType::Float2, symbolUBOCount + 2, idSymbolHeightOffsetAttribute},
+    AttributeInfo{9, gfx::AttributeDataType::Short2, symbolUBOCount + 2, idSymbolAnchorOffsetAttribute},
 
     // Dynamic
-    AttributeInfo{8, gfx::AttributeDataType::Float3, symbolUBOCount + 3, idSymbolProjectedPosAttribute},
+    AttributeInfo{10, gfx::AttributeDataType::Float3, symbolUBOCount + 3, idSymbolProjectedPosAttribute},
 
     // Opacity
-    AttributeInfo{9, gfx::AttributeDataType::Float, symbolUBOCount + 4, idSymbolFadeOpacityAttribute},
+    AttributeInfo{11, gfx::AttributeDataType::Float, symbolUBOCount + 4, idSymbolFadeOpacityAttribute},
 
     // Data driven
-    AttributeInfo{10, gfx::AttributeDataType::Float2, symbolUBOCount + 5, idSymbolOpacityAttribute},
-    AttributeInfo{11, gfx::AttributeDataType::Float4, symbolUBOCount + 5, idSymbolColorAttribute},
-    AttributeInfo{12, gfx::AttributeDataType::Float4, symbolUBOCount + 5, idSymbolHaloColorAttribute},
-    AttributeInfo{13, gfx::AttributeDataType::Float2, symbolUBOCount + 5, idSymbolHaloWidthAttribute},
-    AttributeInfo{14, gfx::AttributeDataType::Float2, symbolUBOCount + 5, idSymbolHaloBlurAttribute},
+    AttributeInfo{12, gfx::AttributeDataType::Float2, symbolUBOCount + 5, idSymbolOpacityAttribute},
+    AttributeInfo{13, gfx::AttributeDataType::Float4, symbolUBOCount + 5, idSymbolColorAttribute},
+    AttributeInfo{14, gfx::AttributeDataType::Float4, symbolUBOCount + 5, idSymbolHaloColorAttribute},
+    AttributeInfo{15, gfx::AttributeDataType::Float2, symbolUBOCount + 5, idSymbolHaloWidthAttribute},
+    AttributeInfo{16, gfx::AttributeDataType::Float2, symbolUBOCount + 5, idSymbolHaloBlurAttribute},
 };
 const std::array<TextureInfo, 3> SymbolSDFShaderSource::textures = {
     TextureInfo{0, idSymbolImageTexture},
@@ -85,7 +89,7 @@ const std::array<AttributeInfo, 1> SymbolTextAndIconShaderSource::attributes = {
     AttributeInfo{0, gfx::AttributeDataType::Short2, symbolUBOCount + 0, idSymbolPosAttribute},
 
 };
-const std::array<AttributeInfo, 14> SymbolTextAndIconShaderSource::instanceAttributes = {
+const std::array<AttributeInfo, 16> SymbolTextAndIconShaderSource::instanceAttributes = {
     AttributeInfo{1, gfx::AttributeDataType::UShort, symbolUBOCount + 1, idSymbolSortedInstanceAttribute},
 
     AttributeInfo{2, gfx::AttributeDataType::Short4, symbolUBOCount + 2, idSymbolPosScaleAttribute},
@@ -94,19 +98,21 @@ const std::array<AttributeInfo, 14> SymbolTextAndIconShaderSource::instanceAttri
     AttributeInfo{5, gfx::AttributeDataType::UShort4, symbolUBOCount + 2, idSymbolTextureRectAttribute},
     AttributeInfo{6, gfx::AttributeDataType::Short4, symbolUBOCount + 2, idSymbolPixelOffsetAttribute},
     AttributeInfo{7, gfx::AttributeDataType::UShort2, symbolUBOCount + 2, idSymbolSizeSdfAttribute},
+    AttributeInfo{8, gfx::AttributeDataType::Float2, symbolUBOCount + 2, idSymbolHeightOffsetAttribute},
+    AttributeInfo{9, gfx::AttributeDataType::Short2, symbolUBOCount + 2, idSymbolAnchorOffsetAttribute},
 
     // Dynamic
-    AttributeInfo{8, gfx::AttributeDataType::Float3, symbolUBOCount + 3, idSymbolProjectedPosAttribute},
+    AttributeInfo{10, gfx::AttributeDataType::Float3, symbolUBOCount + 3, idSymbolProjectedPosAttribute},
 
     // Opacity
-    AttributeInfo{9, gfx::AttributeDataType::Float, symbolUBOCount + 4, idSymbolFadeOpacityAttribute},
+    AttributeInfo{11, gfx::AttributeDataType::Float, symbolUBOCount + 4, idSymbolFadeOpacityAttribute},
 
     // Data driven
-    AttributeInfo{10, gfx::AttributeDataType::Float2, symbolUBOCount + 5, idSymbolOpacityAttribute},
-    AttributeInfo{11, gfx::AttributeDataType::Float4, symbolUBOCount + 5, idSymbolColorAttribute},
-    AttributeInfo{12, gfx::AttributeDataType::Float4, symbolUBOCount + 5, idSymbolHaloColorAttribute},
-    AttributeInfo{13, gfx::AttributeDataType::Float2, symbolUBOCount + 5, idSymbolHaloWidthAttribute},
-    AttributeInfo{14, gfx::AttributeDataType::Float2, symbolUBOCount + 5, idSymbolHaloBlurAttribute},
+    AttributeInfo{12, gfx::AttributeDataType::Float2, symbolUBOCount + 5, idSymbolOpacityAttribute},
+    AttributeInfo{13, gfx::AttributeDataType::Float4, symbolUBOCount + 5, idSymbolColorAttribute},
+    AttributeInfo{14, gfx::AttributeDataType::Float4, symbolUBOCount + 5, idSymbolHaloColorAttribute},
+    AttributeInfo{15, gfx::AttributeDataType::Float2, symbolUBOCount + 5, idSymbolHaloWidthAttribute},
+    AttributeInfo{16, gfx::AttributeDataType::Float2, symbolUBOCount + 5, idSymbolHaloBlurAttribute},
 };
 const std::array<TextureInfo, 4> SymbolTextAndIconShaderSource::textures = {
     TextureInfo{0, idSymbolImageTexture},

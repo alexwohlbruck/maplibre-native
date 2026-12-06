@@ -138,7 +138,7 @@ public:
 // behavior only for standard layout types. That rules out std::tuple and
 // any other solution that relies on chained inheritance. Manually implemented
 // variadic specialization looks like the only solution. Fortunately, we
-// only use a maximum of five attributes.
+// only use a maximum of eight attributes.
 
 namespace detail {
 
@@ -194,6 +194,31 @@ struct MBGL_VERTEX_ALIGN VertexType<A1, A2, A3, A4, A5, A6> {
     typename A4::Value a4;
     typename A5::Value a5;
     typename A6::Value a6;
+};
+
+template <class A1, class A2, class A3, class A4, class A5, class A6, class A7>
+struct MBGL_VERTEX_ALIGN VertexType<A1, A2, A3, A4, A5, A6, A7> {
+    using Type = VertexType<A1, A2, A3, A4, A5, A6, A7>;
+    typename A1::Value a1;
+    typename A2::Value a2;
+    typename A3::Value a3;
+    typename A4::Value a4;
+    typename A5::Value a5;
+    typename A6::Value a6;
+    typename A7::Value a7;
+};
+
+template <class A1, class A2, class A3, class A4, class A5, class A6, class A7, class A8>
+struct MBGL_VERTEX_ALIGN VertexType<A1, A2, A3, A4, A5, A6, A7, A8> {
+    using Type = VertexType<A1, A2, A3, A4, A5, A6, A7, A8>;
+    typename A1::Value a1;
+    typename A2::Value a2;
+    typename A3::Value a3;
+    typename A4::Value a4;
+    typename A5::Value a5;
+    typename A6::Value a6;
+    typename A7::Value a7;
+    typename A8::Value a8;
 };
 
 template <class>

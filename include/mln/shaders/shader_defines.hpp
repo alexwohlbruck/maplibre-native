@@ -447,6 +447,7 @@ enum {
     idCollisionPosVertexAttribute,
     idCollisionAnchorPosVertexAttribute,
     idCollisionExtrudeVertexAttribute,
+    idCollisionHeightOffsetVertexAttribute,
     idCollisionPlacedVertexAttribute,
     idCollisionShiftVertexAttribute,
     collisionVertexAttributeCount
@@ -566,6 +567,8 @@ enum {
     idSymbolDataAttribute,
     idSymbolPixelOffsetAttribute,
 #endif
+    idSymbolHeightOffsetAttribute,
+    idSymbolAnchorOffsetAttribute,
 
     idSymbolProjectedPosAttribute,
     idSymbolFadeOpacityAttribute,
