@@ -3,6 +3,7 @@
 #include <mln/mtl/renderable_resource.hpp>
 #include <mln/mtl/renderer_backend.hpp>
 #include <mln/mtl/texture2d.hpp>
+#include <mln/util/logging.hpp>
 
 #include <Metal/Metal.hpp>
 
@@ -147,6 +148,11 @@ public:
         // wrote it before that one have finished too.
         if (lastCommitted) {
             lastCommitted->waitUntilCompleted();
+            if (const auto* error = lastCommitted->error()) {
+                Log::Error(Event::Render,
+                           std::string("Offscreen frame failed on the GPU: ") +
+                               error->localizedDescription()->utf8String());
+            }
             lastCommitted.reset();
         }
 

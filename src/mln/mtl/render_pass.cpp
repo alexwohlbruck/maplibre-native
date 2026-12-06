@@ -20,14 +20,24 @@ RenderPass::RenderPass(CommandEncoder& commandEncoder_, const char* name, const 
     if (const auto& cmdBuff = resource.getCommandBuffer()) {
         commandBuffer = cmdBuff;
         if (auto rpd = resource.getRenderPassDescriptor()) {
-            if (descriptor.clearColor) {
+            if (descriptor.clearColor || descriptor.clearDepth || descriptor.clearStencil) {
                 if (auto copy = NS::TransferPtr(rpd->copy())) {
-                    if (auto* colorTarget = copy->colorAttachments()->object(0)) {
+                    if (auto* colorTarget = copy->colorAttachments()->object(0); colorTarget && descriptor.clearColor) {
                         const auto& c = *descriptor.clearColor;
                         colorTarget->setLoadAction(MTL::LoadActionClear);
                         colorTarget->setClearColor(MTL::ClearColor::Make(c.r, c.g, c.b, c.a));
-                        rpd = std::move(copy);
                     }
+                    if (auto* depthTarget = copy->depthAttachment();
+                        depthTarget && depthTarget->texture() && descriptor.clearDepth) {
+                        depthTarget->setLoadAction(MTL::LoadActionClear);
+                        depthTarget->setClearDepth(*descriptor.clearDepth);
+                    }
+                    if (auto* stencilTarget = copy->stencilAttachment();
+                        stencilTarget && stencilTarget->texture() && descriptor.clearStencil) {
+                        stencilTarget->setLoadAction(MTL::LoadActionClear);
+                        stencilTarget->setClearStencil(static_cast<uint32_t>(*descriptor.clearStencil));
+                    }
+                    rpd = std::move(copy);
                 }
             }
             encoder = NS::RetainPtr(cmdBuff->renderCommandEncoder(rpd.get()));

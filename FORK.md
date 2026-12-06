@@ -753,6 +753,13 @@ cover everything:
 - GL sets the stencil write mask to `0xFF` before `glClear`. Before, a test-only mode left the mask at 0, and the clear
   wrote nothing.
 
+**Render pass clears on Metal.** `mtl::RenderPass` applies the descriptor's `clearDepth` and `clearStencil` as
+`LoadActionClear` on the depth and stencil attachments, as GL and Vulkan already did; it used to apply only
+`clearColor`. The offscreen stencil is memoryless, so without the clear it started each pass undefined. A 3D drawable
+tests `NotEqual` against `stencilModeFor3D()`'s reference, so before any clip mask was drawn it could be dropped
+wherever the leftover stencil happened to match. A deck or tunnel drawn first in a pass hit this. The offscreen
+readback logs the command buffer's error when the GPU fails a frame.
+
 **Clip-z bias.** Shaders use this in place of polygon offset, for example the deck's paint and route overlay
 (`polygonOffset(-2, -2)` on the web). It moves a clip-space position toward the camera by `bias` of the depth range,
 which acts like polygon offset's constant term: `vec4 clip_z_bias(vec4 position, float bias)` in
