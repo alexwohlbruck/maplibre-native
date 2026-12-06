@@ -13,6 +13,11 @@ own fork history (from mapbox-gl-native) is in [upstream's `FORK.md`](https://gi
   merged at `7e429095c77`. It branched from `ios-v7.1.0` (`73bf38e49e6`), which is `android-v13.8.0` (`d2a1ce968cb`)
   plus the iOS release commit; both platforms build from the same core. Every terrain-dependent feature below builds on
   it.
+- **Terrain camera differs from GL JS by default:** upstream leaves `Map::setCenterClampedToGround` off, where GL JS
+  clamps the centre to the ground. Off, the camera orbits a sea-level point under the terrain, so it sits closer and
+  higher ground fills more of the frame. To match the web, the apps turn it on (`MLNMapView.centerClampedToGround`,
+  `MapLibreMap.setCenterClampedToGround(true)`); headless renders set the centre altitude to the ground instead
+  (`mbgl-render -A <metres>`).
 - **Syncing:** merge, never rebase: published tags point into this history.
   - Until terrain ships in a release, merge `upstream/feature/terrain-3d` into `parchment/main` as it moves
     (`git fetch upstream feature/terrain-3d && git merge upstream/feature/terrain-3d`). Check how far behind we are with
