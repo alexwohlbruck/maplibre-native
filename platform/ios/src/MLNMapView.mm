@@ -4131,7 +4131,7 @@ static void *windowScreenContext = &windowScreenContext;
 
 - (void)setFieldOfView:(CGFloat)fieldOfView {
   MLNLogDebug(@"Setting fieldOfView: %f", fieldOfView);
-  self.mbglMap.jumpTo(mln::CameraOptions().withFov(fieldOfView));
+  self.mbglMap.setFieldOfView(fieldOfView);
 }
 
 - (MLNNearFarZ)nearFarZ {

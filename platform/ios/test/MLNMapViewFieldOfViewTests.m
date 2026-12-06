@@ -122,6 +122,24 @@
     XCTAssertEqualWithAccuracy(self.mapView.centerCoordinate.latitude, 38.7, 0.000001);
 }
 
+- (void)testFieldOfViewLeavesARunningAnimationAlone {
+    [self.mapView setCenterCoordinate:CLLocationCoordinate2DMake(38.7, -120.07) zoomLevel:16 animated:NO];
+    self.mapView.fieldOfView = 0.5;
+    MLNMapCamera *camera = self.mapView.camera;
+    camera.pitch = 30;
+    __block BOOL finished = NO;
+    [self.mapView setCamera:camera withDuration:10 animationTimingFunction:nil completionHandler:^{
+        finished = YES;
+    }];
+
+    self.mapView.fieldOfView = 36.8699;
+    [[NSRunLoop currentRunLoop] runUntilDate:[NSDate dateWithTimeIntervalSinceNow:0.1]];
+
+    XCTAssertFalse(finished);
+    XCTAssertLessThan(self.mapView.camera.pitch, 30);
+    XCTAssertEqualWithAccuracy(self.mapView.fieldOfView, 36.8699, 0.001);
+}
+
 - (void)testNearFarZ {
     XCTAssertEqual(self.mapView.nearFarZ.nearZ, 0);
     XCTAssertEqual(self.mapView.nearFarZ.farZ, 0);

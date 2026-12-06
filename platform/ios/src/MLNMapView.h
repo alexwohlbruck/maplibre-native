@@ -1283,7 +1283,8 @@ of north, the map will automatically snap to exact north.
  The map keeps its center coordinate, zoom level, pitch and direction when this
  property changes: the scale at the center of the view stays the same, and a
  wider field of view moves the camera closer to the center, so a pitched map
- shows more of the distance, as a wide-angle lens does.
+ shows more of the distance, as a wide-angle lens does. Setting it leaves a
+ running camera animation to carry on to its target.
 
  The value is limited to the range from 0.1 to 150 degrees. The default value
  of this property is about 36.87 degrees.
