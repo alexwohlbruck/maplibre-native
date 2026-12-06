@@ -9,7 +9,7 @@ namespace shaders {
 
 using LineShaderSource = ShaderSource<BuiltIn::LineShader, gfx::Backend::Type::Metal>;
 
-const std::array<AttributeInfo, 8> LineShaderSource::attributes = {
+const std::array<AttributeInfo, 10> LineShaderSource::attributes = {
     AttributeInfo{0, gfx::AttributeDataType::Short2, lineUBOCount + 0, idLinePosNormalVertexAttribute},
     AttributeInfo{1, gfx::AttributeDataType::UByte4, lineUBOCount + 0, idLineDataVertexAttribute},
 
@@ -20,6 +20,10 @@ const std::array<AttributeInfo, 8> LineShaderSource::attributes = {
     AttributeInfo{5, gfx::AttributeDataType::Float2, lineUBOCount + 1, idLineGapWidthVertexAttribute},
     AttributeInfo{6, gfx::AttributeDataType::Float2, lineUBOCount + 1, idLineOffsetVertexAttribute},
     AttributeInfo{7, gfx::AttributeDataType::Float2, lineUBOCount + 1, idLineWidthVertexAttribute},
+
+    // Line offset
+    AttributeInfo{8, gfx::AttributeDataType::Byte2, lineUBOCount + 0, idLineOffsetNormalVertexAttribute},
+    AttributeInfo{9, gfx::AttributeDataType::Float, lineUBOCount + 2, idLineVariableOffsetVertexAttribute},
 };
 const std::array<TextureInfo, 0> LineShaderSource::textures = {};
 
@@ -28,7 +32,7 @@ const std::array<TextureInfo, 0> LineShaderSource::textures = {};
 
 using LineGradientShaderSource = ShaderSource<BuiltIn::LineGradientShader, gfx::Backend::Type::Metal>;
 
-const std::array<AttributeInfo, 7> LineGradientShaderSource::attributes = {
+const std::array<AttributeInfo, 8> LineGradientShaderSource::attributes = {
     AttributeInfo{0, gfx::AttributeDataType::Short2, lineUBOCount + 0, idLinePosNormalVertexAttribute},
     AttributeInfo{1, gfx::AttributeDataType::UByte4, lineUBOCount + 0, idLineDataVertexAttribute},
 
@@ -38,6 +42,9 @@ const std::array<AttributeInfo, 7> LineGradientShaderSource::attributes = {
     AttributeInfo{4, gfx::AttributeDataType::Float2, lineUBOCount + 1, idLineGapWidthVertexAttribute},
     AttributeInfo{5, gfx::AttributeDataType::Float2, lineUBOCount + 1, idLineOffsetVertexAttribute},
     AttributeInfo{6, gfx::AttributeDataType::Float2, lineUBOCount + 1, idLineWidthVertexAttribute},
+
+    // Line offset
+    AttributeInfo{7, gfx::AttributeDataType::Byte2, lineUBOCount + 0, idLineOffsetNormalVertexAttribute},
 };
 const std::array<TextureInfo, 1> LineGradientShaderSource::textures = {
     TextureInfo{0, idLineImageTexture},
@@ -48,7 +55,7 @@ const std::array<TextureInfo, 1> LineGradientShaderSource::textures = {
 
 using LinePatternShaderSource = ShaderSource<BuiltIn::LinePatternShader, gfx::Backend::Type::Metal>;
 
-const std::array<AttributeInfo, 9> LinePatternShaderSource::attributes = {
+const std::array<AttributeInfo, 10> LinePatternShaderSource::attributes = {
     AttributeInfo{0, gfx::AttributeDataType::Short2, lineUBOCount + 0, idLinePosNormalVertexAttribute},
     AttributeInfo{1, gfx::AttributeDataType::UByte4, lineUBOCount + 0, idLineDataVertexAttribute},
 
@@ -60,6 +67,9 @@ const std::array<AttributeInfo, 9> LinePatternShaderSource::attributes = {
     AttributeInfo{6, gfx::AttributeDataType::Float2, lineUBOCount + 1, idLineWidthVertexAttribute},
     AttributeInfo{7, gfx::AttributeDataType::UShort4, lineUBOCount + 1, idLinePatternFromVertexAttribute},
     AttributeInfo{8, gfx::AttributeDataType::UShort4, lineUBOCount + 1, idLinePatternToVertexAttribute},
+
+    // Line offset
+    AttributeInfo{9, gfx::AttributeDataType::Byte2, lineUBOCount + 0, idLineOffsetNormalVertexAttribute},
 };
 const std::array<TextureInfo, 1> LinePatternShaderSource::textures = {
     TextureInfo{0, idLineImageTexture},
@@ -70,7 +80,7 @@ const std::array<TextureInfo, 1> LinePatternShaderSource::textures = {
 
 using LineSDFShaderSource = ShaderSource<BuiltIn::LineSDFShader, gfx::Backend::Type::Metal>;
 
-const std::array<AttributeInfo, 9> LineSDFShaderSource::attributes = {
+const std::array<AttributeInfo, 11> LineSDFShaderSource::attributes = {
     AttributeInfo{0, gfx::AttributeDataType::Short2, lineUBOCount + 0, idLinePosNormalVertexAttribute},
     AttributeInfo{1, gfx::AttributeDataType::UByte4, lineUBOCount + 0, idLineDataVertexAttribute},
 
@@ -82,6 +92,10 @@ const std::array<AttributeInfo, 9> LineSDFShaderSource::attributes = {
     AttributeInfo{6, gfx::AttributeDataType::Float2, lineUBOCount + 1, idLineOffsetVertexAttribute},
     AttributeInfo{7, gfx::AttributeDataType::Float2, lineUBOCount + 1, idLineWidthVertexAttribute},
     AttributeInfo{8, gfx::AttributeDataType::Float2, lineUBOCount + 1, idLineFloorWidthVertexAttribute},
+
+    // Line offset
+    AttributeInfo{9, gfx::AttributeDataType::Byte2, lineUBOCount + 0, idLineOffsetNormalVertexAttribute},
+    AttributeInfo{10, gfx::AttributeDataType::Float, lineUBOCount + 2, idLineOffsetDistanceVertexAttribute},
 };
 const std::array<TextureInfo, 1> LineSDFShaderSource::textures = {
     TextureInfo{0, idLineImageTexture},
@@ -92,7 +106,7 @@ const std::array<TextureInfo, 1> LineSDFShaderSource::textures = {
 
 using LineGradientSDFShaderSource = ShaderSource<BuiltIn::LineGradientSDFShader, gfx::Backend::Type::Metal>;
 
-const std::array<AttributeInfo, 8> LineGradientSDFShaderSource::attributes = {
+const std::array<AttributeInfo, 10> LineGradientSDFShaderSource::attributes = {
     AttributeInfo{0, gfx::AttributeDataType::Short2, lineUBOCount + 0, idLinePosNormalVertexAttribute},
     AttributeInfo{1, gfx::AttributeDataType::UByte4, lineUBOCount + 0, idLineDataVertexAttribute},
 
@@ -103,6 +117,10 @@ const std::array<AttributeInfo, 8> LineGradientSDFShaderSource::attributes = {
     AttributeInfo{5, gfx::AttributeDataType::Float2, lineUBOCount + 1, idLineOffsetVertexAttribute},
     AttributeInfo{6, gfx::AttributeDataType::Float2, lineUBOCount + 1, idLineWidthVertexAttribute},
     AttributeInfo{7, gfx::AttributeDataType::Float2, lineUBOCount + 1, idLineFloorWidthVertexAttribute},
+
+    // Line offset
+    AttributeInfo{8, gfx::AttributeDataType::Byte2, lineUBOCount + 0, idLineOffsetNormalVertexAttribute},
+    AttributeInfo{9, gfx::AttributeDataType::Float, lineUBOCount + 2, idLineOffsetDistanceVertexAttribute},
 };
 const std::array<TextureInfo, 2> LineGradientSDFShaderSource::textures = {
     TextureInfo{0, idLineImageTexture},

@@ -1,0 +1,60 @@
+{
+  "version": 8,
+  "metadata": {
+    "test": {
+      "description": "line-rounded-corner-distance rounds a polygon outline by metres, as fill-extrusion-rounded-corner-distance rounds the extrusion under it; the line string beside it stays sharp.",
+      "width": 256,
+      "height": 256
+    }
+  },
+  "zoom": 18,
+  "center": [0.0005, 0.0005],
+  "sources": {
+    "shapes": {
+      "type": "geojson",
+      "data": {
+        "type": "FeatureCollection",
+        "features": [
+          {
+            "type": "Feature",
+            "properties": {},
+            "geometry": {
+              "type": "Polygon",
+              "coordinates": [[[0.0002, 0.0003], [0.0002, 0.0008], [0.0006, 0.0008], [0.0006, 0.0005], [0.0004, 0.0003], [0.0002, 0.0003]]]
+            }
+          },
+          {
+            "type": "Feature",
+            "properties": {},
+            "geometry": {
+              "type": "LineString",
+              "coordinates": [[0.0007, 0.0002], [0.0007, 0.0008], [0.0008, 0.0008]]
+            }
+          }
+        ]
+      }
+    }
+  },
+  "layers": [
+    {
+      "id": "background",
+      "type": "background",
+      "paint": {"background-color": "white"}
+    },
+    {
+      "id": "extrusion",
+      "type": "fill-extrusion",
+      "source": "shapes",
+      "filter": ["==", ["geometry-type"], "Polygon"],
+      "layout": {"fill-extrusion-rounded-corner-distance": 8},
+      "paint": {"fill-extrusion-color": "#ccc", "fill-extrusion-height": 1}
+    },
+    {
+      "id": "outline",
+      "type": "line",
+      "source": "shapes",
+      "layout": {"line-rounded-corner-distance": 8},
+      "paint": {"line-width": 2, "line-color": "#04c"}
+    }
+  ]
+}

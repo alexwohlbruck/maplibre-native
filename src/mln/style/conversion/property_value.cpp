@@ -3,6 +3,10 @@
 #include <mln/style/conversion/rotation.hpp>
 #include <mln/style/conversion_impl.hpp>
 #include <mln/style/conversion.hpp>
+#include <mln/style/expression/is_constant.hpp>
+
+#include <array>
+#include <string_view>
 
 namespace mln {
 namespace style {
@@ -45,7 +49,9 @@ std::optional<PropertyValue<T>> Converter<PropertyValue<T>>::operator()(const Co
         error.message = "data expressions not supported";
         return std::nullopt;
     } else if (!(*expression).isFeatureConstant() || !(*expression).isZoomConstant() ||
-               !(*expression).isRuntimeConstant()) {
+               !(*expression).isRuntimeConstant() ||
+               !isGlobalPropertyConstant((*expression).getExpression(),
+                                         std::array<std::string_view, 1>{"line-progress"})) {
         return {std::move(*expression)};
     } else if ((*expression).getExpression().getKind() == Kind::Literal) {
         std::optional<T> constant = fromExpressionValue<T>(

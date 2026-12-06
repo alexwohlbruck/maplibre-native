@@ -201,13 +201,14 @@ void TileSourceRenderItem::updateDebugDrawables(DebugLayerGroupMap& debugLayerGr
     const auto createPolylineShader = [&]() -> gfx::ShaderPtr {
         gfx::ShaderGroupPtr shaderGroup = shaders.getShaderGroup("LineShader");
         const StringIDSetsPair propertiesAsUniforms{
-            {"a_color", "a_blur", "a_opacity", "a_gapwidth", "a_offset", "a_width"},
+            {"a_color", "a_blur", "a_opacity", "a_gapwidth", "a_offset", "a_width", "a_line_offset"},
             {idLineColorVertexAttribute,
              idLineBlurVertexAttribute,
              idLineOpacityVertexAttribute,
              idLineGapWidthVertexAttribute,
              idLineOffsetVertexAttribute,
-             idLineWidthVertexAttribute}};
+             idLineWidthVertexAttribute,
+             idLineVariableOffsetVertexAttribute}};
         return shaderGroup->getOrCreateShader(context, propertiesAsUniforms);
     };
 

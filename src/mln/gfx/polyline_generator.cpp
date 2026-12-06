@@ -2,6 +2,7 @@
 
 #include <mln/style/types.hpp>
 #include <mln/util/constants.hpp>
+#include <mln/math/clamp.hpp>
 #include <mln/renderer/buckets/line_bucket.hpp>
 #include <mln/gfx/drawable_builder.hpp>
 #include <mln/gfx/drawable_builder_impl.hpp>
@@ -44,15 +45,40 @@ constexpr float LINE_DISTANCE_SCALE = 1.0 / 2.0;
 // The maximum line distance, in tile units, that fits in the buffer.
 constexpr auto MAX_LINE_DISTANCE = static_cast<float>((1u << LINE_DISTANCE_BUFFER_BITS) / LINE_DISTANCE_SCALE);
 
+// Longest miter vector `line-offset` follows into a corner, and the longest a_offset_normal can hold.
+constexpr double MAX_OFFSET_MITER_LENGTH = 2.0;
+
+// Miter lengths over which `line-offset` eases from a join's miter vector to the segment normals. The bisector of
+// a near hairpin runs along the line, so following it would push the corner forwards instead of sideways.
+constexpr double OFFSET_FALLBACK_START = 3.0;
+constexpr double OFFSET_FALLBACK_END = 8.0;
+
+// The vector `line-offset` moves a vertex along when it sits on a segment just before or after a join: it moves
+// along the segment as far as the offset corner does, so a corner offset past it cannot fold the line back.
+Point<double> offsetNormalNearJoin(const Point<double>& normal, const Point<double>& offsetNormal) {
+    const double across = offsetNormal.x * normal.x + offsetNormal.y * normal.y;
+    Point<double> along = offsetNormal - normal * across;
+    const double maxAlong = std::sqrt(MAX_OFFSET_MITER_LENGTH * MAX_OFFSET_MITER_LENGTH - 1);
+    const double alongLength = util::mag(along);
+    if (alongLength > maxAlong) {
+        along = along * (maxAlong / alongLength);
+    }
+    return along + normal;
+}
+
 } // namespace
 
 double PolylineGeneratorDistances::scaleToMaxLineDistance(double tileDistance) const {
+    assert(std::isfinite(tileDistance / total));
+    return progress(tileDistance) * (MAX_LINE_DISTANCE - 1);
+}
+
+double PolylineGeneratorDistances::progress(double tileDistance) const {
     double relativeTileDistance = tileDistance / total;
     if (std::isinf(relativeTileDistance) || std::isnan(relativeTileDistance)) {
-        assert(false);
         relativeTileDistance = 0.0;
     }
-    return (relativeTileDistance * (clipEnd - clipStart) + clipStart) * (MAX_LINE_DISTANCE - 1);
+    return relativeTileDistance * (clipEnd - clipStart) + clipStart;
 }
 
 template <class PLV, class PS>
@@ -221,6 +247,10 @@ void PolylineGenerator<PLV, PS>::generate(const GeometryCoordinates& coordinates
 
         const bool isSharpCorner = cosHalfAngle < COS_HALF_SHARP_CORNER && prevCoordinate && nextCoordinate;
 
+        const Point<double> offsetNormal = joinNormal * std::min(miterLength, MAX_OFFSET_MITER_LENGTH);
+        const double offsetFallback = util::clamp(
+            (miterLength - OFFSET_FALLBACK_START) / (OFFSET_FALLBACK_END - OFFSET_FALLBACK_START), 0.0, 1.0);
+
         if (isSharpCorner && i > first) {
             const auto prevSegmentLength = util::dist<double>(*currentCoordinate, *prevCoordinate);
             if (prevSegmentLength > 2.0 * sharpCornerOffset) {
@@ -237,7 +267,9 @@ void PolylineGenerator<PLV, PS>::generate(const GeometryCoordinates& coordinates
                                  false,
                                  startVertex,
                                  triangleStore,
-                                 options.clipDistances);
+                                 options,
+                                 offsetNormalNearJoin(*prevNormal, offsetNormal),
+                                 offsetFallback);
                 prevCoordinate = newPrevVertex;
             }
         }
@@ -279,17 +311,24 @@ void PolylineGenerator<PLV, PS>::generate(const GeometryCoordinates& coordinates
         // Calculate how far along the line the currentVertex is
         if (prevCoordinate) distance += util::dist<double>(*currentCoordinate, *prevCoordinate);
 
+        const auto addVertex =
+            [&](const Point<double>& normal, double endLeft, double endRight, bool round, double fallback) {
+                addCurrentVertex(*currentCoordinate,
+                                 distance,
+                                 normal,
+                                 endLeft,
+                                 endRight,
+                                 round,
+                                 startVertex,
+                                 triangleStore,
+                                 options,
+                                 offsetNormal,
+                                 fallback);
+            };
+
         if (middleVertex && currentJoin == style::LineJoinType::Miter) {
             joinNormal = joinNormal * miterLength;
-            addCurrentVertex(*currentCoordinate,
-                             distance,
-                             joinNormal,
-                             0,
-                             0,
-                             false,
-                             startVertex,
-                             triangleStore,
-                             options.clipDistances);
+            addVertex(joinNormal, 0, 0, false, 0);
 
         } else if (middleVertex && currentJoin == style::LineJoinType::FlipBevel) {
             // miter is too big, flip the direction to make a beveled join
@@ -304,25 +343,8 @@ void PolylineGenerator<PLV, PS>::generate(const GeometryCoordinates& coordinates
                 joinNormal = util::perp(joinNormal) * bevelLength * direction;
             }
 
-            addCurrentVertex(*currentCoordinate,
-                             distance,
-                             joinNormal,
-                             0,
-                             0,
-                             false,
-                             startVertex,
-                             triangleStore,
-                             options.clipDistances);
-
-            addCurrentVertex(*currentCoordinate,
-                             distance,
-                             joinNormal * -1.0,
-                             0,
-                             0,
-                             false,
-                             startVertex,
-                             triangleStore,
-                             options.clipDistances);
+            addVertex(joinNormal, 0, 0, false, offsetFallback);
+            addVertex(joinNormal * -1.0, 0, 0, false, offsetFallback);
         } else if (middleVertex &&
                    (currentJoin == style::LineJoinType::Bevel || currentJoin == style::LineJoinType::FakeRound)) {
             const bool lineTurnsLeft = (prevNormal->x * nextNormal->y - prevNormal->y * nextNormal->x) > 0;
@@ -340,15 +362,7 @@ void PolylineGenerator<PLV, PS>::generate(const GeometryCoordinates& coordinates
 
             // Close previous segment with bevel
             if (!startOfLine) {
-                addCurrentVertex(*currentCoordinate,
-                                 distance,
-                                 *prevNormal,
-                                 offsetA,
-                                 offsetB,
-                                 false,
-                                 startVertex,
-                                 triangleStore,
-                                 options.clipDistances);
+                addVertex(*prevNormal, offsetA, offsetB, false, 0);
             }
 
             if (currentJoin == style::LineJoinType::FakeRound) {
@@ -376,65 +390,34 @@ void PolylineGenerator<PLV, PS>::generate(const GeometryCoordinates& coordinates
                     addPieSliceVertex(*currentCoordinate,
                                       distance,
                                       approxFractionalNormal,
+                                      offsetNormal,
                                       lineTurnsLeft,
                                       startVertex,
                                       triangleStore,
-                                      options.clipDistances);
+                                      options);
                 }
             }
 
             // Start next segment
             if (nextCoordinate) {
-                addCurrentVertex(*currentCoordinate,
-                                 distance,
-                                 *nextNormal,
-                                 -offsetA,
-                                 -offsetB,
-                                 false,
-                                 startVertex,
-                                 triangleStore,
-                                 options.clipDistances);
+                addVertex(*nextNormal, -offsetA, -offsetB, false, 0);
             }
 
         } else if (!middleVertex && currentCap == style::LineCapType::Butt) {
             if (!startOfLine) {
                 // Close previous segment with a butt
-                addCurrentVertex(*currentCoordinate,
-                                 distance,
-                                 *prevNormal,
-                                 0,
-                                 0,
-                                 false,
-                                 startVertex,
-                                 triangleStore,
-                                 options.clipDistances);
+                addVertex(*prevNormal, 0, 0, false, 0);
             }
 
             // Start next segment with a butt
             if (nextCoordinate) {
-                addCurrentVertex(*currentCoordinate,
-                                 distance,
-                                 *nextNormal,
-                                 0,
-                                 0,
-                                 false,
-                                 startVertex,
-                                 triangleStore,
-                                 options.clipDistances);
+                addVertex(*nextNormal, 0, 0, false, 0);
             }
 
         } else if (!middleVertex && currentCap == style::LineCapType::Square) {
             if (!startOfLine) {
                 // Close previous segment with a square cap
-                addCurrentVertex(*currentCoordinate,
-                                 distance,
-                                 *prevNormal,
-                                 1,
-                                 1,
-                                 false,
-                                 startVertex,
-                                 triangleStore,
-                                 options.clipDistances);
+                addVertex(*prevNormal, 1, 1, false, 0);
 
                 // The segment is done. Unset vertices to disconnect segments.
                 e1 = e2 = -1;
@@ -442,40 +425,16 @@ void PolylineGenerator<PLV, PS>::generate(const GeometryCoordinates& coordinates
 
             // Start next segment
             if (nextCoordinate) {
-                addCurrentVertex(*currentCoordinate,
-                                 distance,
-                                 *nextNormal,
-                                 -1,
-                                 -1,
-                                 false,
-                                 startVertex,
-                                 triangleStore,
-                                 options.clipDistances);
+                addVertex(*nextNormal, -1, -1, false, 0);
             }
 
         } else if (middleVertex ? currentJoin == style::LineJoinType::Round : currentCap == style::LineCapType::Round) {
             if (!startOfLine) {
                 // Close previous segment with a butt
-                addCurrentVertex(*currentCoordinate,
-                                 distance,
-                                 *prevNormal,
-                                 0,
-                                 0,
-                                 false,
-                                 startVertex,
-                                 triangleStore,
-                                 options.clipDistances);
+                addVertex(*prevNormal, 0, 0, false, offsetFallback);
 
                 // Add round cap or linejoin at end of segment
-                addCurrentVertex(*currentCoordinate,
-                                 distance,
-                                 *prevNormal,
-                                 1,
-                                 1,
-                                 true,
-                                 startVertex,
-                                 triangleStore,
-                                 options.clipDistances);
+                addVertex(*prevNormal, 1, 1, true, offsetFallback);
 
                 // The segment is done. Unset vertices to disconnect segments.
                 e1 = e2 = -1;
@@ -484,25 +443,9 @@ void PolylineGenerator<PLV, PS>::generate(const GeometryCoordinates& coordinates
             // Start next segment with a butt
             if (nextCoordinate) {
                 // Add round cap before first segment
-                addCurrentVertex(*currentCoordinate,
-                                 distance,
-                                 *nextNormal,
-                                 -1,
-                                 -1,
-                                 true,
-                                 startVertex,
-                                 triangleStore,
-                                 options.clipDistances);
+                addVertex(*nextNormal, -1, -1, true, offsetFallback);
 
-                addCurrentVertex(*currentCoordinate,
-                                 distance,
-                                 *nextNormal,
-                                 0,
-                                 0,
-                                 false,
-                                 startVertex,
-                                 triangleStore,
-                                 options.clipDistances);
+                addVertex(*nextNormal, 0, 0, false, offsetFallback);
             }
         }
 
@@ -522,11 +465,12 @@ void PolylineGenerator<PLV, PS>::generate(const GeometryCoordinates& coordinates
                                  false,
                                  startVertex,
                                  triangleStore,
-                                 options.clipDistances);
+                                 options,
+                                 offsetNormalNearJoin(*nextNormal, offsetNormal),
+                                 offsetFallback);
                 currentCoordinate = newCurrentVertex;
             }
         }
-
         startOfLine = false;
     }
 
@@ -563,17 +507,23 @@ void PolylineGenerator<PLV, PS>::addCurrentVertex(const GeometryCoordinate& curr
                                                   bool round,
                                                   std::size_t startVertex,
                                                   std::vector<TriangleElement>& triangleStore,
-                                                  std::optional<PolylineGeneratorDistances> lineDistances) {
+                                                  const PolylineGeneratorOptions& options,
+                                                  const Point<double>& offsetNormal,
+                                                  double offsetFallback) {
+    const auto& lineDistances = options.clipDistances;
     Point<double> extrude = normal;
     const double scaledDistance = lineDistances ? lineDistances->scaleToMaxLineDistance(distance) : distance;
+    const Point<double> offset = offsetNormal + (normal - offsetNormal) * offsetFallback;
 
     if (endLeft) extrude = extrude - (util::perp(normal) * endLeft);
     vertices.emplace_back(layoutVertex(currentCoordinate,
                                        extrude,
+                                       offset,
                                        round,
                                        false,
                                        static_cast<int8_t>(endLeft),
                                        static_cast<int32_t>(scaledDistance * LINE_DISTANCE_SCALE)));
+    reportProgress(distance, options);
     e3 = vertices.elements() - 1 - startVertex;
     if (e1 >= 0 && e2 >= 0) {
         triangleStore.emplace_back(static_cast<uint16_t>(e1), static_cast<uint16_t>(e2), static_cast<uint16_t>(e3));
@@ -585,10 +535,12 @@ void PolylineGenerator<PLV, PS>::addCurrentVertex(const GeometryCoordinate& curr
     if (endRight) extrude = extrude - (util::perp(normal) * endRight);
     vertices.emplace_back(layoutVertex(currentCoordinate,
                                        extrude,
+                                       offset * -1.0,
                                        round,
                                        true,
                                        static_cast<int8_t>(-endRight),
                                        static_cast<int32_t>(scaledDistance * LINE_DISTANCE_SCALE)));
+    reportProgress(distance, options);
     e3 = vertices.elements() - 1 - startVertex;
     if (e1 >= 0 && e2 >= 0) {
         triangleStore.emplace_back(static_cast<uint16_t>(e1), static_cast<uint16_t>(e2), static_cast<uint16_t>(e3));
@@ -602,8 +554,17 @@ void PolylineGenerator<PLV, PS>::addCurrentVertex(const GeometryCoordinate& curr
     // the number of bits we allocate to `linesofar`.
     if (distance > MAX_LINE_DISTANCE / 2.0f && !lineDistances) {
         distance = 0.0;
-        addCurrentVertex(
-            currentCoordinate, distance, normal, endLeft, endRight, round, startVertex, triangleStore, lineDistances);
+        addCurrentVertex(currentCoordinate,
+                         distance,
+                         normal,
+                         endLeft,
+                         endRight,
+                         round,
+                         startVertex,
+                         triangleStore,
+                         options,
+                         offsetNormal,
+                         offsetFallback);
     }
 }
 
@@ -611,17 +572,23 @@ template <class PLV, class PS>
 void PolylineGenerator<PLV, PS>::addPieSliceVertex(const GeometryCoordinate& currentVertex,
                                                    double distance,
                                                    const Point<double>& extrude,
+                                                   const Point<double>& offsetNormal,
                                                    bool lineTurnsLeft,
                                                    std::size_t startVertex,
                                                    std::vector<TriangleElement>& triangleStore,
-                                                   std::optional<PolylineGeneratorDistances> lineDistances) {
-    Point<double> flippedExtrude = extrude * (lineTurnsLeft ? -1.0 : 1.0);
-    if (lineDistances) {
-        distance = lineDistances->scaleToMaxLineDistance(distance);
-    }
+                                                   const PolylineGeneratorOptions& options) {
+    const double flip = lineTurnsLeft ? -1.0 : 1.0;
+    const double scaledDistance = options.clipDistances ? options.clipDistances->scaleToMaxLineDistance(distance)
+                                                        : distance;
 
-    vertices.emplace_back(layoutVertex(
-        currentVertex, flippedExtrude, false, lineTurnsLeft, 0, static_cast<int32_t>(distance * LINE_DISTANCE_SCALE)));
+    vertices.emplace_back(layoutVertex(currentVertex,
+                                       extrude * flip,
+                                       offsetNormal * flip,
+                                       false,
+                                       lineTurnsLeft,
+                                       0,
+                                       static_cast<int32_t>(scaledDistance * LINE_DISTANCE_SCALE)));
+    reportProgress(distance, options);
     e3 = vertices.elements() - 1 - startVertex;
     if (e1 >= 0 && e2 >= 0) {
         triangleStore.emplace_back(static_cast<uint16_t>(e1), static_cast<uint16_t>(e2), static_cast<uint16_t>(e3));
@@ -631,6 +598,13 @@ void PolylineGenerator<PLV, PS>::addPieSliceVertex(const GeometryCoordinate& cur
         e2 = e3;
     } else {
         e1 = e3;
+    }
+}
+
+template <class PLV, class PS>
+void PolylineGenerator<PLV, PS>::reportProgress(double distance, const PolylineGeneratorOptions& options) const {
+    if (options.vertexProgress) {
+        options.vertexProgress(options.clipDistances ? options.clipDistances->progress(distance) : 0.0);
     }
 }
 

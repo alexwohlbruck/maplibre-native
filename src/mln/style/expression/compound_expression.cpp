@@ -391,15 +391,10 @@ const auto& elevationCompoundExpression() {
 }
 
 const auto& lineProgressCompoundExpression() {
-    static auto signature = detail::makeSignature("line-progress",
-                                                  [](const EvaluationContext& params) -> Result<double> {
-                                                      if (!params.colorRampParameter) {
-                                                          return EvaluationError{
-                                                              "The 'line-progress' expression is unavailable in the "
-                                                              "current evaluation context."};
-                                                      }
-                                                      return *params.colorRampParameter;
-                                                  });
+    // Outside a line with progress it reads 0, as in GL JS.
+    static auto signature = detail::makeSignature(
+        "line-progress",
+        [](const EvaluationContext& params) -> Result<double> { return params.colorRampParameter.value_or(0.0); });
     return signature;
 }
 

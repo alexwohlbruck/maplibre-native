@@ -8,6 +8,10 @@
 
 layout (location = 0) in vec2 a_pos_normal;
 layout (location = 1) in vec4 a_data;
+layout (location = 2) in vec2 a_offset_normal;
+#ifndef HAS_UNIFORM_u_line_offset
+layout (location = 3) in float a_line_offset;
+#endif
 
 layout (std140) uniform GlobalPaintParamsUBO {
     highp vec2 u_pattern_atlas_texsize;
@@ -65,6 +69,9 @@ void main() {
     #pragma mapbox: initialize lowp float opacity
     #pragma mapbox: initialize mediump float gapwidth
     #pragma mapbox: initialize lowp float offset
+#ifndef HAS_UNIFORM_u_line_offset
+    offset = a_line_offset;
+#endif
     #pragma mapbox: initialize mediump float width
 
     // the distance over which the line edge fades out.
@@ -72,7 +79,6 @@ void main() {
     float ANTIALIASING = 1.0 / DEVICE_PIXEL_RATIO / 2.0;
 
     vec2 a_extrude = a_data.xy - 128.0;
-    float a_direction = mod(a_data.z, 4.0) - 1.0;
 
     v_linesofar = (floor(a_data.z / 4.0) + a_data.w * 64.0) * 2.0;
 
@@ -99,12 +105,9 @@ void main() {
     mediump vec2 dist = outset * a_extrude * scale;
 
     // Calculate the offset when drawing a line that is to the side of the actual line.
-    // We do this by creating a vector that points towards the extrude, but rotate
-    // it when we're drawing round end points (a_direction = -1 or 1) since their
-    // extrude vector points in another direction.
-    mediump float u = 0.5 * a_direction;
-    mediump float t = 1.0 - abs(u);
-    mediump vec2 offset2 = offset * a_extrude * scale * normal.y * mat2(t, -u, u, t);
+    // a_offset_normal is where the corner of the offset line belongs: the extrude normal for a plain vertex,
+    // the miter vector of the join for every vertex of a join.
+    mediump vec2 offset2 = offset * a_offset_normal * scale * normal.y;
 
     vec4 projected_extrude = u_matrix * vec4(dist / u_ratio, 0.0, 0.0);
     gl_Position = u_matrix * vec4(pos + offset2 / u_ratio, 0.0, 1.0) + projected_extrude;

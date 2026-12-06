@@ -274,6 +274,7 @@ struct OutlineInstance {
     int pos;
     uint decimals_ed;
     int centroid_pos;
+    uint wall_normals;
 };
 
 layout(std430, set = DRAWABLE_UBO_SET_INDEX, binding = idFillExtrusionInstancedDrawableUBO) readonly buffer FillExtrusionInstanceVector {
@@ -753,6 +754,7 @@ struct OutlineInstance {
     int pos;
     uint decimals_ed;
     int centroid_pos;
+    uint wall_normals;
 };
 
 layout(std430, set = DRAWABLE_UBO_SET_INDEX, binding = idFillExtrusionInstancedDrawableUBO) readonly buffer FillExtrusionInstanceVector {

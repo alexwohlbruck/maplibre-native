@@ -22,9 +22,11 @@ using FillExtrusionStaticVertex = gfx::Vertex<TypeList<attributes::pos>>;
 // Metal/Vulkan (the shared vertex buffer IS the instance buffer, see
 // vulkan::Drawable::setSharedBuffers), so its byte layout must match the
 // shader-side OutlineInstance struct exactly: pos and centroid each pack two
-// int16 into one 32-bit word (std430 stride 12). Do not add members with
+// int16 into one 32-bit word, and wall_normals four int8 (std430 stride 16). Do not add members with
 // wider alignment (e.g. a GLSL ivec2 aligns to 8 and desyncs the stride).
-using FillExtrusionLayoutVertex = gfx::Vertex<TypeList<attributes::pos, attributes::decimals_ed, attributes::centroid>>;
+// wall_normals holds the normals at the start and end of the wall to the next vertex, or zeros for its own normal.
+using FillExtrusionLayoutVertex =
+    gfx::Vertex<TypeList<attributes::pos, attributes::decimals_ed, attributes::centroid, attributes::wall_normals>>;
 #else
 using FillExtrusionLayoutVertex =
     gfx::Vertex<TypeList<attributes::pos, attributes::decimals_ed, attributes::normal2d, attributes::centroid>>;
@@ -60,10 +62,14 @@ public:
     static FillExtrusionLayoutVertex layoutVertex(const Point<double>& p,
                                                   uint16_t edgeDistance,
                                                   bool isDiscarded,
-                                                  Point<int16_t> centroid) {
+                                                  Point<int16_t> centroid,
+                                                  const std::optional<WallNormals>& normals = std::nullopt) {
         auto intPart = Point<double>(std::floor(p.x), std::floor(p.y));
         // Multiply factional part by 2^7 to pack them into integers [0..127]
         auto fracPart = convertPoint<uint8_t>((p - intPart) * 128.0);
+        const auto pack = [](double n) {
+            return static_cast<int8_t>(::round(n * 127.0));
+        };
 
         return FillExtrusionLayoutVertex{
             .a1 = {static_cast<int16_t>(intPart.x), static_cast<int16_t>(intPart.y)},
@@ -73,10 +79,12 @@ public:
                  // The edgeDistance attribute is used for wrapping fill_extrusion patterns
                  edgeDistance},
             // Per-polygon centroid, so the extrusion is raised by one terrain elevation
-            .a3 = {
-                centroid.x,
-                centroid.y
-            }};
+            .a3 = {centroid.x, centroid.y},
+            .a4 = normals ? std::array<int8_t, 4>{pack(normals->start.x),
+                                                  pack(normals->start.y),
+                                                  pack(normals->end.x),
+                                                  pack(normals->end.y)}
+                          : std::array<int8_t, 4>{0, 0, 0, 0}};
     }
 #else
     static FillExtrusionLayoutVertex layoutVertex(const Point<double>& p,

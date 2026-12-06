@@ -182,7 +182,7 @@ struct ShaderSource<BuiltIn::LineShader, gfx::Backend::Type::Metal> {
     static constexpr auto vertexMainFunction = "vertexMain";
     static constexpr auto fragmentMainFunction = "fragmentMain";
 
-    static const std::array<AttributeInfo, 8> attributes;
+    static const std::array<AttributeInfo, 10> attributes;
     static constexpr std::array<AttributeInfo, 0> instanceAttributes{};
     static const std::array<TextureInfo, 0> textures;
 
@@ -192,6 +192,10 @@ struct ShaderSource<BuiltIn::LineShader, gfx::Backend::Type::Metal> {
 struct VertexStage {
     short2 pos_normal [[attribute(0)]];
     uchar4 data [[attribute(1)]];
+    char2 offset_normal [[attribute(8)]];
+#if !defined(HAS_UNIFORM_u_line_offset)
+    float line_offset [[attribute(9)]];
+#endif
 
 #if !defined(HAS_UNIFORM_u_color)
     float4 color [[attribute(2)]];
@@ -246,7 +250,9 @@ FragmentStage vertex vertexMain(thread const VertexStage vertx [[stage_in]],
     const auto gapwidth = unpack_mix_float(vertx.gapwidth, drawable.gapwidth_t) / 2;
 #endif
 
-#if defined(HAS_UNIFORM_u_offset)
+#if !defined(HAS_UNIFORM_u_line_offset)
+    const auto offset   = vertx.line_offset * -1;
+#elif defined(HAS_UNIFORM_u_offset)
     const auto exprOffset = (props.expressionMask & LineExpressionMask::Offset);
     const auto offset   = (exprOffset ? expr.offset.eval(paintParams.map_zoom) : props.offset) * -1;
 #else
@@ -265,7 +271,6 @@ FragmentStage vertex vertexMain(thread const VertexStage vertx [[stage_in]],
     const float ANTIALIASING = 1.0 / DEVICE_PIXEL_RATIO / 2.0;
 
     const float2 a_extrude = float2(vertx.data.xy) - 128.0;
-    const float a_direction = glMod(float(vertx.data.z), 4.0) - 1.0;
     const float2 pos = floor(float2(vertx.pos_normal) * 0.5);
 
     // x is 1 if it's a round cap, 0 otherwise
@@ -282,12 +287,9 @@ FragmentStage vertex vertexMain(thread const VertexStage vertx [[stage_in]],
     const float2 dist = outset * a_extrude * LINE_NORMAL_SCALE;
 
     // Calculate the offset when drawing a line that is to the side of the actual line.
-    // We do this by creating a vector that points towards the extrude, but rotate
-    // it when we're drawing round end points (a_direction = -1 or 1) since their
-    // extrude vector points in another direction.
-    const float u = 0.5 * a_direction;
-    const float t = 1.0 - abs(u);
-    const float2 offset2 = offset * a_extrude * LINE_NORMAL_SCALE * v_normal.y * float2x2(t, -u, u, t);
+    // offset_normal is where the corner of the offset line belongs: the extrude normal for a plain vertex,
+    // the miter vector of the join for every vertex of a join.
+    const float2 offset2 = offset * float2(vertx.offset_normal) * LINE_NORMAL_SCALE * v_normal.y;
 
     const float4 projected_extrude = drawable.matrix * float4(dist / drawable.ratio, 0.0, 0.0);
     float4 rawPosition = drawable.matrix * float4(pos + offset2 / drawable.ratio, 0.0, 1.0) + projected_extrude;
@@ -367,7 +369,7 @@ struct ShaderSource<BuiltIn::LineGradientShader, gfx::Backend::Type::Metal> {
     static constexpr auto vertexMainFunction = "vertexMain";
     static constexpr auto fragmentMainFunction = "fragmentMain";
 
-    static const std::array<AttributeInfo, 7> attributes;
+    static const std::array<AttributeInfo, 8> attributes;
     static constexpr std::array<AttributeInfo, 0> instanceAttributes{};
     static const std::array<TextureInfo, 1> textures;
 
@@ -377,6 +379,7 @@ struct ShaderSource<BuiltIn::LineGradientShader, gfx::Backend::Type::Metal> {
 struct VertexStage {
     short2 pos_normal [[attribute(0)]];
     uchar4 data [[attribute(1)]];
+    char2 offset_normal [[attribute(7)]];
 #if !defined(HAS_UNIFORM_u_blur)
     float2 blur [[attribute(2)]];
 #endif
@@ -444,7 +447,6 @@ FragmentStage vertex vertexMain(thread const VertexStage vertx [[stage_in]],
     const float ANTIALIASING = 1.0 / DEVICE_PIXEL_RATIO / 2.0;
 
     const float2 a_extrude = float2(vertx.data.xy) - 128.0;
-    const float a_direction = glMod(float(vertx.data.z), 4.0) - 1.0;
     const float v_lineprogress = (floor(float(vertx.data.z) / 4.0) + vertx.data.w * 64.0) * 2.0 / MAX_LINE_DISTANCE;
     const float2 pos = floor(float2(vertx.pos_normal) * 0.5);
 
@@ -462,12 +464,9 @@ FragmentStage vertex vertexMain(thread const VertexStage vertx [[stage_in]],
     const float2 dist = outset * a_extrude * LINE_NORMAL_SCALE;
 
     // Calculate the offset when drawing a line that is to the side of the actual line.
-    // We do this by creating a vector that points towards the extrude, but rotate
-    // it when we're drawing round end points (a_direction = -1 or 1) since their
-    // extrude vector points in another direction.
-    const float u = 0.5 * a_direction;
-    const float t = 1.0 - abs(u);
-    const float2 offset2 = offset * a_extrude * LINE_NORMAL_SCALE * v_normal.y * float2x2(t, -u, u, t);
+    // offset_normal is where the corner of the offset line belongs: the extrude normal for a plain vertex,
+    // the miter vector of the join for every vertex of a join.
+    const float2 offset2 = offset * float2(vertx.offset_normal) * LINE_NORMAL_SCALE * v_normal.y;
 
     const float4 projected_extrude = drawable.matrix * float4(dist / drawable.ratio, 0.0, 0.0);
     float4 rawPosition = drawable.matrix * float4(pos + offset2 / drawable.ratio, 0.0, 1.0) + projected_extrude;
@@ -538,7 +537,7 @@ struct ShaderSource<BuiltIn::LinePatternShader, gfx::Backend::Type::Metal> {
     static constexpr auto vertexMainFunction = "vertexMain";
     static constexpr auto fragmentMainFunction = "fragmentMain";
 
-    static const std::array<AttributeInfo, 9> attributes;
+    static const std::array<AttributeInfo, 10> attributes;
     static constexpr std::array<AttributeInfo, 0> instanceAttributes{};
     static const std::array<TextureInfo, 1> textures;
 
@@ -548,6 +547,7 @@ struct ShaderSource<BuiltIn::LinePatternShader, gfx::Backend::Type::Metal> {
 struct VertexStage {
     short2 pos_normal [[attribute(0)]];
     uchar4 data [[attribute(1)]];
+    char2 offset_normal [[attribute(9)]];
 
 #if !defined(HAS_UNIFORM_u_blur)
     float2 blur [[attribute(2)]];
@@ -637,7 +637,6 @@ FragmentStage vertex vertexMain(thread const VertexStage vertx [[stage_in]],
     const float LINE_DISTANCE_SCALE = 2.0;
 
     const float2 a_extrude = float2(vertx.data.xy) - 128.0;
-    const float a_direction = glMod(float(vertx.data.z), 4.0) - 1.0;
     const float linesofar = (floor(vertx.data.z / 4.0) + vertx.data.w * 64.0) * LINE_DISTANCE_SCALE;
     const float2 pos = floor(float2(vertx.pos_normal) * 0.5);
 
@@ -655,12 +654,9 @@ FragmentStage vertex vertexMain(thread const VertexStage vertx [[stage_in]],
     const float2 dist = outset * a_extrude * LINE_NORMAL_SCALE;
 
     // Calculate the offset when drawing a line that is to the side of the actual line.
-    // We do this by creating a vector that points towards the extrude, but rotate
-    // it when we're drawing round end points (a_direction = -1 or 1) since their
-    // extrude vector points in another direction.
-    const float u = 0.5 * a_direction;
-    const float t = 1.0 - abs(u);
-    const float2 offset2 = offset * a_extrude * LINE_NORMAL_SCALE * v_normal.y * float2x2(t, -u, u, t);
+    // offset_normal is where the corner of the offset line belongs: the extrude normal for a plain vertex,
+    // the miter vector of the join for every vertex of a join.
+    const float2 offset2 = offset * float2(vertx.offset_normal) * LINE_NORMAL_SCALE * v_normal.y;
 
     const float4 projected_extrude = drawable.matrix * float4(dist / drawable.ratio, 0.0, 0.0);
     float4 rawPosition = drawable.matrix * float4(pos + offset2 / drawable.ratio, 0.0, 1.0) + projected_extrude;
@@ -790,7 +786,7 @@ struct ShaderSource<BuiltIn::LineSDFShader, gfx::Backend::Type::Metal> {
     static constexpr auto vertexMainFunction = "vertexMain";
     static constexpr auto fragmentMainFunction = "fragmentMain";
 
-    static const std::array<AttributeInfo, 9> attributes;
+    static const std::array<AttributeInfo, 11> attributes;
     static constexpr std::array<AttributeInfo, 0> instanceAttributes{};
     static const std::array<TextureInfo, 1> textures;
 
@@ -800,6 +796,10 @@ struct ShaderSource<BuiltIn::LineSDFShader, gfx::Backend::Type::Metal> {
 struct VertexStage {
     short2 pos_normal [[attribute(0)]];
     uchar4 data [[attribute(1)]];
+    char2 offset_normal [[attribute(9)]];
+#if !defined(HAS_UNIFORM_u_offset_distance)
+    float offset_distance [[attribute(10)]];
+#endif
 
 #if !defined(HAS_UNIFORM_u_color)
     float4 color [[attribute(2)]];
@@ -889,7 +889,6 @@ FragmentStage vertex vertexMain(thread const VertexStage vertx [[stage_in]],
     const float LINE_DISTANCE_SCALE = 2.0;
 
     const float2 a_extrude = float2(vertx.data.xy) - 128.0;
-    const float a_direction = glMod(float(vertx.data.z), 4.0) - 1.0;
     float linesofar = (floor(float(vertx.data.z) / 4.0) + float(vertx.data.w) * 64.0) * LINE_DISTANCE_SCALE;
     const float2 pos = floor(float2(vertx.pos_normal) * 0.5);
 
@@ -907,12 +906,14 @@ FragmentStage vertex vertexMain(thread const VertexStage vertx [[stage_in]],
     const float2 dist = outset * a_extrude * LINE_NORMAL_SCALE;
 
     // Calculate the offset when drawing a line that is to the side of the actual line.
-    // We do this by creating a vector that points towards the extrude, but rotate
-    // it when we're drawing round end points (a_direction = -1 or 1) since their
-    // extrude vector points in another direction.
-    const float u = 0.5 * a_direction;
-    const float t = 1.0 - abs(u);
-    const float2 offset2 = offset * a_extrude * LINE_NORMAL_SCALE * v_normal.y * float2x2(t, -u, u, t);
+    // offset_normal is where the corner of the offset line belongs: the extrude normal for a plain vertex,
+    // the miter vector of the join for every vertex of a join.
+    const float2 offset2 = offset * float2(vertx.offset_normal) * LINE_NORMAL_SCALE * v_normal.y;
+
+#if !defined(HAS_UNIFORM_u_offset_distance)
+    // Dashes are measured along the offset line, which offset_distance says is longer or shorter than the line.
+    linesofar -= offset / drawable.ratio * vertx.offset_distance;
+#endif
 
     const float4 projected_extrude = drawable.matrix * float4(dist / drawable.ratio, 0.0, 0.0);
     float4 rawPosition = drawable.matrix * float4(pos + offset2 / drawable.ratio, 0.0, 1.0) + projected_extrude;
@@ -1015,7 +1016,7 @@ struct ShaderSource<BuiltIn::LineGradientSDFShader, gfx::Backend::Type::Metal> {
     static constexpr auto vertexMainFunction = "vertexMain";
     static constexpr auto fragmentMainFunction = "fragmentMain";
 
-    static const std::array<AttributeInfo, 8> attributes;
+    static const std::array<AttributeInfo, 10> attributes;
     static constexpr std::array<AttributeInfo, 0> instanceAttributes{};
     static const std::array<TextureInfo, 2> textures;
 
@@ -1025,6 +1026,10 @@ struct ShaderSource<BuiltIn::LineGradientSDFShader, gfx::Backend::Type::Metal> {
 struct VertexStage {
     short2 pos_normal [[attribute(0)]];
     uchar4 data [[attribute(1)]];
+    char2 offset_normal [[attribute(8)]];
+#if !defined(HAS_UNIFORM_u_offset_distance)
+    float offset_distance [[attribute(9)]];
+#endif
 
 #if !defined(HAS_UNIFORM_u_blur)
     float2 blur [[attribute(2)]];
@@ -1109,8 +1114,7 @@ FragmentStage vertex vertexMain(thread const VertexStage vertx [[stage_in]],
     const float LINE_DISTANCE_SCALE = 2.0;
 
     const float2 a_extrude = float2(vertx.data.xy) - 128.0;
-    const float a_direction = glMod(float(vertx.data.z), 4.0) - 1.0;
-    const float linesofar = (floor(float(vertx.data.z) / 4.0) + float(vertx.data.w) * 64.0) * LINE_DISTANCE_SCALE;
+    float linesofar = (floor(float(vertx.data.z) / 4.0) + float(vertx.data.w) * 64.0) * LINE_DISTANCE_SCALE;
     const float v_lineprogress = (floor(float(vertx.data.z) / 4.0) + float(vertx.data.w) * 64.0) * 2.0 / MAX_LINE_DISTANCE;
     const float2 pos = floor(float2(vertx.pos_normal) * 0.5);
 
@@ -1128,12 +1132,14 @@ FragmentStage vertex vertexMain(thread const VertexStage vertx [[stage_in]],
     const float2 dist = outset * a_extrude * LINE_NORMAL_SCALE;
 
     // Calculate the offset when drawing a line that is to the side of the actual line.
-    // We do this by creating a vector that points towards the extrude, but rotate
-    // it when we're drawing round end points (a_direction = -1 or 1) since their
-    // extrude vector points in another direction.
-    const float u = 0.5 * a_direction;
-    const float t = 1.0 - abs(u);
-    const float2 offset2 = offset * a_extrude * LINE_NORMAL_SCALE * v_normal.y * float2x2(t, -u, u, t);
+    // offset_normal is where the corner of the offset line belongs: the extrude normal for a plain vertex,
+    // the miter vector of the join for every vertex of a join.
+    const float2 offset2 = offset * float2(vertx.offset_normal) * LINE_NORMAL_SCALE * v_normal.y;
+
+#if !defined(HAS_UNIFORM_u_offset_distance)
+    // Dashes are measured along the offset line, which offset_distance says is longer or shorter than the line.
+    linesofar -= offset / drawable.ratio * vertx.offset_distance;
+#endif
 
     const float4 projected_extrude = drawable.matrix * float4(dist / drawable.ratio, 0.0, 0.0);
     const float4 rawPosition = drawable.matrix * float4(pos + offset2 / drawable.ratio, 0.0, 1.0) + projected_extrude;

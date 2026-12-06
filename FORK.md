@@ -144,15 +144,15 @@ view), and restores both at any pitch.
 ## Features
 
 Status: not started, parsed, not rendered (the style properties load and are stored, nothing draws them), in progress,
-done (iOS/Android). Order follows the web doc's
+done (iOS/Android). Done features have a section under [Ported features](#ported-features). Order follows the web doc's
 [porting order](https://github.com/alexwohlbruck/maplibre-gl-js/blob/v6.20.0-transit.1-terrain.7/FORK.md#porting-order).
 
 | Area | Feature | Status |
 |---|---|---|
 | Terrain and draping | 3D terrain (upstream `feature/terrain-3d`: raster-dem `terrain`, draping, terrain-aware camera and queries) | done (merged from upstream; iOS/Android) |
-| Transit lines | [Variable `line-offset` along `line-progress`](https://github.com/alexwohlbruck/maplibre-gl-js/blob/v6.20.0-transit.1-terrain.7/FORK.md#variable-line-offset-along-line-progress) | not started |
-| Transit lines | [Eased `line-offset` on vector tiles, and lines clipped rather than clamped](https://github.com/alexwohlbruck/maplibre-gl-js/blob/v6.20.0-transit.1-terrain.7/FORK.md#eased-line-offset-on-vector-tiles-and-lines-clipped-rather-than-clamped) | not started |
-| Transit lines | [`line-rounded-corner-distance`](https://github.com/alexwohlbruck/maplibre-gl-js/blob/v6.20.0-transit.1-terrain.7/FORK.md#line-rounded-corner-distance) | parsed, not rendered |
+| Transit lines | [Variable `line-offset` along `line-progress`](https://github.com/alexwohlbruck/maplibre-gl-js/blob/v6.20.0-transit.1-terrain.7/FORK.md#variable-line-offset-along-line-progress) | done (iOS/Android) |
+| Transit lines | [Eased `line-offset` on vector tiles, and lines clipped rather than clamped](https://github.com/alexwohlbruck/maplibre-gl-js/blob/v6.20.0-transit.1-terrain.7/FORK.md#eased-line-offset-on-vector-tiles-and-lines-clipped-rather-than-clamped) | done (iOS/Android) |
+| Transit lines | [`line-rounded-corner-distance`](https://github.com/alexwohlbruck/maplibre-gl-js/blob/v6.20.0-transit.1-terrain.7/FORK.md#line-rounded-corner-distance) | done (iOS/Android) |
 | Transit lines | [`symbol-anchor-offset` and `symbol-anchor-offset-alignment`](https://github.com/alexwohlbruck/maplibre-gl-js/blob/v6.20.0-transit.1-terrain.7/FORK.md#symbol-anchor-offset-and-symbol-anchor-offset-alignment) | parsed, not rendered |
 | Transit lines | [Isolated collision layers](https://github.com/alexwohlbruck/maplibre-gl-js/blob/v6.20.0-transit.1-terrain.7/FORK.md#isolated-collision-layers) | not started |
 | Line elevation | [Elevation profiles (`line-elevation-profile`)](https://github.com/alexwohlbruck/maplibre-gl-js/blob/v6.20.0-transit.1-terrain.7/FORK.md#elevation-profiles-line-elevation-profile) | parsed, not rendered |
@@ -192,3 +192,100 @@ done (iOS/Android). Order follows the web doc's
 | Shading | [Ground occlusion handed to casters; shading textures on their own unit](https://github.com/alexwohlbruck/maplibre-gl-js/blob/v6.20.0-transit.1-terrain.7/FORK.md#ground-occlusion-handed-to-casters-shading-textures-on-their-own-unit) | not started |
 | Shading | [Lamplight (light map from overhead, building spill)](https://github.com/alexwohlbruck/maplibre-gl-js/blob/v6.20.0-transit.1-terrain.7/FORK.md#lamplight-light-map-from-overhead-building-spill) | not started |
 | Shading | [Terrain relief shading](https://github.com/alexwohlbruck/maplibre-gl-js/blob/v6.20.0-transit.1-terrain.7/FORK.md#terrain-relief-shading) | parsed, not rendered (`terrain.shading` on `style::Terrain`) |
+
+## Ported features
+
+### Line ext buffer: variable offset, eased offset on vector tiles, clipped lines, rounded corners
+
+Ports the web doc's first three transit-line features, plus the upstream GL JS line-offset fixes they are tested
+against and that Native did not have yet: offset joins (#8570), the near-join vertices of sharp corners (#9092) and dashes
+measured along the offset line (#9094). Their render tests (`line-offset/loop`, `matches-offset-geometry`,
+`sharp-corners-*`) are upstream GL JS's, as are `fill-extrusion-rounded-corner-distance/*` (#8007, #8155, #8534).
+
+**Buffers.**
+
+- `LineLayoutVertex` gains `a3`, `attributes::offset_normal` (`Byte2`): the vector `line-offset` moves the vertex along,
+  scaled by 63 like the extrude. 8 to 12 bytes per vertex; fill outlines share the type and grow with it. The direction
+  bits stay in `a_data.z`, which the Vulkan and WebGPU shaders still read.
+- `LineBucket::sharedExtVertices` (`LineExtLayoutVertex`, one float, `a_line_offset`) is the second per-vertex buffer,
+  created only when a layer's `line-offset` reads `line-progress`. GL JS's ext buffer also carries `a_uv_x` and
+  `a_split_index`; Native's gradient reads progress from `linesofar`, so the offset is its only member. Line elevation
+  appends `a_elevation` here.
+- `LineBucket::sharedOffsetDistances` (`LineOffsetDistanceVertex`, one float, `a_offset_distance`), created only when a
+  layer has `line-dasharray` and a `line-offset` that is not 0, filled by reading the line's vertices back after
+  `PolylineGenerator` adds them, as GL JS's `addOffsetDistances` does.
+- With rounded corners under Metal's instanced extrusions, `FillExtrusionLayoutVertex` gains `a4`,
+  `attributes::wall_normals` (`Byte4`, ×127) after terrain's centroid: the normals at the start and end of the wall to
+  the next vertex, zero for a wall that keeps its own. 12 to 16 bytes per vertex in instancing builds; the shaders'
+  `OutlineInstance` (Metal, and Vulkan for the stride) carry it. The non-instanced (OpenGL) path already has a
+  per-vertex normal.
+
+**Geometry.**
+
+- `PolylineGenerator` computes each join's `offsetNormal = joinNormal * min(miterLength, 2)` and eases it to the vertex
+  normal by `clamp((miterLength - 3) / 5, 0, 1)` at flip-bevel and round joins (and their near-join vertices), as GL JS
+  does. Sharp-corner vertices 15 px either side of a corner use `offsetNormalNearJoin`. The layout callback takes the
+  vector; `PolylineGeneratorOptions::vertexProgress` reports each vertex's progress along the whole line,
+  `clipStart + (clipEnd - clipStart) * distance / total`.
+- `LineBucket` evaluates the `line-progress` expression per vertex at the tile zoom, with the feature and canonical tile,
+  caching by (feature, progress); NaN becomes 0. A line with neither `mapbox_clip_start` nor `mapbox_clip_end` (Native's
+  geojson-vt names) gets the clip range `0..1` over the line the tile holds when the bucket has a variable offset, which
+  also switches its `linesofar` to the clipped encoding, as in GL JS.
+- `VectorMVTTileFeature::getGeometries` passes geometry through `fitToCoordinateRange`. Lines are cut with Liang–Barsky
+  to `[-16384, 16383]`, the 15 bits a line vertex keeps once doubled into `a_pos_normal`, split where they leave and come
+  back, cut points rounded half up and clamped; parts under 2 points are dropped. A feature with a point past int16 is
+  decoded again at 32 bits instead of being dropped with an error; polygons and points are clamped to int16 with a
+  warning (GL JS clamps them at 15 bits; here only lines have to fit 15).
+- `roundPolygonCorners`, `tileUnitsForMeters`, `isBoundaryEdge`, `isEntirelyOutside` and `roundedWallNormals` in
+  `tile/geometry_tile_data` are GL JS's `round_polygon_corners.ts` and `extent_bounds.ts`: corners beside a cut stay
+  sharp, nearly straight corners stay, radius `min(d, 0.2·lenA, 0.2·lenB)`, `max(2, ceil(sweep / 30° - 1e-6))` arc
+  steps, every vertex snapped to the grid (rounding half up), duplicates dropped, a collapsed ring left alone. Metres use
+  GL JS's earth radius (6371008.8 m) at the tile centre. This replaces Native's earlier float version, which took tile
+  units, drew 3 fixed arc points and rounded cut corners: `fill-extrusion-rounded-corner-distance` is now in metres, as
+  the spec says.
+- `line-rounded-corner-distance` rounds a `Polygon` feature's rings in `LineBucket::addFeature`, before line building.
+- Every fill extrusion leaves a polygon wholly in the buffer to its own tile, and draws no walls for a ring wholly
+  outside (from the terrain merge). A rounded one also leaves out walls along cuts and blends wall normals across
+  shallow turns, as GL JS does; without rounding, cut walls are still drawn.
+
+**Shaders** (`shaders/line*.vertex.glsl`, generated `include/mln/shaders/gl/line*.hpp`, `include/mln/shaders/mtl/line.hpp`,
+`mtl/fill_extrusion.hpp`):
+
+- All five line shaders replace the `a_direction` rotation with `offset2 = offset * a_offset_normal * scale * normal.y`.
+- `LineShader` reads `a_line_offset` in place of the paint offset; `LineSDFShader` and `LineGradientSDFShader` measure
+  dashes along `linesofar - offset / ratio * a_offset_distance`.
+- Both optional attributes are left out the way a uniform paint property is: `RenderLineLayer` adds `a_line_offset` or
+  `a_offset_distance` to `propertiesAsUniforms` when the bucket has no buffer for it, which defines
+  `HAS_UNIFORM_u_line_offset` / `HAS_UNIFORM_u_offset_distance` and selects the shader variant without them. The debug
+  tile-border polylines always use the variant without `a_line_offset`.
+- GLSL locations: `a_pos_normal` 0, `a_data` 1, `a_offset_normal` 2, then `a_line_offset` or `a_offset_distance` 3; paint
+  attributes follow (the `shader_info.cpp` lists are in location order). Metal: `offset_normal` and the optional
+  attribute come after the paint attributes; `offset_normal` shares the layout buffer (`lineUBOCount + 0`), the optional
+  one uses `lineUBOCount + 2`.
+- The instanced extrusion shaders use `wall_normals` when it is not zero.
+
+**Differences from GL JS.**
+
+- GL JS draws the variable offset with its own program (`lineVariableOffset`); here it is the `HAS_UNIFORM_u_line_offset`
+  permutation of `LineShader`. Priority is unchanged in effect: dashed, gradient and pattern lines use the paint offset,
+  which with `line-progress` unset evaluates at progress 0 (`line-progress` now reads 0 outside a line, as GL JS's
+  `lineProgress || 0`; it used to be an evaluation error).
+- Native's property conversion folded an expression with no zoom or feature dependency to a literal and asserted
+  otherwise; one reading `line-progress` now stays an expression. `LineLayer::Impl::hasLayoutDifference` includes a
+  changed `line-progress` offset, so editing it rebuilds the buckets that baked it.
+- The bucket sees its layers as a map, so of several layers sharing a bucket with different `line-progress` offsets,
+  the one first by layer ID supplies the values, where GL JS takes the first in style order.
+- Clipping applies to MVT tiles only; MLT geometry is decoded elsewhere and is not clipped yet.
+
+**Tests.** Render tests (Metal, `metrics/integration/render-tests`): `line-offset/{loop, matches-offset-geometry,
+sharp-corners-bevel, sharp-corners-dasharray-gradient, sharp-corners-large-offset, sharp-corners-miter-limit,
+sharp-corners-round}` and `fill-extrusion-rounded-corner-distance/*` keep GL JS's images; `houses` allows 0.2% for
+Metal's wall-edge rasterisation (`nativeAllowedReason` in its metadata). `line-offset/line-progress` has no image in the
+web fork, so its image, and those of the new `line-offset/line-progress-vector-tile` and
+`line-rounded-corner-distance/polygon-outline`, are rendered by the web fork (`v6.20.0-transit.1-terrain.7`) in
+Chromium, never by Native. `geojson/meter-grid.json` is in `metrics/cache-style.db` for the offline runner. Unit tests:
+`test/renderer/line_bucket.test.cpp` (detection, per-vertex values, whole-line fallback, offset distances against GL JS's
+expected values, outline rounding) and `test/tile/geometry_tile_data.test.cpp` (clipping, clamping, rounding, wall
+normals). The OpenGL backend cannot run here (its shaders are GLSL ES 3.00, which macOS's OpenGL does not take); the
+generated line shaders were compiled and linked in WebGL2 for every permutation, with attribute locations checked
+against `shader_info.cpp`, but are not render-tested until Android runs them.

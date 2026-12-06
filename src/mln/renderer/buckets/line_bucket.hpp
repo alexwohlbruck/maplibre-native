@@ -6,6 +6,10 @@
 #include <mln/shaders/segment.hpp>
 #include <mln/style/image_impl.hpp>
 #include <mln/style/layers/line_layer_properties.hpp>
+#include <mln/gfx/polyline_generator.hpp>
+
+#include <limits>
+#include <optional>
 
 namespace mln {
 
@@ -13,7 +17,12 @@ class BucketParameters;
 class RenderLineLayer;
 
 using LineBinders = PaintPropertyBinders<style::LinePaintProperties::DataDrivenProperties>;
-using LineLayoutVertex = gfx::Vertex<TypeList<attributes::pos_normal, attributes::data<uint8_t, 4>>>;
+using LineLayoutVertex =
+    gfx::Vertex<TypeList<attributes::pos_normal, attributes::data<uint8_t, 4>, attributes::offset_normal>>;
+// The second per-vertex buffer: `line-offset` evaluated at the vertex's progress along the line.
+using LineExtLayoutVertex = gfx::Vertex<TypeList<attributes::line_offset>>;
+// How much longer the `line-offset` line is than the line up to the vertex, per unit of offset.
+using LineOffsetDistanceVertex = gfx::Vertex<TypeList<attributes::offset_distance>>;
 
 class LineBucket final : public Bucket {
 public:
@@ -43,12 +52,13 @@ public:
     /*
      * @param p vertex position
      * @param e extrude normal
+     * @param o the vector `line-offset` moves the vertex along
      * @param round whether the vertex uses a round line cap
      * @param up whether the line normal points up or down
      * @param dir direction of the line cap (-1/0/1)
      */
     static LineLayoutVertex layoutVertex(
-        Point<int16_t> p, Point<double> e, bool round, bool up, int8_t dir, int32_t linesofar = 0) {
+        Point<int16_t> p, Point<double> e, Point<double> o, bool round, bool up, int8_t dir, int32_t linesofar = 0) {
         return LineLayoutVertex{
             .a1 = {{static_cast<int16_t>((p.x * 2) | (round ? 1 : 0)), static_cast<int16_t>((p.y * 2) | (up ? 1 : 0))}},
             .a2 = {{// add 128 to store a byte in an unsigned byte
@@ -68,7 +78,9 @@ public:
                     // bit is reserved for the direction, so we need to shift the
                     // linesofar.
                     static_cast<uint8_t>(((dir == 0 ? 0 : (dir < 0 ? -1 : 1)) + 1) | ((linesofar & 0x3F) << 2)),
-                    static_cast<uint8_t>(linesofar >> 6)}}};
+                    static_cast<uint8_t>(linesofar >> 6)}},
+            .a3 = {{static_cast<int8_t>(util::clamp(::round(extrudeScale * o.x), -128., 127.)),
+                    static_cast<int8_t>(util::clamp(::round(extrudeScale * o.y), -128., 127.))}}};
     }
 
     /*
@@ -92,13 +104,27 @@ public:
 
     SegmentVector segments;
 
+    /// Filled only when a layer's `line-offset` reads `line-progress`; one entry per vertex.
+    std::shared_ptr<gfx::VertexVector<LineExtLayoutVertex>> sharedExtVertices;
+
+    /// Filled only when a layer draws dashes along a `line-offset` line; one entry per vertex.
+    std::shared_ptr<gfx::VertexVector<LineOffsetDistanceVertex>> sharedOffsetDistances;
+
     std::map<std::string, LineBinders> paintPropertyBinders;
 
 private:
     void addGeometry(const GeometryCoordinates&, const GeometryTileFeature&, const CanonicalTileID&);
+    void addOffsetDistances(std::size_t startVertex, const std::optional<gfx::PolylineGeneratorDistances>& clips);
+    float variableOffsetAt(const GeometryTileFeature&, const CanonicalTileID&, double progress);
 
     const float zoom;
     const uint32_t overscaling;
+
+    // One layer's `line-progress` offset, baked for every layer that shares the bucket.
+    std::optional<style::PropertyExpression<float>> variableOffset;
+    const GeometryTileFeature* offsetFeature = nullptr;
+    double offsetProgress = std::numeric_limits<double>::quiet_NaN();
+    float offsetValue = 0;
 };
 
 } // namespace mln

@@ -357,6 +357,8 @@ void RenderLineLayer::update(gfx::ShaderRegistry& shaders,
         return drawable.getRenderPass() != passes || (tileID && !hasRenderTile(*tileID));
     });
 
+    StringIDSetsPair propertiesAsUniforms;
+
     auto createLineBuilder = [&](const std::string& name,
                                  gfx::ShaderPtr shader) -> std::unique_ptr<gfx::DrawableBuilder> {
         std::unique_ptr<gfx::DrawableBuilder> builder = context.createDrawableBuilder(name);
@@ -393,7 +395,29 @@ void RenderLineLayer::update(gfx::ShaderRegistry& shaders,
                                        gfx::AttributeDataType::UByte4);
             }
 
+            if (const auto& attr = vertexAttrs->set(idLineOffsetNormalVertexAttribute)) {
+                attr->setSharedRawData(bucket.sharedVertices,
+                                       offsetof(LineLayoutVertex, a3),
+                                       /*vertexOffset=*/0,
+                                       sizeof(LineLayoutVertex),
+                                       gfx::AttributeDataType::Byte2);
+            }
+
             builder.setVertexAttributes(std::move(vertexAttrs));
+        };
+
+    // An optional per-vertex attribute is bound when the bucket has it; otherwise the shader variant leaves it out,
+    // as it does a paint attribute that is a uniform.
+    const auto bindOptionalAttribute =
+        [&](gfx::VertexAttributeArray& vertexAttrs, std::size_t id, std::string_view name, const auto& data) {
+            if (data) {
+                if (const auto& attr = vertexAttrs.set(id)) {
+                    attr->setSharedRawData(data, 0, /*vertexOffset=*/0, sizeof(float), gfx::AttributeDataType::Float);
+                }
+            } else {
+                propertiesAsUniforms.first.emplace(name);
+                propertiesAsUniforms.second.emplace(id);
+            }
         };
 
     tileLayerGroup->setStencilTiles(renderTiles);
@@ -409,7 +433,6 @@ void RenderLineLayer::update(gfx::ShaderRegistry& shaders,
         }
     };
 
-    StringIDSetsPair propertiesAsUniforms;
     for (const RenderTile& tile : *renderTiles) {
         const auto& tileID = tile.getOverscaledTileID();
 
@@ -484,7 +507,13 @@ void RenderLineLayer::update(gfx::ShaderRegistry& shaders,
                                                    LinePattern>(
             paintPropertyBinders, evaluated, propertiesAsUniforms, idLineColorVertexAttribute);
 
-        if (!evaluated.get<LineDasharray>().from.empty() && !unevaluated.get<LineGradient>().getValue().isUndefined()) {
+        const bool dashed = !evaluated.get<LineDasharray>().from.empty();
+        if (dashed) {
+            bindOptionalAttribute(
+                *vertexAttrs, idLineOffsetDistanceVertexAttribute, "a_offset_distance", bucket.sharedOffsetDistances);
+        }
+
+        if (dashed && !unevaluated.get<LineGradient>().getValue().isUndefined()) {
             // dash array over a gradient
             if (!lineGradientSDFShaderGroup) {
                 lineGradientSDFShaderGroup = shaders.getShaderGroup("LineGradientSDFShader");
@@ -515,7 +544,7 @@ void RenderLineLayer::update(gfx::ShaderRegistry& shaders,
                     addDrawable(std::move(drawable), LineLayerTweaker::LineType::GradientSDF);
                 }
             }
-        } else if (!evaluated.get<LineDasharray>().from.empty()) {
+        } else if (dashed) {
             // dash array line (SDF)
             if (!lineSDFShaderGroup) {
                 lineSDFShaderGroup = shaders.getShaderGroup("LineSDFShader");
@@ -611,7 +640,13 @@ void RenderLineLayer::update(gfx::ShaderRegistry& shaders,
                 }
             }
         } else {
-            // simple line
+            // simple line, with the offset read per vertex when it follows `line-progress`
+            const bool variableOffset = impl_cast(baseImpl).variableOffset() != nullptr;
+            bindOptionalAttribute(*vertexAttrs,
+                                  idLineVariableOffsetVertexAttribute,
+                                  "a_line_offset",
+                                  variableOffset ? bucket.sharedExtVertices : nullptr);
+
             if (!lineShaderGroup) {
                 lineShaderGroup = shaders.getShaderGroup("LineShader");
                 if (!lineShaderGroup) {

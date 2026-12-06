@@ -3,6 +3,7 @@
 #include <mln/math/angles.hpp>
 #include <mln/math/clamp.hpp>
 #include <mln/util/instrumentation.hpp>
+#include <mln/util/logging.hpp>
 #include <mln/util/math.hpp>
 
 #ifdef _MSC_VER
@@ -16,6 +17,10 @@
 #pragma warning(pop)
 #endif
 
+#include <algorithm>
+#include <array>
+#include <limits>
+#include <mutex>
 #include <numbers>
 
 using namespace std::numbers;
@@ -301,82 +306,311 @@ const GeometryCollection& GeometryTileFeature::getGeometries() const {
     return dummy;
 }
 
-GeometryCollectionFloat roundPolygonCorners(GeometryCollection& polygon, double desiredCornerDistance) {
-    const int arcPoints = 3;
-    const double maxEdgeLenPercent = 0.2;
-    const double sinParallelTreshold = sin(util::deg2rad(5));
-    GeometryCollectionFloat roundedCornerPolygon;
+namespace {
 
-    for (auto ring : polygon) {
-        GeometryCoordinatesFloat roundedCornerRing;
+// GL JS's earth radius, which its metre conversions use.
+constexpr double EARTH_RADIUS_GL_JS = 6371008.8;
 
-        std::size_t nVertices = ring.size() - 1;
-        for (std::size_t i = 0; i < nVertices; i++) {
-            auto prevPoint = convertPoint<double>(ring[(i - 1 + nVertices) % nVertices]);
-            auto cornerPoint = convertPoint<double>(ring[i]);
-            auto nextPoint = convertPoint<double>(ring[(i + 1) % nVertices]);
+// Cosine of the sharpest turn between two walls still shaded as one curved surface.
+const double SMOOTH_WALL_MIN_DOT = std::cos(35.0 * pi / 180.0);
 
-            auto edge1Len = util::dist<double>(cornerPoint, prevPoint);
-            auto edge2Len = util::dist<double>(cornerPoint, nextPoint);
-            if (edge1Len == 0.0 || edge2Len == 0.0) {
-                // Duplicate vertex: no direction to round, keep it as-is.
-                roundedCornerRing.emplace_back(convertPoint<float>(ring[i]));
-                continue;
-            }
+// How many times longer than its neighbour a wall has to be to keep its own normal where they meet.
+constexpr double LONG_WALL_RATIO = 2.0;
 
-            // Compute the start and end points of the rounded corner
-            auto edge1Vector = util::normal<double>(prevPoint, cornerPoint);
-            auto edge2Vector = util::normal<double>(cornerPoint, nextPoint);
-
-            auto edge1MaxCornerDistance = edge1Len * maxEdgeLenPercent;
-            auto edge2MaxCornerDistance = edge2Len * maxEdgeLenPercent;
-            auto cornerDistance = std::min({desiredCornerDistance, edge1MaxCornerDistance, edge2MaxCornerDistance});
-
-            auto startPoint = cornerPoint - edge1Vector * cornerDistance;
-            auto endPoint = cornerPoint + edge2Vector * cornerDistance;
-
-            // Perpendicular directions
-            auto perp1Vector = util::perp(edge1Vector);
-            auto perp2Vector = util::perp(edge2Vector);
-
-            // Ensure perpendiculars point toward same side
-            if (util::crossProduct(edge1Vector, edge2Vector) < 0) {
-                perp1Vector *= -1.0;
-                perp2Vector *= -1.0;
-            }
-
-            // Center = intersection of perpendiculars
-            auto perpCrossProduct = util::crossProduct(perp1Vector, perp2Vector);
-            if (std::abs(perpCrossProduct) < sinParallelTreshold) {
-                roundedCornerRing.emplace_back(convertPoint<float>(ring[i]));
-                continue;
-            }
-            auto t = util::crossProduct(endPoint - startPoint, perp2Vector) / perpCrossProduct;
-            auto centerPoint = startPoint + perp1Vector * t;
-
-            // Add the start point of the rounded corner
-            roundedCornerRing.emplace_back(convertPoint<float>(startPoint));
-
-            // Generate points along the arc
-            auto radius = util::dist<double>(startPoint, centerPoint);
-            auto startAngle = std::atan2(startPoint.y - centerPoint.y, startPoint.x - centerPoint.x);
-            auto arcAngle = util::angle_between(startPoint - centerPoint, endPoint - centerPoint);
-            for (int k = 1; k <= arcPoints; k++) {
-                double angle = startAngle + arcAngle * k / (arcPoints + 1);
-                auto arcPoint = Point<double>(centerPoint.x + std::cos(angle) * radius,
-                                              centerPoint.y + std::sin(angle) * radius);
-                roundedCornerRing.emplace_back(convertPoint<float>(arcPoint));
-            }
-
-            // Add the end point of the rounded corner
-            roundedCornerRing.emplace_back(convertPoint<float>(endPoint));
-        }
-        // Close the ring by repeating the first point at the end
-        roundedCornerRing.emplace_back(roundedCornerRing[0]);
-
-        // Add the ring to the rounded corner polygon
-        roundedCornerPolygon.emplace_back(roundedCornerRing);
-    }
-    return roundedCornerPolygon;
+Point<double> rotateAround(const Point<double>& p, double angle, const Point<double>& center) {
+    const double c = std::cos(angle);
+    const double s = std::sin(angle);
+    return {center.x + c * (p.x - center.x) - s * (p.y - center.y),
+            center.y + s * (p.x - center.x) + c * (p.y - center.y)};
 }
+
+// Rounds half up, as JavaScript's Math.round does.
+int16_t roundToGrid(double value) {
+    return static_cast<int16_t>(std::floor(value + 0.5));
+}
+
+void appendRoundCorner(std::vector<Point<double>>& ring,
+                       const Point<double>& previous,
+                       const Point<double>& current,
+                       const Point<double>& next,
+                       double distance) {
+    Point<double> ua = previous - current;
+    Point<double> ub = next - current;
+    const double lenA = util::mag(ua);
+    const double lenB = util::mag(ub);
+    if (lenA < 1e-6 || lenB < 1e-6) {
+        ring.push_back(current);
+        return;
+    }
+    ua = ua / lenA;
+    ub = ub / lenB;
+
+    const double dot = ua.x * ub.x + ua.y * ub.y;
+    if (std::abs(dot) > std::cos(5.0 * pi / 180.0)) {
+        ring.push_back(current);
+        return;
+    }
+
+    constexpr double maxEdgeLenPercent = 0.2;
+    const double r = std::min({distance, lenA * maxEdgeLenPercent, lenB * maxEdgeLenPercent});
+    const Point<double> tangentA = current + ua * r;
+    const Point<double> tangentB = current + ub * r;
+
+    const double cosHalfTheta = std::sqrt((1 + dot) / 2);
+    const Point<double> center = current + util::unit(ua + ub) * (r / cosHalfTheta);
+
+    const Point<double> a = tangentA - center;
+    const Point<double> b = tangentB - center;
+    const double sweepAngle = std::atan2(a.x * b.y - a.y * b.x, a.x * b.x + a.y * b.y);
+
+    const int segments = std::max(2, static_cast<int>(std::ceil(std::abs(sweepAngle) / (pi / 6) - 1e-6)));
+    for (int s = 0; s <= segments; ++s) {
+        ring.push_back(rotateAround(tangentA, sweepAngle * s / segments, center));
+    }
+}
+
+GeometryCoordinates snapToIntegerGrid(const std::vector<Point<double>>& ring) {
+    GeometryCoordinates snapped;
+    snapped.reserve(ring.size());
+    for (const auto& p : ring) {
+        const GeometryCoordinate point{roundToGrid(p.x), roundToGrid(p.y)};
+        if (snapped.empty() || snapped.back() != point) {
+            snapped.push_back(point);
+        }
+    }
+    while (snapped.size() > 1 && snapped.front() == snapped.back()) {
+        snapped.pop_back();
+    }
+    return snapped;
+}
+
+GeometryCoordinates roundRing(const GeometryCoordinates& ring, double distance) {
+    if (ring.size() < 3) {
+        return ring;
+    }
+    const bool isClosed = ring.front() == ring.back();
+    const std::size_t vertexCount = isClosed ? ring.size() - 1 : ring.size();
+    if (vertexCount < 3) {
+        return ring;
+    }
+
+    std::vector<Point<double>> rounded;
+    bool previousIsBoundary = isBoundaryEdge(ring[vertexCount - 1], ring[0]);
+    for (std::size_t i = 0; i < vertexCount; ++i) {
+        const auto& previous = ring[(i + vertexCount - 1) % vertexCount];
+        const auto& current = ring[i];
+        const auto& next = ring[(i + 1) % vertexCount];
+        const bool nextIsBoundary = isBoundaryEdge(current, next);
+
+        if (previousIsBoundary || nextIsBoundary) {
+            rounded.push_back(convertPoint<double>(current));
+        } else {
+            appendRoundCorner(rounded,
+                              convertPoint<double>(previous),
+                              convertPoint<double>(current),
+                              convertPoint<double>(next),
+                              distance);
+        }
+        previousIsBoundary = nextIsBoundary;
+    }
+
+    GeometryCoordinates snapped = snapToIntegerGrid(rounded);
+    if (snapped.size() < 3) {
+        return ring;
+    }
+    if (isClosed) {
+        snapped.push_back(snapped.front());
+    }
+    return snapped;
+}
+
+Point<double> smoothNormal(const Point<double>& perp, const std::optional<Point<double>>& neighbour) {
+    if (!neighbour) {
+        return util::unit(perp);
+    }
+    const double length = util::mag(perp);
+    const double neighbourLength = util::mag(*neighbour);
+    const bool isSharpTurn = perp.x * neighbour->x + perp.y * neighbour->y <
+                             SMOOTH_WALL_MIN_DOT * length * neighbourLength;
+    if (isSharpTurn || length >= LONG_WALL_RATIO * neighbourLength) {
+        return util::unit(perp);
+    }
+    if (neighbourLength >= LONG_WALL_RATIO * length) {
+        return util::unit(*neighbour);
+    }
+    return util::unit(perp + *neighbour);
+}
+
+} // namespace
+
+namespace {
+
+struct CoordinateRange {
+    int32_t min;
+    int32_t max;
+
+    bool contains(int32_t x, int32_t y) const { return x >= min && x <= max && y >= min && y <= max; }
+    GeometryCoordinate clamp(const Point<int32_t>& p) const {
+        return {static_cast<int16_t>(util::clamp(p.x, min, max)), static_cast<int16_t>(util::clamp(p.y, min, max))};
+    }
+};
+
+constexpr CoordinateRange LINE_RANGE{-(1 << 14), (1 << 14) - 1};
+constexpr CoordinateRange INT16_RANGE{std::numeric_limits<int16_t>::min(), std::numeric_limits<int16_t>::max()};
+
+// Liang-Barsky against the line range, with the cut points rounded back onto the integer grid.
+std::optional<std::pair<GeometryCoordinate, GeometryCoordinate>> clipSegment(const Point<int32_t>& a,
+                                                                             const Point<int32_t>& b) {
+    const auto& range = LINE_RANGE;
+    if (range.contains(a.x, a.y) && range.contains(b.x, b.y)) {
+        return std::pair{range.clamp(a), range.clamp(b)};
+    }
+    const double dx = static_cast<double>(b.x) - a.x;
+    const double dy = static_cast<double>(b.y) - a.y;
+    const std::array<std::pair<double, double>, 4> edges{{{-dx, static_cast<double>(a.x) - range.min},
+                                                          {dx, static_cast<double>(range.max) - a.x},
+                                                          {-dy, static_cast<double>(a.y) - range.min},
+                                                          {dy, static_cast<double>(range.max) - a.y}}};
+    double t0 = 0;
+    double t1 = 1;
+    for (const auto& [p, q] : edges) {
+        if (p == 0) {
+            if (q < 0) return std::nullopt;
+            continue;
+        }
+        const double t = q / p;
+        if (p < 0) {
+            t0 = std::max(t0, t);
+        } else {
+            t1 = std::min(t1, t);
+        }
+        if (t0 > t1) return std::nullopt;
+    }
+    const auto at = [&](double t) {
+        if (t == 0) return range.clamp(a);
+        if (t == 1) return range.clamp(b);
+        return range.clamp({static_cast<int32_t>(std::floor(a.x + dx * t + 0.5)),
+                            static_cast<int32_t>(std::floor(a.y + dy * t + 0.5))});
+    };
+    return std::pair{at(t0), at(t1)};
+}
+
+} // namespace
+
+GeometryCollection fitToCoordinateRange(const WideGeometryCollection& geometry, FeatureType type) {
+    GeometryCollection result;
+    if (type == FeatureType::LineString) {
+        for (const auto& line : geometry) {
+            GeometryCoordinates part;
+            for (std::size_t i = 0; i + 1 < line.size(); ++i) {
+                const auto segment = clipSegment(line[i], line[i + 1]);
+                if (!segment) continue;
+                if (part.empty() || part.back() != segment->first) {
+                    if (part.size() > 1) result.push_back(std::move(part));
+                    part = {segment->first};
+                }
+                part.push_back(segment->second);
+            }
+            if (part.size() > 1) result.push_back(std::move(part));
+        }
+        return result;
+    }
+
+    bool clamped = false;
+    for (const auto& ring : geometry) {
+        GeometryCoordinates coordinates;
+        coordinates.reserve(ring.size());
+        for (const auto& p : ring) {
+            clamped |= !INT16_RANGE.contains(p.x, p.y);
+            coordinates.push_back(INT16_RANGE.clamp(p));
+        }
+        result.push_back(std::move(coordinates));
+    }
+    if (clamped) {
+        static std::once_flag warned;
+        std::call_once(warned, [] {
+            Log::Warning(Event::ParseTile, "Geometry exceeds allowed extent, reduce your vector tile buffer size");
+        });
+    }
+    return result;
+}
+
+GeometryCollection fitToCoordinateRange(GeometryCollection&& geometry, FeatureType type) {
+    const bool inRange = type != FeatureType::LineString || std::ranges::all_of(geometry, [](const auto& line) {
+                             return std::ranges::all_of(line,
+                                                        [](const auto& p) { return LINE_RANGE.contains(p.x, p.y); });
+                         });
+    if (inRange) {
+        return std::move(geometry);
+    }
+    WideGeometryCollection wide;
+    for (const auto& line : geometry) {
+        auto& wideLine = wide.emplace_back();
+        wideLine.reserve(line.size());
+        for (const auto& p : line) {
+            wideLine.emplace_back(p.x, p.y);
+        }
+    }
+    return fitToCoordinateRange(wide, type);
+}
+
+double tileUnitsForMeters(double meters, const CanonicalTileID& canonical) {
+    const double worldSize = std::pow(2.0, canonical.z);
+    const double y = (canonical.y + 0.5) / worldSize;
+    const double latitude = 360.0 / pi * std::atan(std::exp((180.0 - y * 360.0) * pi / 180.0)) - 90.0;
+    const double meterInMercator = 1.0 / (2.0 * pi * EARTH_RADIUS_GL_JS) / std::cos(latitude * pi / 180.0);
+    return meters * meterInMercator * worldSize * util::EXTENT;
+}
+
+bool isBoundaryEdge(const GeometryCoordinate& a, const GeometryCoordinate& b) {
+    return (a.x == b.x && (a.x < 0 || a.x > util::EXTENT)) || (a.y == b.y && (a.y < 0 || a.y > util::EXTENT));
+}
+
+bool isEntirelyOutside(const GeometryCoordinates& ring) {
+    const auto all = [&](auto&& predicate) {
+        return std::ranges::all_of(ring, predicate);
+    };
+    return all([](const auto& p) { return p.x < 0; }) || all([](const auto& p) { return p.x > util::EXTENT; }) ||
+           all([](const auto& p) { return p.y < 0; }) || all([](const auto& p) { return p.y > util::EXTENT; });
+}
+
+GeometryCollection roundPolygonCorners(const GeometryCollection& polygon, double distance) {
+    if (distance <= 0) {
+        return polygon.clone();
+    }
+    GeometryCollection rounded;
+    rounded.reserve(polygon.size());
+    for (const auto& ring : polygon) {
+        rounded.push_back(roundRing(ring, distance));
+    }
+    return rounded;
+}
+
+std::vector<std::optional<WallNormals>> roundedWallNormals(const GeometryCoordinates& ring) {
+    std::vector<std::optional<Point<double>>> perps{std::nullopt};
+    for (std::size_t p = 1; p < ring.size(); ++p) {
+        const Point<double> edge = convertPoint<double>(ring[p]) - convertPoint<double>(ring[p - 1]);
+        const bool isWall = !isBoundaryEdge(ring[p], ring[p - 1]) && (edge.x != 0 || edge.y != 0);
+        perps.push_back(isWall ? std::optional(util::perp(edge)) : std::nullopt);
+    }
+
+    std::vector<std::optional<WallNormals>> normals{std::nullopt};
+    if (ring.empty()) {
+        return normals;
+    }
+    const std::size_t last = ring.size() - 1;
+    const bool isClosed = last > 1 && ring.front() == ring[last];
+    for (std::size_t p = 1; p <= last; ++p) {
+        const auto& perp = perps[p];
+        if (!perp) {
+            normals.emplace_back(std::nullopt);
+            continue;
+        }
+        const auto previous = isClosed && p == 1 ? perps[last] : perps[p - 1];
+        const auto next = isClosed && p == last ? perps[1] : (p < last ? perps[p + 1] : std::nullopt);
+        normals.emplace_back(WallNormals{smoothNormal(*perp, previous), smoothNormal(*perp, next)});
+    }
+    return normals;
+}
+
 } // namespace mln

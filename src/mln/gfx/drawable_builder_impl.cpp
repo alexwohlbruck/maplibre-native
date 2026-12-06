@@ -17,7 +17,7 @@ using namespace shaders;
 // MARK: - Polylines
 
 DrawableBuilder::Impl::LineLayoutVertex DrawableBuilder::Impl::layoutVertex(
-    Point<int16_t> p, Point<double> e, bool round, bool up, int8_t dir, int32_t linesofar /*= 0*/) {
+    Point<int16_t> p, Point<double> e, Point<double> o, bool round, bool up, int8_t dir, int32_t linesofar /*= 0*/) {
     /*
      * Scale the extrusion vector so that the normal length is this value.
      * Contains the "texture" normals (-1..1). This is distinct from the extrude
@@ -45,7 +45,8 @@ DrawableBuilder::Impl::LineLayoutVertex DrawableBuilder::Impl::layoutVertex(
                 // bit is reserved for the direction, so we need to shift the
                 // linesofar.
                 static_cast<uint8_t>(((dir == 0 ? 0 : (dir < 0 ? -1 : 1)) + 1) | ((linesofar & 0x3F) << 2)),
-                static_cast<uint8_t>(linesofar >> 6)}}};
+                static_cast<uint8_t>(linesofar >> 6)}},
+        .a3 = {{static_cast<int8_t>(::round(extrudeScale * o.x)), static_cast<int8_t>(::round(extrudeScale * o.y))}}};
 }
 
 void DrawableBuilder::Impl::addPolyline(gfx::DrawableBuilder& builder,
@@ -54,7 +55,7 @@ void DrawableBuilder::Impl::addPolyline(gfx::DrawableBuilder& builder,
     using namespace std::placeholders;
     gfx::PolylineGenerator<DrawableBuilder::Impl::LineLayoutVertex, std::unique_ptr<Drawable::DrawSegment>> generator(
         polylineVertices,
-        std::bind(&DrawableBuilder::Impl::layoutVertex, this, _1, _2, _3, _4, _5, _6),
+        std::bind(&DrawableBuilder::Impl::layoutVertex, this, _1, _2, _3, _4, _5, _6, _7),
         segments,
         [&builder](std::size_t vertexOffset, std::size_t indexOffset) -> std::unique_ptr<Drawable::DrawSegment> {
             return builder.createSegment(gfx::Triangles(), SegmentBase(vertexOffset, indexOffset));
@@ -87,6 +88,14 @@ void DrawableBuilder::Impl::setupForPolylines(gfx::Context& context, gfx::Drawab
                                /*vertexOffset=*/0,
                                sizeof(LineLayoutVertex),
                                gfx::AttributeDataType::UByte4);
+    }
+
+    if (const auto& attr = attrs->set(idLineOffsetNormalVertexAttribute)) {
+        attr->setSharedRawData(verts,
+                               offsetof(LineLayoutVertex, a3),
+                               /*vertexOffset=*/0,
+                               sizeof(LineLayoutVertex),
+                               gfx::AttributeDataType::Byte2);
     }
 
     builder.setVertexAttributes(std::move(attrs));

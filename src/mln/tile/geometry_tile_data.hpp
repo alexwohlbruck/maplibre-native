@@ -5,6 +5,7 @@
 
 #include <cstdint>
 #include <memory>
+#include <optional>
 #include <span>
 #include <string>
 #include <vector>
@@ -145,10 +146,38 @@ struct ToGeometryCollection {
     }
 };
 
-using GeometryCoordinateFloat = Point<float>;
-using GeometryCoordinatesFloat = std::vector<GeometryCoordinateFloat>;
-using GeometryCollectionFloat = std::vector<GeometryCoordinatesFloat>;
+/// Geometry decoded past the int16 range tile coordinates are stored in.
+class WideGeometryCollection : public std::vector<std::vector<Point<int32_t>>> {
+public:
+    using coordinate_type = int32_t;
+};
 
-GeometryCollectionFloat roundPolygonCorners(GeometryCollection& polygon, double desiredCornerDistance);
+/// Brings decoded geometry into the range a bucket can hold. Lines, whose vertices are stored doubled, are cut at the
+/// 15-bit range, and split where they leave and come back, so the part inside keeps its direction; polygons and points
+/// are clamped to int16, since rings must stay closed.
+GeometryCollection fitToCoordinateRange(const WideGeometryCollection&, FeatureType);
+GeometryCollection fitToCoordinateRange(GeometryCollection&&, FeatureType);
+
+/// Tile units per metre at the centre of a tile, as GL JS's `getTileUnitsForMeters` converts them.
+double tileUnitsForMeters(double meters, const CanonicalTileID&);
+
+/// Whether an edge lies on a line the tile was cut along, outside the tile, rather than on the feature.
+bool isBoundaryEdge(const GeometryCoordinate&, const GeometryCoordinate&);
+
+/// Whether every point of a ring lies beyond the same edge of the tile.
+bool isEntirelyOutside(const GeometryCoordinates& ring);
+
+/// Rounds each corner of each ring by `distance` tile units, on the integer grid; zero or less leaves it as is.
+/// Corners next to a tile cut stay sharp so neighbouring tiles agree.
+GeometryCollection roundPolygonCorners(const GeometryCollection& polygon, double distance);
+
+struct WallNormals {
+    Point<double> start;
+    Point<double> end;
+};
+
+/// The normals at both ends of each wall of a rounded ring, indexed by the wall's end vertex, blended across
+/// shallow turns so a rounded corner is lit as one curve. Boundary and zero-length walls get none.
+std::vector<std::optional<WallNormals>> roundedWallNormals(const GeometryCoordinates& ring);
 
 } // namespace mln

@@ -25,6 +25,10 @@ struct ShaderSource<BuiltIn::LineGradientSDFShader, gfx::Backend::Type::OpenGL> 
 
 layout (location = 0) in vec2 a_pos_normal;
 layout (location = 1) in vec4 a_data;
+layout (location = 2) in vec2 a_offset_normal;
+#ifndef HAS_UNIFORM_u_offset_distance
+layout (location = 3) in float a_offset_distance;
+#endif
 
 layout (std140) uniform GlobalPaintParamsUBO {
     highp vec2 u_pattern_atlas_texsize;
@@ -78,25 +82,25 @@ out float v_gamma_scale;
 out highp float v_lineprogress;
 
 #ifndef HAS_UNIFORM_u_blur
-layout (location = 2) in lowp vec2 a_blur;
+layout (location = 4) in lowp vec2 a_blur;
 out lowp float blur;
 #endif
 #ifndef HAS_UNIFORM_u_opacity
-layout (location = 3) in lowp vec2 a_opacity;
+layout (location = 5) in lowp vec2 a_opacity;
 out lowp float opacity;
 #endif
 #ifndef HAS_UNIFORM_u_gapwidth
-layout (location = 4) in mediump vec2 a_gapwidth;
+layout (location = 6) in mediump vec2 a_gapwidth;
 #endif
 #ifndef HAS_UNIFORM_u_offset
-layout (location = 5) in lowp vec2 a_offset;
+layout (location = 7) in lowp vec2 a_offset;
 #endif
 #ifndef HAS_UNIFORM_u_width
-layout (location = 6) in mediump vec2 a_width;
+layout (location = 8) in mediump vec2 a_width;
 out mediump float width;
 #endif
 #ifndef HAS_UNIFORM_u_floorwidth
-layout (location = 7) in lowp vec2 a_floorwidth;
+layout (location = 9) in lowp vec2 a_floorwidth;
 out lowp float floorwidth;
 #endif
 
@@ -137,7 +141,6 @@ lowp float floorwidth = u_floorwidth;
     float ANTIALIASING = 1.0 / DEVICE_PIXEL_RATIO / 2.0;
 
     vec2 a_extrude = a_data.xy - 128.0;
-    float a_direction = mod(a_data.z, 4.0) - 1.0;
     float a_linesofar = (floor(a_data.z / 4.0) + a_data.w * 64.0) * LINE_DISTANCE_SCALE;
     v_lineprogress = (floor(a_data.z / 4.0) + a_data.w * 64.0) * 2.0 / MAX_LINE_DISTANCE;
 
@@ -164,12 +167,16 @@ lowp float floorwidth = u_floorwidth;
     mediump vec2 dist =outset * a_extrude * scale;
 
     // Calculate the offset when drawing a line that is to the side of the actual line.
-    // We do this by creating a vector that points towards the extrude, but rotate
-    // it when we're drawing round end points (a_direction = -1 or 1) since their
-    // extrude vector points in another direction.
-    mediump float u = 0.5 * a_direction;
-    mediump float t = 1.0 - abs(u);
-    mediump vec2 offset2 = offset * a_extrude * scale * normal.y * mat2(t, -u, u, t);
+    // a_offset_normal is where the corner of the offset line belongs: the extrude normal for a plain vertex,
+    // the miter vector of the join for every vertex of a join.
+    mediump vec2 offset2 = offset * a_offset_normal * scale * normal.y;
+
+    // Dashes are measured along the offset line, which a_offset_distance says is longer or shorter than the line.
+#ifndef HAS_UNIFORM_u_offset_distance
+    float linesofar = a_linesofar - offset / u_ratio * a_offset_distance;
+#else
+    float linesofar = a_linesofar;
+#endif
 
     vec4 projected_extrude = u_matrix * vec4(dist / u_ratio, 0.0, 0.0);
     gl_Position = u_matrix * vec4(pos + offset2 / u_ratio, 0.0, 1.0) + projected_extrude;
@@ -186,8 +193,8 @@ lowp float floorwidth = u_floorwidth;
         v_gamma_scale = extrude_length_without_perspective / extrude_length_with_perspective;
     }
 
-    v_tex_a = vec2(a_linesofar * u_patternscale_a.x / floorwidth, normal.y * u_patternscale_a.y + u_tex_y_a);
-    v_tex_b = vec2(a_linesofar * u_patternscale_b.x / floorwidth, normal.y * u_patternscale_b.y + u_tex_y_b);
+    v_tex_a = vec2(linesofar * u_patternscale_a.x / floorwidth, normal.y * u_patternscale_a.y + u_tex_y_a);
+    v_tex_b = vec2(linesofar * u_patternscale_b.x / floorwidth, normal.y * u_patternscale_b.y + u_tex_y_b);
 
     v_width2 = vec2(outset, inset);
 }

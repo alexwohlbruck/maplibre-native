@@ -336,6 +336,8 @@ const std::vector<UniformBlockInfo> LineShaderInfo::uniformBlocks = {
 const std::vector<AttributeInfo> LineShaderInfo::attributes = {
     AttributeInfo{"a_pos_normal", idLinePosNormalVertexAttribute},
     AttributeInfo{"a_data", idLineDataVertexAttribute},
+    AttributeInfo{"a_offset_normal", idLineOffsetNormalVertexAttribute},
+    AttributeInfo{"a_line_offset", idLineVariableOffsetVertexAttribute},
     AttributeInfo{"a_color", idLineColorVertexAttribute},
     AttributeInfo{"a_blur", idLineBlurVertexAttribute},
     AttributeInfo{"a_opacity", idLineOpacityVertexAttribute},
@@ -380,6 +382,7 @@ const std::vector<UniformBlockInfo> LineGradientShaderInfo::uniformBlocks = {
 const std::vector<AttributeInfo> LineGradientShaderInfo::attributes = {
     AttributeInfo{"a_pos_normal", idLinePosNormalVertexAttribute},
     AttributeInfo{"a_data", idLineDataVertexAttribute},
+    AttributeInfo{"a_offset_normal", idLineOffsetNormalVertexAttribute},
     AttributeInfo{"a_blur", idLineBlurVertexAttribute},
     AttributeInfo{"a_opacity", idLineOpacityVertexAttribute},
     AttributeInfo{"a_gapwidth", idLineGapWidthVertexAttribute},
@@ -402,6 +405,7 @@ const std::vector<UniformBlockInfo> LinePatternShaderInfo::uniformBlocks = {
 const std::vector<AttributeInfo> LinePatternShaderInfo::attributes = {
     AttributeInfo{"a_pos_normal", idLinePosNormalVertexAttribute},
     AttributeInfo{"a_data", idLineDataVertexAttribute},
+    AttributeInfo{"a_offset_normal", idLineOffsetNormalVertexAttribute},
     AttributeInfo{"a_blur", idLineBlurVertexAttribute},
     AttributeInfo{"a_opacity", idLineOpacityVertexAttribute},
     AttributeInfo{"a_offset", idLineOffsetVertexAttribute},
@@ -426,6 +430,8 @@ const std::vector<UniformBlockInfo> LineSDFShaderInfo::uniformBlocks = {
 const std::vector<AttributeInfo> LineSDFShaderInfo::attributes = {
     AttributeInfo{"a_pos_normal", idLinePosNormalVertexAttribute},
     AttributeInfo{"a_data", idLineDataVertexAttribute},
+    AttributeInfo{"a_offset_normal", idLineOffsetNormalVertexAttribute},
+    AttributeInfo{"a_offset_distance", idLineOffsetDistanceVertexAttribute},
     AttributeInfo{"a_color", idLineColorVertexAttribute},
     AttributeInfo{"a_blur", idLineBlurVertexAttribute},
     AttributeInfo{"a_opacity", idLineOpacityVertexAttribute},
@@ -450,6 +456,8 @@ const std::vector<UniformBlockInfo> LineGradientSDFShaderInfo::uniformBlocks = {
 const std::vector<AttributeInfo> LineGradientSDFShaderInfo::attributes = {
     AttributeInfo{"a_pos_normal", idLinePosNormalVertexAttribute},
     AttributeInfo{"a_data", idLineDataVertexAttribute},
+    AttributeInfo{"a_offset_normal", idLineOffsetNormalVertexAttribute},
+    AttributeInfo{"a_offset_distance", idLineOffsetDistanceVertexAttribute},
     AttributeInfo{"a_blur", idLineBlurVertexAttribute},
     AttributeInfo{"a_opacity", idLineOpacityVertexAttribute},
     AttributeInfo{"a_gapwidth", idLineGapWidthVertexAttribute},

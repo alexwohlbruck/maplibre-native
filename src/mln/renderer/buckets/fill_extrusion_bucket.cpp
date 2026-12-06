@@ -8,8 +8,6 @@
 #include <mln/util/constants.hpp>
 #include <mln/util/math.hpp>
 
-#include <variant>
-
 #ifdef _MSC_VER
 #pragma warning(push)
 #pragma warning(disable : 4244)
@@ -39,15 +37,6 @@ struct nth<1, mln::GeometryCoordinate> {
     static int64_t get(const mln::GeometryCoordinate& t) { return t.y; };
 };
 
-template <>
-struct nth<0, mln::GeometryCoordinateFloat> {
-    static float get(const mln::GeometryCoordinateFloat& t) { return t.x; };
-};
-
-template <>
-struct nth<1, mln::GeometryCoordinateFloat> {
-    static float get(const mln::GeometryCoordinateFloat& t) { return t.y; };
-};
 } // namespace util
 } // namespace mapbox
 
@@ -56,22 +45,6 @@ namespace mln {
 using namespace style;
 
 struct GeometryTooLongException : std::exception {};
-
-namespace {
-
-// True when every vertex of the ring is beyond the same edge of the tile, so the ring
-// lies wholly in the buffer. The neighbouring tile holds the same feature and draws it.
-template <std::ranges::input_range Ring>
-bool isEntirelyOutside(const Ring& ring) {
-    using Coordinate = std::ranges::range_value_t<Ring>;
-    const auto all = [&ring](std::predicate<const Coordinate&> auto outside) {
-        return std::ranges::all_of(ring, outside);
-    };
-    return all([](const auto& p) { return p.x < 0; }) || all([](const auto& p) { return p.x > util::EXTENT; }) ||
-           all([](const auto& p) { return p.y < 0; }) || all([](const auto& p) { return p.y > util::EXTENT; });
-}
-
-} // namespace
 
 FillExtrusionBucket::FillExtrusionBucket(
     const FillExtrusionBucket::PossiblyEvaluatedLayoutProperties& layout_,
@@ -97,34 +70,32 @@ void FillExtrusionBucket::addFeature(const GeometryTileFeature& feature,
                                      const PatternLayerMap& patternDependencies,
                                      std::size_t index,
                                      const CanonicalTileID& canonical) {
-    double roundedCornerDistance = layout.get<FillExtrusionRoundedCornerDistance>();
+    const float roundedCornerMeters = layout.get<FillExtrusionRoundedCornerDistance>();
+    const double roundedCornerDistance = roundedCornerMeters > 0 ? tileUnitsForMeters(roundedCornerMeters, canonical)
+                                                                 : 0;
 
     const auto vertexOffset = vertices.elements();
 
-    for (auto& polygon : classifyRings(geometry)) {
+    for (auto& rawPolygon : classifyRings(geometry)) {
         // A copy of a polygon that lies wholly in the tile buffer is cut off at the buffer edge, so
         // its centroid, and with it its terrain elevation, differs from the copy in the tile that
         // holds it. Drawn together they step across the roof. Like maplibre-gl-js, draw it only there.
-        if (polygon.empty() || isEntirelyOutside(polygon.front())) continue;
+        if (rawPolygon.empty() || isEntirelyOutside(rawPolygon.front())) continue;
 
         // Optimize polygons with many interior rings for earcut tessellation.
-        limitHoles(polygon, 500);
+        limitHoles(rawPolygon, 500);
 
-        std::variant<GeometryCollection, GeometryCollectionFloat> polyVariant = polygon;
-        if (roundedCornerDistance > 0) {
-            polyVariant = roundPolygonCorners(polygon, roundedCornerDistance);
-        }
+        // Rounded corners differ between tiles where a tile cut the polygon, so rounded walls along the cuts are not
+        // drawn.
+        const bool rounded = roundedCornerDistance > 0;
+
+        const GeometryCollection polygon = roundPolygonCorners(rawPolygon, roundedCornerDistance);
 
         std::size_t totalVertices = 0;
-
-        std::visit(
-            [&totalVertices](const auto& poly) {
-                for (const auto& ring : poly) {
-                    totalVertices += ring.size();
-                    if (totalVertices > std::numeric_limits<uint16_t>::max()) throw GeometryTooLongException();
-                }
-            },
-            polyVariant);
+        for (const auto& ring : polygon) {
+            totalVertices += ring.size();
+            if (totalVertices > std::numeric_limits<uint16_t>::max()) throw GeometryTooLongException();
+        }
 
         if (totalVertices == 0) continue;
 
@@ -164,14 +135,13 @@ void FillExtrusionBucket::addFeature(const GeometryTileFeature& feature,
 
         assert(triangleIndex + (5 * (totalVertices - 1) + 1) <= std::numeric_limits<uint16_t>::max());
 
+        // p2 is unset for the last vertex of a ring, and for a wall that is not drawn.
         const auto processRingPoints = [&](const Point<double>& p1,
                                            const std::optional<Point<double>>& p2,
-                                           std::size_t& edgeDistance,
-                                           bool ringOutside) {
-            // No wall on a ring that lies wholly outside the tile.
-            const bool skipWall = p2 && ringOutside;
+                                           const std::optional<WallNormals>& normals,
+                                           std::size_t& edgeDistance) {
 #if MLN_USE_FILL_EXTRUSION_INSTANCING
-            vertices.emplace_back(layoutVertex(p1, edgeDistance, !p2 || skipWall, centroid));
+            vertices.emplace_back(layoutVertex(p1, edgeDistance, !p2, centroid, normals));
             flatIndices.emplace_back(triangleIndex);
             triangleIndex++;
 
@@ -190,26 +160,23 @@ void FillExtrusionBucket::addFeature(const GeometryTileFeature& feature,
 
             if (p2) {
                 const Point<double> perp = util::unit(util::perp(*p2 - p1));
+                const Point<double> start = normals ? normals->start : perp;
+                const Point<double> end = normals ? normals->end : perp;
 
                 const size_t dist = util::dist<uint16_t>(p1, *p2);
                 if (edgeDistance + dist > static_cast<size_t>(std::numeric_limits<uint16_t>::max())) {
                     edgeDistance = 0;
                 }
 
-                if (skipWall) {
-                    edgeDistance += dist;
-                    return;
-                }
-
-                vertices.emplace_back(
-                    FillExtrusionBucket::layoutVertex(*p2, perp.x, perp.y, 0, edgeDistance, centroid));
-                vertices.emplace_back(
-                    FillExtrusionBucket::layoutVertex(*p2, perp.x, perp.y, 1, edgeDistance, centroid));
+                vertices.emplace_back(FillExtrusionBucket::layoutVertex(*p2, end.x, end.y, 0, edgeDistance, centroid));
+                vertices.emplace_back(FillExtrusionBucket::layoutVertex(*p2, end.x, end.y, 1, edgeDistance, centroid));
 
                 edgeDistance += dist;
 
-                vertices.emplace_back(FillExtrusionBucket::layoutVertex(p1, perp.x, perp.y, 0, edgeDistance, centroid));
-                vertices.emplace_back(FillExtrusionBucket::layoutVertex(p1, perp.x, perp.y, 1, edgeDistance, centroid));
+                vertices.emplace_back(
+                    FillExtrusionBucket::layoutVertex(p1, start.x, start.y, 0, edgeDistance, centroid));
+                vertices.emplace_back(
+                    FillExtrusionBucket::layoutVertex(p1, start.x, start.y, 1, edgeDistance, centroid));
 
                 // ┌──────┐
                 // │ 0  1 │ Counter-Clockwise winding order.
@@ -225,32 +192,30 @@ void FillExtrusionBucket::addFeature(const GeometryTileFeature& feature,
 #endif
         };
 
-        std::vector<uint32_t> indices;
-        std::visit(
-            [&indices, processRingPoints](const auto& poly) {
-                for (const auto& ring : poly) {
-                    std::size_t nVertices = ring.size();
+        for (const auto& ring : polygon) {
+            const std::size_t nVertices = ring.size();
+            if (nVertices == 0) continue;
 
-                    if (nVertices == 0) continue;
-
-                    const bool ringOutside = isEntirelyOutside(ring);
-
-                    std::size_t edgeDistance = 0;
-
-                    for (std::size_t i = 0; i < nVertices; i++) {
-                        const auto p1 = convertPoint<double>(ring[i]);
-
-                        std::optional<Point<double>> p2 = std::nullopt;
-                        if (i < nVertices - 1) {
-                            p2 = convertPoint<double>(ring[i + 1]);
-                        }
-                        processRingPoints(p1, p2, edgeDistance, ringOutside);
+            // No wall on a ring that lies wholly outside the tile.
+            const bool hasWalls = !isEntirelyOutside(ring);
+            const auto wallNormals = rounded && hasWalls ? roundedWallNormals(ring)
+                                                         : std::vector<std::optional<WallNormals>>();
+            std::size_t edgeDistance = 0;
+            for (std::size_t i = 0; i < nVertices; i++) {
+                const auto p1 = convertPoint<double>(ring[i]);
+                std::optional<Point<double>> p2;
+                std::optional<WallNormals> normals;
+                if (i < nVertices - 1 && hasWalls && (!rounded || wallNormals[i + 1])) {
+                    p2 = convertPoint<double>(ring[i + 1]);
+                    if (rounded) {
+                        normals = wallNormals[i + 1];
                     }
                 }
+                processRingPoints(p1, p2, normals, edgeDistance);
+            }
+        }
 
-                indices = mapbox::earcut(poly);
-            },
-            polyVariant);
+        const std::vector<uint32_t> indices = mapbox::earcut(polygon);
 
         std::size_t nIndices = indices.size();
         assert(nIndices % 3 == 0);

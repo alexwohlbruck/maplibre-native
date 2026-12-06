@@ -12,6 +12,9 @@ MBGL_DEFINE_ATTRIBUTE(int16_t, 2, pos);
 MBGL_DEFINE_ATTRIBUTE(int16_t, 2, extrude);
 MBGL_DEFINE_ATTRIBUTE(int16_t, 4, pos_offset);
 MBGL_DEFINE_ATTRIBUTE(int16_t, 2, pos_normal);
+MBGL_DEFINE_ATTRIBUTE(int8_t, 2, offset_normal);
+MBGL_DEFINE_ATTRIBUTE(float, 1, line_offset);
+MBGL_DEFINE_ATTRIBUTE(float, 1, offset_distance);
 MBGL_DEFINE_ATTRIBUTE(float, 3, projected_pos);
 MBGL_DEFINE_ATTRIBUTE(int16_t, 4, pixeloffset);
 MBGL_DEFINE_ATTRIBUTE(int16_t, 2, label_pos);
@@ -23,6 +26,7 @@ MBGL_DEFINE_ATTRIBUTE(uint16_t, 3, size);
 MBGL_DEFINE_ATTRIBUTE(float, 1, offset);
 MBGL_DEFINE_ATTRIBUTE(float, 2, shift);
 MBGL_DEFINE_ATTRIBUTE(uint16_t, 2, decimals_ed);
+MBGL_DEFINE_ATTRIBUTE(int8_t, 4, wall_normals);
 MBGL_DEFINE_ATTRIBUTE(int16_t, 2, normal2d);
 // Per-polygon centroid (tile-local), used to sample a single terrain elevation
 // per building so extrusions don't shear across a slope (see fill_extrusion)
