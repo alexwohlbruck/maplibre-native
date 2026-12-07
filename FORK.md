@@ -210,7 +210,7 @@ done (iOS/Android). Done features have a section under [Ported features](#ported
 | Hiding without reload | [Muted layers](https://github.com/alexwohlbruck/maplibre-gl-js/blob/v6.20.0-transit.1-terrain.7/FORK.md#muted-layers) | done (iOS/Android; see [Hiding without reload](#hiding-without-reload)) |
 | Hiding without reload | [Symbol clip at placement](https://github.com/alexwohlbruck/maplibre-gl-js/blob/v6.20.0-transit.1-terrain.7/FORK.md#symbol-clip-at-placement) | done (iOS/Android; see [Hiding without reload](#hiding-without-reload)) |
 | Hiding without reload | [Extrusions dropped by a negative height](https://github.com/alexwohlbruck/maplibre-gl-js/blob/v6.20.0-transit.1-terrain.7/FORK.md#extrusions-dropped-by-a-negative-height) | done (iOS/Android; see [Hiding without reload](#hiding-without-reload)) |
-| Shading | [Sun shadows and ground occlusion](https://github.com/alexwohlbruck/maplibre-gl-js/blob/v6.20.0-transit.1-terrain.7/FORK.md#sun-shadows-and-ground-occlusion) | done (iOS/Android; see [Shading](#shading)); no custom-layer casters, the wall shader is the built-in facades |
+| Shading | [Sun shadows and ground occlusion](https://github.com/alexwohlbruck/maplibre-gl-js/blob/v6.20.0-transit.1-terrain.7/FORK.md#sun-shadows-and-ground-occlusion) | done (iOS/Android; see [Shading](#shading)); casters other than extrusions through `ShadingCaster` (the 3D objects, see [3D objects](#3d-objects)); the wall shader is the built-in facades |
 | Shading | [Ground occlusion handed to casters; shading textures on their own unit](https://github.com/alexwohlbruck/maplibre-gl-js/blob/v6.20.0-transit.1-terrain.7/FORK.md#ground-occlusion-handed-to-casters-shading-textures-on-their-own-unit) | textures bound per draw by sampler slot (done); handing the occlusion to casters waits for casters (decks P9, B9) |
 | Shading | [Lamplight (light map from overhead, building spill)](https://github.com/alexwohlbruck/maplibre-gl-js/blob/v6.20.0-transit.1-terrain.7/FORK.md#lamplight-light-map-from-overhead-building-spill) | done for lit buildings' spill (iOS/Android; see [Shading](#shading)); lamps come with casters |
 | Shading | [Terrain relief shading](https://github.com/alexwohlbruck/maplibre-gl-js/blob/v6.20.0-transit.1-terrain.7/FORK.md#terrain-relief-shading) | done (iOS/Android; see [Terrain relief shading](#terrain-relief-shading)) |
@@ -218,6 +218,8 @@ done (iOS/Android). Done features have a section under [Ported features](#ported
 | Bridge decks and tunnels | The `parchment-decks` layer, deck shader, `Map::setDecks`, flat-bridge muting, palette from style metadata (B9a phase P3) | done (core, iOS/Android APIs; render-tested on Metal and on the Android emulator's OpenGL ES). See [Bridge decks](#bridge-decks) |
 | Bridge decks and tunnels | Tunnel cuts: the `parchment-tunnels` layer, portal meshes, the stencil sequence, tunnel carving, flat-tunnel muting, `Map::setTunnels` (B9a phase P4; the web draws them app-side) | done (iOS/Android APIs; render-tested on Metal and on the Android emulator's OpenGL ES). See [Tunnel cuts](#tunnel-cuts) |
 | Globe | Upstream globe (`release/2026.11.2-globe`: the `projection` root property, vertical-perspective camera, subdivided tile meshes, globe placement and queries) | done (merged; iOS/Android; render-tested on Metal). See [Globe](#globe) |
+| 3D objects | The web app's object layer (`web/src/lib/map-objects`): furniture, street trees and rows, woods, shrubs, flower beds, solar arrays, fences, walls, hedges, guard rails, catenary, power lines, sport props, golf flags, road fixtures; their sun shadows and ground occlusion (B9; the web draws them app-side) | done (core, iOS/Android APIs; render-tested on Metal against the web). See [3D objects](#3d-objects) |
+| 3D objects | Landmarks (`landmarks/landmark-layer.ts`), objects' lamplight, plant growth and flag flutter | not started |
 | Globe | Parchment globe sky (the web app's `GlobeSky`: space, sun, stars, Milky Way, atmosphere, night side and city lights, moon, ocean glint, clouds) | done (core, iOS/Android APIs; render-tested on Metal against the web). See [Globe sky](#globe-sky) |
 
 ## Ported features
@@ -1419,6 +1421,112 @@ emulator (`render-test/android`, `assembleOpenglDebug`), with the relief, deck a
 day and by night (`/tmp/parchment-native/engine/shading-{day,night}-metal.png`) match the web's
 (`/tmp/parchment-ref/render.mjs shading-day shading-night`) in the shading, with the options and light the web app
 computes for that moment.
+
+### 3D objects
+
+Step B9 of Parchment's `docs/native/features/04-basemap-engine.md`. The web app draws its 3D objects as one custom
+layer (`web/src/lib/map-objects/object-layer.ts`); native draws them with engine layers fed by the same sources. The
+behaviour is the web's; unit tests compare the kinds against the web's own code run with bun, and the render tests'
+`expected.png` are the web's `ObjectLayer` on the web fork (`scripts/parchment/reference/objects.ts`).
+
+**APIs.**
+
+| | Core | iOS | Android |
+|---|---|---|---|
+| Objects | `Map::setObjects(std::optional<ObjectOptions>)`, `getObjects()` | `MLNMapView.objects` (`MLNObjectOptions`, `nil` = off) | `MapLibreMap.setObjects(@Nullable ObjectOptions)`, `getObjects()` |
+
+`ObjectOptions` (`include/mln/map/objects.hpp`): `models` (the model pack's bytes), `detailSourceID` (`detail`),
+`furnitureSourceID` (`furniture`), `basemapSourceID` (`openmaptiles`), `beforeLayerID` (empty: the
+[object anchor](#object-anchor), else the first symbol layer), `dark`, `seasons` and `year` (0-1 from January 1st in
+the north, the web's `yearAt(day, latitude)`; read only with `seasons`), `opacity`. The render tests take
+`["setObjects", {"models": "local://models/objects.pack", ...} | null]`. A pack that cannot be read throws
+`std::runtime_error` from `setObjects` (the platforms log it) and leaves the objects as they were.
+
+**Assets.** The apps bundle the web's model pack, `web/public/models/objects.<hash>.pack` (the file
+`web/src/lib/map-objects/model-pack.json` names: a little-endian `uint32` index length, a JSON index of
+`name → [offset, length]`, then the GLB files end to end; about 1.9 MB), and hand its bytes over once:
+`MLNObjectOptions(models: data)` on iOS, `ObjectOptions(bytes)` on Android. The engine parses it once per pack
+(`objects::ModelLibrary`, `glb.cpp`: node transforms, `POSITION`, `NORMAL`, indices, material name and base colour)
+and keeps it while options keep pointing at the same bytes; setting the other options again reuses it. The apps
+follow the web's gate: objects on with the `objects3d` setting, `dark` with the night flavour, `seasons`/`year` with
+the plants setting, `opacity` with the surface opacity (the indoor basement).
+
+**Layers** (`src/mln/map/objects_controller.cpp`, from `Map::Impl::onUpdate`): one `parchment-objects` layer
+(`style::ObjectLayer`, core-only on darwin and Android, peers as `MLNStyleLayer`/`EngineLayer`) per source the style
+has, added in this order before the anchor: `parchment-objects-furniture`, `-basemap`, `-detail`. They share an
+`objects::ObjectScene`: every layer publishes its drawn tiles there (each unless its children cover it, in GL JS's
+`compareTileId` order: the zoom it is drawn at, then south to north, east to west), and the last one, which updates
+last, gathers over all of them and draws. Min zooms: furniture 17, the others 14 (the woods read the detail bundle
+from there). While any draws, the flat `Trees`, `Tree rows` and `Street furniture` layers are muted (B5), as the
+web's `OBJECT_FLAT_LAYERS`. Objects stand aside while the map is a globe.
+
+**Specs** (`src/mln/objects/object_specs.cpp`, the web's `OBJECT_SPECS` in its order):
+- *Per tile, on the worker* (`ObjectBucket`): street trees (`street_trees`, 14.5), tree rows (`tree_rows`, 14.5, a
+  tree every 9 m), furniture (`street_furniture`, 17), sport props (`sport_pitches`, 16), road fixtures (`road_glyphs`,
+  17, budget 2000). A feature the web reads once (`feature.id ?? props.id`) is taken from the first tile in the web's
+  order that holds it. A lone street tree is seeded `<id>#0`, as the web layer hands `toInstance` the index.
+- *Over every drawn tile and source, on the render thread* (`gatherSpecs`; the bucket keeps a clone of its tile's
+  data): golf flags (`golf_features`, 17, on each pin or in the middle of a green without one), woods (basemap
+  `landcover` class `wood`, 14, with genus and leaf type from the detail bundle's `woods` by feature id), lines
+  (`object_lines`, 16, budget 8000; power lines rejoined across tiles, `lines.cpp`), planted areas (`object_areas`, 16:
+  scrub, shrubbery, flower beds, lone shrubs), solar rows (`object_areas` kind `solar`, 17, budget 5000).
+- *Planting* (`planting.cpp`, the web's `planting.ts`): the world-anchored jittered grid, exclusions (ways by class
+  clearance, buildings, water, open landuse, solar areas, pitch surfaces, parking), interior cells, the distance
+  falloff by screen spacing with the dithered lattice and half-level hysteresis between gathers, block strides, and
+  the sparse planting below z15. The camera is the web's `plantingCamera`; the view is GL JS's `getBounds` (the top
+  clamped at its horizon) padded by 0.35.
+- *Overzoom:* above a tile's own zoom GL JS reads it cut into the drawn zoom's tiles with a 128-unit buffer
+  (`sliceVectorTileLayer`); lines and plantings are cut the same way (`SourceFeature::pieces`, GL JS's
+  `clipGeometry`), at the zoom Native draws the tile.
+- *Gathered again* when any source's drawn tiles or the terrain change, or the view moves a tenth of its span, zooms a
+  quarter level, or turns (5° of pitch, 10° of bearing); arranged again (near and far models, budgets) when it moves a
+  quarter of the near limit.
+
+**Drawing** (`RenderObjectLayer`, `is3D`, translucent pass): placed objects are stood on the terrain
+(`TerrainElevationIndex`, then the DEM; lines and solar rows on the plane through their ends, `groundPlane`), batched
+per model about an origin at the view's centre (the far variant past 850 ground px, all far below z17; deciduous
+models swap to their bare branches by the season's leaf) and drawn one instanced call per model part:
+- *Buffers:* per part an interleaved `ObjectVertex` (position, normal) and 16-bit indices; per batch an
+  `ObjectInstanceVertex` (offset, shape: height, lateral scale, heading, stretch; look: shade, tint; slope; life).
+  GL takes the per-instance attributes through `ShaderInfo::instanceAttributes` (divisor 1).
+- *Shader* `ObjectShader` (`shaders/object.*.glsl`, `include/mln/shaders/mtl/object.hpp`), the web's `VS`/`FS`: the
+  glTF Y-up swap, heading, stretch and slope, half-Lambert sun weighted toward sky light (0.85 for foliage, 0.65
+  else), crown underside darkening, the season ramps texture (`u_ramps`, 6 stops × 48 steps per leafy role, RGBA32F)
+  with each plant's phase, leaf thinning by clump noise (per pixel for sheer parts), and the sun's shadow
+  (`sun_shade` from `_shading.glsl`, eased by facing) mixed toward the shading's shadow colour at its ground alpha.
+  `ObjectPropsUBO` (256 B: matrix, sun matrix, light uv, light, clock, shadow, flags), `ObjectDrawableUBO` (64 B:
+  colour and ramp row, alternate colour and sheer, occlusion, flutter), the shading's `ShadingUBO`; textures ramps
+  (0) and the sun map (1).
+- *State:* back faces culled, clockwise front faces (the web's `FRONT_FACE`), only for models the pack marks solid;
+  depth from the 3D layers' group state, with the extrusions' projection (near-clipped off terrain, the clip z
+  remapped to [0, 1] on terrain only), so buildings and trees hide each other. Below opacity 1 the depth is read
+  only and the colour premultiplied.
+
+**Shadows.** `ShadingCaster` (`render_shading.hpp`) lets layers other than extrusions cast: the shading collects
+every object layer, folds its key (a version bumped per arrangement, and the origin) into the sun and occlusion
+keys, draws its casts when a map is redrawn, and hands it the frame (`receive`: the sun matrix about its origin, the
+sun map, the shading UBO) before the tweakers run. The casts use `ObjectCastShader` (`object_cast.*`, the web's
+`SUN_VS`: no light, flutter or growth) with `ObjectCastUBO` (the map's matrix about the origin; z halved and lifted
+off GL), the far variant unless the batch is stretched, sheer parts left out, and only batches whose tallest object
+reaches two sun texels (sun) or 2.5 m (occlusion); the sun pass takes the extrusions' depth bias. With objects but no
+casting extrusions the ground shading goes under the bottom object layer.
+
+**Differences from the web.**
+- Above the source's maxzoom GL JS picks the overzoomed tiles' zoom from its pitched cover (19 near the camera at z18
+  pitched 60°); native cuts at the zoom it draws the tile (18). Catenary masts and span shades, measured from each
+  piece, then differ near the camera (`objects/lines`, allowed 0.3%). A tree row is read from the first tile piece
+  holding it on both, which the web cuts to an overzoomed tile.
+- Objects arrive whole: no grow-in, no leaving, no flag flutter (as the web with reduced motion). Lamps throw no
+  pools or glows into the lamplight yet, and objects take no lamplight.
+- Decks and landmarks: objects neither stand on decks (`standOn`), keep clear of them, nor stand on landmark lawns.
+- Landmarks are not ported.
+- Placement runs on the render thread when the inputs change, not sliced between frames.
+
+**Render tests** `render-tests/objects/*` (16, Metal): street, park, park in autumn, dark, terrain, below min zoom,
+sports, golf, woods, woods from z15.2, garden, solar, lines, power, and street and woods with the light flavour's
+shading. Fixtures: `bun scripts/parchment/object-fixtures.ts` writes the tiles, the pack and `cache-style.db`; the
+references: `node scripts/parchment/render-web-reference.mjs --bundle scripts/parchment/reference/objects.ts <tests>`.
+Unit tests `Object*` (`test/objects/`). Android rendering is unverified on a device.
 
 ### Globe
 
