@@ -81,15 +81,14 @@ double sampleGrid(const TerrainElevationIndex::Grid& grid, double u, double v) {
 
 } // namespace
 
-const TerrainElevationIndex::Tile* TerrainElevationIndex::findTile(const LatLng& latLng,
+const TerrainElevationIndex::Tile* TerrainElevationIndex::findTile(const Point<double>& world0,
                                                                    uint8_t maxZoom,
                                                                    Point<double>& inTile) const {
     for (const auto& level : levels) {
         if (level.z > maxZoom) {
             continue;
         }
-        // The integer-zoom overload projects into tile units (world size 2^z), not pixels.
-        const Point<double> world = Projection::project(latLng, level.z);
+        const Point<double> world = world0 * static_cast<double>(1u << level.z);
         const double fx = std::floor(world.x);
         const double fy = std::floor(world.y);
         const auto found = level.tiles.find(key(static_cast<int64_t>(fx), static_cast<int64_t>(fy)));
@@ -101,9 +100,9 @@ const TerrainElevationIndex::Tile* TerrainElevationIndex::findTile(const LatLng&
     return nullptr;
 }
 
-std::optional<double> TerrainElevationIndex::getMeshElevation(const LatLng& latLng) const {
+std::optional<double> TerrainElevationIndex::getMeshElevation(const Point<double>& world0) const {
     for (const auto& level : meshLevels) {
-        const Point<double> world = Projection::project(latLng, level.z);
+        const Point<double> world = world0 * static_cast<double>(1u << level.z);
         const double tileX = std::floor(world.x);
         const double tileY = std::floor(world.y);
         if (!level.tiles.contains(key(static_cast<int64_t>(tileX), static_cast<int64_t>(tileY)))) {
@@ -112,7 +111,7 @@ std::optional<double> TerrainElevationIndex::getMeshElevation(const LatLng& latL
         // A mesh tile is drawn on its own DEM tile or, past the DEM's zoom or while its own loads, on
         // the closest ancestor's (RenderTerrain::update). Without either it is drawn flat.
         Point<double> inDEM;
-        const Tile* dem = findTile(latLng, level.z, inDEM);
+        const Tile* dem = findTile(world0, level.z, inDEM);
         if (!dem) {
             return std::nullopt;
         }
@@ -141,11 +140,13 @@ std::optional<double> TerrainElevationIndex::getMeshElevation(const LatLng& latL
 }
 
 std::optional<double> TerrainElevationIndex::getElevation(const LatLng& latLng) const {
-    if (const auto drawn = getMeshElevation(latLng)) {
+    // The integer-zoom overload projects into tile units (world size 2^z), not pixels.
+    const Point<double> world = Projection::project(latLng, 0);
+    if (const auto drawn = getMeshElevation(world)) {
         return *drawn * exaggeration;
     }
     Point<double> inTile;
-    const Tile* tile = findTile(latLng, std::numeric_limits<uint8_t>::max(), inTile);
+    const Tile* tile = findTile(world, std::numeric_limits<uint8_t>::max(), inTile);
     if (!tile) {
         return std::nullopt;
     }
