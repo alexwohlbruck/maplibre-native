@@ -22,6 +22,7 @@ class FileSource;
 class AnnotationManager;
 class ImageManager;
 class GlyphManager;
+class LayoutResourceManager;
 
 namespace gfx {
 class DynamicTextureAtlas;
@@ -104,6 +105,9 @@ public:
     /// Cover the view's flat bounds, this many tiles further each way, at the source's most detailed zoom rather than
     /// with the camera's frustum (util::boundsCover); for the tunnel layer's cut tiles. Nullopt for the usual cover.
     std::optional<double> boundsCoverPadding = std::nullopt;
+
+    // Shared by the tiles of a map. A tile without one makes its own.
+    std::shared_ptr<LayoutResourceManager> layoutResourceManager = nullptr;
 };
 
 } // namespace mln
