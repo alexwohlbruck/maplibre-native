@@ -962,6 +962,23 @@ Main-thread CPU for the path fell from 60.5 s to 38–41 s (165 to about 107 ms 
 labels every frame). What is left is the objects' gather (`runPlanted`, `buildExclusions`, rebuilt each gather) and
 Metal uploads. Per frame, averaged with loading: 447 draw calls, 351 buffer updates (424 KB), 70 uniform updates.
 
+Turning each feature off on the same path (61 frames, main-thread CPU, a loaded machine so ±10%): all on 6.6 s,
+terrain off 3.2 s, every 3D layer off (shading, objects, landmarks, decks; terrain kept) 4.4 s, objects off 5.7 s,
+landmarks off 6.3 s, shading or decks off no measurable change. Terrain is the largest share: label placement under
+it, the drape's render-to-texture passes and the per-tile cover. GPU time is not measured here (the headless
+runner waits on it in `swap` for under 4% of the main thread at 393 × 852 @2x).
+
+**Idle frames.** `IdleFrames.AStillMapDrawsNoFrames` (`test/renderer/idle_frames.test.cpp`) loads the
+`objects/terrain`, `objects/lamplight-terrain`, `landmarks/lawn-objects` and `decks/shadow` scenes in a continuous
+map with every entrance animated (`reducedMotion` off), lets them settle for 6 s and counts frames over the next 2 s:
+none. Plant growth, the landmarks' rise and hold, the flags' wave and tile fades all stop asking for frames once
+they end, and the shading's caches do not invalidate a still view.
+
+**Build flags.** iOS (`build-ios.sh`, Bazel `--compilation_mode=opt`): `-O2 -DNDEBUG -g0`, thin LTO only with
+`--release`. Android (`build-android.sh`, AGP's release variant is CMake `RelWithDebInfo`): upstream compiles the
+core with `-Oz`, for size; the fork compiles it with `-O2` (`android.cmake`), as iOS, with `-DNDEBUG`; LTO only with
+`--release` (`-Pmaplibre.lto`), as before.
+
 ### Hiding without reload
 
 The web doc's three ways to hide features without reloading tiles, and isolated collision layers, which share the
