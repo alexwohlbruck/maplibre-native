@@ -1494,7 +1494,8 @@ in (`FacadeOptions`: `glass`, `glassMix`, `night`, `windowLight`, `windowGlow`, 
 `PaintParameters::shading`):
 - *prepare*, after the layers update and before their tweakers: active = enabled and zoom ≥ `minZoom`; cast layers
   are the fill-extrusion render items in style order that are not muted and have `fill-extrusion-cast-shadows`
-  (`castsShadows()`: drawn and casting); the ground layer is the bottom-most. Fade = visibility at the pitch. Then, as on
+  (`castsShadows()`: drawn and casting); the ground layer is the bottom-most, and with none the flat ground is not
+  shaded even when objects or landmarks cast (the web's `groundLayer`). Fade = visibility at the pitch. Then, as on
   the web, the occlusion (`overhead()` region per half zoom, radius, sigma), the sun (`sunRegion` of the view's
   corners, unprojected onto the plane at the centre's ground height, clamped to 2,500 m × 2^(16 − zoom); floor = the
   ground there rounded to 25 m; `sunLightMatrix`) and the lights (same region as the occlusion), each with the web's
@@ -1719,10 +1720,13 @@ casting extrusions the ground shading goes under the bottom object layer.
 - Decks: objects neither stand on decks (`standOn`) nor keep clear of them.
 - Placement runs on the render thread when the inputs change, not sliced between frames.
 
-**Render tests** `render-tests/objects/*` (18, Metal): street, park, park in autumn, dark, terrain, below min zoom,
+**Render tests** `render-tests/objects/*` (20, Metal): street, park, park in autumn, dark, terrain, below min zoom,
 sports, golf, woods, woods from z15.2, garden, solar, lines, power, street and woods with the light flavour's
 shading, `dark-lamplight` (the street at night with the dark flavour's shading: lamps lit, their pools and glows, the
-objects lit by them; 0.03%) and `street-motion` (motion allowed, a still image still whole). `landmarks/lawn-objects`
+objects lit by them; 0.03%), `street-motion` (motion allowed, a still image still whole), and `shadows-no-buildings`
+and `lamplight-no-buildings` (the shading set with no building layer: as on the web, nothing is laid on the flat
+ground, since flat ground is shaded only under a casting fill-extrusion layer; the objects still shade and light each
+other, and terrain is shaded as it is drawn). `landmarks/lawn-objects`
 covers the lawns. Fixtures: `bun scripts/parchment/object-fixtures.ts` writes the tiles, the pack and `cache-style.db`; the
 references: `node scripts/parchment/render-web-reference.mjs --bundle scripts/parchment/reference/objects.ts <tests>`.
 Unit tests `Object*` (`test/objects/`), `ObjectBirths.*` (the web's `births.test.ts`). Android rendering is unverified

@@ -179,13 +179,8 @@ void RenderShading::prepare(gfx::Context& context,
         for (RenderLandmarkLayer& layer : landmarkLayers) {
             if (!layer.isMuted()) casters.emplace_back(layer);
         }
-        if (!castLayers.empty()) {
-            groundLayer = castLayers.front().get().getID();
-        } else if (!objectLayers.empty()) {
-            groundLayer = objectLayers.front().get().getID();
-        } else if (!landmarkLayers.empty()) {
-            groundLayer = landmarkLayers.front().get().getID();
-        }
+        // Flat ground is shaded only under a casting building layer, as on the web
+        if (!castLayers.empty()) groundLayer = castLayers.front().get().getID();
         fade = shading::visibility(*options, pitch);
         const bool casting =
             std::ranges::any_of(castLayers, [](const RenderFillExtrusionLayer& l) { return l.hasCasts(); }) ||
