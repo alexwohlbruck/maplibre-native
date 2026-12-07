@@ -81,6 +81,8 @@ public:
     const gfx::Texture2DPtr& getLightsTexture() const;
     /// The sun's view this frame, from mercator units (z too), if there is one
     const shading::SunLight* getSunLight() const { return frame ? &frame->light : nullptr; }
+    /// From mercator units into the lamplight's texture coordinates this frame, if it is drawn
+    const shading::Mat4* getLightsUV() const { return lights ? &lights->uv : nullptr; }
     /// From a tile's units (z in metres) into the sun's clip space, and into the ground textures; identity with none
     std::array<float, 16> sunMatrix(const OverscaledTileID&) const;
     std::array<float, 16> occlusionMatrix(const OverscaledTileID&) const;

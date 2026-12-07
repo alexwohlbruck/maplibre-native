@@ -20,6 +20,9 @@ public:
     ~VectorMVTTile() override;
 
     void setData(const std::shared_ptr<const std::string>& data) override;
+
+private:
+    std::shared_ptr<const std::map<std::string, std::string>> promoteId;
 };
 
 } // namespace mln

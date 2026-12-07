@@ -395,6 +395,18 @@ public:
 
     void setGlobeSkyImage(JNIEnv&, jni::jint kind, const jni::Object<Bitmap>& image);
 
+    void setLandmarks(JNIEnv&,
+                      jni::jboolean enabled,
+                      const jni::String& sourceID,
+                      const jni::String& sourceLayer,
+                      const jni::String& modelURL,
+                      const jni::String& beforeLayerID,
+                      jni::jboolean dark,
+                      jni::jfloat opacity,
+                      jni::jboolean reducedMotion,
+                      const jni::Array<jni::String>& indoorBuildings,
+                      const jni::Array<jni::jfloat>& surfaces);
+
     void setObjects(JNIEnv&,
                     jni::jboolean enabled,
                     const jni::Array<jni::jbyte>& models,
@@ -418,6 +430,8 @@ public:
                   const jni::Array<jni::jfloat>& palette);
 
     jni::Local<jni::Array<jni::String>> getIsolatedCollisionLayers(JNIEnv&);
+
+    jni::Local<jni::Array<jni::String>> getLandmarkCredits(JNIEnv&);
 
     void setShading(JNIEnv&, const jni::Array<jni::jfloat>& shading);
 

@@ -1,0 +1,214 @@
+{
+  "version": 8,
+  "metadata": {
+    "test": {
+      "width": 512,
+      "height": 384,
+      "centerClampedToGround": true,
+      "description": "The Federal Reserve Bank of Boston casting sun shadows with the buildings, with the light flavor's shading.",
+      "operations": [
+        [
+          "setShading",
+          {
+            "shadowOffset": [
+              0.6,
+              -0.6
+            ],
+            "edgeWidth": 1.9,
+            "band": 0.51,
+            "fadeZoom": 2.4,
+            "topDownOpacity": 0.5,
+            "aoRadiusMin": 15,
+            "aoRadiusMax": 80,
+            "shadowAlpha": 0.25,
+            "aoIntensity": 0.33,
+            "strength": 0.26,
+            "edge": 0.28,
+            "sunTint": [
+              1.04,
+              1.01,
+              0.95
+            ],
+            "skyTint": [
+              0.95,
+              0.96,
+              1.01
+            ],
+            "shadowColor": [
+              0.33,
+              0.27,
+              0.25
+            ],
+            "wallRise": 0.14,
+            "roofLift": 0.07,
+            "lightIntensity": 0
+          }
+        ],
+        [
+          "setLandmarks",
+          {
+            "sourceID": "landmarks",
+            "modelURL": "local://models/landmarks/{file}",
+            "dark": false,
+            "opacity": 1
+          }
+        ],
+        [
+          "wait"
+        ],
+        [
+          "wait"
+        ]
+      ],
+      "allowed": 0.0004,
+      "nativeAllowedReason": "The image is the web app's own LandmarkLayer (scripts/parchment/reference/landmarks.ts) on the web fork in headless Chromium. Metal matches it but for single pixels along the model's silhouettes and fine parts, where the two rasterise an edge a pixel apart."
+    }
+  },
+  "center": [
+    -71.0532842,
+    42.3532881
+  ],
+  "zoom": 15.9,
+  "pitch": 50,
+  "bearing": 20,
+  "sources": {
+    "landmarks": {
+      "type": "vector",
+      "tiles": [
+        "local://tiles/parchment-landmarks/landmarks-{z}-{x}-{y}.mvt"
+      ],
+      "minzoom": 12,
+      "maxzoom": 14
+    },
+    "detail": {
+      "type": "vector",
+      "tiles": [
+        "local://tiles/parchment-landmarks/buildings-{z}-{x}-{y}.mvt"
+      ],
+      "minzoom": 14,
+      "maxzoom": 16,
+      "promoteId": {
+        "buildings_3d": "id"
+      }
+    },
+    "openmaptiles": {
+      "type": "vector",
+      "tiles": [
+        "local://tiles/parchment-landmarks/basemap-{z}-{x}-{y}.mvt"
+      ],
+      "minzoom": 14,
+      "maxzoom": 14
+    }
+  },
+  "layers": [
+    {
+      "id": "background",
+      "type": "background",
+      "paint": {
+        "background-color": "#ebe7df"
+      }
+    },
+    {
+      "id": "Landmarks",
+      "type": "circle",
+      "source": "landmarks",
+      "source-layer": "landmarks",
+      "minzoom": 12,
+      "paint": {
+        "circle-opacity": 0,
+        "circle-radius": 1
+      }
+    },
+    {
+      "id": "Building",
+      "type": "fill-extrusion",
+      "source": "openmaptiles",
+      "source-layer": "building",
+      "paint": {
+        "fill-extrusion-color": "#d8cfc2",
+        "fill-extrusion-height": [
+          "case",
+          [
+            "any",
+            [
+              "boolean",
+              [
+                "feature-state",
+                "replaced"
+              ],
+              false
+            ],
+            [
+              "boolean",
+              [
+                "feature-state",
+                "inside"
+              ],
+              false
+            ]
+          ],
+          -1,
+          [
+            "get",
+            "render_height"
+          ]
+        ],
+        "fill-extrusion-base": [
+          "get",
+          "render_min_height"
+        ],
+        "fill-extrusion-cast-shadows": true
+      }
+    },
+    {
+      "id": "Buildings 3D",
+      "type": "fill-extrusion",
+      "source": "detail",
+      "source-layer": "buildings_3d",
+      "paint": {
+        "fill-extrusion-color": "#e4ddd2",
+        "fill-extrusion-height": [
+          "case",
+          [
+            "any",
+            [
+              "boolean",
+              [
+                "feature-state",
+                "replaced"
+              ],
+              false
+            ],
+            [
+              "boolean",
+              [
+                "feature-state",
+                "inside"
+              ],
+              false
+            ]
+          ],
+          -1,
+          [
+            "get",
+            "render_height"
+          ]
+        ],
+        "fill-extrusion-base": [
+          "get",
+          "render_min_height"
+        ],
+        "fill-extrusion-cast-shadows": true
+      }
+    }
+  ],
+  "light": {
+    "anchor": "map",
+    "position": [
+      1.2,
+      315,
+      30
+    ],
+    "intensity": 0.1
+  }
+}

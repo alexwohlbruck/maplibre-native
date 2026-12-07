@@ -154,6 +154,9 @@ void RendererBackend::initShaders(gfx::ShaderRegistry& shaders, const ProgramPar
                   shaders::BuiltIn::DeckShader,
                   shaders::BuiltIn::ObjectShader,
                   shaders::BuiltIn::ObjectCastShader,
+                  shaders::BuiltIn::LandmarkShader,
+                  shaders::BuiltIn::LandmarkCastShader,
+                  shaders::BuiltIn::LandmarkGlowShader,
                   shaders::BuiltIn::ShadingCastShader,
                   shaders::BuiltIn::ShadingBlurShader,
                   shaders::BuiltIn::ShadingGroundShader>(shaders, programParameters);

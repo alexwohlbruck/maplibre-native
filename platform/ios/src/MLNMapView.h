@@ -10,6 +10,7 @@
 #import "MLNShadingOptions.h"
 #import "MLNGlobeSkyOptions.h"
 #import "MLNObjectOptions.h"
+#import "MLNLandmarkOptions.h"
 #import "MLNTunnelOptions.h"
 #import "MLNTypes.h"
 
@@ -1382,6 +1383,19 @@ of north, the map will automatically snap to exact north.
  Setting options whose model pack cannot be read logs an error and leaves the objects as they were.
  */
 @property (nonatomic, copy, nullable) MLNObjectOptions *objects;
+
+/**
+ How the map draws 3D landmarks from the style's landmark placements, or `nil` (the default) for
+ none. Each model is fetched when it comes into view; once it has loaded, the buildings it replaces
+ are marked with the feature state `replaced`, which the style's building layers read to hide them.
+ */
+@property (nonatomic, copy, nullable) MLNLandmarkOptions *landmarks;
+
+/**
+ The credits the licences of the landmark models on screen ask the map to show, each once and
+ sorted; empty while none is drawn. The attribution sheet lists them after the sources' own.
+ */
+@property (nonatomic, readonly) NSArray<NSString *> *landmarkCredits;
 
 /**
  Hands the globe sky one of its images, the web's `assets/map-globe` file for `kind`. Until an

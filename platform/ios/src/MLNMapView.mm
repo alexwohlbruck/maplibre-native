@@ -39,6 +39,7 @@
 #import "MLNDeckOptions_Private.h"
 #import "MLNGlobeSkyOptions_Private.h"
 #import "MLNObjectOptions_Private.h"
+#import "MLNLandmarkOptions_Private.h"
 #import "MLNFeature_Private.h"
 #import "MLNFoundation_Private.h"
 #import "MLNGeometry_Private.h"
@@ -2966,6 +2967,12 @@ public:
                                }];
     [attributionController addAction:action];
   }
+  // Shown as written: a credit is the author's own wording.
+  for (NSString *credit in self.landmarkCredits) {
+    [attributionController addAction:[UIAlertAction actionWithTitle:credit
+                                                              style:UIAlertActionStyleDefault
+                                                            handler:NULL]];
+  }
 
   NSString *cancelTitle = NSLocalizedStringWithDefaultValue(
       @"CANCEL", nil, nil, @"Cancel", @"Title of button for dismissing attribution action sheet");
@@ -4205,6 +4212,25 @@ static void *windowScreenContext = &windowScreenContext;
   } catch (const std::exception &error) {
     MLNLogError(@"Could not read the object model pack: %s", error.what());
   }
+}
+
+- (nullable MLNLandmarkOptions *)landmarks {
+  const auto &options = self.mbglMap.getLandmarks();
+  return options ? [[MLNLandmarkOptions alloc] initWithMBGLOptions:*options] : nil;
+}
+
+- (void)setLandmarks:(nullable MLNLandmarkOptions *)landmarks {
+  MLNLogDebug(@"Setting landmarks: %@", landmarks);
+  self.mbglMap.setLandmarks(landmarks ? std::optional<mln::LandmarkOptions>(landmarks.mbglOptions) : std::nullopt);
+}
+
+- (NSArray<NSString *> *)landmarkCredits {
+  const auto &credits = self.mbglMap.getLandmarkCredits();
+  NSMutableArray<NSString *> *array = [NSMutableArray arrayWithCapacity:credits.size()];
+  for (const auto &credit : credits) {
+    [array addObject:@(credit.c_str())];
+  }
+  return array;
 }
 
 - (nullable MLNGlobeSkyOptions *)globeSky {

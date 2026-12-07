@@ -6,6 +6,7 @@
 #include <mln/renderer/buckets/deck_bucket.hpp>
 #include <mln/renderer/buckets/symbol_bucket.hpp>
 #include <mln/renderer/buckets/object_bucket.hpp>
+#include <mln/renderer/buckets/landmark_bucket.hpp>
 #include <mln/renderer/buckets/tunnel_bucket.hpp>
 #include <mln/renderer/group_by_layout.hpp>
 #include <mln/renderer/layers/render_fill_extrusion_layer.hpp>
@@ -15,6 +16,7 @@
 #include <mln/style/filter.hpp>
 #include <mln/style/layers/deck_layer_impl.hpp>
 #include <mln/style/layers/object_layer_impl.hpp>
+#include <mln/style/layers/landmark_layer_impl.hpp>
 #include <mln/style/layers/symbol_layer_impl.hpp>
 #include <mln/style/layers/tunnel_layer_impl.hpp>
 #include <mln/tile/geometry_tile_data.hpp>
@@ -521,6 +523,17 @@ void GeometryTileWorker::parse() {
         if (leaderImpl.getTypeInfo() == style::ObjectLayer::Impl::staticTypeInfo()) {
             const auto& objectsImpl = static_cast<const style::ObjectLayer::Impl&>(leaderImpl);
             if (auto bucket = ObjectBucket::create(objectsImpl.role, **data, id.canonical)) {
+                for (const auto& layer : group) {
+                    renderData.emplace(layer->baseImpl->id,
+                                       LayerRenderData{.bucket = bucket, .layerProperties = layer});
+                }
+            }
+            continue;
+        }
+
+        if (leaderImpl.getTypeInfo() == style::LandmarkLayer::Impl::staticTypeInfo()) {
+            const auto& landmarkImpl = static_cast<const style::LandmarkLayer::Impl&>(leaderImpl);
+            if (auto bucket = LandmarkBucket::create(landmarkImpl.role, leaderImpl.sourceLayer, **data, id.canonical)) {
                 for (const auto& layer : group) {
                     renderData.emplace(layer->baseImpl->id,
                                        LayerRenderData{.bucket = bucket, .layerProperties = layer});

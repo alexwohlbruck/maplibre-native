@@ -1,0 +1,177 @@
+{
+  "version": 8,
+  "metadata": {
+    "test": {
+      "width": 512,
+      "height": 384,
+      "centerClampedToGround": true,
+      "description": "Nathan's Famous at night (dark flavor): neon signs glowing in their own colour with halos, lamps lit, lit windows, and two entrance glows from the placement's entrances.",
+      "operations": [
+        [
+          "setLandmarks",
+          {
+            "sourceID": "landmarks",
+            "modelURL": "local://models/landmarks/{file}",
+            "dark": true,
+            "opacity": 1
+          }
+        ],
+        [
+          "wait"
+        ],
+        [
+          "wait"
+        ]
+      ],
+      "allowed": 0.0009,
+      "nativeAllowedReason": "The image is the web app's own LandmarkLayer (scripts/parchment/reference/landmarks.ts) on the web fork in headless Chromium. Metal matches it but for single pixels along the model's silhouettes and fine parts, and the faint glow round each lamp bulb, which the web draws through LightPools and native does not draw yet (FORK.md, 3D landmarks)."
+    }
+  },
+  "center": [
+    -73.981459,
+    40.575224
+  ],
+  "zoom": 17.8,
+  "pitch": 55,
+  "bearing": 40,
+  "sources": {
+    "landmarks": {
+      "type": "vector",
+      "tiles": [
+        "local://tiles/parchment-landmarks/landmarks-{z}-{x}-{y}.mvt"
+      ],
+      "minzoom": 12,
+      "maxzoom": 14
+    },
+    "detail": {
+      "type": "vector",
+      "tiles": [
+        "local://tiles/parchment-landmarks/buildings-{z}-{x}-{y}.mvt"
+      ],
+      "minzoom": 14,
+      "maxzoom": 16,
+      "promoteId": {
+        "buildings_3d": "id"
+      }
+    },
+    "openmaptiles": {
+      "type": "vector",
+      "tiles": [
+        "local://tiles/parchment-landmarks/basemap-{z}-{x}-{y}.mvt"
+      ],
+      "minzoom": 14,
+      "maxzoom": 14
+    }
+  },
+  "layers": [
+    {
+      "id": "background",
+      "type": "background",
+      "paint": {
+        "background-color": "#1f2227"
+      }
+    },
+    {
+      "id": "Landmarks",
+      "type": "circle",
+      "source": "landmarks",
+      "source-layer": "landmarks",
+      "minzoom": 12,
+      "paint": {
+        "circle-opacity": 0,
+        "circle-radius": 1
+      }
+    },
+    {
+      "id": "Building",
+      "type": "fill-extrusion",
+      "source": "openmaptiles",
+      "source-layer": "building",
+      "paint": {
+        "fill-extrusion-color": "#3a3d44",
+        "fill-extrusion-height": [
+          "case",
+          [
+            "any",
+            [
+              "boolean",
+              [
+                "feature-state",
+                "replaced"
+              ],
+              false
+            ],
+            [
+              "boolean",
+              [
+                "feature-state",
+                "inside"
+              ],
+              false
+            ]
+          ],
+          -1,
+          [
+            "get",
+            "render_height"
+          ]
+        ],
+        "fill-extrusion-base": [
+          "get",
+          "render_min_height"
+        ],
+        "fill-extrusion-cast-shadows": true
+      }
+    },
+    {
+      "id": "Buildings 3D",
+      "type": "fill-extrusion",
+      "source": "detail",
+      "source-layer": "buildings_3d",
+      "paint": {
+        "fill-extrusion-color": "#33363c",
+        "fill-extrusion-height": [
+          "case",
+          [
+            "any",
+            [
+              "boolean",
+              [
+                "feature-state",
+                "replaced"
+              ],
+              false
+            ],
+            [
+              "boolean",
+              [
+                "feature-state",
+                "inside"
+              ],
+              false
+            ]
+          ],
+          -1,
+          [
+            "get",
+            "render_height"
+          ]
+        ],
+        "fill-extrusion-base": [
+          "get",
+          "render_min_height"
+        ],
+        "fill-extrusion-cast-shadows": true
+      }
+    }
+  ],
+  "light": {
+    "anchor": "map",
+    "position": [
+      1.2,
+      315,
+      30
+    ],
+    "intensity": 0.3
+  }
+}

@@ -10,6 +10,7 @@
 #include <mln/gfx/rendering_stats.hpp>
 
 #include <cstdint>
+#include <vector>
 #include <string>
 
 namespace mln {
@@ -99,6 +100,9 @@ public:
 
     /// The bridge decks drawn changed (a new `version`), or whether they cover the flat bridges did.
     virtual void onDecksChanged(uint64_t /*version*/, bool /*covered*/) {}
+
+    /// The credits of the landmark models drawn changed (Map::getLandmarkCredits).
+    virtual void onLandmarkCreditsChanged(const std::vector<std::string>& /*credits*/) {}
 };
 
 } // namespace mln

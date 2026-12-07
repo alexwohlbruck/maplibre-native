@@ -670,6 +670,7 @@ const std::string setNearFarZOp("setNearFarZ");
 const std::string setLayerMutedOp("setLayerMuted");
 const std::string setDecksOp("setDecks");
 const std::string setObjectsOp("setObjects");
+const std::string setLandmarksOp("setLandmarks");
 const std::string setShadingOp("setShading");
 const std::string setGlobeSkyOp("setGlobeSky");
 const std::string setSymbolClipOp("setSymbolClip");
@@ -1074,6 +1075,29 @@ TestOperations parseTestOperations(TestMetadata& metadata) {
                     }
                 }
                 ctx.getMap().setObjects(options);
+                return true;
+            });
+        } else if (operationArray[0].GetString() == setLandmarksOp) {
+            // setLandmarks, with {"sourceID", "sourceLayer", "modelURL" ({file} for the model's name), "beforeLayerID",
+            // "dark", "opacity", "reducedMotion", "indoorBuildings"} or null
+            assert(operationArray.Size() >= 2u);
+            std::optional<mln::LandmarkOptions> options;
+            if (operationArray[1].IsObject()) {
+                const auto& spec = operationArray[1];
+                options.emplace();
+                if (spec.HasMember("sourceID")) options->sourceID = spec["sourceID"].GetString();
+                if (spec.HasMember("sourceLayer")) options->sourceLayer = spec["sourceLayer"].GetString();
+                if (spec.HasMember("modelURL")) options->modelURL = spec["modelURL"].GetString();
+                if (spec.HasMember("beforeLayerID")) options->beforeLayerID = spec["beforeLayerID"].GetString();
+                if (spec.HasMember("dark")) options->dark = spec["dark"].GetBool();
+                if (spec.HasMember("opacity")) options->opacity = spec["opacity"].GetFloat();
+                options->reducedMotion = !spec.HasMember("reducedMotion") || spec["reducedMotion"].GetBool();
+                if (spec.HasMember("indoorBuildings")) {
+                    for (const auto& ref : spec["indoorBuildings"].GetArray()) options->indoorBuildings.emplace_back(ref.GetString());
+                }
+            }
+            result.emplace_back([options](TestContext& ctx) {
+                ctx.getMap().setLandmarks(options);
                 return true;
             });
         } else if (operationArray[0].GetString() == setShadingOp) {

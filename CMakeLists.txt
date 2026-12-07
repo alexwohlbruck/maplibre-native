@@ -426,6 +426,10 @@ list(APPEND INCLUDE_FILES
     ${PROJECT_SOURCE_DIR}/include/mln/style/layers/object_layer.hpp
     ${PROJECT_SOURCE_DIR}/include/mln/shaders/object_layer_ubo.hpp
     ${PROJECT_SOURCE_DIR}/include/mln/map/objects.hpp
+    ${PROJECT_SOURCE_DIR}/include/mln/map/landmarks.hpp
+    ${PROJECT_SOURCE_DIR}/include/mln/style/layers/landmark_layer.hpp
+    ${PROJECT_SOURCE_DIR}/include/mln/shaders/landmark_layer_ubo.hpp
+    ${PROJECT_SOURCE_DIR}/include/mln/layermanager/landmark_layer_factory.hpp
     ${PROJECT_SOURCE_DIR}/include/mln/style/layers/raster_layer.hpp
     ${PROJECT_SOURCE_DIR}/include/mln/style/layers/symbol_layer.hpp
     ${PROJECT_SOURCE_DIR}/include/mln/style/light.hpp
@@ -625,6 +629,18 @@ list(APPEND SRC_FILES
     ${PROJECT_SOURCE_DIR}/src/mln/renderer/layers/render_object_layer.hpp
     ${PROJECT_SOURCE_DIR}/src/mln/map/objects_controller.cpp
     ${PROJECT_SOURCE_DIR}/src/mln/map/objects_controller.hpp
+    ${PROJECT_SOURCE_DIR}/src/mln/layermanager/landmark_layer_factory.cpp
+    ${PROJECT_SOURCE_DIR}/src/mln/renderer/layers/render_landmark_layer.cpp
+    ${PROJECT_SOURCE_DIR}/src/mln/renderer/layers/render_landmark_layer.hpp
+    ${PROJECT_SOURCE_DIR}/src/mln/map/landmarks_controller.cpp
+    ${PROJECT_SOURCE_DIR}/src/mln/map/landmarks_controller.hpp
+    ${PROJECT_SOURCE_DIR}/src/mln/landmarks/landmarks.cpp
+    ${PROJECT_SOURCE_DIR}/src/mln/landmarks/landmarks.hpp
+    ${PROJECT_SOURCE_DIR}/src/mln/landmarks/coverage.cpp
+    ${PROJECT_SOURCE_DIR}/src/mln/landmarks/batches.cpp
+    ${PROJECT_SOURCE_DIR}/src/mln/landmarks/ground.cpp
+    ${PROJECT_SOURCE_DIR}/src/mln/landmarks/surfaces.cpp
+    ${PROJECT_SOURCE_DIR}/src/mln/landmarks/halos.cpp
     ${PROJECT_SOURCE_DIR}/src/mln/renderer/layers/render_location_indicator_layer.hpp
     ${PROJECT_SOURCE_DIR}/src/mln/renderer/layers/render_tunnel_layer.cpp
     ${PROJECT_SOURCE_DIR}/src/mln/renderer/layers/render_tunnel_layer.hpp
@@ -677,6 +693,8 @@ list(APPEND SRC_FILES
     ${PROJECT_SOURCE_DIR}/src/mln/renderer/buckets/deck_bucket.hpp
     ${PROJECT_SOURCE_DIR}/src/mln/renderer/buckets/object_bucket.cpp
     ${PROJECT_SOURCE_DIR}/src/mln/renderer/buckets/object_bucket.hpp
+    ${PROJECT_SOURCE_DIR}/src/mln/renderer/buckets/landmark_bucket.cpp
+    ${PROJECT_SOURCE_DIR}/src/mln/renderer/buckets/landmark_bucket.hpp
     ${PROJECT_SOURCE_DIR}/src/mln/renderer/buckets/tunnel_bucket.cpp
     ${PROJECT_SOURCE_DIR}/src/mln/renderer/buckets/tunnel_bucket.hpp
     ${PROJECT_SOURCE_DIR}/src/mln/renderer/buckets/debug_bucket.cpp
@@ -909,6 +927,9 @@ list(APPEND SRC_FILES
     ${PROJECT_SOURCE_DIR}/src/mln/style/layers/object_layer_impl.cpp
     ${PROJECT_SOURCE_DIR}/src/mln/style/layers/object_layer_impl.hpp
     ${PROJECT_SOURCE_DIR}/src/mln/style/layers/object_layer.cpp
+    ${PROJECT_SOURCE_DIR}/src/mln/style/layers/landmark_layer_impl.cpp
+    ${PROJECT_SOURCE_DIR}/src/mln/style/layers/landmark_layer_impl.hpp
+    ${PROJECT_SOURCE_DIR}/src/mln/style/layers/landmark_layer.cpp
     ${PROJECT_SOURCE_DIR}/src/mln/style/layers/fill_extrusion_layer.cpp
     ${PROJECT_SOURCE_DIR}/src/mln/style/layers/fill_extrusion_layer_impl.cpp
     ${PROJECT_SOURCE_DIR}/src/mln/style/layers/fill_extrusion_layer_impl.hpp

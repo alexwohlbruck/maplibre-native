@@ -13,7 +13,9 @@ VectorMVTTile::VectorMVTTile(const OverscaledTileID& id_,
                              const TileParameters& parameters_,
                              const Tileset& tileset_,
                              TileObserver* observer_)
-    : VectorTile(id_, std::move(sourceID_), parameters_, tileset_, observer_) {}
+    : VectorTile(id_, std::move(sourceID_), parameters_, tileset_, observer_),
+      promoteId(tileset_.promoteId.empty() ? nullptr
+                                            : std::make_shared<const std::map<std::string, std::string>>(tileset_.promoteId)) {}
 
 VectorMVTTile::~VectorMVTTile() {
     // this needs to be explicitly deleted in the most-derived destructor
@@ -26,7 +28,7 @@ VectorMVTTile::~VectorMVTTile() {
 
 void VectorMVTTile::setData(const std::shared_ptr<const std::string>& data_) {
     if (!obsolete) {
-        GeometryTile::setData(data_ ? std::make_unique<VectorMVTTileData>(data_) : nullptr);
+        GeometryTile::setData(data_ ? std::make_unique<VectorMVTTileData>(data_, promoteId) : nullptr);
     }
 }
 

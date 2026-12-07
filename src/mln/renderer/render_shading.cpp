@@ -2,6 +2,8 @@
 
 #include <mln/renderer/layers/render_object_layer.hpp>
 #include <mln/style/layers/object_layer_impl.hpp>
+#include <mln/renderer/layers/render_landmark_layer.hpp>
+#include <mln/style/layers/landmark_layer_impl.hpp>
 
 #include <mln/gfx/command_encoder.hpp>
 #include <mln/gfx/context.hpp>
@@ -145,10 +147,15 @@ void RenderShading::prepare(gfx::Context& context,
     casters.clear();
     drawSun = drawOcclusion = drawLights = false;
     std::vector<std::reference_wrapper<RenderObjectLayer>> objectLayers;
+    std::vector<std::reference_wrapper<RenderLandmarkLayer>> landmarkLayers;
     for (const LayerRenderItem& item : renderTree.getLayerRenderItemMap()) {
         auto& layer = item.layer.get();
         if (layer.baseImpl->getTypeInfo() == style::ObjectLayer::Impl::staticTypeInfo()) {
             objectLayers.emplace_back(static_cast<RenderObjectLayer&>(layer));
+        }
+        if (layer.baseImpl->getTypeInfo() == style::LandmarkLayer::Impl::staticTypeInfo() &&
+            static_cast<RenderLandmarkLayer&>(layer).draws()) {
+            landmarkLayers.emplace_back(static_cast<RenderLandmarkLayer&>(layer));
         }
     }
 
@@ -169,10 +176,15 @@ void RenderShading::prepare(gfx::Context& context,
         for (RenderObjectLayer& layer : objectLayers) {
             if (!layer.isMuted()) casters.emplace_back(layer);
         }
+        for (RenderLandmarkLayer& layer : landmarkLayers) {
+            if (!layer.isMuted()) casters.emplace_back(layer);
+        }
         if (!castLayers.empty()) {
             groundLayer = castLayers.front().get().getID();
         } else if (!objectLayers.empty()) {
             groundLayer = objectLayers.front().get().getID();
+        } else if (!landmarkLayers.empty()) {
+            groundLayer = landmarkLayers.front().get().getID();
         }
         fade = shading::visibility(*options, pitch);
         const bool casting =
@@ -288,6 +300,7 @@ void RenderShading::prepare(gfx::Context& context,
 
     updateUniforms(context, parameters);
     for (RenderObjectLayer& layer : objectLayers) layer.receive(context, *this);
+    for (RenderLandmarkLayer& layer : landmarkLayers) layer.receive(context, *this);
 }
 
 void RenderShading::updateUniforms(gfx::Context& context, const PaintParameters& parameters) {

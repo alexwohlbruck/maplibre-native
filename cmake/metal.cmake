@@ -52,6 +52,7 @@ list(APPEND
         ${PROJECT_SOURCE_DIR}/include/mln/shaders/mtl/deck.hpp
         ${PROJECT_SOURCE_DIR}/include/mln/shaders/mtl/object.hpp
         ${PROJECT_SOURCE_DIR}/include/mln/shaders/mtl/object_cast.hpp
+        ${PROJECT_SOURCE_DIR}/include/mln/shaders/mtl/landmark.hpp
         ${PROJECT_SOURCE_DIR}/include/mln/shaders/mtl/raster.hpp
         ${PROJECT_SOURCE_DIR}/include/mln/shaders/mtl/shader_group.hpp
         ${PROJECT_SOURCE_DIR}/include/mln/shaders/mtl/shader_program.hpp
@@ -99,6 +100,7 @@ list(APPEND
         ${PROJECT_SOURCE_DIR}/src/mln/shaders/mtl/tunnel.cpp
         ${PROJECT_SOURCE_DIR}/src/mln/shaders/mtl/deck.cpp
         ${PROJECT_SOURCE_DIR}/src/mln/shaders/mtl/object.cpp
+        ${PROJECT_SOURCE_DIR}/src/mln/shaders/mtl/landmark.cpp
         ${PROJECT_SOURCE_DIR}/src/mln/shaders/mtl/raster.cpp
         ${PROJECT_SOURCE_DIR}/src/mln/shaders/mtl/symbol.cpp
         ${PROJECT_SOURCE_DIR}/src/mln/shaders/mtl/terrain.cpp

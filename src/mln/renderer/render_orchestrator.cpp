@@ -1,6 +1,8 @@
 #include <mln/renderer/render_orchestrator.hpp>
 
 #include <mln/renderer/layers/render_deck_layer.hpp>
+#include <mln/renderer/layers/render_landmark_layer.hpp>
+#include <mln/style/layers/landmark_layer_impl.hpp>
 #include <mln/renderer/layers/render_tunnel_layer.hpp>
 #include <mln/style/layers/raster_layer_impl.hpp>
 #include <mln/style/layers/symbol_layer_impl.hpp>
@@ -204,6 +206,18 @@ std::unique_ptr<RenderTree> RenderOrchestrator::createRenderTree(
     if (!isMapModeContinuous) {
         // Reset zoom history state.
         zoomHistory.first = true;
+    }
+
+    // What the landmarks replaced last frame, applied before the sources update so their tiles take it this frame
+    for (const auto& [id, layer] : renderLayers) {
+        if (layer->baseImpl->getTypeInfo() != style::LandmarkLayer::Impl::staticTypeInfo()) continue;
+        for (const auto& change : static_cast<RenderLandmarkLayer&>(*layer).takeStateChanges()) {
+            if (change.replaced) {
+                setFeatureState(change.source, change.sourceLayer, change.featureID, FeatureState{{"replaced", true}});
+            } else {
+                removeFeatureState(change.source, change.sourceLayer, change.featureID, std::string("replaced"));
+            }
+        }
     }
 
     if (LayerManager::annotationsEnabled) {
@@ -1168,7 +1182,15 @@ bool RenderOrchestrator::isLoaded() const {
         }
     }
 
-    return true;
+    return landmarksLoaded();
+}
+
+bool RenderOrchestrator::landmarksLoaded() const {
+    return std::ranges::none_of(renderLayers, [](const auto& entry) {
+        const auto& layer = *entry.second;
+        return layer.baseImpl->getTypeInfo() == style::LandmarkLayer::Impl::staticTypeInfo() &&
+               !static_cast<const RenderLandmarkLayer&>(layer).isLoaded();
+    });
 }
 
 void RenderOrchestrator::clearData() {
@@ -1308,6 +1330,11 @@ void RenderOrchestrator::updateLayers(gfx::ShaderRegistry& shaders,
         if (androidGoldfishMitigationEnabled) {
             renderLayer.removeAllDrawables();
         }
+        if (renderLayer.baseImpl->getTypeInfo() == style::LandmarkLayer::Impl::staticTypeInfo()) {
+            static_cast<RenderLandmarkLayer&>(renderLayer).setInvalidate([this, alive = std::weak_ptr<int>(wakeToken)] {
+                if (alive.lock() && observer) observer->onInvalidate();
+            });
+        }
         try {
             renderLayer.update(shaders, context, state, updateParameters, paintParameters, renderTree, changes);
         } catch (...) {
@@ -1338,6 +1365,18 @@ void RenderOrchestrator::updateLayers(gfx::ShaderRegistry& shaders,
         auto& decks = static_cast<RenderDeckLayer&>(renderLayer);
         if (const auto change = decks.takeChange()) observer->onDecksChanged(change->version, change->covered);
         if (decks.hasPendingWork()) observer->onInvalidate();
+    }
+
+    std::vector<std::string> credits;
+    for (const auto& item : items) {
+        const auto& renderLayer = item.layer.get();
+        if (renderLayer.baseImpl->getTypeInfo() != style::LandmarkLayer::Impl::staticTypeInfo()) continue;
+        const auto& drawn = static_cast<const RenderLandmarkLayer&>(renderLayer).getCredits();
+        credits.insert(credits.end(), drawn.begin(), drawn.end());
+    }
+    if (credits != landmarkCredits) {
+        landmarkCredits = std::move(credits);
+        observer->onLandmarkCreditsChanged(landmarkCredits);
     }
 
     // Update terrain if enabled

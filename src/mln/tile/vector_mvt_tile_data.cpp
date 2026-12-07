@@ -10,8 +10,11 @@
 
 namespace mln {
 
-VectorMVTTileFeature::VectorMVTTileFeature(const mapbox::vector_tile::layer& layer, const protozero::data_view& view)
-    : feature(view, layer) {}
+VectorMVTTileFeature::VectorMVTTileFeature(const mapbox::vector_tile::layer& layer,
+                                           const protozero::data_view& view,
+                                           std::optional<std::string> promoteId_)
+    : feature(view, layer),
+      promoteId(std::move(promoteId_)) {}
 
 FeatureType VectorMVTTileFeature::getType() const {
     switch (feature.getType()) {
@@ -39,7 +42,14 @@ const PropertyMap& VectorMVTTileFeature::getProperties() const {
 }
 
 FeatureIdentifier VectorMVTTileFeature::getID() const {
-    return feature.getID();
+    if (!promoteId) return feature.getID();
+    // A string or a number becomes the id, as in maplibre-gl-js; anything else leaves the feature without one
+    const auto value = feature.getValue(*promoteId);
+    return value.match([](const std::string& v) -> FeatureIdentifier { return v; },
+                       [](uint64_t v) -> FeatureIdentifier { return v; },
+                       [](int64_t v) -> FeatureIdentifier { return v; },
+                       [](double v) -> FeatureIdentifier { return v; },
+                       [](const auto&) -> FeatureIdentifier { return NullValue{}; });
 }
 
 const GeometryCollection& VectorMVTTileFeature::getGeometries() const {
@@ -67,27 +77,31 @@ const GeometryCollection& VectorMVTTileFeature::getGeometries() const {
     return *lines;
 }
 
-VectorMVTTileLayer::VectorMVTTileLayer(std::shared_ptr<const std::string> data_, const protozero::data_view& view)
+VectorMVTTileLayer::VectorMVTTileLayer(std::shared_ptr<const std::string> data_,
+                                       const protozero::data_view& view,
+                                       std::optional<std::string> promoteId_)
     : data(std::move(data_)),
-      layer(view) {}
+      layer(view),
+      promoteId(std::move(promoteId_)) {}
 
 std::size_t VectorMVTTileLayer::featureCount() const {
     return layer.featureCount();
 }
 
 std::unique_ptr<GeometryTileFeature> VectorMVTTileLayer::getFeature(std::size_t i) const {
-    return std::make_unique<VectorMVTTileFeature>(layer, layer.getFeature(i));
+    return std::make_unique<VectorMVTTileFeature>(layer, layer.getFeature(i), promoteId);
 }
 
 std::string VectorMVTTileLayer::getName() const {
     return layer.getName();
 }
 
-VectorMVTTileData::VectorMVTTileData(std::shared_ptr<const std::string> data_)
-    : data(std::move(data_)) {}
+VectorMVTTileData::VectorMVTTileData(std::shared_ptr<const std::string> data_, PromoteId promoteId_)
+    : data(std::move(data_)),
+      promoteId(std::move(promoteId_)) {}
 
 std::unique_ptr<GeometryTileData> VectorMVTTileData::clone() const {
-    return std::make_unique<VectorMVTTileData>(data);
+    return std::make_unique<VectorMVTTileData>(data, promoteId);
 }
 
 std::unique_ptr<GeometryTileLayer> VectorMVTTileData::getLayer(const std::string& name) const {
@@ -103,7 +117,15 @@ std::unique_ptr<GeometryTileLayer> VectorMVTTileData::getLayer(const std::string
 
     auto it = layers.find(name);
     if (it != layers.end()) {
-        return std::make_unique<VectorMVTTileLayer>(data, it->second);
+        std::optional<std::string> promoted;
+        if (promoteId) {
+            if (const auto byLayer = promoteId->find(name); byLayer != promoteId->end()) {
+                promoted = byLayer->second;
+            } else if (const auto all = promoteId->find(""); all != promoteId->end()) {
+                promoted = all->second;
+            }
+        }
+        return std::make_unique<VectorMVTTileLayer>(data, it->second, std::move(promoted));
     }
     return nullptr;
 }

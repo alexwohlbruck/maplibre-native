@@ -16,6 +16,8 @@ struct SourceOptions {
     std::optional<uint8_t> maxzoom = std::nullopt;
     /// raster-dem: Tileset::fineMaxZoom
     std::optional<uint8_t> fineMaxzoom = std::nullopt;
+    /// vector: Tileset::promoteId
+    std::optional<std::map<std::string, std::string>> promoteId = std::nullopt;
 };
 
 // NOTE: Any derived class must invalidate `weakFactory` in the destructor

@@ -5,6 +5,7 @@
 #include <mln/map/camera.hpp>
 #include <mln/map/decks.hpp>
 #include <mln/map/globe_sky.hpp>
+#include <mln/map/landmarks.hpp>
 #include <mln/map/objects.hpp>
 #include <mln/map/map_observer.hpp>
 #include <mln/map/map_options.hpp>
@@ -338,6 +339,17 @@ public:
     /// cannot be read; the objects stay as they were.
     void setObjects(std::optional<ObjectOptions> options);
     const std::optional<ObjectOptions>& getObjects() const;
+
+    /// Draws 3D landmarks from the placements in `options.sourceID`, as the web app does, or stops (empty, the
+    /// default). Each model is fetched through the FileSource from `options.modelURL` when it comes into view; once it
+    /// has loaded, the buildings it replaces (by OSM ref, or lying wholly under it) are marked with the feature state
+    /// `replaced` in every building and coaster-track source-layer the style draws, which the style's paint reads to
+    /// hide them.
+    void setLandmarks(std::optional<LandmarkOptions> options);
+    const std::optional<LandmarkOptions>& getLandmarks() const;
+    /// The credits the licences of the landmark models drawn ask the map to show, each once and sorted; empty when
+    /// none is drawn. MapObserver::onLandmarkCreditsChanged tells when they change.
+    const std::vector<std::string>& getLandmarkCredits() const;
 
     /// Shades the fill-extrusion layers marked `fill-extrusion-cast-shadows`: sun shadows on each other and the ground,
     /// ground occlusion round their footprints and, at night, the light lit buildings spill (see ShadingOptions). The

@@ -1,0 +1,177 @@
+{
+  "version": 8,
+  "metadata": {
+    "test": {
+      "width": 512,
+      "height": 384,
+      "centerClampedToGround": true,
+      "description": "The Statue of Liberty on her pedestal (elevation 10 m), as the web ships her, from the harbour.",
+      "operations": [
+        [
+          "setLandmarks",
+          {
+            "sourceID": "landmarks",
+            "modelURL": "local://models/landmarks/{file}",
+            "dark": false,
+            "opacity": 1
+          }
+        ],
+        [
+          "wait"
+        ],
+        [
+          "wait"
+        ]
+      ],
+      "allowed": 0.0005,
+      "nativeAllowedReason": "The image is the web app's own LandmarkLayer (scripts/parchment/reference/landmarks.ts) on the web fork in headless Chromium. Metal matches it but for single pixels along the model's silhouettes and fine parts, where the two rasterise an edge a pixel apart."
+    }
+  },
+  "center": [
+    -74.0442651,
+    40.6889026
+  ],
+  "zoom": 17.1,
+  "pitch": 58,
+  "bearing": 150,
+  "sources": {
+    "landmarks": {
+      "type": "vector",
+      "tiles": [
+        "local://tiles/parchment-landmarks/landmarks-{z}-{x}-{y}.mvt"
+      ],
+      "minzoom": 12,
+      "maxzoom": 14
+    },
+    "detail": {
+      "type": "vector",
+      "tiles": [
+        "local://tiles/parchment-landmarks/buildings-{z}-{x}-{y}.mvt"
+      ],
+      "minzoom": 14,
+      "maxzoom": 16,
+      "promoteId": {
+        "buildings_3d": "id"
+      }
+    },
+    "openmaptiles": {
+      "type": "vector",
+      "tiles": [
+        "local://tiles/parchment-landmarks/basemap-{z}-{x}-{y}.mvt"
+      ],
+      "minzoom": 14,
+      "maxzoom": 14
+    }
+  },
+  "layers": [
+    {
+      "id": "background",
+      "type": "background",
+      "paint": {
+        "background-color": "#ebe7df"
+      }
+    },
+    {
+      "id": "Landmarks",
+      "type": "circle",
+      "source": "landmarks",
+      "source-layer": "landmarks",
+      "minzoom": 12,
+      "paint": {
+        "circle-opacity": 0,
+        "circle-radius": 1
+      }
+    },
+    {
+      "id": "Building",
+      "type": "fill-extrusion",
+      "source": "openmaptiles",
+      "source-layer": "building",
+      "paint": {
+        "fill-extrusion-color": "#d8cfc2",
+        "fill-extrusion-height": [
+          "case",
+          [
+            "any",
+            [
+              "boolean",
+              [
+                "feature-state",
+                "replaced"
+              ],
+              false
+            ],
+            [
+              "boolean",
+              [
+                "feature-state",
+                "inside"
+              ],
+              false
+            ]
+          ],
+          -1,
+          [
+            "get",
+            "render_height"
+          ]
+        ],
+        "fill-extrusion-base": [
+          "get",
+          "render_min_height"
+        ],
+        "fill-extrusion-cast-shadows": true
+      }
+    },
+    {
+      "id": "Buildings 3D",
+      "type": "fill-extrusion",
+      "source": "detail",
+      "source-layer": "buildings_3d",
+      "paint": {
+        "fill-extrusion-color": "#e4ddd2",
+        "fill-extrusion-height": [
+          "case",
+          [
+            "any",
+            [
+              "boolean",
+              [
+                "feature-state",
+                "replaced"
+              ],
+              false
+            ],
+            [
+              "boolean",
+              [
+                "feature-state",
+                "inside"
+              ],
+              false
+            ]
+          ],
+          -1,
+          [
+            "get",
+            "render_height"
+          ]
+        ],
+        "fill-extrusion-base": [
+          "get",
+          "render_min_height"
+        ],
+        "fill-extrusion-cast-shadows": true
+      }
+    }
+  ],
+  "light": {
+    "anchor": "map",
+    "position": [
+      1.2,
+      315,
+      30
+    ],
+    "intensity": 0.1
+  }
+}

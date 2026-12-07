@@ -107,6 +107,9 @@ public class AttributionDialogManager implements View.OnClickListener, DialogInt
   private void showMapAttributionWebPage(int which) {
     Attribution[] attributions = attributionSet.toArray(new Attribution[attributionSet.size()]);
     String url = attributions[which].getUrl();
+    if (url.isEmpty()) {
+      return;
+    }
     if (url.contains(MAP_FEEDBACK_URL_OLD) || url.contains(MAP_FEEDBACK_URL)) {
       url = buildMapFeedbackMapUrl(MapLibre.getApiKey());
     }
@@ -197,11 +200,16 @@ public class AttributionDialogManager implements View.OnClickListener, DialogInt
         }
       }
 
-      return new AttributionParser.Options(context)
+      Set<Attribution> parsed = new AttributionParser.Options(context)
         .withCopyrightSign(true)
         .withImproveMap(true)
         .withAttributionData(attributions.toArray(new String[attributions.size()]))
         .build().getAttributions();
+      // Plain text, which the parser drops: only linked sources survive it.
+      for (String credit : maplibreMap.getLandmarkCredits()) {
+        parsed.add(new Attribution(credit, ""));
+      }
+      return parsed;
     }
   }
 }

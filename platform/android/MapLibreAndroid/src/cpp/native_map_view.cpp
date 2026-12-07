@@ -1516,6 +1516,43 @@ void NativeMapView::setGlobeSkyImage(JNIEnv& env, jni::jint kind, const jni::Obj
     map->setGlobeSkyImage(static_cast<GlobeSkyImage>(kind), Bitmap::GetImage(env, image));
 }
 
+void NativeMapView::setLandmarks(JNIEnv& env,
+                                 jni::jboolean enabled,
+                                 const jni::String& sourceID,
+                                 const jni::String& sourceLayer,
+                                 const jni::String& modelURL,
+                                 const jni::String& beforeLayerID,
+                                 jni::jboolean dark,
+                                 jni::jfloat opacity,
+                                 jni::jboolean reducedMotion,
+                                 const jni::Array<jni::String>& indoorBuildings,
+                                 const jni::Array<jni::jfloat>& surfaces) {
+    if (!enabled) {
+        map->setLandmarks(std::nullopt);
+        return;
+    }
+    LandmarkOptions options;
+    options.sourceID = jni::Make<std::string>(env, sourceID);
+    options.sourceLayer = jni::Make<std::string>(env, sourceLayer);
+    options.modelURL = jni::Make<std::string>(env, modelURL);
+    options.beforeLayerID = jni::Make<std::string>(env, beforeLayerID);
+    options.dark = dark;
+    options.opacity = opacity;
+    options.reducedMotion = reducedMotion;
+    for (std::size_t i = 0; i < indoorBuildings.Length(env); i++) {
+        options.indoorBuildings.push_back(jni::Make<std::string>(env, indoorBuildings.Get(env, i)));
+    }
+    if (surfaces) {
+        const auto c = jni::Make<std::vector<jni::jfloat>>(env, surfaces);
+        if (c.size() == 18) {
+            const auto at = [&](std::size_t i) { return std::array<float, 3>{c[i * 3], c[i * 3 + 1], c[i * 3 + 2]}; };
+            options.surfaces = LandmarkSurfaces{
+                .foliage = at(0), .foliageAlt = at(1), .bark = at(2), .grass = at(3), .path = at(4), .pathCasing = at(5)};
+        }
+    }
+    map->setLandmarks(std::move(options));
+}
+
 void NativeMapView::setObjects(JNIEnv& env,
                                jni::jboolean enabled,
                                const jni::Array<jni::jbyte>& models,
@@ -1593,6 +1630,15 @@ jni::Local<jni::Array<jni::String>> NativeMapView::getIsolatedCollisionLayers(JN
     auto result = jni::Array<jni::String>::New(env, layers.size());
     for (std::size_t i = 0; i < layers.size(); ++i) {
         result.Set(env, i, jni::Make<jni::String>(env, layers[i]));
+    }
+    return result;
+}
+
+jni::Local<jni::Array<jni::String>> NativeMapView::getLandmarkCredits(JNIEnv& env) {
+    const auto& credits = map->getLandmarkCredits();
+    auto result = jni::Array<jni::String>::New(env, credits.size());
+    for (std::size_t i = 0; i < credits.size(); ++i) {
+        result.Set(env, i, jni::Make<jni::String>(env, credits[i]));
     }
     return result;
 }
@@ -1980,9 +2026,11 @@ void NativeMapView::registerNative(jni::JNIEnv& env) {
         METHOD(&NativeMapView::setLayerPropertiesFromJson, "nativeSetLayerPropertiesFromJson"),
         METHOD(&NativeMapView::setDecks, "nativeSetDecks"),
         METHOD(&NativeMapView::setObjects, "nativeSetObjects"),
+        METHOD(&NativeMapView::setLandmarks, "nativeSetLandmarks"),
         METHOD(&NativeMapView::setGlobeSky, "nativeSetGlobeSky"),
         METHOD(&NativeMapView::setGlobeSkyImage, "nativeSetGlobeSkyImage"),
         METHOD(&NativeMapView::getIsolatedCollisionLayers, "nativeGetIsolatedCollisionLayers"),
+        METHOD(&NativeMapView::getLandmarkCredits, "nativeGetLandmarkCredits"),
         METHOD(&NativeMapView::setTunnels, "nativeSetTunnels"),
         METHOD(&NativeMapView::setShading, "nativeSetShading"),
         METHOD(&NativeMapView::setCenterFromEye, "nativeSetCenterFromEye"),

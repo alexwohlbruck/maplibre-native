@@ -333,6 +333,11 @@ interface NativeMap {
 
   void setObjects(@Nullable ObjectOptions objects);
 
+  void setLandmarks(@Nullable LandmarkOptions landmarks);
+
+  @NonNull
+  String[] getLandmarkCredits();
+
   void setGlobeSky(@Nullable GlobeSkyOptions globeSky);
 
   void setGlobeSkyImage(@GlobeSkyOptions.Image int kind, @NonNull Bitmap image);

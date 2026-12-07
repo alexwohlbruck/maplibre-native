@@ -19,7 +19,9 @@ namespace mln {
 
 class VectorMVTTileFeature : public GeometryTileFeature {
 public:
-    VectorMVTTileFeature(const mapbox::vector_tile::layer&, const protozero::data_view&);
+    VectorMVTTileFeature(const mapbox::vector_tile::layer&,
+                         const protozero::data_view&,
+                         std::optional<std::string> promoteId = std::nullopt);
 
     FeatureType getType() const override;
     std::optional<Value> getValue(const std::string& key) const override;
@@ -29,13 +31,16 @@ public:
 
 private:
     mapbox::vector_tile::feature feature;
+    std::optional<std::string> promoteId;
     mutable std::optional<GeometryCollection> lines;
     mutable std::optional<PropertyMap> properties;
 };
 
 class VectorMVTTileLayer : public GeometryTileLayer {
 public:
-    VectorMVTTileLayer(std::shared_ptr<const std::string> data, const protozero::data_view&);
+    VectorMVTTileLayer(std::shared_ptr<const std::string> data,
+                       const protozero::data_view&,
+                       std::optional<std::string> promoteId = std::nullopt);
 
     std::size_t featureCount() const override;
     std::unique_ptr<GeometryTileFeature> getFeature(std::size_t i) const override;
@@ -44,11 +49,13 @@ public:
 private:
     std::shared_ptr<const std::string> data;
     mapbox::vector_tile::layer layer;
+    std::optional<std::string> promoteId;
 };
 
 class VectorMVTTileData : public GeometryTileData {
 public:
-    VectorMVTTileData(std::shared_ptr<const std::string> data);
+    using PromoteId = std::shared_ptr<const std::map<std::string, std::string>>;
+    VectorMVTTileData(std::shared_ptr<const std::string> data, PromoteId promoteId = nullptr);
 
     std::unique_ptr<GeometryTileData> clone() const override;
     std::unique_ptr<GeometryTileLayer> getLayer(const std::string& name) const override;
@@ -58,6 +65,7 @@ public:
 
 private:
     std::shared_ptr<const std::string> data;
+    PromoteId promoteId;
     mutable bool parsed = false;
     mutable std::map<std::string, const protozero::data_view> layers;
 };

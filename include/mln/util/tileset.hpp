@@ -7,6 +7,7 @@
 #include <vector>
 #include <string>
 #include <cstdint>
+#include <map>
 #include <optional>
 
 namespace mln {
@@ -38,6 +39,9 @@ public:
     /// raster-dem only: tiles past the most detailed zoom, up to this one, are upsampled from it where terrain
     /// carvings ask for them, and empty elsewhere (the style's `parchment:fine-maxzoom`)
     std::optional<uint8_t> fineMaxZoom;
+    /// vector only: the property a feature's id is read from, by source-layer; under "" for every layer (the style's
+    /// `promoteId`)
+    std::map<std::string, std::string> promoteId;
 
     Tileset(std::vector<std::string> tiles_ = std::vector<std::string>(),
             Range<uint8_t> zoomRange_ = {0, util::DEFAULT_MAX_ZOOM},
