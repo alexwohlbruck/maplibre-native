@@ -351,6 +351,33 @@ class MapLibreMapTest : BaseTest() {
     }
 
     @Test
+    fun testDeckStandOnForwardsTheDirectionAndIsNullOffTheDecks() {
+        every { nativeMapView.deckStandOn(40.7, -73.9987, 90.0) } returns 12.5
+        assertEquals(12.5, maplibreMap.deckStandOn(LatLng(40.7, -73.9987), 90.0)!!, 0.0)
+        every { nativeMapView.deckStandOn(any(), any(), any()) } returns Double.NaN
+        assertEquals(null, maplibreMap.deckStandOn(LatLng(40.7, -73.9987), -1.0))
+        every { nativeMapView.deckSurfaceAt(any(), any()) } returns Double.NaN
+        assertEquals(null, maplibreMap.deckSurfaceAt(LatLng(40.7, -73.9987)))
+    }
+
+    @Test
+    fun testDeckRoutesForward() {
+        val route = DeckRoute(listOf(LatLng(40.7, -73.9996), LatLng(40.7, -73.9984)))
+            .withDistances(doubleArrayOf(1000.0, 1101.0))
+            .withRidingSpans(doubleArrayOf(1000.0, 1050.0))
+        maplibreMap.setDeckRoute("guidance", route)
+        verify { nativeMapView.setDeckRoute("guidance", route) }
+        maplibreMap.setDeckRouteTravelled(1020.0)
+        verify { nativeMapView.setDeckRouteTravelled(1020.0) }
+        maplibreMap.setDeckRouteColors(0xff3b82f6.toInt(), 0xff1e40af.toInt())
+        verify { nativeMapView.setDeckRouteColors(true, 0xff3b82f6.toInt(), 0xff1e40af.toInt()) }
+        maplibreMap.resetDeckRouteColors()
+        verify { nativeMapView.setDeckRouteColors(false, 0, 0) }
+        maplibreMap.setDeckRoute("guidance", null)
+        verify { nativeMapView.setDeckRoute("guidance", null) }
+    }
+
+    @Test
     fun testGetTerrainElevationReturnsTheNativeHeight() {
         every { nativeMapView.getTerrainElevation(47.5, 11.5) } returns 1234.5
         assertEquals(1234.5, maplibreMap.getTerrainElevation(LatLng(47.5, 11.5))!!, 0.0)
