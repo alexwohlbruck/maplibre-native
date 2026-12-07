@@ -623,7 +623,7 @@ constexpr const char* runtimeLayers[] = {
         "metadata": {"parchment:horizon-fade": false, "parchment:tile-fade": 300},
         "filter": ["==", ["get", "class"], "bridge"], "minzoom": 12, "maxzoom": 20,
         "layout": {"line-rounded-corner-distance": 2, "line-elevation-profile": ["coalesce", ["get", "profile"], ""]},
-        "paint": {"line-pitch-alignment": "viewport", "line-depth-occlusion-factor": 0,
+        "paint": {"line-pitch-alignment": "viewport", "line-depth-occlusion-factor": 0, "line-occlusion-opacity": 0.5,
                   "line-offset": ["interpolate", ["linear"], ["line-progress"], 0, 0, 1, 4]}})",
     R"({"id": "stations", "type": "symbol", "source": "tiles", "source-layer": "stations",
         "metadata": {"parchment:decal": 1},

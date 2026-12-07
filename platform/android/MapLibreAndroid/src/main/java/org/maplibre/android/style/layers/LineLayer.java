@@ -595,6 +595,39 @@ public class LineLayer extends Layer {
   }
 
   /**
+   * Get the LineOcclusionOpacity property
+   *
+   * @return property wrapper value around Float
+   */
+  @NonNull
+  @SuppressWarnings("unchecked")
+  public PropertyValue<Float> getLineOcclusionOpacity() {
+    checkThread();
+    return (PropertyValue<Float>) new PropertyValue("line-occlusion-opacity", nativeGetLineOcclusionOpacity());
+  }
+
+  /**
+   * Get the LineOcclusionOpacity property transition options
+   *
+   * @return transition options for Float
+   */
+  @NonNull
+  public TransitionOptions getLineOcclusionOpacityTransition() {
+    checkThread();
+    return nativeGetLineOcclusionOpacityTransition();
+  }
+
+  /**
+   * Set the LineOcclusionOpacity property transition options
+   *
+   * @param options transition options for Float
+   */
+  public void setLineOcclusionOpacityTransition(@NonNull TransitionOptions options) {
+    checkThread();
+    nativeSetLineOcclusionOpacityTransition(options.getDuration(), options.getDelay());
+  }
+
+  /**
    * Get the LineDepthOcclusionFactor property
    *
    * @return property wrapper value around Float
@@ -744,6 +777,17 @@ public class LineLayer extends Layer {
   @NonNull
   @Keep
   private native Object nativeGetLinePitchAlignment();
+
+  @NonNull
+  @Keep
+  private native Object nativeGetLineOcclusionOpacity();
+
+  @NonNull
+  @Keep
+  private native TransitionOptions nativeGetLineOcclusionOpacityTransition();
+
+  @Keep
+  private native void nativeSetLineOcclusionOpacityTransition(long duration, long delay);
 
   @NonNull
   @Keep

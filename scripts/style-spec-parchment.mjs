@@ -49,6 +49,18 @@ export function addParchmentProperties(spec) {
     "property-type": "data-constant"
   };
 
+  // Mapbox GL's property of the same name and semantics.
+  paintLine["line-occlusion-opacity"] ||= {
+    "type": "number",
+    "default": 0,
+    "minimum": 0,
+    "maximum": 1,
+    "transition": true,
+    "doc": "Opacity multiplier (multiplies `line-opacity`) of the parts of the line hidden behind 3D features nearer the camera: fill extrusions, 3D custom layers and the terrain. 0 hides them, 1 draws them as the rest of the line.",
+    "expression": { "interpolated": true, "parameters": ["zoom"] },
+    "property-type": "data-constant"
+  };
+
   paintLine["line-depth-occlusion-factor"] ||= {
     "type": "number",
     "default": 1,

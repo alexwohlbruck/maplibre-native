@@ -481,6 +481,26 @@ public class PropertyFactory {
   }
 
   /**
+   * Opacity multiplier (multiplies {@link PropertyFactory#lineOpacity}) of the parts of the line hidden behind 3D features nearer the camera: fill extrusions, 3D custom layers and the terrain. 0 hides them, 1 draws them as the rest of the line.
+   *
+   * @param value a Float value
+   * @return property wrapper around Float
+   */
+  public static PropertyValue<Float> lineOcclusionOpacity(Float value) {
+    return new PaintPropertyValue<>("line-occlusion-opacity", value);
+  }
+
+  /**
+   * Opacity multiplier (multiplies {@link PropertyFactory#lineOpacity}) of the parts of the line hidden behind 3D features nearer the camera: fill extrusions, 3D custom layers and the terrain. 0 hides them, 1 draws them as the rest of the line.
+   *
+   * @param expression an expression statement
+   * @return property wrapper around an expression statement
+   */
+  public static PropertyValue<Expression> lineOcclusionOpacity(Expression expression) {
+    return new PaintPropertyValue<>("line-occlusion-opacity", expression);
+  }
+
+  /**
    * Whether a line drawn with {@link PropertyFactory#lineElevationProfile} is hidden behind 3D features nearer the camera: 0 draws it over them, any larger value hides it.
    *
    * @param value a Float value

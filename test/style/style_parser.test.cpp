@@ -338,7 +338,7 @@ TEST(StyleParser, ParchmentForkProperties) {
                 "line-rounded-corner-distance": 2,
                 "line-elevation-profile": ["coalesce", ["get", "profile"], ""]
             },
-            "paint": {"line-pitch-alignment": "viewport", "line-depth-occlusion-factor": 0}
+            "paint": {"line-pitch-alignment": "viewport", "line-depth-occlusion-factor": 0, "line-occlusion-opacity": 0.5}
         }, {
             "id": "stations", "type": "symbol", "source": "tiles", "source-layer": "stations",
             "layout": {
