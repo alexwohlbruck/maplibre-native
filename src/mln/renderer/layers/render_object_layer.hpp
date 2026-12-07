@@ -86,10 +86,12 @@ private:
     void publish();
     /// What the gather reads of the view.
     objects::View viewOf(const TransformState&) const;
-    /// Gather every source's placements and stand each on the ground.
-    void place(const TransformState&, const PaintParameters&);
-    /// Sort the placed objects into batches around the view and build their drawables.
-    void arrange(gfx::Context&, const TransformState&);
+    /// Gather every source's placements (again only when `regather`; else the last gather's) and stand each on the
+    /// ground.
+    void place(const TransformState&, const PaintParameters&, bool regather);
+    /// Sort the placed objects into batches around the view and draw them: a model already drawn keeps its
+    /// drawables and has its instances written again, unless `rebuild`.
+    void arrange(gfx::Context&, const TransformState&, bool rebuild);
     /// Seconds on the layer's own clock, which the shader's growth reads too
     double clock() const;
     /// Give each plant placed for the first time a moment to grow in from, rippling out from the middle of the view
@@ -104,11 +106,23 @@ private:
         std::size_t indexCount = 0;
     };
     const std::vector<Primitive>& primitivesOf(gfx::Context&, const std::string& model);
-    void buildCasts(gfx::Context&,
+    /// One model's drawables, kept from one arrangement to the next while the model stays in view
+    struct ModelDraw {
+        std::shared_ptr<gfx::VertexVectorBase> instances;
+        std::vector<gfx::Drawable*> parts;
+        std::array<std::vector<gfx::Drawable*>, 2> casts;
+        std::string castModel;
+        double tallest = 0;
+    };
+    void buildModel(gfx::Context&,
                     const std::string& model,
-                    bool stretched,
-                    double tallest,
-                    const std::shared_ptr<gfx::VertexVectorBase>& instances);
+                    ModelDraw&,
+                    bool ghost,
+                    objects::ObjectFlavor flavor,
+                    const objects::SeasonRamps&);
+    void buildCasts(gfx::Context&, const std::string& model, bool stretched, ModelDraw&);
+    /// Draws the model's batch at its new size, its instances already written.
+    void resize(gfx::Context&, const std::string& model, ModelDraw&);
 
     struct Batch {
         std::string model;
@@ -139,6 +153,11 @@ private:
     /// The lowest zoom each drawn tile is read at, which leads the web's tile order.
     std::map<CanonicalTileID, uint8_t> readZoom;
     std::vector<objects::Placement> placements;
+    /// What the specs placed at the last gather, kept for placing again when only the ground has changed
+    std::vector<objects::Placement> gathered;
+    std::map<std::string, ModelDraw> modelDraws;
+    /// What every drawable's look depends on: the theme, the plants' year, see-through or not, the models
+    std::string drawnLook;
     /// What the plants still leaving were placed as, which outlive the gather that placed them
     std::deque<objects::Placement> leavingPlacements;
     std::vector<objects::Births> births;
@@ -162,6 +181,7 @@ private:
     objects::GatherMemory memory;
     std::vector<Placed> placed;
     std::string placedKey;
+    std::string gatheredKey;
     bool stale = true;
 
     std::array<double, 2> origin{0, 0};

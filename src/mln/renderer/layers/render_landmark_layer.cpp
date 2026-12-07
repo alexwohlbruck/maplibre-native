@@ -1520,12 +1520,15 @@ void RenderLandmarkLayer::update(gfx::ShaderRegistry& shaders,
         std::ranges::stable_sort(order, [&](std::size_t a, std::size_t b) { return away(a) > away(b); });
         glassOrder = std::move(order);
     }
-    std::string drawKey = std::to_string(version) + "|" + std::to_string(modelVersion) + "|" +
-                          std::to_string(reinterpret_cast<uintptr_t>(options.get())) + "|";
+    // The drawables hold each landmark's model and doors, and take where it stands from the uniforms each frame: a
+    // gather that only stands the same landmarks on new ground builds none again.
+    std::string drawKey =
+        std::to_string(modelVersion) + "|" + std::to_string(reinterpret_cast<uintptr_t>(options.get())) + "|";
     for (const auto i : glassOrder) drawKey += std::to_string(i) + ",";
     for (const auto& p : shown) {
         const auto* model = drawnModel(p);
-        drawKey += "#" + p.landmark.id + ":" + std::to_string(reinterpret_cast<uintptr_t>(model));
+        drawKey += "#" + p.landmark.id + ":" + std::to_string(reinterpret_cast<uintptr_t>(model)) + ":" +
+                   std::to_string(p.landmark.entrances.size());
     }
     if (drawKey != builtKey || stale) {
         builtKey = drawKey;

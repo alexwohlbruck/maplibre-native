@@ -158,6 +158,11 @@ void DrawableGL::updateVertexAttributes(gfx::VertexAttributeArrayPtr vertices,
     std::vector<std::unique_ptr<Drawable::DrawSegment>> drawSegs;
     drawSegs.reserve(segmentCount);
     for (std::size_t i = 0; i < segmentCount; ++i) {
+        // A vertex array is kept and bound again in upload: making one is a driver round trip
+        VertexArray vertexArray{{nullptr, false}};
+        if (i < impl->segments.size()) {
+            vertexArray = std::move(static_cast<DrawSegmentGL&>(*impl->segments[i]).getVertexArray());
+        }
         const auto& seg = segments[i];
         auto segCopy = SegmentBase{
             // no copy constructor
@@ -169,8 +174,7 @@ void DrawableGL::updateVertexAttributes(gfx::VertexAttributeArrayPtr vertices,
             seg.instanceCount,
             seg.sortKey,
         };
-        auto drawSeg = std::make_unique<DrawableGL::DrawSegmentGL>(
-            mode, std::move(segCopy), VertexArray{{nullptr, false}});
+        auto drawSeg = std::make_unique<DrawableGL::DrawSegmentGL>(mode, std::move(segCopy), std::move(vertexArray));
         drawSegs.push_back(std::move(drawSeg));
     }
 
@@ -246,10 +250,12 @@ void DrawableGL::upload(gfx::UploadPass& uploadPass) {
 
     // Build the vertex attributes and bindings, if necessary
     const auto& instanceAttrs = getInstanceAttributes();
+    bool bindingsRebuilt = false;
     if (impl->attributeBindings.empty() ||
         (vertexAttributes && (!attributeUpdateTime || vertexAttributes->isModifiedAfter(*attributeUpdateTime))) ||
         (instanceAttrs && (!attributeUpdateTime || instanceAttrs->isModifiedAfter(*attributeUpdateTime)))) {
         MLN_TRACE_ZONE(build attributes);
+        bindingsRebuilt = true;
 
         // Apply drawable values to shader defaults
         const auto& defaults = shader->getVertexAttributes();
@@ -323,10 +329,11 @@ void DrawableGL::upload(gfx::UploadPass& uploadPass) {
             continue;
         }
 
-        // The vertex array keeps the index buffer it was bound with, so bind a new one when
-        // the index vector has replaced its buffer, as a symbol bucket does when it sorts.
+        // The vertex array keeps the index buffer and attribute buffers it was bound with, so bind them again when
+        // the index vector has replaced its buffer (a symbol bucket sorting) or the bindings were rebuilt. Binding
+        // an existing array sends only what changed; a new one is made only for a segment that has none.
         const auto& indexBuffer = static_cast<IndexBufferGL&>(*impl->indexes->getBuffer());
-        if (!glSeg.getVertexArray().isValid() || glSeg.getIndexBufferSerial() != indexBuffer.serial) {
+        if (!glSeg.getVertexArray().isValid()) {
             auto vertexArray = glContext.createVertexArray();
             vertexArray.bind(glContext, *indexBuffer.buffer, impl->attributeBindings);
             assert(vertexArray.isValid());
@@ -334,6 +341,9 @@ void DrawableGL::upload(gfx::UploadPass& uploadPass) {
                 glSeg.setVertexArray(std::move(vertexArray));
                 glSeg.setIndexBufferSerial(indexBuffer.serial);
             }
+        } else if (bindingsRebuilt || glSeg.getIndexBufferSerial() != indexBuffer.serial) {
+            glSeg.getVertexArray().bind(glContext, *indexBuffer.buffer, impl->attributeBindings);
+            glSeg.setIndexBufferSerial(indexBuffer.serial);
         }
     }
 

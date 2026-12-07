@@ -57,6 +57,7 @@ struct DrawableGL::DrawSegmentGL final : public gfx::Drawable::DrawSegment {
     ~DrawSegmentGL() override = default;
 
     const VertexArray& getVertexArray() const { return vertexArray; }
+    VertexArray& getVertexArray() { return vertexArray; }
     void setVertexArray(VertexArray&& value) { vertexArray = std::move(value); }
 
     std::uint64_t getIndexBufferSerial() const { return indexBufferSerial; }

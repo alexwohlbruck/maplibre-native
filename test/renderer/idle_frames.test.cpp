@@ -3,7 +3,10 @@
 #include <mln/test/stub_file_source.hpp>
 #include <mln/test/map_adapter.hpp>
 
+#include <mln/gfx/backend_scope.hpp>
+#include <mln/gfx/context.hpp>
 #include <mln/gfx/headless_frontend.hpp>
+#include <mln/gfx/rendering_stats.hpp>
 #include <mln/map/camera.hpp>
 #include <mln/map/decks.hpp>
 #include <mln/map/landmarks.hpp>
@@ -12,6 +15,7 @@
 #include <mln/map/objects.hpp>
 #include <mln/shading/shading_json.hpp>
 #include <mln/style/style.hpp>
+#include <mln/style/terrain.hpp>
 #include <mln/util/io.hpp>
 #include <mln/util/run_loop.hpp>
 
@@ -68,7 +72,9 @@ struct ContinuousScene {
         };
         rapidjson::Document style;
         style.Parse(util::read_file("metrics/integration/render-tests/" + test + "/style.json").c_str());
-        for (const auto& op : style["metadata"]["test"]["operations"].GetArray()) {
+        rapidjson::Value none(rapidjson::kArrayType);
+        const auto& metadata = style["metadata"]["test"];
+        for (const auto& op : (metadata.HasMember("operations") ? metadata["operations"] : none).GetArray()) {
             const std::string name = op[0].GetString();
             if (name == "setObjects") {
                 ObjectOptions options;
@@ -78,7 +84,7 @@ struct ContinuousScene {
             } else if (name == "setLandmarks") {
                 LandmarkOptions options;
                 options.sourceID = op[1]["sourceID"].GetString();
-                options.modelURL = op[1]["modelURL"].GetString();
+                if (op[1].HasMember("modelURL")) options.modelURL = op[1]["modelURL"].GetString();
                 options.reducedMotion = false;
                 map.setLandmarks(options);
             } else if (name == "setDecks") {
@@ -97,6 +103,11 @@ struct ContinuousScene {
         rapidjson::Writer<rapidjson::StringBuffer> writer(buffer);
         style.Accept(writer);
         map.getStyle().loadJSON(buffer.GetString());
+    }
+
+    gfx::RenderingStats stats() {
+        gfx::BackendScope scope{*frontend.getBackend()};
+        return frontend.getBackend()->getContext().renderingStats();
     }
 
     // Frames drawn over `duration` of the run loop.
@@ -128,3 +139,61 @@ INSTANTIATE_TEST_SUITE_P(
     Scenes,
     IdleFrames,
     testing::Values("objects/terrain", "landmarks/lawn-objects", "decks/shadow", "objects/lamplight-terrain"));
+
+// Drawing the same scene again, or nudging the camera within the tiles already drawn, makes nothing new on the GPU:
+// no vertex array objects and no vertex or index buffers. On OpenGL each costs a driver round trip, and a frame that
+// remade every drawable's (a thousand vertex arrays a frame on a phone) runs at a few frames a second.
+class SteadyFrames : public testing::TestWithParam<const char*> {};
+
+TEST_P(SteadyFrames, RedrawingMakesNoBuffersOrVertexArrays) {
+    ContinuousScene scene(GetParam());
+    scene.framesOver(6000ms);
+    const auto before = scene.stats();
+    const auto center = *scene.map.getCameraOptions().center;
+    int frames = 0;
+    for (int i = 0; i < 12; i++) {
+        // Alternately a repaint of the same view and a pan of about a pixel
+        if (i % 2) {
+            scene.map.jumpTo(
+                CameraOptions().withCenter(LatLng{center.latitude(), center.longitude() + 1e-6 * (i % 4)}));
+        } else {
+            scene.map.triggerRepaint();
+        }
+        frames += scene.framesOver(60ms);
+    }
+    EXPECT_GE(frames, 10) << "the scene drew again";
+    const auto after = scene.stats();
+    EXPECT_EQ(before.numVertexArraysCreated, after.numVertexArraysCreated) << "vertex arrays made while redrawing";
+#if MLN_RENDER_BACKEND_OPENGL
+    // Metal takes a new buffer for uniforms that change, from its own pool
+    EXPECT_EQ(before.totalBuffers, after.totalBuffers) << "buffers made while redrawing";
+#endif
+}
+
+// New ground under the same scene (the drawn terrain changes as the camera moves) stands the objects and landmarks
+// on it again, keeping their drawables: their instances are written again, nothing is made.
+TEST_P(SteadyFrames, NewGroundMakesNoVertexArrays) {
+    ContinuousScene scene(GetParam());
+    auto* terrain = scene.map.getStyle().getTerrain();
+    if (!terrain) GTEST_SKIP() << "no terrain";
+    scene.framesOver(6000ms);
+    // The first change of height may meet ground drawables not yet made
+    terrain->setExaggeration(terrain->getExaggeration() * 1.01f);
+    scene.framesOver(500ms);
+    const auto vertexArrays = scene.stats().numVertexArraysCreated;
+    for (int i = 0; i < 4; i++) {
+        terrain->setExaggeration(terrain->getExaggeration() * (i % 2 ? 1.01f : 1 / 1.01f));
+        scene.framesOver(300ms);
+    }
+    EXPECT_EQ(vertexArrays, scene.stats().numVertexArraysCreated) << "vertex arrays made for new ground";
+}
+
+INSTANTIATE_TEST_SUITE_P(Scenes,
+                         SteadyFrames,
+                         testing::Values("objects/terrain",
+                                         "landmarks/lawn-objects",
+                                         "decks/shadow",
+                                         "objects/lamplight-terrain",
+                                         "shading/terrain",
+                                         "terrain/fill-extrusion-occluded",
+                                         "landmarks/terrain-fill"));

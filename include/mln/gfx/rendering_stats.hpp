@@ -69,6 +69,9 @@ struct RenderingStats {
     /// Sum of vertex buffers update sizes
     std::size_t vertexUpdateBytes = 0;
 
+    /// Number of vertex array objects created (OpenGL only); a frame over tiles already drawn should create none
+    std::size_t numVertexArraysCreated = 0;
+
     /// Number of active uniform buffers
     int numUniformBuffers = 0;
     /// Number of times a uniform buffer is updated

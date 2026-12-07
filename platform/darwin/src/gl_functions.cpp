@@ -287,6 +287,13 @@ void (*const glProgramParameteri)(GLuint, GLenum, GLint) = ::glProgramParameteri
 void (*const glInvalidateFramebuffer)(GLenum, GLsizei, const GLenum*) = ::glInvalidateFramebuffer;
 void (*const glInvalidateSubFramebuffer)(GLenum, GLsizei, const GLenum*, GLint, GLint, GLsizei, GLsizei) =
     ::glInvalidateSubFramebuffer;
+#else
+// macOS stops at OpenGL 4.1, before glInvalidateFramebuffer; the call is only a hint, so it does nothing there.
+void (*const glInvalidateFramebuffer)(GLenum, GLsizei, const GLenum*) = [](GLenum, GLsizei, const GLenum*) {
+};
+void (*const glInvalidateSubFramebuffer)(GLenum, GLsizei, const GLenum*, GLint, GLint, GLsizei, GLsizei) =
+    [](GLenum, GLsizei, const GLenum*, GLint, GLint, GLsizei, GLsizei) {
+    };
 #endif
 void (*const glTexStorage2D)(GLenum, GLsizei, GLenum, GLsizei, GLsizei) = ::glTexStorage2D;
 void (*const glTexStorage3D)(GLenum, GLsizei, GLenum, GLsizei, GLsizei, GLsizei) = ::glTexStorage3D;

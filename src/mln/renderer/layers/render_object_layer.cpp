@@ -149,6 +149,7 @@ void RenderObjectLayer::layerChanged(const TransitionParameters& parameters,
 }
 
 std::size_t RenderObjectLayer::removeAllDrawables() {
+    modelDraws.clear();
     flutterParts.clear();
     flutterPlaces.clear();
     batches.clear();
@@ -197,7 +198,7 @@ const std::vector<RenderObjectLayer::Primitive>& RenderObjectLayer::primitivesOf
     return primitives.emplace(name, std::move(out)).first->second;
 }
 
-void RenderObjectLayer::place(const TransformState& state, const PaintParameters& paint) {
+void RenderObjectLayer::place(const TransformState& state, const PaintParameters& paint, bool regather) {
     // The last gather's, kept while the plants it lost are carried over
     auto previous = std::move(placed);
     const auto previousPlacements = std::move(placements);
@@ -248,10 +249,10 @@ void RenderObjectLayer::place(const TransformState& state, const PaintParameters
             }
         }
     }
-    for (auto& placement :
-         objects::gatherSpecs(gather, memory, [&](const std::string& name) { return library->has(name); })) {
-        placements.push_back(std::move(placement));
+    if (regather) {
+        gathered = objects::gatherSpecs(gather, memory, [&](const std::string& name) { return library->has(name); });
     }
+    placements.insert(placements.end(), gathered.begin(), gathered.end());
     placed.reserve(placements.size());
     {
         for (const auto& placement : placements) {
@@ -477,24 +478,35 @@ void RenderObjectLayer::publish() {
     scene.keys[role] = std::move(key);
 }
 
-void RenderObjectLayer::arrange(gfx::Context& context, const TransformState& state) {
-    RenderLayer::removeAllDrawables();
+void RenderObjectLayer::arrange(gfx::Context& context, const TransformState& state, bool rebuild) {
+    const auto& options = impl();
+    const bool ghost = options.opacity < 1;
+    const auto flavor = options.dark ? objects::ObjectFlavor::Dark : objects::ObjectFlavor::Light;
+    const auto& seasons = objects::seasonRamps(flavor, options.seasons);
+    const std::string look = std::to_string(reinterpret_cast<uintptr_t>(&seasons)) + "|" + (ghost ? "ghost" : "solid") +
+                             "|" + std::to_string(reinterpret_cast<uintptr_t>(library.get()));
+    if (rebuild || look != drawnLook) {
+        RenderLayer::removeAllDrawables();
+        if (lightsGroup) lightsGroup->clearDrawables();
+        pools = glows = nullptr;
+        modelDraws.clear();
+        flutterParts.clear();
+        for (std::size_t pass = 0; pass < 2; pass++) {
+            if (castGroups[pass]) castGroups[pass]->clearDrawables();
+        }
+        drawnLook = look;
+    }
     batches.clear();
-    flutterParts.clear();
     flutterPlaces.clear();
-    pools = glows = nullptr;
     if (!lightsGroup)
         lightsGroup = context.createLayerGroup(layerIndex, /*initialCapacity=*/1, getID() + "/lights", false);
-    if (lightsGroup) lightsGroup->clearDrawables();
     castVersion++;
     for (std::size_t pass = 0; pass < 2; pass++) {
         if (!castGroups[pass]) {
             castGroups[pass] = context.createLayerGroup(layerIndex, /*initialCapacity=*/64, getID() + "/cast", false);
         }
-        if (castGroups[pass]) castGroups[pass]->clearDrawables();
         castHeights[pass].clear();
     }
-    const auto& options = impl();
     const double zoom = state.getZoom();
     arrangedZoom = zoom;
     const double clockNow = clock();
@@ -504,8 +516,6 @@ void RenderObjectLayer::arrange(gfx::Context& context, const TransformState& sta
     const double nearLimit = nearPixels * mercatorPerPixel(zoom);
     const double nearSquared = zoom < farBelowZoom ? 0 : nearLimit * nearLimit;
     const auto& specs = objects::objectSpecs();
-    const auto& seasons = objects::seasonRamps(
-        options.dark ? objects::ObjectFlavor::Dark : objects::ObjectFlavor::Light, options.seasons);
     const double year = options.seasons ? options.year : objects::midsummer;
 
     // In range, and within each spec's budget of the centre.
@@ -562,25 +572,48 @@ void RenderObjectLayer::arrange(gfx::Context& context, const TransformState& sta
         uploadedRamps = &seasons;
     }
 
-    const bool ghost = options.opacity < 1;
-    const auto flavor = options.dark ? objects::ObjectFlavor::Dark : objects::ObjectFlavor::Light;
-    auto& group = static_cast<LayerGroup&>(*layerGroup);
+    // Models gone from view give up their drawables
+    std::set<const gfx::Drawable*> dropped;
+    for (auto it = modelDraws.begin(); it != modelDraws.end();) {
+        if (groups.contains(it->first)) {
+            ++it;
+            continue;
+        }
+        dropped.insert(it->second.parts.begin(), it->second.parts.end());
+        for (const auto& casts : it->second.casts) dropped.insert(casts.begin(), casts.end());
+        it = modelDraws.erase(it);
+    }
+    if (!dropped.empty()) {
+        const auto isDropped = [&](gfx::Drawable& drawable) {
+            return dropped.contains(&drawable);
+        };
+        static_cast<LayerGroup&>(*layerGroup).removeDrawablesIf(isDropped);
+        for (auto& group : castGroups) {
+            if (group) static_cast<LayerGroup&>(*group).removeDrawablesIf(isDropped);
+        }
+        std::erase_if(flutterParts, [&](const FlutterPart& part) { return dropped.contains(part.drawable); });
+    }
+
     std::vector<float> lampPools, lampGlows;
     for (const auto& [name, list] : groups) {
         const auto* model = library->find(name);
         if (!model) continue;
-        const auto& parts = primitivesOf(context, name);
         // A measured crown is sized against the near model's width even when the far one is drawn.
         const auto* nearModel = library->find(objects::nearOf(name));
         const double nearWidth = nearModel && nearModel->width > 0 ? nearModel->width : 1;
         const double length = model->length > 0 ? model->length : 1;
 
-        auto instances = std::make_shared<gfx::VertexVector<ObjectInstanceVertex>>();
-        instances->reserve(list.size());
+        const auto existing = modelDraws.find(name);
+        auto& draw = existing != modelDraws.end() ? existing->second : modelDraws[name];
+        if (!draw.instances) draw.instances = std::make_shared<gfx::VertexVector<ObjectInstanceVertex>>();
+        auto& instances = static_cast<gfx::VertexVector<ObjectInstanceVertex>&>(*draw.instances);
+        const std::size_t drawnCount = instances.elements();
+        instances.clear();
+        instances.reserve(list.size());
         for (const auto* p : list) {
             const auto& instance = p->placement->instance;
             const double across = instance.width ? *instance.width / nearWidth : instance.spread;
-            instances->emplace_back(ObjectInstanceVertex{
+            instances.emplace_back(ObjectInstanceVertex{
                 .offset = {static_cast<float>(p->x - origin[0]),
                            static_cast<float>(p->y - origin[1]),
                            static_cast<float>(p->z)},
@@ -594,6 +627,7 @@ void RenderObjectLayer::arrange(gfx::Context& context, const TransformState& sta
                          p->died ? static_cast<float>(*p->died) : never},
             });
         }
+        instances.updateModified();
         batches.push_back({.model = name, .count = list.size()});
         if (std::ranges::any_of(model->parts, [](const auto& part) { return part.flutter[0] > 0; })) {
             for (const auto* p : list)
@@ -625,129 +659,172 @@ void RenderObjectLayer::arrange(gfx::Context& context, const TransformState& sta
                                   static_cast<float>(lamp->color[2] * lampGlow)});
             }
         }
-        if (castShader) {
-            double scale = 0;
-            bool stretched = false;
-            for (const auto* p : list) {
-                scale = std::max(scale, p->placement->instance.height * p->perMetre);
-                stretched = stretched || p->placement->instance.length.has_value();
-            }
-            buildCasts(context, name, stretched, scale * model->height, instances);
+        double scale = 0;
+        bool stretched = false;
+        for (const auto* p : list) {
+            scale = std::max(scale, p->placement->instance.height * p->perMetre);
+            stretched = stretched || p->placement->instance.length.has_value();
         }
+        draw.tallest = scale * model->height;
 
-        for (std::size_t k = 0; k < parts.size() && k < model->glb.primitives.size(); k++) {
-            const auto& part = parts[k];
-            if (!part.vertices) continue;
-            const auto& source = model->glb.primitives[k];
-            const auto& role = source.material;
-
-            auto attributes = context.createVertexAttributeArray();
-            if (const auto& attr = attributes->set(idObjectPositionVertexAttribute)) {
-                attr->setSharedRawData(part.vertices,
-                                       offsetof(ObjectVertex, position),
-                                       0,
-                                       sizeof(ObjectVertex),
-                                       gfx::AttributeDataType::Float3);
-            }
-            if (const auto& attr = attributes->set(idObjectNormalVertexAttribute)) {
-                attr->setSharedRawData(part.vertices,
-                                       offsetof(ObjectVertex, normal),
-                                       0,
-                                       sizeof(ObjectVertex),
-                                       gfx::AttributeDataType::Float3);
-            }
-            auto instanceAttributes = context.createVertexAttributeArray();
-            const auto share = [&](std::size_t id, std::size_t offset, gfx::AttributeDataType type) {
-                if (const auto& attr = instanceAttributes->set(id)) {
-                    attr->setSharedRawData(
-                        instances, static_cast<uint32_t>(offset), 0, sizeof(ObjectInstanceVertex), type);
-                }
-            };
-            share(idObjectOffsetInstanceAttribute,
-                  offsetof(ObjectInstanceVertex, offset),
-                  gfx::AttributeDataType::Float3);
-            share(
-                idObjectShapeInstanceAttribute, offsetof(ObjectInstanceVertex, shape), gfx::AttributeDataType::Float4);
-            share(idObjectLookInstanceAttribute, offsetof(ObjectInstanceVertex, look), gfx::AttributeDataType::Float2);
-            share(
-                idObjectSlopeInstanceAttribute, offsetof(ObjectInstanceVertex, slope), gfx::AttributeDataType::Float2);
-            share(idObjectLifeInstanceAttribute, offsetof(ObjectInstanceVertex, life), gfx::AttributeDataType::Float2);
-
-            auto builder = context.createDrawableBuilder(getID());
-            if (!builder) return;
-            builder->setShader(shader);
-            builder->setIs3D(true);
-            builder->setRenderPass(RenderPass::Translucent);
-            builder->setEnableColor(true);
-            builder->setColorMode(ghost ? gfx::ColorMode::alphaBlended() : gfx::ColorMode::unblended());
-            // Only a solid may be culled. The map's frame is mirrored against the screen's, so outward faces land
-            // clockwise (the web's `FRONT_FACE`).
-            builder->setCullFaceMode(model->cullable ? gfx::CullFaceMode{.enabled = true,
-                                                                         .side = gfx::CullFaceSideType::Back,
-                                                                         .winding = gfx::CullFaceWindingType::Clockwise}
-                                                     : gfx::CullFaceMode::disabled());
-            builder->setEnableStencil(false);
-            builder->setEnableDepth(true);
-            builder->setDepthType(ghost ? gfx::DepthMaskType::ReadOnly : gfx::DepthMaskType::ReadWrite);
-            builder->setVertexAttributes(std::move(attributes));
-            builder->setInstanceAttributes(std::move(instanceAttributes));
-            builder->setRawVertices({}, part.vertexCount, gfx::AttributeDataType::Float3);
-            const SegmentBase segment{0, 0, part.vertexCount, part.indexCount, 0, list.size()};
-            builder->setSegments(gfx::Triangles(), part.indices, &segment, 1);
-            builder->setTexture(ramps, idObjectRampsTexture);
-            builder->flush(context);
-
-            const auto color = objects::paletteColor(flavor, role)
-                                   .value_or(objects::RGB{source.color[0], source.color[1], source.color[2]});
-            const auto alt = objects::paletteColor(flavor, role + "-alt").value_or(color);
-            const auto& extra = model->parts[k];
-            const ObjectDrawableUBO ubo{
-                .color = {color[0], color[1], color[2], static_cast<float>(seasons.rowOf(role))},
-                .color_alt = {alt[0], alt[1], alt[2], objects::isSheer(role) ? 1.0f : 0.0f},
-                .crown = {extra.occlusion[0], extra.occlusion[1], extra.occlusion[2], role == "lamp" ? 1.0f : 0.0f},
-                .flutter = {0.0f, extra.flutter[1], extra.flutter[2], 0.0f},
-            };
-            for (auto& drawable : builder->clearDrawables()) {
-                auto flutterUbo = ubo;
-                if (extra.flutter[0] > 0) {
-                    flutterUbo.flutter[0] = extra.flutter[0] * flutterGain;
-                    flutterParts.push_back({.drawable = drawable.get(), .ubo = ubo});
-                    flutterParts.back().ubo.flutter[0] = extra.flutter[0];
-                }
-                drawable->mutableUniformBuffers().createOrUpdate(idObjectDrawableUBO, &flutterUbo, context);
-                group.addDrawable(std::move(drawable));
-                ++stats.drawablesAdded;
-            }
+        if (existing == modelDraws.end()) {
+            if (castShader) buildCasts(context, name, stretched, draw);
+            buildModel(context, name, draw, ghost, flavor, seasons);
+        } else if (drawnCount != list.size()) {
+            resize(context, name, draw);
+        }
+        for (std::size_t pass = 0; pass < 2; pass++) {
+            for (auto* cast : draw.casts[pass]) castHeights[pass].emplace_back(cast, draw.tallest);
         }
     }
-    if (lightsGroup) {
+    // The lamps' pools and glows keep their drawables too while there are any
+    if (pools && !light_pools::refill(*pools, lampPools)) {
+        lightsGroup->clearDrawables();
+        pools = nullptr;
+    }
+    if (!pools && lightsGroup) {
         if (auto drawable = light_pools::build(
                 context, poolShader, getID() + "/pools", light_pools::instances(lampPools), false)) {
             pools = drawable.get();
             static_cast<LayerGroup&>(*lightsGroup).addDrawable(std::move(drawable));
         }
     }
-    if (auto drawable = light_pools::build(
-            context, poolShader, getID() + "/glows", light_pools::instances(lampGlows), true)) {
-        drawable->setDrawPriority(std::numeric_limits<int32_t>::max() / 2);
-        drawable->setEnabled(false);
-        glows = drawable.get();
-        group.addDrawable(std::move(drawable));
+    if (glows && !light_pools::refill(*glows, lampGlows)) {
+        static_cast<LayerGroup&>(*layerGroup).removeDrawablesIf([&](gfx::Drawable& drawable) {
+            return &drawable == glows;
+        });
+        glows = nullptr;
+    }
+    if (!glows) {
+        if (auto drawable = light_pools::build(
+                context, poolShader, getID() + "/glows", light_pools::instances(lampGlows), true)) {
+            drawable->setDrawPriority(std::numeric_limits<int32_t>::max() / 2);
+            drawable->setEnabled(false);
+            glows = drawable.get();
+            static_cast<LayerGroup&>(*layerGroup).addDrawable(std::move(drawable));
+        }
     }
 }
 
-void RenderObjectLayer::buildCasts(gfx::Context& context,
+void RenderObjectLayer::buildModel(gfx::Context& context,
                                    const std::string& name,
-                                   bool stretched,
-                                   double tallest,
-                                   const std::shared_ptr<gfx::VertexVectorBase>& instances) {
+                                   ModelDraw& draw,
+                                   bool ghost,
+                                   objects::ObjectFlavor flavor,
+                                   const objects::SeasonRamps& seasons) {
+    const auto* model = library->find(name);
+    const auto& parts = primitivesOf(context, name);
+    const auto count = draw.instances->getRawCount();
+    auto& group = static_cast<LayerGroup&>(*layerGroup);
+    for (std::size_t k = 0; k < parts.size() && k < model->glb.primitives.size(); k++) {
+        const auto& part = parts[k];
+        if (!part.vertices) continue;
+        const auto& source = model->glb.primitives[k];
+        const auto& role = source.material;
+
+        auto attributes = context.createVertexAttributeArray();
+        if (const auto& attr = attributes->set(idObjectPositionVertexAttribute)) {
+            attr->setSharedRawData(part.vertices,
+                                   offsetof(ObjectVertex, position),
+                                   0,
+                                   sizeof(ObjectVertex),
+                                   gfx::AttributeDataType::Float3);
+        }
+        if (const auto& attr = attributes->set(idObjectNormalVertexAttribute)) {
+            attr->setSharedRawData(
+                part.vertices, offsetof(ObjectVertex, normal), 0, sizeof(ObjectVertex), gfx::AttributeDataType::Float3);
+        }
+        auto instanceAttributes = context.createVertexAttributeArray();
+        const auto share = [&](std::size_t id, std::size_t offset, gfx::AttributeDataType type) {
+            if (const auto& attr = instanceAttributes->set(id)) {
+                attr->setSharedRawData(
+                    draw.instances, static_cast<uint32_t>(offset), 0, sizeof(ObjectInstanceVertex), type);
+            }
+        };
+        share(idObjectOffsetInstanceAttribute, offsetof(ObjectInstanceVertex, offset), gfx::AttributeDataType::Float3);
+        share(idObjectShapeInstanceAttribute, offsetof(ObjectInstanceVertex, shape), gfx::AttributeDataType::Float4);
+        share(idObjectLookInstanceAttribute, offsetof(ObjectInstanceVertex, look), gfx::AttributeDataType::Float2);
+        share(idObjectSlopeInstanceAttribute, offsetof(ObjectInstanceVertex, slope), gfx::AttributeDataType::Float2);
+        share(idObjectLifeInstanceAttribute, offsetof(ObjectInstanceVertex, life), gfx::AttributeDataType::Float2);
+
+        auto builder = context.createDrawableBuilder(getID());
+        if (!builder) return;
+        builder->setShader(shader);
+        builder->setIs3D(true);
+        builder->setRenderPass(RenderPass::Translucent);
+        builder->setEnableColor(true);
+        builder->setColorMode(ghost ? gfx::ColorMode::alphaBlended() : gfx::ColorMode::unblended());
+        // Only a solid may be culled. The map's frame is mirrored against the screen's, so outward faces land
+        // clockwise (the web's `FRONT_FACE`).
+        builder->setCullFaceMode(model->cullable ? gfx::CullFaceMode{.enabled = true,
+                                                                     .side = gfx::CullFaceSideType::Back,
+                                                                     .winding = gfx::CullFaceWindingType::Clockwise}
+                                                 : gfx::CullFaceMode::disabled());
+        builder->setEnableStencil(false);
+        builder->setEnableDepth(true);
+        builder->setDepthType(ghost ? gfx::DepthMaskType::ReadOnly : gfx::DepthMaskType::ReadWrite);
+        builder->setVertexAttributes(std::move(attributes));
+        builder->setInstanceAttributes(std::move(instanceAttributes));
+        builder->setRawVertices({}, part.vertexCount, gfx::AttributeDataType::Float3);
+        const SegmentBase segment{0, 0, part.vertexCount, part.indexCount, 0, count};
+        builder->setSegments(gfx::Triangles(), part.indices, &segment, 1);
+        builder->setTexture(ramps, idObjectRampsTexture);
+        builder->flush(context);
+
+        const auto color = objects::paletteColor(flavor, role)
+                               .value_or(objects::RGB{source.color[0], source.color[1], source.color[2]});
+        const auto alt = objects::paletteColor(flavor, role + "-alt").value_or(color);
+        const auto& extra = model->parts[k];
+        const ObjectDrawableUBO ubo{
+            .color = {color[0], color[1], color[2], static_cast<float>(seasons.rowOf(role))},
+            .color_alt = {alt[0], alt[1], alt[2], objects::isSheer(role) ? 1.0f : 0.0f},
+            .crown = {extra.occlusion[0], extra.occlusion[1], extra.occlusion[2], role == "lamp" ? 1.0f : 0.0f},
+            .flutter = {0.0f, extra.flutter[1], extra.flutter[2], 0.0f},
+        };
+        for (auto& drawable : builder->clearDrawables()) {
+            auto flutterUbo = ubo;
+            if (extra.flutter[0] > 0) {
+                flutterUbo.flutter[0] = extra.flutter[0] * flutterGain;
+                flutterParts.push_back({.drawable = drawable.get(), .ubo = ubo});
+                flutterParts.back().ubo.flutter[0] = extra.flutter[0];
+            }
+            drawable->mutableUniformBuffers().createOrUpdate(idObjectDrawableUBO, &flutterUbo, context);
+            draw.parts.push_back(drawable.get());
+            group.addDrawable(std::move(drawable));
+            ++stats.drawablesAdded;
+        }
+    }
+}
+
+void RenderObjectLayer::resize(gfx::Context& context, const std::string& name, ModelDraw& draw) {
+    const auto count = draw.instances->getRawCount();
+    const auto redraw = [&](const std::vector<gfx::Drawable*>& drawables, const std::string& modelName) {
+        const auto* model = library->find(modelName);
+        const auto& parts = primitivesOf(context, modelName);
+        std::size_t next = 0;
+        for (std::size_t k = 0; k < parts.size() && k < model->glb.primitives.size() && next < drawables.size(); k++) {
+            const auto& part = parts[k];
+            if (!part.vertices || (&drawables != &draw.parts && objects::isSheer(model->glb.primitives[k].material)))
+                continue;
+            auto* drawable = drawables[next++];
+            const SegmentBase segment{0, 0, part.vertexCount, part.indexCount, 0, count};
+            drawable->updateVertexAttributes(
+                drawable->getVertexAttributes(), part.vertexCount, gfx::Triangles(), part.indices, &segment, 1);
+        }
+    };
+    redraw(draw.parts, name);
+    for (const auto& casts : draw.casts) redraw(casts, draw.castModel);
+}
+
+void RenderObjectLayer::buildCasts(gfx::Context& context, const std::string& name, bool stretched, ModelDraw& draw) {
     // Cast with the far variant, since the maps are too coarse to show more; not a stretched batch, whose scale is
     // set by its own model's length.
     const std::string far = name + std::string(objects::farSuffix);
-    const std::string castModel = !stretched && library->has(far) ? far : name;
-    const auto* model = library->find(castModel);
+    draw.castModel = !stretched && library->has(far) ? far : name;
+    const auto* model = library->find(draw.castModel);
     if (!model) return;
-    const auto& parts = primitivesOf(context, castModel);
+    const auto& parts = primitivesOf(context, draw.castModel);
+    const auto& instances = draw.instances;
     for (std::size_t pass = 0; pass < 2; pass++) {
         if (!castGroups[pass]) continue;
         auto& group = static_cast<LayerGroup&>(*castGroups[pass]);
@@ -800,7 +877,7 @@ void RenderObjectLayer::buildCasts(gfx::Context& context,
                     drawable->setDepthModeOverride(gfx::DepthMode{
                         .func = gfx::DepthFunctionType::Less, .mask = gfx::DepthMaskType::ReadWrite, .range = {0, 1}});
                 }
-                castHeights[pass].emplace_back(drawable.get(), tallest);
+                draw.casts[pass].push_back(drawable.get());
                 group.addDrawable(std::move(drawable));
             }
         }
@@ -1015,14 +1092,10 @@ void RenderObjectLayer::update(gfx::ShaderRegistry& shaders,
         return;
     }
 
-    const auto* terrain = paint.terrain;
-    std::string key = terrain ? "terrain|" + std::to_string(terrain->getExaggeration()) + "|" +
-                                    std::to_string(reinterpret_cast<uintptr_t>(terrain->getElevationIndex().get()))
-                              : "flat";
-    for (const auto& [source, sourceKey] : options.scene->keys) key += "#" + sourceKey;
-    if (paint.landmarkGround) key += "|lawns:" + paint.landmarkGround->key;
-    if (paint.deckSurfaces && *paint.deckSurfaces)
-        key += "|decks:" + std::to_string((*paint.deckSurfaces)->getVersion());
+    // What is gathered depends on the tiles and the view; where it stands, on the ground, lawns and decks too. A new
+    // ground (the drawn terrain changes as the camera moves) stands the same gather again.
+    std::string gatherKey;
+    for (const auto& [source, sourceKey] : options.scene->keys) gatherKey += "#" + sourceKey;
     // The planted areas follow the view: gathered again once it has moved a tenth of its span or turned.
     {
         const auto view = viewOf(state);
@@ -1030,18 +1103,28 @@ void RenderObjectLayer::update(gfx::ShaderRegistry& shaders,
                                 ? std::max((*view.bounds)[2] - (*view.bounds)[0], (*view.bounds)[3] - (*view.bounds)[1])
                                 : 1;
         const double step = std::max(span * 0.1, 1e-9);
-        key += "@" + std::to_string(std::lround(view.zoom * 4)) + "/" +
-               std::to_string(std::lround(view.center[0] / step)) + "/" +
-               std::to_string(std::lround(view.center[1] / step)) + "/" +
-               std::to_string(std::lround(util::rad2deg(state.getPitch()) / 5)) + "/" +
-               std::to_string(std::lround(util::rad2deg(state.getBearing()) / 10)) + "/" +
-               std::to_string(state.getSize().width) + "x" + std::to_string(state.getSize().height);
+        gatherKey += "@" + std::to_string(std::lround(view.zoom * 4)) + "/" +
+                     std::to_string(std::lround(view.center[0] / step)) + "/" +
+                     std::to_string(std::lround(view.center[1] / step)) + "/" +
+                     std::to_string(std::lround(util::rad2deg(state.getPitch()) / 5)) + "/" +
+                     std::to_string(std::lround(util::rad2deg(state.getBearing()) / 10)) + "/" +
+                     std::to_string(state.getSize().width) + "x" + std::to_string(state.getSize().height);
     }
+    const auto* terrain = paint.terrain;
+    std::string key = terrain ? "terrain|" + std::to_string(terrain->getExaggeration()) + "|" +
+                                    std::to_string(reinterpret_cast<uintptr_t>(terrain->getElevationIndex().get()))
+                              : "flat";
+    if (paint.landmarkGround) key += "|lawns:" + paint.landmarkGround->key;
+    if (paint.deckSurfaces && *paint.deckSurfaces)
+        key += "|decks:" + std::to_string((*paint.deckSurfaces)->getVersion());
+    key += gatherKey;
     bool rearrange = stale;
     if (leaveCheckAt && clock() >= *leaveCheckAt) placedKey.clear();
     if (key != placedKey) {
         placedKey = key;
-        place(state, paint);
+        const bool regather = gatherKey != gatheredKey;
+        gatheredKey = gatherKey;
+        place(state, paint, regather);
         rearrange = true;
     }
 
@@ -1060,8 +1143,9 @@ void RenderObjectLayer::update(gfx::ShaderRegistry& shaders,
         rearrange = true;
     }
     if (rearrange || (layerGroup->empty() && !placed.empty())) {
+        // Drawables cleared from under the kept models are built again
+        arrange(context, state, stale || (layerGroup->empty() && !modelDraws.empty()));
         stale = false;
-        arrange(context, state);
     }
 
     // This frame's uniforms.

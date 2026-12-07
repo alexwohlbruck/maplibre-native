@@ -33,6 +33,10 @@ std::unique_ptr<gfx::Drawable> build(gfx::Context&,
                                      const std::shared_ptr<gfx::VertexVectorBase>& instances,
                                      bool glow);
 
+/// Writes the pools into a drawable `build` made, drawing as many as there now are; false, leaving it as it was, when
+/// there are none
+bool refill(gfx::Drawable&, const std::vector<float>& packed);
+
 /// `matrix` takes the pools' frame to clip, `local` (three padded columns) their centres into it, `scale` their radii;
 /// `billboard` is zero for pools on the ground
 shaders::LightPoolUBO uniforms(const std::array<float, 16>& matrix,

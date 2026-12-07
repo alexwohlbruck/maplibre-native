@@ -46,7 +46,10 @@ release; after an upstream sync, restart at `-transit.1-terrain.1` on the new up
   `dist-parchment/ios/MapLibre.xcframework` with `.binaryTarget(path:)` instead.
 - **Android:** a Maven repository (`org.maplibre.gl:android-sdk-opengl:<version>`), published to GitHub Packages on
   release; in development the app lists `dist-parchment/android/maven` as its first repository. The POM brings the
-  SDK's transitive dependencies, which a bare AAR would not.
+  SDK's transitive dependencies, which a bare AAR would not. The AAR's consumer rules (`proguard-rules.pro`) keep
+  every native method in `org.maplibre.android` and the Java members native code calls by name, so an app's R8
+  release build does not strip a fork entry point the app never calls (`terrain.32`; before, `RegisterNatives` threw
+  `NoSuchMethodError` for `nativeDeckSurfaceAt`).
 - **Renderers:** Metal on iOS, OpenGL ES on Android. Every shader change is written twice (GLSL in `shaders/`, MSL in
   `include/mln/shaders/mtl/`); Vulkan (`include/mln/shaders/vulkan/`) is not maintained until Android switches to it.
 
@@ -967,6 +970,49 @@ terrain off 3.2 s, every 3D layer off (shading, objects, landmarks, decks; terra
 landmarks off 6.3 s, shading or decks off no measurable change. Terrain is the largest share: label placement under
 it, the drape's render-to-texture passes and the per-tile cover. GPU time is not measured here (the headless
 runner waits on it in `swap` for under 4% of the main thread at 393 × 852 @2x).
+
+**Steady frames on OpenGL ES** (`terrain.32`). On the Pixel the render thread made about a thousand vertex array
+objects and five hundred buffers a frame while panning, which Metal, having no vertex arrays, never showed. Three
+causes:
+
+- The objects and landmarks keyed their placement on the terrain's height index, which is a new object whenever the
+  drawn mesh tiles change, so nearly every frame of a pan over terrain gathered the planting again and built every
+  object, cast and landmark drawable anew. The objects now gather again only when the tiles or the view move on
+  (`gatheredKey`); new ground stands the same gather on it (`place(…, regather = false)`). Each model keeps its
+  drawables between arrangements (`RenderObjectLayer::ModelDraw`): its instances are written into the same vertex
+  vector and only its instance count is set again when it changes (`resize`); a model leaving the view drops its
+  drawables, a new one builds them. The lamps' pools and glows are refilled in place (`light_pools::refill`). The
+  landmarks build their drawables again only when what they hold changes (each landmark's model and doors, the glass
+  order), since where each stands reaches the shaders through uniforms every frame.
+- `DrawableGL::upload` made a new vertex array whenever a segment's index buffer changed, and
+  `updateVertexAttributes` (raster, hillshade and colour relief, every frame) threw away each segment's array. A
+  segment now keeps its array and binds it again when the bindings were rebuilt or the index buffer replaced
+  (`VertexArray::bind` sends only what changed, and turns off attributes the new bindings lack). This also fixes an
+  array kept bound to the old buffer after an instance vector outgrew it.
+- `RenderingStats::numVertexArraysCreated` counts them. `SteadyFrames` (`test/renderer/idle_frames.test.cpp`) redraws
+  six scenes and nudges the camera a pixel, expecting no new vertex arrays and, on OpenGL, no new buffers; and
+  changes the terrain's exaggeration, which gives the objects and landmarks new ground, expecting no new vertex
+  arrays. Metal takes uniform buffers from its pool, so the buffer count is checked on OpenGL only.
+
+On the Charlotte path (`scripts/parchment/frame-path.mjs`, 120 still frames on ANGLE) vertex arrays made fell from
+600 to 150 a frame; what is left is symbol drawables for tiles new to each still frame.
+
+**OpenGL ES on the Mac.** macOS's own OpenGL stops at 4.1 and cannot compile `#version 300 es`, so the GL runners
+build against ANGLE instead (`-DMLN_MACOS_ANGLE_DIR=<dir>` with `include/` holding the Khronos EGL and GLES headers and
+`lib/` a `libEGL.dylib` and `libGLESv2.dylib`, taken from any Chromium-based app, their install names set to their
+own paths with `install_name_tool -id` and signed again with `codesign -f -s -`). It runs the Linux EGL backend.
+
+```sh
+cmake -B build-macos-gl -G Ninja -DCMAKE_BUILD_TYPE=RelWithDebInfo -DMLN_WITH_OPENGL=ON -DMLN_WITH_METAL=OFF \
+      -DMLN_WITH_GLFW=OFF -DMLN_MACOS_ANGLE_DIR=/path/to/angle
+build-macos-gl/mbgl-render-test-runner --manifestPath metrics/macos-angle-style.json
+```
+
+`metrics/macos-angle-style.json` compares with Metal's images and ignores what only rasterises differently on GL
+(`ignores/platform-macos-angle.json`: debug overlay lines drawn 1 px wide, edge and glyph anti-aliasing, the globe's
+seams). With it, every fork feature (shading and `fill-extrusion-roof-color`, objects, landmarks, decks, occlusion,
+terrain, line elevation) matches Metal's images on GL ES. `scripts/parchment/frame-path.mjs` writes a render test that
+flies a camera path over an app scene (style, controls, shading and model pack) for profiling either backend.
 
 **Idle frames.** `IdleFrames.AStillMapDrawsNoFrames` (`test/renderer/idle_frames.test.cpp`) loads the
 `objects/terrain`, `objects/lamplight-terrain`, `landmarks/lawn-objects` and `decks/shadow` scenes in a continuous

@@ -17,7 +17,21 @@ target_link_libraries(
 )
 
 
-if(MLN_WITH_OPENGL)
+set(MLN_MACOS_ANGLE_DIR "" CACHE PATH "OpenGL ES through ANGLE: a directory with include/ (Khronos EGL and GLES headers) and lib/ (libEGL.dylib, libGLESv2.dylib)")
+
+if(MLN_WITH_OPENGL AND MLN_MACOS_ANGLE_DIR)
+    # macOS's own OpenGL stops at 4.1 and cannot compile the "#version 300 es" shaders; ANGLE runs them as on Android
+    target_sources(
+        mbgl-core
+        PRIVATE
+            ${PROJECT_SOURCE_DIR}/platform/linux/src/gl_functions.cpp ${PROJECT_SOURCE_DIR}/platform/linux/src/headless_backend_egl.cpp
+    )
+    target_include_directories(mbgl-core PRIVATE ${MLN_MACOS_ANGLE_DIR}/include)
+    target_link_libraries(
+        mbgl-core
+        PRIVATE ${MLN_MACOS_ANGLE_DIR}/lib/libEGL.dylib ${MLN_MACOS_ANGLE_DIR}/lib/libGLESv2.dylib
+    )
+elseif(MLN_WITH_OPENGL)
     find_package(OpenGL REQUIRED)
 
     target_compile_definitions(

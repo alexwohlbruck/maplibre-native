@@ -19,6 +19,12 @@ void VertexArray::bind(Context& context, const gfx::IndexBuffer& indexBuffer, co
         }
         state->bindings[location] = bindings[location];
     }
+    // An array bound again with fewer attributes turns off the ones it no longer has
+    for (AttributeLocation location = static_cast<AttributeLocation>(bindings.size());
+         location < state->bindings.size();
+         ++location) {
+        state->bindings[location] = std::nullopt;
+    }
 }
 
 } // namespace gl
