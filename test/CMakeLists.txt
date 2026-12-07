@@ -36,6 +36,7 @@ add_library(
     ${PROJECT_SOURCE_DIR}/test/renderer/drawable_overrides.test.cpp
     ${PROJECT_SOURCE_DIR}/test/renderer/shading.test.cpp
     ${PROJECT_SOURCE_DIR}/test/renderer/fill_bucket.test.cpp
+    ${PROJECT_SOURCE_DIR}/test/renderer/fill_extrusion_anchor.test.cpp
     ${PROJECT_SOURCE_DIR}/test/renderer/fill_extrusion_bucket.test.cpp
     ${PROJECT_SOURCE_DIR}/test/renderer/line_bucket.test.cpp
     ${PROJECT_SOURCE_DIR}/test/renderer/tile_fades.test.cpp

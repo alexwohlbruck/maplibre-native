@@ -292,6 +292,8 @@ MLN_CORE_SOURCE = [
     "src/mln/renderer/buckets/debug_bucket.hpp",
     "src/mln/renderer/buckets/fill_bucket.cpp",
     "src/mln/renderer/buckets/fill_bucket.hpp",
+    "src/mln/renderer/buckets/fill_extrusion_anchor.cpp",
+    "src/mln/renderer/buckets/fill_extrusion_anchor.hpp",
     "src/mln/renderer/buckets/fill_extrusion_bucket.cpp",
     "src/mln/renderer/buckets/fill_extrusion_bucket.hpp",
     "src/mln/renderer/buckets/heatmap_bucket.cpp",
