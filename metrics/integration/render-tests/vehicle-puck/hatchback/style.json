@@ -1,0 +1,77 @@
+{
+  "version": 8,
+  "metadata": {
+    "test": {
+      "width": 512,
+      "height": 384,
+      "centerClampedToGround": true,
+      "description": "A red hatchback on the road, facing 30°, at z17.6 pitched 55°: the model and its soft shadow.",
+      "allowed": 0.002,
+      "nativeAllowedReason": "The image is the web app's own guidance VehicleLayer (scripts/parchment/reference/vehicle.ts) on the web fork in headless Chromium.",
+      "operations": [
+        [
+          "setVehiclePuck",
+          {
+            "position": [
+              -73.9897,
+              40.73005
+            ],
+            "model": "hatchback",
+            "color": "#e5383b",
+            "bearing": 30
+          }
+        ],
+        [
+          "wait"
+        ]
+      ]
+    }
+  },
+  "center": [
+    -73.9897,
+    40.73005
+  ],
+  "zoom": 17.6,
+  "pitch": 55,
+  "bearing": -20,
+  "sources": {
+    "road": {
+      "type": "geojson",
+      "data": {
+        "type": "Feature",
+        "properties": {},
+        "geometry": {
+          "type": "LineString",
+          "coordinates": [
+            [
+              -73.9927,
+              40.728249999999996
+            ],
+            [
+              -73.9867,
+              40.73185
+            ]
+          ]
+        }
+      }
+    }
+  },
+  "layers": [
+    {
+      "id": "background",
+      "type": "background",
+      "paint": {
+        "background-color": "#efece6"
+      }
+    },
+    {
+      "id": "road",
+      "type": "line",
+      "source": "road",
+      "paint": {
+        "line-color": "#ffffff",
+        "line-width": 24
+      }
+    }
+  ]
+}
