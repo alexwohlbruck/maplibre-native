@@ -686,7 +686,8 @@
   error = nil;
   XCTAssertNil([self.style
               addLayerWithJSON:
-                  @"{\"id\": \"x\", \"type\": \"line\", \"paint\": {\"line-color\": 5}}"
+                  @"{\"id\": \"x\", \"type\": \"line\", \"source\": \"shapes\", "
+                  @"\"paint\": {\"line-color\": 5}}"
       belowLayerWithIdentifier:nil
                          error:&error]);
   XCTAssertTrue([error.localizedDescription containsString:@"line-color"]);
