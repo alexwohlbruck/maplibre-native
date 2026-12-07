@@ -342,6 +342,7 @@ void RenderLandmarkLayer::layerChanged(const TransitionParameters& parameters,
 
 void RenderLandmarkLayer::layerRemoved(UniqueChangeRequestVec& changes_) {
     releaseCarver();
+    if (ground && draws()) *ground = {};
     RenderLayer::layerRemoved(changes_);
 }
 
@@ -677,6 +678,28 @@ void RenderLandmarkLayer::carveFills() {
     terrain::TerrainCarver::Carvings carvings;
     for (const auto& [k, fill] : fills) carvings.emplace_back(k, terrain::fillCarving(fill));
     carver->set(carverOwner, std::move(carvings), {});
+}
+
+void RenderLandmarkLayer::publishGround() {
+    if (!ground) return;
+    GroundSurfaces next;
+    for (const auto& p : placements) {
+        const auto* model = drawnModel(p);
+        const auto low = models.find(p.landmark.model);
+        std::shared_ptr<const Parsed> parsed = model && model->parsed && model->parsed->surface ? model->parsed : nullptr;
+        if (!parsed && low != models.end() && low->second->parsed && low->second->parsed->surface) {
+            parsed = low->second->parsed;
+        }
+        if (!parsed) continue;
+        const bool detail = low == models.end() || model != low->second.get();
+        next.key += p.landmark.id + (detail ? ":detail:" : ":low:") + util::toString(std::round(p.origin * 100) / 100) + "|";
+        next.entries.push_back({.landmark = p.landmark,
+                                .origin = p.origin,
+                                .surface = std::shared_ptr<const StandingSurface>(parsed, &*parsed->surface)});
+    }
+    if (next.key == ground->key) return;
+    *ground = std::move(next);
+    if (invalidate) invalidate();
 }
 
 void RenderLandmarkLayer::releaseCarver() {
@@ -1410,6 +1433,7 @@ void RenderLandmarkLayer::update(gfx::ShaderRegistry& shaders,
     const auto now = Clock::now();
     const auto* terrain = paint.terrain;
     updateBare(*parameters, paint);
+    ground = paint.landmarkGround;
     std::string key = terrain ? "terrain|" + std::to_string(terrain->getExaggeration()) + "|" +
                                     std::to_string(reinterpret_cast<uintptr_t>(terrain->getElevationIndex().get())) +
                                     "|" + std::to_string(bareRevision)
@@ -1433,6 +1457,7 @@ void RenderLandmarkLayer::update(gfx::ShaderRegistry& shaders,
     }
     evict(now);
     uploadModels(context);
+    publishGround();
 
     std::string contained = std::to_string(version) + "|" + std::to_string(modelVersion);
     for (const auto& [sourceLayer, sourceKey] : impl().scene->keys) contained += "#" + sourceKey;

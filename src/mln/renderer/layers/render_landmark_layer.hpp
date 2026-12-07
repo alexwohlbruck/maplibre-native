@@ -115,6 +115,8 @@ private:
     /// Hand the fills to the carver, keeping those of landmarks that left the view
     void carveFills();
     void releaseCarver();
+    /// Hand the lawns of the models drawn to the objects, when they change (the web's `reportSurfaces`)
+    void publishGround();
     void load(const std::string& file, TimePoint now, const std::shared_ptr<FileSource>&);
     bool ready(const std::string& file) const;
     const Model* drawnModel(const Placement&) const;
@@ -190,6 +192,7 @@ private:
     /// By placement key, oldest first: the order `rememberedFills` drops them in
     std::vector<std::pair<std::string, terrain::GroundFill>> fills;
     std::string carvedKey;
+    landmarks::GroundSurfaces* ground = nullptr;
     /// A fill waits on the bare ground round its landmark
     bool fillsPending = false;
 

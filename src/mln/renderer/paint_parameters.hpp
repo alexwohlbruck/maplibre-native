@@ -30,6 +30,10 @@ class UnwrappedTileID;
 class RenderShading;
 class RenderTerrain;
 
+namespace landmarks {
+struct GroundSurfaces;
+} // namespace landmarks
+
 namespace terrain {
 class TerrainCarver;
 } // namespace terrain
@@ -94,6 +98,8 @@ public:
     RenderTerrain* terrain = nullptr;
     /// Where layers carve the terrain (TerrainCarver); render thread
     terrain::TerrainCarver* terrainCarver = nullptr;
+    /// The landmarks' lawns, which the drawing landmark layer publishes and the object layers stand on; render thread
+    landmarks::GroundSurfaces* landmarkGround = nullptr;
     /// The shading of the casting extrusions, read by the receivers' tweakers; render thread
     RenderShading* shading = nullptr;
 

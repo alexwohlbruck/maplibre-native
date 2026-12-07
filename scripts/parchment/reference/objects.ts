@@ -65,3 +65,6 @@ export function operation(map: any, [name, options]: [string, any]) {
 export function settled(map: any) {
   return ready && (!layer || layer.drawn.length > 0) && map.loaded()
 }
+
+/** The live layer, for a bundle that wires it to the landmarks */
+export const objectLayer = () => layer

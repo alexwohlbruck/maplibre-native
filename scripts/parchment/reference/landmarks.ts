@@ -111,3 +111,6 @@ export function settled(map: any) {
   const l = layer as any
   return (!l || (reported && !l.scheduled && uploaded(l) && l.fills.size >= waitForFills)) && map.loaded()
 }
+
+/** The live layer, for a bundle that wires it to the objects */
+export const landmarkLayer = () => layer

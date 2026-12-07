@@ -1,6 +1,7 @@
 #include <mln/renderer/layers/render_object_layer.hpp>
 
 #include <mln/decks/deck_tile_cover.hpp>
+#include <mln/landmarks/landmarks.hpp>
 #include <mln/gfx/context.hpp>
 #include <mln/gfx/cull_face_mode.hpp>
 #include <mln/gfx/drawable_builder.hpp>
@@ -192,6 +193,7 @@ const std::vector<RenderObjectLayer::Primitive>& RenderObjectLayer::primitivesOf
 
 void RenderObjectLayer::place(const TransformState& state, const PaintParameters& paint) {
     placed.clear();
+    const auto* lawns = paint.landmarkGround && !paint.landmarkGround->entries.empty() ? paint.landmarkGround : nullptr;
     const auto* terrain = paint.terrain;
     const auto index = terrain ? terrain->getElevationIndex() : nullptr;
     const auto heightAt = [&](double lng, double lat) -> double {
@@ -238,6 +240,11 @@ void RenderObjectLayer::place(const TransformState& state, const PaintParameters
                 p.z = plane.elevation * p.perMetre;
                 p.gx = plane.gx;
                 p.gy = plane.gy;
+            } else if (const auto lifted = !instance.length && lawns ? lawns->standOn(instance.lng, instance.lat)
+                                                                       : std::nullopt) {
+                // On a landmark's lawn: a park built over the water has only the river under it in the terrain
+                p.raised = *lifted - (terrain ? heightAt(instance.lng, instance.lat) : 0);
+                p.z = *lifted * p.perMetre;
             } else if (terrain) {
                 p.z = heightAt(instance.lng, instance.lat) * p.perMetre;
             }
@@ -760,6 +767,7 @@ void RenderObjectLayer::update(gfx::ShaderRegistry& shaders,
                                     std::to_string(reinterpret_cast<uintptr_t>(terrain->getElevationIndex().get()))
                               : "flat";
     for (const auto& [source, sourceKey] : options.scene->keys) key += "#" + sourceKey;
+    if (paint.landmarkGround) key += "|lawns:" + paint.landmarkGround->key;
     // The planted areas follow the view: gathered again once it has moved a tenth of its span or turned.
     {
         const auto view = viewOf(state);

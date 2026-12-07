@@ -105,5 +105,17 @@ std::optional<double> surfaceHeight(const StandingSurface& s, double x, double z
     return std::nullopt;
 }
 
+std::optional<double> GroundSurfaces::standOn(double lng, double lat) const {
+    std::optional<double> best;
+    for (const auto& entry : entries) {
+        const auto [x, z] = lngLatToModel(entry.landmark, lng, lat);
+        const auto y = surfaceHeight(*entry.surface, x, z);
+        if (!y) continue;
+        const double h = entry.origin + *y * entry.landmark.scale;
+        if (!best || h > *best) best = h;
+    }
+    return best;
+}
+
 } // namespace landmarks
 } // namespace mln
