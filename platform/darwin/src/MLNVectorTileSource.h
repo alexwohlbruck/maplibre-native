@@ -1,5 +1,6 @@
 #import "MLNFeature.h"
 #import "MLNFoundation.h"
+#import "MLNGeometry.h"
 #import "MLNTileSource.h"
 
 NS_ASSUME_NONNULL_BEGIN
@@ -201,6 +202,29 @@ MLN_EXPORT
                                  (NSSet<NSString *> *)sourceLayerIdentifiers
                                                          predicate:(nullable NSPredicate *)predicate
     NS_SWIFT_NAME(features(sourceLayerIdentifiers:predicate:));
+
+/**
+ Returns an array of map features loaded by this source in the given source layers
+ whose geometry's bounding box meets the given coordinate bounds, restricted to the
+ given predicate.
+
+ Only the tiles over `bounds` are read, and of their features only those whose
+ bounding box meets it are converted, so a query around a point costs a few tiles'
+ features rather than every feature the source has loaded: use it for reads made
+ often, such as the painted lane arrows near a route ahead.
+
+ @param sourceLayerIdentifiers The source layers to include in the query. This set
+    may not be empty.
+ @param bounds The area to read.
+ @param predicate A predicate to filter the returned features. Use `nil` to include
+    all features in the area.
+ @return An array of objects conforming to the ``MLNFeature`` protocol.
+ */
+- (NSArray<id<MLNFeature>> *)featuresInSourceLayersWithIdentifiers:
+                                 (NSSet<NSString *> *)sourceLayerIdentifiers
+                                                inCoordinateBounds:(MLNCoordinateBounds)bounds
+                                                         predicate:(nullable NSPredicate *)predicate
+    NS_SWIFT_NAME(features(sourceLayerIdentifiers:in:predicate:));
 
 // MARK: Managing Feature State
 

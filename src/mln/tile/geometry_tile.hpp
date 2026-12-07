@@ -10,6 +10,7 @@
 #include <mln/util/feature.hpp>
 #include <mln/util/containers.hpp>
 
+#include <array>
 #include <atomic>
 #include <memory>
 #include <unordered_map>
@@ -111,6 +112,11 @@ public:
     void setFeatureState(const LayerFeatureStates&) override;
 
 protected:
+    /// `SourceQueryOptions::bounds` in this tile's coordinates (min x, min y, max x, max y), unset without bounds.
+    std::optional<std::array<double, 4>> queryArea(const SourceQueryOptions&) const;
+    /// Whether a feature's bounding box meets the query's area.
+    static bool meetsQueryArea(const GeometryTileFeature&, const std::optional<std::array<double, 4>>& area);
+
     const GeometryTileData* getData() const;
     LayerRenderData* getLayerRenderData(const style::Layer::Impl&);
 

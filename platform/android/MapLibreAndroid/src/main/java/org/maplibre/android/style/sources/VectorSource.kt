@@ -6,6 +6,7 @@ import androidx.annotation.Size
 import androidx.annotation.UiThread
 import com.google.gson.JsonObject
 import org.maplibre.geojson.Feature
+import org.maplibre.android.geometry.LatLngBounds
 import org.maplibre.android.style.expressions.Expression
 import java.net.URL
 import java.util.*
@@ -184,6 +185,35 @@ class VectorSource : Source {
     }
 
     /**
+     * Queries the source for the features whose geometry's bounding box meets [bounds].
+     *
+     * Only the tiles over [bounds] are read, and of their features only those whose bounding box meets it are
+     * converted, so a read around a point costs a few tiles' features rather than every feature the source has
+     * loaded: use it for reads made often, such as the painted lane arrows near a route ahead.
+     *
+     * @param sourceLayerIds the source layer identifiers. At least one must be specified.
+     * @param bounds         the area to read
+     * @param filter         an optional filter expression to filter the returned Features
+     * @return the features
+     */
+    fun querySourceFeatures(
+        @Size(min = 1) sourceLayerIds: Array<String>,
+        bounds: LatLngBounds,
+        filter: Expression?
+    ): List<Feature> {
+        checkThread()
+        val features = nativeQuerySourceFeaturesInBounds(
+            sourceLayerIds,
+            filter?.toArray(),
+            bounds.latitudeSouth,
+            bounds.longitudeWest,
+            bounds.latitudeNorth,
+            bounds.longitudeEast
+        )
+        return listOf(*features)
+    }
+
+    /**
      * @return The url or null
      */
     @get:Deprecated("use {@link #getUri()} instead")
@@ -216,4 +246,14 @@ class VectorSource : Source {
 
     @Keep
     private external fun querySourceFeatures(sourceLayerId: Array<String>, filter: Array<Any>?): Array<Feature>
+
+    @Keep
+    private external fun nativeQuerySourceFeaturesInBounds(
+        sourceLayerId: Array<String>,
+        filter: Array<Any>?,
+        south: Double,
+        west: Double,
+        north: Double,
+        east: Double
+    ): Array<Feature>
 }
