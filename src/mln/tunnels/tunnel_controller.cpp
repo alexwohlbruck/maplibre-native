@@ -56,16 +56,19 @@ void setOpacity(style::Layer& layer, const std::optional<Value>& opacity) {
 
 void TunnelController::setOptions(std::optional<TunnelOptions> options_) {
     options = std::move(options_);
+    appliedRevision.reset();
 }
 
 void TunnelController::styleLoading() {
+    appliedRevision.reset();
     sourceURL.reset();
     muted.clear();
     checked.clear();
 }
 
 void TunnelController::apply(style::Style& style) {
-    if (applying || !style.isLoaded()) return;
+    // A camera update leaves the style as the last apply did
+    if (applying || !style.isLoaded() || appliedRevision == style.impl->getRevision()) return;
     // Its own changes to the style come back through the map's update
     applying = true;
     const struct Done {
@@ -106,6 +109,7 @@ void TunnelController::apply(style::Style& style) {
         sourceURL.reset();
         restore(style);
     }
+    appliedRevision = style.impl->getRevision();
 }
 
 void TunnelController::mute(style::Style& style) {

@@ -113,7 +113,7 @@ std::size_t CollectionBase<T>::size() const {
 
 template <class T>
 std::size_t CollectionBase<T>::index(const std::string& id) const {
-    return std::find_if(wrappers.begin(), wrappers.end(), [&](const auto& e) { return e->getID() == id; }) -
+    return std::find_if(wrappers.begin(), wrappers.end(), [&](const auto& e) { return e->baseImpl->id == id; }) -
            wrappers.begin();
 }
 

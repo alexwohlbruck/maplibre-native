@@ -19,10 +19,12 @@
 namespace mln {
 
 void DecksController::setOptions(std::optional<DeckOptions> options_) {
+    syncedRevision.reset();
     options = std::move(options_);
 }
 
 void DecksController::setRoute(const std::string& id, std::optional<DeckRoute> route) {
+    syncedRevision.reset();
     auto next = routes ? std::map<std::string, DeckRoute>(*routes) : std::map<std::string, DeckRoute>();
     if (route)
         next[id] = std::move(*route);
@@ -32,14 +34,17 @@ void DecksController::setRoute(const std::string& id, std::optional<DeckRoute> r
 }
 
 void DecksController::setTravelled(double metres) {
+    syncedRevision.reset();
     travelled = metres;
 }
 
 void DecksController::setRouteColors(std::optional<DeckRouteColors> colors) {
+    syncedRevision.reset();
     routeColors = std::move(colors);
 }
 
 void DecksController::setLabels(std::shared_ptr<const decks::DeckLabels> labels_) {
+    syncedRevision.reset();
     labels = std::move(labels_);
 }
 
@@ -122,7 +127,8 @@ void DecksController::syncLabels(style::Style& style) {
 }
 
 bool DecksController::sync(style::Style& style) {
-    if (syncing) return false;
+    // A camera update leaves the style as the last sync did
+    if (syncing || syncedRevision == style.impl->getRevision()) return false;
     syncing = true;
     const bool active = options && style.getTerrain() && style.getSource(options->detailSourceID);
     syncLayer(style, active);
@@ -133,6 +139,7 @@ bool DecksController::sync(style::Style& style) {
     if (!covered) labels = nullptr;
     syncLabels(style);
     syncing = false;
+    syncedRevision = style.impl->getRevision();
     return lost;
 }
 
@@ -141,6 +148,7 @@ void DecksController::onDecksChanged(style::Style& style, bool covered_) {
     syncing = true;
     syncMuting(style, covered);
     syncing = false;
+    syncedRevision.reset();
 }
 
 void DecksController::syncLayer(style::Style& style, bool active) {

@@ -104,6 +104,7 @@ void Style::Impl::parse(const std::string& json_) {
 
     mutated = false;
     loaded = false;
+    revision++;
     json = json_;
 
     sources.clear();
@@ -178,7 +179,7 @@ void Style::Impl::setTransitionOptions(const TransitionOptions& options) {
         transitionOptions.enablePlacementTransitions == options.enablePlacementTransitions)
         return;
     transitionOptions = options;
-    observer->onUpdate();
+    changed();
 }
 
 namespace {
@@ -240,7 +241,7 @@ void Style::Impl::setGlobalStateProperty(const std::string& property, const Valu
     (*newState)[property] = *newValue;
     globalState = std::move(newState);
     reevaluateLayerVisibilities();
-    observer->onUpdate();
+    changed();
 }
 
 void Style::Impl::reevaluateLayerVisibilities() {
@@ -272,7 +273,7 @@ void Style::Impl::addSource(std::unique_ptr<Source> source) {
     if (fileSource) {
         item->loadDescription(*fileSource);
     }
-    observer->onUpdate();
+    changed();
 }
 
 std::unique_ptr<Source> Style::Impl::removeSource(const std::string& id) {
@@ -288,7 +289,7 @@ std::unique_ptr<Source> Style::Impl::removeSource(const std::string& id) {
 
     if (source) {
         source->setObserver(nullptr);
-        observer->onUpdate();
+        changed();
     }
 
     return source;
@@ -304,6 +305,7 @@ std::vector<const Layer*> Style::Impl::getLayers() const {
 }
 
 Layer* Style::Impl::getLayer(const std::string& id) const {
+    layerLookups++;
     return layers.get(id);
 }
 
@@ -327,7 +329,7 @@ Layer* Style::Impl::addLayer(std::unique_ptr<Layer> layer, const std::optional<s
     Layer* result = layers.add(std::move(layer), before);
     // The global state is not available while the layer itself is parsed.
     result->reevaluateVisibility(*globalState);
-    observer->onUpdate();
+    changed();
 
     return result;
 }
@@ -337,7 +339,7 @@ std::unique_ptr<Layer> Style::Impl::removeLayer(const std::string& id) {
 
     if (layer) {
         layer->setObserver(nullptr);
-        observer->onUpdate();
+        changed();
     }
 
     return layer;
@@ -359,7 +361,7 @@ void Style::Impl::setTerrain(std::unique_ptr<Terrain> terrain_) {
         terrain->setObserver(this);
         onTerrainChanged(*terrain);
     } else {
-        observer->onUpdate();
+        changed();
     }
 }
 
@@ -448,7 +450,7 @@ void Style::Impl::addImage(std::unique_ptr<style::Image> image) {
         newImages->insert(it, std::move(image->baseImpl));
     }
     images = std::move(newImages);
-    observer->onUpdate();
+    changed();
 }
 
 void Style::Impl::removeImage(const std::string& id) {
@@ -461,7 +463,7 @@ void Style::Impl::removeImage(const std::string& id) {
     }
     newImages->erase(found);
     images = std::move(newImages);
-    observer->onUpdate();
+    changed();
 }
 
 std::optional<Immutable<style::Image::Impl>> Style::Impl::getImage(const std::string& id) const {
@@ -477,13 +479,13 @@ void Style::Impl::setObserver(style::Observer* observer_) {
 void Style::Impl::onSourceLoaded(Source& source) {
     sources.update(source);
     observer->onSourceLoaded(source);
-    observer->onUpdate();
+    changed();
 }
 
 void Style::Impl::onSourceChanged(Source& source) {
     sources.update(source);
     observer->onSourceChanged(source);
-    observer->onUpdate();
+    changed();
 }
 
 void Style::Impl::onSourceError(Source& source, std::exception_ptr error) {
@@ -527,7 +529,7 @@ void Style::Impl::onSpriteLoaded(std::optional<style::Sprite> sprite,
     } else {
         spritesLoadingStatus["default"] = true;
     }
-    observer->onUpdate(); // For *-pattern properties.
+    changed(); // For *-pattern properties.
     observer->onSpriteLoaded(sprite);
 }
 
@@ -541,7 +543,7 @@ void Style::Impl::onSpriteError(std::optional<style::Sprite> sprite, std::except
         spritesLoadingStatus["default"] = false;
     }
     // Unblock rendering tiles (even though sprite request has failed).
-    observer->onUpdate();
+    changed();
     observer->onSpriteError(sprite, error);
 }
 
@@ -552,18 +554,23 @@ void Style::Impl::onSpriteRequested(const std::optional<style::Sprite>& sprite) 
 void Style::Impl::onLayerChanged(Layer& layer) {
     layer.reevaluateVisibility(*globalState);
     layers.update(layer);
-    observer->onUpdate();
+    changed();
 }
 
 void Style::Impl::onLightChanged(const Light&) {
-    observer->onUpdate();
+    changed();
 }
 
 void Style::Impl::onTerrainChanged(const Terrain&) {
-    observer->onUpdate();
+    changed();
 }
 
 void Style::Impl::onProjectionChanged(const Projection&) {
+    changed();
+}
+
+void Style::Impl::changed() {
+    revision++;
     observer->onUpdate();
 }
 

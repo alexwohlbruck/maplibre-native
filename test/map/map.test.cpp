@@ -1070,6 +1070,44 @@ TEST(Map, TunnelsFollowTheTerrainAndMuteTheFlatTunnels) {
     EXPECT_EQ("0.5", lineOpacity(map.getStyle(), "Tunnel"));
 }
 
+// Moving the camera changes nothing in the style, so the tunnels and decks leave it alone: no layer is looked up,
+// each lookup being a scan of every layer, on the main thread, every frame of a pan.
+TEST(Map, CameraUpdatesLookUpNoLayers) {
+    MapTest<> test;
+    test.map.getStyle().loadJSON(R"STYLE({
+      "version": 8,
+      "sources": {
+        "dem": {"type": "raster-dem", "tiles": ["http://example.com/{z}-{x}-{y}.png"], "encoding": "terrarium"},
+        "detail": {"type": "vector", "tiles": ["http://example.com/detail/{z}/{x}/{y}.mvt"]},
+        "basemap": {"type": "vector", "tiles": ["http://example.com/{z}/{x}/{y}.mvt"]}
+      },
+      "terrain": {"source": "dem"},
+      "layers": [
+        {"id": "Tunnel", "type": "line", "source": "basemap", "source-layer": "transportation",
+         "filter": ["==", "brunnel", "tunnel"]},
+        {"id": "Bridge", "type": "line", "source": "basemap", "source-layer": "transportation",
+         "filter": ["==", "brunnel", "bridge"]},
+        {"id": "Labels", "type": "symbol", "source": "basemap", "source-layer": "transportation_name"}
+      ]
+    })STYLE");
+    auto& map = test.map;
+    map.setDecks(DeckOptions{.detailSourceID = "detail"});
+    map.setTunnels(TunnelOptions{.tunnelCutsURL = "http://example.com/cuts/{z}/{x}/{y}", .objects = true});
+    map.jumpTo(CameraOptions().withZoom(16));
+    ASSERT_TRUE(map.getStyle().getLayer("parchment-tunnels"));
+    const auto lookups = map.getStyle().impl->getLayerLookups();
+    for (int i = 0; i < 20; i++) map.moveBy({5, 3});
+    EXPECT_EQ(lookups, map.getStyle().impl->getLayerLookups());
+
+    // A layer added afterwards is still muted under the tunnels
+    auto late = std::make_unique<LineLayer>("Late tunnel", "basemap");
+    late->setSourceLayer("transportation");
+    conversion::Error error;
+    late->setFilter(*conversion::convertJSON<Filter>(R"(["==", "brunnel", "tunnel"])", error));
+    map.getStyle().addLayer(std::move(late));
+    EXPECT_NE("undefined", lineOpacity(map.getStyle(), "Late tunnel"));
+}
+
 TEST(Map, MutedSymbolsAreStillPlaced) {
     MapTest<> test;
     loadIconStyle(test);
