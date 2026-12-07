@@ -162,6 +162,8 @@ MLN_CORE_SOURCE = [
     "src/mln/decks/flat_bridges.hpp",
     "src/mln/objects/gather.cpp",
     "src/mln/objects/gather.hpp",
+    "src/mln/objects/lines.cpp",
+    "src/mln/objects/lines.hpp",
     "src/mln/objects/planting.cpp",
     "src/mln/objects/planting.hpp",
     "src/mln/objects/glb.cpp",

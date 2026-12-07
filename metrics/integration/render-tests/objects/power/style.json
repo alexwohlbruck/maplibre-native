@@ -1,0 +1,135 @@
+{
+  "version": 8,
+  "metadata": {
+    "test": {
+      "width": 512,
+      "height": 384,
+      "centerClampedToGround": true,
+      "description": "A power line of towers and conductors crossing several tiles, and a minor line on poles, at z16.4 pitched 62\u00b0.",
+      "allowed": 0.0015,
+      "nativeAllowedReason": "The image is the web app's own ObjectLayer (scripts/parchment/reference/objects.ts) on the web fork in headless Chromium. The conductors are under a pixel wide, so the two rasterise them a pixel apart along their length (0.11%).",
+      "operations": [
+        [
+          "setObjects",
+          {
+            "models": "local://models/objects.pack"
+          }
+        ],
+        [
+          "wait"
+        ],
+        [
+          "wait"
+        ]
+      ]
+    }
+  },
+  "center": [
+    -73.99,
+    40.7244754
+  ],
+  "zoom": 16.7,
+  "pitch": 62,
+  "bearing": 10,
+  "sources": {
+    "openmaptiles": {
+      "type": "vector",
+      "tiles": [
+        "local://tiles/parchment-objects/basemap-{z}-{x}-{y}.mvt"
+      ],
+      "minzoom": 14,
+      "maxzoom": 14
+    },
+    "detail": {
+      "type": "vector",
+      "tiles": [
+        "local://tiles/parchment-objects/detail-{z}-{x}-{y}.mvt"
+      ],
+      "minzoom": 16,
+      "maxzoom": 16
+    }
+  },
+  "layers": [
+    {
+      "id": "background",
+      "type": "background",
+      "paint": {
+        "background-color": "#ebe7df"
+      }
+    },
+    {
+      "id": "Wood",
+      "type": "fill",
+      "source": "openmaptiles",
+      "source-layer": "landcover",
+      "paint": {
+        "fill-color": "#c3dba8"
+      }
+    },
+    {
+      "id": "Pitch",
+      "type": "fill",
+      "source": "openmaptiles",
+      "source-layer": "landuse",
+      "paint": {
+        "fill-color": "#b9dca0"
+      }
+    },
+    {
+      "id": "Areas",
+      "type": "fill",
+      "source": "detail",
+      "source-layer": "object_areas",
+      "paint": {
+        "fill-color": "#d6e4c4"
+      }
+    },
+    {
+      "id": "Parking",
+      "type": "fill",
+      "source": "detail",
+      "source-layer": "parking_areas",
+      "paint": {
+        "fill-color": "#dcdad6"
+      }
+    },
+    {
+      "id": "Water",
+      "type": "fill",
+      "source": "openmaptiles",
+      "source-layer": "water",
+      "paint": {
+        "fill-color": "#a8cbe0"
+      }
+    },
+    {
+      "id": "Roads",
+      "type": "line",
+      "source": "openmaptiles",
+      "source-layer": "transportation",
+      "paint": {
+        "line-color": "#f8f6f2",
+        "line-width": 4
+      }
+    },
+    {
+      "id": "Buildings",
+      "type": "fill",
+      "source": "openmaptiles",
+      "source-layer": "building",
+      "paint": {
+        "fill-color": "#d9d2c7"
+      }
+    },
+    {
+      "id": "Lines",
+      "type": "line",
+      "source": "detail",
+      "source-layer": "object_lines",
+      "paint": {
+        "line-color": "#9a948a",
+        "line-width": 1
+      }
+    }
+  ]
+}

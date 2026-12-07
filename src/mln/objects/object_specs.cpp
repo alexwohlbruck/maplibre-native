@@ -1,5 +1,6 @@
 #include <mln/objects/object_specs.hpp>
 
+#include <mln/objects/lines.hpp>
 #include <mln/objects/vary.hpp>
 #include <mln/util/constants.hpp>
 
@@ -459,6 +460,7 @@ const std::vector<ObjectSpec>& objectSpecs() {
          std::nullopt,
          [](const TileFeature& f, std::vector<ObjectInstance>& out) { placePoint(f, out, sportPropInstance); }},
         {"forest", ObjectSource::Basemap, "landcover", 14, std::nullopt, nullptr, false},
+        {"lines", ObjectSource::Detail, "object_lines", 16, 8000, nullptr, false},
         {"areas", ObjectSource::Detail, "object_areas", 16, std::nullopt, nullptr, false},
         {"solar", ObjectSource::Detail, "object_areas", 17, 5000, nullptr, false},
         {"fixtures",
@@ -607,6 +609,29 @@ std::vector<Placement> gatherSpecs(const Gather& gather,
         std::vector<ObjectInstance> instances;
         runPlanted(forest, gather, memory.forest, exclusions, instances);
         emit("forest", std::move(instances));
+    }
+
+    // Lines (the web's `lines.ts`), and the power network rejoined over every tile.
+    if (zoom >= 16) {
+        const auto features = gather.features(ObjectSource::Detail, "object_lines");
+        std::vector<ObjectInstance> instances;
+        std::vector<const SourceFeature*> power;
+        for (const auto& f : features) {
+            const auto kind = f.string("kind");
+            if (isPowerKind(kind)) {
+                power.push_back(&f);
+                continue;
+            }
+            if (!kind) continue;
+            for (const auto& piece : f.pieces()) {
+                for (const auto& p : placeLine(*kind, piece.lines, piece.degrees)) {
+                    instances.push_back(lineInstance(*kind, f.value("height"), p));
+                }
+            }
+        }
+        for (auto& o : powerNetwork(power)) instances.push_back(std::move(o));
+        trimToBudget(instances, 8000, gather.view, [](const ObjectInstance& o) { return std::array<double, 2>{o.lng, o.lat}; });
+        emit("lines", std::move(instances));
     }
 
     // Planted areas (the web's `areas.ts`): scrub, shrubbery, flower beds and lone shrubs.

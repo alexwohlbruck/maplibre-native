@@ -1,5 +1,6 @@
 #include <mln/test/util.hpp>
 
+#include <mln/objects/lines.hpp>
 #include <mln/objects/planting.hpp>
 
 using namespace mln;
@@ -77,4 +78,34 @@ TEST(ObjectPlanting, SolarRowsMatchTheWeb) {
     EXPECT_NEAR(rows[0].lng, -73.98989191516243, 1e-10);
     EXPECT_NEAR(rows[0].lat, 40.726966679153634, 1e-10);
     EXPECT_NEAR(rows[0].length, 16.701938237603624, 1e-8);
+}
+
+TEST(ObjectLines, PlacementsMatchTheWeb) {
+    const std::vector<std::vector<LngLat>> line{{{-73.992, 40.7278}, {-73.987, 40.7278}, {-73.985, 40.729}}};
+
+    const auto catenary = placeLine("catenary", line, std::nullopt);
+    ASSERT_EQ(catenary.size(), 45u);
+    EXPECT_EQ(catenary[0].model, "catenary-wires");
+    EXPECT_NEAR(catenary[0].lng, -73.99188636363637, 1e-12);
+    EXPECT_NEAR(*catenary[0].length, 19.15127645261339, 1e-9);
+    EXPECT_EQ(catenary.back().model, "catenary-mast");
+    EXPECT_NEAR(catenary.back().lng, -73.98503522583472, 1e-11);
+    EXPECT_NEAR(catenary.back().lat, 40.72897886449916, 1e-11);
+    EXPECT_NEAR(catenary.back().bearing, 51.62943422050387, 1e-9);
+
+    const auto fence = placeLine("fence", line, std::nullopt);
+    ASSERT_EQ(fence.size(), 36u);
+    std::vector<double> posts;
+    for (const auto& p : fence) {
+        if (!p.length) posts.push_back(p.bearing);
+    }
+    ASSERT_EQ(posts.size(), 3u);
+    EXPECT_NEAR(posts[1], 70.81471711025193, 1e-9);
+
+    const auto wall = lineInstance("wall", Value(std::string("2.4")), placeLine("wall", line, std::nullopt)[0]);
+    EXPECT_EQ(wall.height, 2.4);
+    EXPECT_EQ(wall.spread, 1);
+    EXPECT_NEAR(*wall.length, 19.15127645261339, 1e-9);
+    EXPECT_NEAR(wall.heading, 0, 1e-12);
+    EXPECT_NEAR(wall.shade, 1.019405829673633, 1e-12);
 }
