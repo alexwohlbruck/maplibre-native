@@ -41,3 +41,16 @@
 # a large amount of users combine it with our SDK
 # we aren't able to provide a proguard config in that project (jar vs aar)
 -dontwarn com.sun.xml.internal.ws.spi.db.*
+
+# JNI: native code registers every native method by name and calls some Java members by name. R8 must neither
+# strip nor rename them, nor the classes in their signatures, or registration throws NoSuchMethodError.
+-keepclasseswithmembers,includedescriptorclasses class org.maplibre.android.** {
+    native <methods>;
+}
+-keepclassmembers class org.maplibre.android.** {
+    long nativePtr;
+}
+-keepclassmembers class org.maplibre.android.maps.NativeMapView {
+    void onDecksChanged();
+    void onDeckRouteLaid(java.lang.String, double[]);
+}
