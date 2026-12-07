@@ -116,6 +116,8 @@ std::vector<std::vector<RouteSpan>> routeOverlay(std::vector<RouteVertex>& out,
             if (!hits[i - 1] || !hits[i] || along[i - 1] < 0 || along[i] < 0) {
                 span.reset();
             } else if (span) {
+                // Either way along the measure, as a route drawn against it runs.
+                spans[*span][0] = std::min(spans[*span][0], along[i]);
                 spans[*span][1] = std::max(spans[*span][1], along[i]);
             } else {
                 spans.push_back({std::min(along[i - 1], along[i]), std::max(along[i - 1], along[i])});

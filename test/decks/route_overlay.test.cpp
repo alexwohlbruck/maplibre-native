@@ -87,6 +87,15 @@ TEST(RouteOverlay, AMeasuredRouteReportsTheStretchItWasLaidOver) {
     EXPECT_NEAR(laid[0][0][1], 90, 0.5);
 }
 
+TEST(RouteOverlay, ARouteDrawnAgainstItsMeasureReportsTheWholeStretchItWasLaidOver) {
+    std::vector<RouteVertex> mesh;
+    const auto laid = routeOverlay(mesh, {measuredRoute({at(90), at(10)})}, surfaces, origin);
+    ASSERT_EQ(laid.size(), 1u);
+    ASSERT_FALSE(laid[0].empty());
+    EXPECT_NEAR(laid[0][0][0], 10, 0.5);
+    EXPECT_NEAR(laid[0][0][1], 90, 0.5);
+}
+
 TEST(RouteOverlay, ARouteRidesTheDeckOnlyWhereItMay) {
     std::vector<RouteVertex> mesh;
     RouteLine line = measuredRoute({at(10), at(90)});
