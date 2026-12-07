@@ -634,4 +634,80 @@
                 @"Style JSON should represent a dictionary");
 }
 
+- (void)testAddSourceAndLayerFromJSON {
+  NSError *error;
+  MLNSource *source =
+      [self.style addSourceWithIdentifier:@"runtime"
+                                     JSON:@"{\"type\": \"geojson\", \"data\": {\"type\": "
+                                          @"\"FeatureCollection\", \"features\": []}}"
+                                    error:&error];
+  XCTAssertNil(error);
+  XCTAssertTrue([source isKindOfClass:[MLNShapeSource class]]);
+  XCTAssertEqual(source, [self.style sourceWithIdentifier:@"runtime"]);
+
+  MLNStyleLayer *below =
+      [self.style addLayerWithJSON:@"{\"id\": \"below\", \"type\": \"background\"}"
+          belowLayerWithIdentifier:nil
+                             error:&error];
+  XCTAssertNil(error);
+  MLNStyleLayer *layer = [self.style
+              addLayerWithJSON:
+                  @"{\"id\": \"route\", \"type\": \"line\", \"source\": \"runtime\", "
+                  @"\"metadata\": {\"parchment:horizon-fade\": false}, "
+                  @"\"layout\": {\"line-elevation-profile\": [\"get\", \"profile\"], "
+                  @"\"line-rounded-corner-distance\": 4}, "
+                  @"\"paint\": {\"line-color\": \"red\", \"line-pitch-alignment\": \"viewport\"}}"
+      belowLayerWithIdentifier:@"below"
+                         error:&error];
+  XCTAssertNil(error);
+  XCTAssertTrue([layer isKindOfClass:[MLNLineStyleLayer class]]);
+  XCTAssertEqual(layer, [self.style layerWithIdentifier:@"route"]);
+  XCTAssertEqualObjects(((MLNLineStyleLayer *)layer).sourceIdentifier, @"runtime");
+  NSUInteger routeIndex = [self.style.layers indexOfObject:layer];
+  XCTAssertEqual(routeIndex + 1, [self.style.layers indexOfObject:below]);
+
+  XCTAssertTrue([self.style setLayerPropertiesWithJSON:@"{\"paint\": {\"line-width\": 6}}"
+                                forLayerWithIdentifier:@"route"
+                                                 error:&error]);
+  XCTAssertNil(error);
+  XCTAssertEqualObjects(((MLNLineStyleLayer *)layer).lineWidth,
+                        [NSExpression expressionForConstantValue:@6]);
+}
+
+- (void)testAddFromJSONReturnsErrors {
+  NSUInteger layerCount = self.style.layers.count;
+  NSUInteger sourceCount = self.style.sources.count;
+  NSError *error;
+
+  XCTAssertNil([self.style addLayerWithJSON:@"{" belowLayerWithIdentifier:nil error:&error]);
+  XCTAssertEqualObjects(error.domain, MLNErrorDomain);
+  XCTAssertEqual(error.code, MLNErrorCodeInvalidStyleJSON);
+
+  error = nil;
+  XCTAssertNil([self.style
+              addLayerWithJSON:
+                  @"{\"id\": \"x\", \"type\": \"line\", \"paint\": {\"line-color\": 5}}"
+      belowLayerWithIdentifier:nil
+                         error:&error]);
+  XCTAssertTrue([error.localizedDescription containsString:@"line-color"]);
+
+  error = nil;
+  XCTAssertNil([self.style addLayerWithJSON:@"{\"id\": \"x\", \"type\": \"background\"}"
+                   belowLayerWithIdentifier:@"missing"
+                                      error:&error]);
+  XCTAssertNotNil(error);
+
+  error = nil;
+  XCTAssertNil([self.style addSourceWithIdentifier:@"bad"
+                                              JSON:@"{\"type\": \"nope\"}"
+                                             error:&error]);
+  XCTAssertEqual(error.code, MLNErrorCodeInvalidStyleJSON);
+
+  XCTAssertFalse([self.style setLayerPropertiesWithJSON:@"{}"
+                                 forLayerWithIdentifier:@"missing"
+                                                  error:nil]);
+  XCTAssertEqual(self.style.layers.count, layerCount);
+  XCTAssertEqual(self.style.sources.count, sourceCount);
+}
+
 @end

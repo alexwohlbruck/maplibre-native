@@ -174,6 +174,26 @@ MLN_EXPORT
  */
 - (BOOL)removeSource:(MLNSource *)source error:(NSError *__nullable *__nullable)outError;
 
+/**
+ Adds a source to the style from its style-spec JSON, parsed exactly as an entry
+ of a style's `sources`, including Parchment's keys.
+
+ @param identifier The source's identifier.
+ @param json The source object, such as
+    `{"type": "geojson", "data": {...}}`. Vector, raster, raster-dem, geojson and
+    image sources are supported.
+ @param outError Upon return, if the source was not added, an `NSError` in
+    ``MLNErrorDomain`` with code ``MLNErrorCode/MLNErrorCodeInvalidStyleJSON``
+    describing why: invalid JSON or a bad property value, or an identifier the
+    style already has.
+
+ @return The added source, or `nil` if nothing was added. Never raises.
+ */
+- (nullable MLNSource *)addSourceWithIdentifier:(NSString *)identifier
+                                           JSON:(NSString *)json
+                                          error:(NSError *__nullable *__nullable)outError
+    NS_SWIFT_NAME(addSource(identifier:json:));
+
 // MARK: Managing Style Layers
 
 /**
@@ -287,6 +307,47 @@ MLN_EXPORT
  style has no such layer.
  */
 - (BOOL)isLayerMutedWithIdentifier:(NSString *)identifier;
+
+/**
+ Adds a layer to the style from its style-spec JSON, parsed exactly as an entry
+ of a style's `layers`: every property the fork adds and the `parchment:`
+ metadata keys behave as they do in a style file. A `source` given as an object
+ rather than an identifier is added too, named after the layer.
+
+ @param json The layer object, such as
+    `{"id": "route", "type": "line", "source": "route", "paint": {...}}`.
+ @param identifier The layer to draw the new layer below, or `nil` to draw it
+    above every other layer.
+ @param outError Upon return, if the layer was not added, an `NSError` in
+    ``MLNErrorDomain`` with code ``MLNErrorCode/MLNErrorCodeInvalidStyleJSON``
+    describing why: invalid JSON or a bad property value, an identifier the style
+    already has, a missing sibling or a source of the wrong kind.
+
+ @return The added layer, or `nil` if nothing was added. Never raises.
+ */
+- (nullable MLNStyleLayer *)addLayerWithJSON:(NSString *)json
+                    belowLayerWithIdentifier:(nullable NSString *)identifier
+                                       error:(NSError *__nullable *__nullable)outError
+    NS_SWIFT_NAME(addLayer(json:below:));
+
+/**
+ Sets the properties given in a layer's style-spec JSON on an existing layer:
+ `paint`, `layout`, `filter`, `minzoom`, `maxzoom` and `metadata`. Anything not
+ given keeps its value, and `null` resets it to the default. Either every
+ property is set or none is. The `id`, `type`, `source` and `source-layer` may be
+ given but must match the layer's.
+
+ @param json The properties, such as `{"paint": {"line-color": "red"}}`.
+ @param identifier The layer to change.
+ @param outError Upon return, if nothing was set, an `NSError` in
+    ``MLNErrorDomain`` with code ``MLNErrorCode/MLNErrorCodeInvalidStyleJSON``.
+
+ @return `YES` if the properties were set. Never raises.
+ */
+- (BOOL)setLayerPropertiesWithJSON:(NSString *)json
+            forLayerWithIdentifier:(NSString *)identifier
+                             error:(NSError *__nullable *__nullable)outError
+    NS_SWIFT_NAME(setLayerProperties(json:forLayerWithIdentifier:));
 
 // MARK: Managing a Style’s Images
 

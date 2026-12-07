@@ -235,6 +235,31 @@ const MLNExceptionName MLNRedundantSourceIdentifierException =
   }
 }
 
+static BOOL MLNStyleJSONFailed(const std::string &message, NSError **outError) {
+  MLNLogError(@"%s", message.c_str());
+  if (outError) {
+    *outError =
+        [NSError errorWithDomain:MLNErrorDomain
+                            code:MLNErrorCodeInvalidStyleJSON
+                        userInfo:@{
+                          NSLocalizedDescriptionKey : @(message.c_str()) ?: @"Invalid style JSON"
+                        }];
+  }
+  return NO;
+}
+
+- (MLNSource *)addSourceWithIdentifier:(NSString *)identifier
+                                  JSON:(NSString *)json
+                                 error:(NSError **)outError {
+  MLNLogDebug(@"Adding source %@ from JSON", identifier);
+  auto added = self.rawStyle->addSourceFromJSON(identifier.UTF8String, json.UTF8String);
+  if (!added) {
+    MLNStyleJSONFailed(added.error(), outError);
+    return nil;
+  }
+  return [self sourceFromMBGLSource:*added];
+}
+
 - (void)removeSource:(MLNSource *)source {
   [self removeSource:source error:nil];
 }
@@ -405,6 +430,29 @@ const MLNExceptionName MLNRedundantSourceIdentifierException =
 - (BOOL)isLayerMutedWithIdentifier:(NSString *)identifier {
   auto *layer = self.rawStyle->getLayer(identifier.UTF8String);
   return layer && layer->isMuted();
+}
+
+- (MLNStyleLayer *)addLayerWithJSON:(NSString *)json
+           belowLayerWithIdentifier:(NSString *)identifier
+                              error:(NSError **)outError {
+  MLNLogDebug(@"Adding layer from JSON below %@", identifier);
+  std::optional<std::string> before;
+  if (identifier) before = std::string(identifier.UTF8String);
+  [self willChangeValueForKey:@"layers"];
+  auto added = self.rawStyle->addLayerFromJSON(json.UTF8String, before);
+  [self didChangeValueForKey:@"layers"];
+  if (!added) {
+    MLNStyleJSONFailed(added.error(), outError);
+    return nil;
+  }
+  return [self layerFromMBGLLayer:*added];
+}
+
+- (BOOL)setLayerPropertiesWithJSON:(NSString *)json
+            forLayerWithIdentifier:(NSString *)identifier
+                             error:(NSError **)outError {
+  auto failure = self.rawStyle->setLayerPropertiesFromJSON(identifier.UTF8String, json.UTF8String);
+  return failure ? MLNStyleJSONFailed(*failure, outError) : YES;
 }
 
 - (void)removeLayer:(MLNStyleLayer *)layer {

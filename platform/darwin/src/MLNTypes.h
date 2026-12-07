@@ -60,6 +60,8 @@ typedef NS_ENUM(NSInteger, MLNErrorCode) {
   MLNErrorCodeSourceCannotBeRemovedFromStyle = 10,
   /** An error occurred while rendering */
   MLNErrorCodeRenderingError = 11,
+  /** Style-spec JSON passed to a style at runtime could not be added */
+  MLNErrorCodeInvalidStyleJSON = 12,
 };
 
 /** Options for enabling debugging features in an ``MLNMapView`` instance. */
