@@ -124,8 +124,13 @@ void SourceFeatureState::removeState(const std::optional<std::string>& sourceLay
     }
 
     if (stateKey && featureID) {
-        if (!deletedStates.contains(sourceLayer) && !deletedStates[sourceLayer].contains(*featureID)) {
-            deletedStates[sourceLayer][*featureID][*stateKey] = {};
+        // A key of a feature whose whole state is already going stays covered by that
+        auto& features = deletedStates[sourceLayer];
+        const auto feature = features.find(*featureID);
+        if (feature == features.end()) {
+            features[*featureID][*stateKey] = {};
+        } else if (!feature->second.empty()) {
+            feature->second[*stateKey] = {};
         }
     } else if (featureID) {
         bool updateInQueue = stateChanges.contains(sourceLayer) && stateChanges[sourceLayer].contains(*featureID);

@@ -1738,7 +1738,10 @@ render thread, whose scheduler is the `MapRenderer` rather than a `RunLoop`.
 The difference from the last report becomes feature-state changes (`replaced` set or removed) in every replaceable
 source-layer the style draws (refs; basemap `building` takes only the ids found by footprint), which the orchestrator
 applies at the start of the next frame, before the sources update, so their tiles draw it that frame. A landmark layer
-removed (the landmarks turned off) gives back every building it replaced (`releaseStates`) before it goes. A model
+removed (the landmarks turned off) gives back every building it replaced (`releaseStates`) before it goes.
+`SourceFeatureState::removeState` takes a key off every feature named in one frame: upstream's test
+(`!contains(layer) && !contains(feature)`) dropped all but the first feature of a source-layer, so a landmark that
+replaced several buildings left all but one of them hidden after it went. A model
 arriving between frames settles its replacement in its reply, so a still image waits for the buildings to go
 (`RenderOrchestrator::isLoaded` asks the layer: no model loading, no change waiting; the renderer asks again after
 the layers update, `landmarksLoaded`, since a newly arrived tile's placements only ask for their models there).
