@@ -788,6 +788,17 @@ void Renderer::Impl::render(const RenderTree& renderTree, const std::shared_ptr<
             parameters.currentLayer = current;
         };
 
+        // The location puck goes over every 3D layer, as the web's puck does, whatever was added after it.
+        std::unordered_set<std::string_view> puckLayers;
+        for (const auto& item : layerRenderItems) {
+            const auto& layer = item.layer.get();
+            if (layer.getID().starts_with("mapbox-location-") ||
+                std::string_view(layer.baseImpl->getTypeInfo()->type) == "location-indicator") {
+                puckLayers.insert(layer.getID());
+            }
+        }
+        std::vector<std::pair<LayerGroupBase*, uint32_t>> puckGroups;
+
         // A line's hidden parts (`line-occlusion-opacity`) are drawn once the depth buffer holds the line and every 3D
         // layer: after the later of the two, draped lines included.
         std::vector<std::pair<LayerGroupBase*, uint32_t>> pendingOccluded;
@@ -814,8 +825,10 @@ void Renderer::Impl::render(const RenderTree& renderTree, const std::shared_ptr<
         auto& shading = orchestrator.getRenderShading();
         parameters.currentLayer = static_cast<uint32_t>(orchestrator.numLayerGroups()) - 1;
         orchestrator.visitLayerGroups([&](LayerGroupBase& layerGroup) {
-            if (!parameters.terrain || layerGroup.getType() != LayerGroupBase::Type::TileLayerGroup ||
-                !layerGroup.shouldRenderToTerrain()) {
+            if (puckLayers.contains(layerGroup.getName())) {
+                puckGroups.emplace_back(&layerGroup, parameters.currentLayer);
+            } else if (!parameters.terrain || layerGroup.getType() != LayerGroupBase::Type::TileLayerGroup ||
+                       !layerGroup.shouldRenderToTerrain()) {
                 // The flat ground's shading goes under the bottom-most casting layer
                 if (layerGroup.getName() == shading.getGroundLayer()) {
                     shading.drawGround(parameters);
@@ -863,6 +876,11 @@ void Renderer::Impl::render(const RenderTree& renderTree, const std::shared_ptr<
         // The globe sky goes over every layer, as the web adds its custom layer on top.
         if (auto* sky = orchestrator.getGlobeSkyPass().getLayerGroup()) {
             sky->render(orchestrator, parameters);
+        }
+
+        for (const auto& [puck, layer] : puckGroups) {
+            parameters.currentLayer = layer;
+            puck->render(orchestrator, parameters);
         }
 
         // The navigation puck goes over everything, as the web's guidance layer is added on top.

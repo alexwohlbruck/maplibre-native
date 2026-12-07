@@ -1,0 +1,139 @@
+{
+  "version": 8,
+  "metadata": {
+    "test": {
+      "width": 256,
+      "height": 256,
+      "centerClampedToGround": true,
+      "description": "The Android location component's layers (ids starting mapbox-location-) are drawn after every other layer, so the puck stays over the extrusion added after it in the style, as the web's puck stays over its 3D layers."
+    }
+  },
+  "center": [
+    35.4101,
+    31.532300000000003
+  ],
+  "zoom": 16.5,
+  "pitch": 50,
+  "bearing": 20,
+  "glyphs": "local://glyphs/{fontstack}/{range}.pbf",
+  "sources": {
+    "terrain": {
+      "type": "raster-dem",
+      "tiles": [
+        "local://tiles/terrain/{z}-{x}-{y}.terrain.png"
+      ],
+      "minzoom": 7,
+      "maxzoom": 12,
+      "tileSize": 256
+    },
+    "buildings": {
+      "type": "geojson",
+      "data": {
+        "type": "FeatureCollection",
+        "features": [
+          {
+            "type": "Feature",
+            "properties": {
+              "height": 40
+            },
+            "geometry": {
+              "type": "Polygon",
+              "coordinates": [
+                [
+                  [
+                    35.4096,
+                    31.5318
+                  ],
+                  [
+                    35.4106,
+                    31.5318
+                  ],
+                  [
+                    35.4106,
+                    31.532300000000003
+                  ],
+                  [
+                    35.4096,
+                    31.532300000000003
+                  ],
+                  [
+                    35.4096,
+                    31.5318
+                  ]
+                ]
+              ]
+            }
+          }
+        ]
+      }
+    },
+    "puck": {
+      "type": "geojson",
+      "data": {
+        "type": "Feature",
+        "properties": {},
+        "geometry": {
+          "type": "Point",
+          "coordinates": [
+            35.4101,
+            31.532500000000002
+          ]
+        }
+      }
+    }
+  },
+  "layers": [
+    {
+      "id": "background",
+      "type": "background",
+      "paint": {
+        "background-color": "#f4f1ea"
+      }
+    },
+    {
+      "id": "mapbox-location-accuracy-layer",
+      "type": "circle",
+      "source": "puck",
+      "paint": {
+        "circle-radius": 12,
+        "circle-color": "#1d6fe0",
+        "circle-pitch-alignment": "map"
+      }
+    },
+    {
+      "id": "mapbox-location-foreground-layer",
+      "type": "symbol",
+      "source": "puck",
+      "layout": {
+        "text-field": "PUCK",
+        "text-font": [
+          "Open Sans Semibold",
+          "Arial Unicode MS Bold"
+        ],
+        "text-allow-overlap": true,
+        "text-size": 20,
+        "text-pitch-alignment": "map",
+        "text-rotation-alignment": "map"
+      },
+      "paint": {
+        "text-color": "#e01d6f"
+      }
+    },
+    {
+      "id": "buildings",
+      "type": "fill-extrusion",
+      "source": "buildings",
+      "paint": {
+        "fill-extrusion-color": "#9a9a9a",
+        "fill-extrusion-height": [
+          "get",
+          "height"
+        ]
+      }
+    }
+  ],
+  "terrain": {
+    "source": "terrain",
+    "exaggeration": 1
+  }
+}
