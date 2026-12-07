@@ -92,6 +92,8 @@ void CollisionFeature::initialize(const GeometryCoordinates& line,
         if (height <= 0.0f) return;
 
         height = std::max(10.0f * boxScale, height);
+        circleDiameter = std::max(10.0f, bottom - top) * boxScale;
+        circlePadding = padding.top;
 
         GeometryCoordinate anchorPoint = convertPoint<int16_t>(anchor.point);
         bboxifyLabel(line, anchorPoint, anchor.segment.value_or(0u), length, height, overscaling);

@@ -437,6 +437,7 @@ JointPlacement Placement::placeSymbol(const SymbolInstance& symbolInstance, cons
     const auto& collisionGroup = ctx.collisionGroup;
     auto variableTextAnchors = symbolInstance.getTextAnchors();
     textBoxes.clear();
+    textDebugCircles.clear();
     iconBoxes.clear();
 
     bool placeText = false;
@@ -501,7 +502,8 @@ JointPlacement Placement::placeSymbol(const SymbolInstance& symbolInstance, cons
                                                                  ctx.avoidEdges,
                                                                  collisionGroup.second,
                                                                  textBoxes,
-                                                                 getElevation);
+                                                                 getElevation,
+                                                                 &textDebugCircles);
                 if (placedFeature.placed) {
                     placedOrientations.emplace(symbolInstance.getCrossTileID(), orientation);
                 }
@@ -579,19 +581,18 @@ JointPlacement Placement::placeSymbol(const SymbolInstance& symbolInstance, cons
                         ctx.rotateTextWithMap,
                         ctx.pitchTextWithMap,
                         static_cast<float>(ctx.getTransformState().getBearing()));
-                    // The globe projects the box along the label's own axes; Mercator takes it upright about the anchor,
-                    // the shift turned with the map.
+                    // The globe projects the box along the label's own axes; Mercator takes it upright about the
+                    // anchor, the shift turned with the map.
                     if (!ctx.getTransformState().isGlobeRendering()) {
                         shift = screenShift;
                     }
-                    if (!canPlaceAtVariableAnchor(
-                            textBox,
-                            anchor,
-                            screenShift,
-                            variableTextAnchors,
-                            posMatrix,
-                            ctx.pixelRatio,
-                            getElevation)) {
+                    if (!canPlaceAtVariableAnchor(textBox,
+                                                  anchor,
+                                                  screenShift,
+                                                  variableTextAnchors,
+                                                  posMatrix,
+                                                  ctx.pixelRatio,
+                                                  getElevation)) {
                         continue;
                     }
 
@@ -797,8 +798,8 @@ JointPlacement Placement::placeSymbol(const SymbolInstance& symbolInstance, cons
     if (hasIconCollisionCircleData && symbolInstance.getIconCollisionFeature().alongLine && !iconBoxes.empty()) {
         collisionCircles[&symbolInstance.getIconCollisionFeature()] = iconBoxes;
     }
-    if (hasTextCollisionCircleData && symbolInstance.getTextCollisionFeature().alongLine && !textBoxes.empty()) {
-        collisionCircles[&symbolInstance.getTextCollisionFeature()] = textBoxes;
+    if (hasTextCollisionCircleData && symbolInstance.getTextCollisionFeature().alongLine && !textDebugCircles.empty()) {
+        collisionCircles[&symbolInstance.getTextCollisionFeature()] = textDebugCircles;
     }
 
     if (!symbolInstance.check(SYM_GUARD_LOC)) {
@@ -1119,8 +1120,12 @@ bool Placement::updateBucketDynamicAttributeData(SymbolBucket& bucket,
                 // (as maplibre-gl-js does for variable anchors); the shader treats the result as final.
                 std::optional<LabelPlaneProjector> elevatedPlane;
                 if (symbolElevation.get()) {
-                    elevatedPlane.emplace(
-                        tileProjector, pitchWithMap, rotateWithMap, pixelsToTileUnits, translation, symbolElevation.get());
+                    elevatedPlane.emplace(tileProjector,
+                                          pitchWithMap,
+                                          rotateWithMap,
+                                          pixelsToTileUnits,
+                                          translation,
+                                          symbolElevation.get());
                 }
                 const LabelPlaneProjector& symbolPlane = elevatedPlane ? *elevatedPlane : labelPlane;
                 const ProjectedTilePoint projected = pitchWithMap ? symbolPlane.toClipSpaceFromTile(tileAnchor)

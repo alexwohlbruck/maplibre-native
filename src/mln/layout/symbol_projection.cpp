@@ -225,6 +225,13 @@ Point<float> LabelPlaneProjector::toClipSpace(const Point<float>& labelPlanePoin
     return {(labelPlanePoint.x / width) * 2.0f - 1.0f, 1.0f - (labelPlanePoint.y / height) * 2.0f};
 }
 
+ProjectedTilePoint LabelPlaneProjector::toScreen(const Point<float>& labelPlanePoint) const {
+    const auto tilePoint = mln::project(labelPlanePoint, pitchedLabelPlaneMatrixInverse).first;
+    ProjectedTilePoint projected = tile.project({tilePoint.x, tilePoint.y}, elevationAt(tilePoint - translation));
+    projected.point = {(projected.point.x * 0.5 + 0.5) * width, (-projected.point.y * 0.5 + 0.5) * height};
+    return projected;
+}
+
 ProjectedTilePoint LabelPlaneProjector::toClipSpaceFromTile(const Point<float>& tilePoint) const {
     return tile.project({tilePoint.x, tilePoint.y}, elevationAt(tilePoint));
 }
@@ -304,6 +311,96 @@ Point<float> projectTruncatedLineSegment(const Point<float>& previousTilePoint,
     return previousProjectedPoint + (projectedUnitSegment * (minimumLength / util::mag<float>(projectedUnitSegment)));
 }
 
+namespace {
+
+struct LineWalk {
+    const GeometryCoordinates& line;
+    const Point<float>& tileAnchorPoint;
+    const LabelPlaneProjector& labelPlane;
+    LineProjectionCache& projections;
+    int16_t dir;
+    float absOffsetX;
+};
+
+// A vertex behind the camera is replaced by one along the line far enough out for the glyph, and not cached.
+Point<float> projectLineVertex(const LineWalk& walk,
+                               int32_t index,
+                               float distanceFromAnchor,
+                               const Point<float>& previousVertex) {
+    const ProjectedTilePoint& projection = walk.projections.get(index, walk.line, walk.labelPlane);
+    if (projection.signedDistanceFromCamera > 0) {
+        return {static_cast<float>(projection.point.x), static_cast<float>(projection.point.y)};
+    }
+    const Point<float> previousTilePoint = distanceFromAnchor == 0
+                                               ? walk.tileAnchorPoint
+                                               : convertPoint<float>(walk.line.at(index - walk.dir));
+    return projectTruncatedLineSegment(previousTilePoint,
+                                       convertPoint<float>(walk.line.at(index)),
+                                       previousVertex,
+                                       walk.absOffsetX - distanceFromAnchor + 1,
+                                       [&](const Point<float>& p) {
+                                           const auto projected = walk.labelPlane.project(p);
+                                           return Point<float>{static_cast<float>(projected.point.x),
+                                                               static_cast<float>(projected.point.y)};
+                                       });
+}
+
+Point<float> offsetNormal(const Point<float>& segment, float offset, int16_t dir) {
+    return util::perp(util::unit<float>(segment)) * (offset * dir);
+}
+
+std::optional<Point<float>> lineIntersection(const Point<float>& a1,
+                                             const Point<float>& a2,
+                                             const Point<float>& b1,
+                                             const Point<float>& b2) {
+    const Point<float> a = a2 - a1;
+    const Point<float> b = b2 - b1;
+    const float denominator = b.y * a.x - b.x * a.y;
+    if (denominator == 0) return std::nullopt;
+    const Point<float> origin = a1 - b1;
+    const float t = (b.x * origin.y - b.y * origin.x) / denominator;
+    return a1 + a * t;
+}
+
+bool lineDoublesBack(const GeometryCoordinates& line, int32_t index, int16_t dir) {
+    const int32_t previous = index - dir;
+    const int32_t next = index + dir;
+    if (std::min(previous, next) < 0 || std::max(previous, next) >= static_cast<int32_t>(line.size())) return false;
+    const int32_t inX = line[index].x - line[previous].x;
+    const int32_t inY = line[index].y - line[previous].y;
+    const int32_t outX = line[next].x - line[index].x;
+    const int32_t outY = line[next].y - line[index].y;
+    return inX * outY - inY * outX == 0 && inX * outX + inY * outY < 0;
+}
+
+// GL JS's findOffsetIntersectionPoint: the offset segments either side of the vertex, joined where they meet.
+Point<float> offsetIntersection(const LineWalk& walk,
+                                int32_t index,
+                                const Point<float>& prevToCurrentNormal,
+                                const Point<float>& currentVertex,
+                                const Point<float>& offsetPreviousVertex,
+                                float lineOffsetY,
+                                float distanceFromAnchor,
+                                const Point<float>& previousVertex) {
+    if (const auto& cached = walk.projections.offset(index)) return *cached;
+    const Point<float> offsetCurrentVertex = currentVertex + prevToCurrentNormal;
+    const int32_t nextIndex = index + walk.dir;
+    if (nextIndex < 0 || nextIndex >= static_cast<int32_t>(walk.line.size())) {
+        return walk.projections.setOffset(index, offsetCurrentVertex);
+    }
+    const Point<float> nextVertex = projectLineVertex(walk, nextIndex, distanceFromAnchor, previousVertex);
+    const Point<float> nextNormal = offsetNormal(nextVertex - currentVertex, lineOffsetY, walk.dir);
+    if (lineDoublesBack(walk.line, index, walk.dir)) return walk.projections.setOffset(index, offsetCurrentVertex);
+    return walk.projections.setOffset(
+        index,
+        lineIntersection(offsetPreviousVertex, offsetCurrentVertex, currentVertex + nextNormal, nextVertex + nextNormal)
+            .value_or(offsetCurrentVertex));
+}
+
+} // namespace
+
+// GL JS's placeGlyphAlongLine: walks out from the anchor in the label plane, along the offset line when the label has
+// a vertical offset, until it has covered the glyph's offset.
 std::optional<PlacedGlyph> placeGlyphAlongLine(const float offsetX,
                                                const float lineOffsetX,
                                                const float lineOffsetY,
@@ -315,7 +412,8 @@ std::optional<PlacedGlyph> placeGlyphAlongLine(const float offsetX,
                                                const std::vector<float>& tileDistances,
                                                const LabelPlaneProjector& labelPlane,
                                                LineProjectionCache& projections,
-                                               const bool returnTileDistance) {
+                                               const bool returnTileDistance,
+                                               const bool returnPath = false) {
     const float combinedOffsetX = flip ? offsetX - lineOffsetX : offsetX + lineOffsetX;
 
     int16_t dir = combinedOffsetX > 0 ? 1 : -1;
@@ -331,60 +429,78 @@ std::optional<PlacedGlyph> placeGlyphAlongLine(const float offsetX,
     if (dir < 0) angle += pi_v<float>;
 
     int32_t currentIndex = dir > 0 ? anchorSegment : anchorSegment + 1;
-
     const int32_t initialIndex = currentIndex;
-    Point<float> current = projectedAnchorPoint;
-    Point<float> prev = projectedAnchorPoint;
-    float distanceToPrev = 0.0;
-    float currentSegmentDistance = 0.0;
     const float absOffsetX = std::abs(combinedOffsetX);
+    const LineWalk walk{line, tileAnchorPoint, labelPlane, projections, dir, absOffsetX};
 
-    while (distanceToPrev + currentSegmentDistance <= absOffsetX) {
+    Point<float> currentVertex = projectedAnchorPoint;
+    Point<float> previousVertex = projectedAnchorPoint;
+    std::optional<Point<float>> offsetIntersectionPoint;
+    std::optional<Point<float>> offsetPreviousVertex;
+    Point<float> currentLineSegment;
+    float distanceFromAnchor = 0.0;
+    float currentSegmentDistance = 0.0;
+    std::vector<Point<float>> path;
+
+    while (distanceFromAnchor + currentSegmentDistance <= absOffsetX) {
         currentIndex += dir;
 
         // offset does not fit on the projected line
-        if (currentIndex < 0 || std::cmp_greater_equal(currentIndex, static_cast<int32_t>(line.size()))) {
+        if (currentIndex < 0 || std::cmp_greater_equal(currentIndex, line.size())) {
             return {};
         }
 
-        prev = current;
-        const ProjectedTilePoint& projection = projections.get(currentIndex, line, labelPlane);
-        if (projection.signedDistanceFromCamera > 0) {
-            current = {static_cast<float>(projection.point.x), static_cast<float>(projection.point.y)};
-        } else {
-            // The vertex is behind the plane of the camera, so we can't project it
-            // Instead, we'll create a vertex along the line that's far enough to include the glyph
-            const Point<float> previousTilePoint = distanceToPrev == 0
-                                                       ? tileAnchorPoint
-                                                       : convertPoint<float>(line.at(currentIndex - dir));
-            const Point<float> currentTilePoint = convertPoint<float>(line.at(currentIndex));
-            current = projectTruncatedLineSegment(
-                previousTilePoint, currentTilePoint, prev, absOffsetX - distanceToPrev + 1, [&](const Point<float>& p) {
-                    const auto projected = labelPlane.project(p);
-                    return Point<float>{static_cast<float>(projected.point.x), static_cast<float>(projected.point.y)};
-                });
-        }
+        distanceFromAnchor += currentSegmentDistance;
+        previousVertex = currentVertex;
+        offsetPreviousVertex = offsetIntersectionPoint;
 
-        distanceToPrev += currentSegmentDistance;
-        currentSegmentDistance = util::dist<float>(prev, current);
+        currentVertex = projectLineVertex(walk, currentIndex, distanceFromAnchor, previousVertex);
+        if (lineOffsetY == 0) {
+            if (returnPath) path.push_back(previousVertex);
+            currentLineSegment = currentVertex - previousVertex;
+        } else {
+            Point<float> prevToCurrentNormal;
+            const Point<float> prevToCurrent = currentVertex - previousVertex;
+            if (prevToCurrent.x == 0 && prevToCurrent.y == 0) {
+                // The anchor sits on the vertex: take the normal from the segment after it.
+                const int32_t nextIndex = currentIndex + dir;
+                if (nextIndex < 0 || std::cmp_greater_equal(nextIndex, line.size())) return {};
+                const Point<float> nextVertex = projectLineVertex(walk, nextIndex, distanceFromAnchor, previousVertex);
+                prevToCurrentNormal = offsetNormal(nextVertex - currentVertex, lineOffsetY, dir);
+            } else {
+                prevToCurrentNormal = offsetNormal(prevToCurrent, lineOffsetY, dir);
+            }
+            if (!offsetPreviousVertex) offsetPreviousVertex = previousVertex + prevToCurrentNormal;
+
+            offsetIntersectionPoint = offsetIntersection(walk,
+                                                         currentIndex,
+                                                         prevToCurrentNormal,
+                                                         currentVertex,
+                                                         *offsetPreviousVertex,
+                                                         lineOffsetY,
+                                                         distanceFromAnchor,
+                                                         previousVertex);
+            if (returnPath) path.push_back(*offsetPreviousVertex);
+            currentLineSegment = *offsetIntersectionPoint - *offsetPreviousVertex;
+        }
+        currentSegmentDistance = util::mag(currentLineSegment);
     }
 
     // The point is on the current segment. Interpolate to find it.
-    const float segmentInterpolationT = (absOffsetX - distanceToPrev) / currentSegmentDistance;
-    const Point<float> prevToCurrent = current - prev;
-    Point<float> p = (prevToCurrent * segmentInterpolationT) + prev;
+    const float segmentInterpolationT = (absOffsetX - distanceFromAnchor) / currentSegmentDistance;
+    const Point<float> p = currentLineSegment * segmentInterpolationT + offsetPreviousVertex.value_or(previousVertex);
+    if (returnPath) path.push_back(p);
 
-    // offset the point from the line to text-offset and icon-offset
-    p += util::perp(prevToCurrent) * static_cast<float>(lineOffsetY * dir / util::mag(prevToCurrent));
-
-    const float segmentAngle = angle + std::atan2(current.y - prev.y, current.x - prev.x);
+    const float segmentAngle = angle +
+                               std::atan2(currentVertex.y - previousVertex.y, currentVertex.x - previousVertex.x);
 
     return {{p,
              segmentAngle,
              returnTileDistance
                  ? TileDistance((currentIndex - dir) == initialIndex ? 0 : tileDistances[currentIndex - dir],
-                                absOffsetX - distanceToPrev)
-                 : std::optional<TileDistance>()}};
+                                absOffsetX - distanceFromAnchor)
+                 : std::optional<TileDistance>(),
+             std::move(path)}};
 }
 
 std::optional<std::pair<PlacedGlyph, PlacedGlyph>> placeFirstAndLastGlyph(const float fontScale,
@@ -396,7 +512,8 @@ std::optional<std::pair<PlacedGlyph, PlacedGlyph>> placeFirstAndLastGlyph(const 
                                                                           const PlacedSymbol& symbol,
                                                                           const LabelPlaneProjector& labelPlane,
                                                                           LineProjectionCache& projections,
-                                                                          const bool returnTileDistance) {
+                                                                          const bool returnTileDistance,
+                                                                          const bool returnPath) {
     if (symbol.glyphOffsets.empty()) {
         assert(false);
         return {};
@@ -416,7 +533,8 @@ std::optional<std::pair<PlacedGlyph, PlacedGlyph>> placeFirstAndLastGlyph(const 
                                                                       symbol.tileDistances,
                                                                       labelPlane,
                                                                       projections,
-                                                                      returnTileDistance);
+                                                                      returnTileDistance,
+                                                                      returnPath);
     if (!firstPlacedGlyph) return {};
 
     std::optional<PlacedGlyph> lastPlacedGlyph = placeGlyphAlongLine(fontScale * lastGlyphOffset,
@@ -430,7 +548,8 @@ std::optional<std::pair<PlacedGlyph, PlacedGlyph>> placeFirstAndLastGlyph(const 
                                                                      symbol.tileDistances,
                                                                      labelPlane,
                                                                      projections,
-                                                                     returnTileDistance);
+                                                                     returnTileDistance,
+                                                                     returnPath);
     if (!lastPlacedGlyph) return {};
     // A line label with any vertex behind the planet is hidden whole.
     if (projections.anyOccluded()) return {};
@@ -698,14 +817,14 @@ void reprojectLineLabels(SymbolBucket::DynamicAttributeVector& dynamicVertexArra
         }
 
         const auto cameraToAnchorDistance = static_cast<float>(anchorPos.signedDistanceFromCamera);
-        const float perspectiveRatio = 0.5f + 0.5f * (cameraToAnchorDistance / state.getCameraToCenterDistance());
 
         const float fontSize = evaluateSizeForFeature(partiallyEvaluatedSize, placedSymbol);
+        const float glRatio = 0.5f + 0.5f * (state.getCameraToCenterDistance() / cameraToAnchorDistance);
         const float pitchScaledFontSize = pitchWithMap
-                                              ? fontSize * perspectiveRatio *
+                                              ? fontSize / glRatio *
                                                     static_cast<float>(tileProjector.pitchedTextCorrection(
                                                         {placedSymbol.anchorPoint.x, placedSymbol.anchorPoint.y}))
-                                              : fontSize / perspectiveRatio;
+                                              : fontSize * glRatio;
 
         const auto projectedAnchor = labelPlane.project(placedSymbol.anchorPoint).point;
         const Point<float> anchorPoint{static_cast<float>(projectedAnchor.x), static_cast<float>(projectedAnchor.y)};
