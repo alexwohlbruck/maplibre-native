@@ -108,6 +108,12 @@ std::vector<Feature> Renderer::querySourceFeatures(const std::string& sourceID,
     return impl->orchestrator.querySourceFeatures(sourceID, options);
 }
 
+void Renderer::querySourceFeaturesThen(const std::string& sourceID,
+                                       const SourceQueryOptions& options,
+                                       std::function<void(std::vector<Feature>)> reply) const {
+    reply(querySourceFeatures(sourceID, options));
+}
+
 FeatureExtensionValue Renderer::queryFeatureExtensions(const std::string& sourceID,
                                                        const Feature& feature,
                                                        const std::string& extension,

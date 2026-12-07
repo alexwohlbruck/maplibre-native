@@ -214,6 +214,50 @@ class VectorSource : Source {
     }
 
     /**
+     * Receives the features an asynchronous query read.
+     */
+    fun interface OnFeaturesQueried {
+        /**
+         * Called on the thread the query was made on.
+         *
+         * @param features the features read
+         */
+        @Keep
+        fun onFeatures(features: Array<Feature>)
+    }
+
+    /**
+     * Queries the source for the features whose geometry's bounding box meets [bounds], without waiting for the
+     * frame being drawn.
+     *
+     * The synchronous [querySourceFeatures] waits for the render thread to finish its frame before it can read the
+     * features, which blocks the UI thread for as long as that frame takes. This one asks the render thread to read
+     * them between frames and calls [callback] back on this thread with the result.
+     *
+     * @param sourceLayerIds the source layer identifiers. At least one must be specified.
+     * @param bounds         the area to read
+     * @param filter         an optional filter expression to filter the returned Features
+     * @param callback       called on this thread with the features read
+     */
+    fun querySourceFeaturesAsync(
+        @Size(min = 1) sourceLayerIds: Array<String>,
+        bounds: LatLngBounds,
+        filter: Expression?,
+        callback: OnFeaturesQueried
+    ) {
+        checkThread()
+        nativeQuerySourceFeaturesInBoundsAsync(
+            sourceLayerIds,
+            filter?.toArray(),
+            bounds.latitudeSouth,
+            bounds.longitudeWest,
+            bounds.latitudeNorth,
+            bounds.longitudeEast,
+            callback
+        )
+    }
+
+    /**
      * @return The url or null
      */
     @get:Deprecated("use {@link #getUri()} instead")
@@ -246,6 +290,17 @@ class VectorSource : Source {
 
     @Keep
     private external fun querySourceFeatures(sourceLayerId: Array<String>, filter: Array<Any>?): Array<Feature>
+
+    @Keep
+    private external fun nativeQuerySourceFeaturesInBoundsAsync(
+        sourceLayerId: Array<String>,
+        filter: Array<Any>?,
+        south: Double,
+        west: Double,
+        north: Double,
+        east: Double,
+        callback: OnFeaturesQueried
+    )
 
     @Keep
     private external fun nativeQuerySourceFeaturesInBounds(

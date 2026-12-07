@@ -239,6 +239,30 @@ std::vector<Feature> AndroidRendererFrontend::querySourceFeatures(const std::str
     return {};
 }
 
+void AndroidRendererFrontend::querySourceFeatures(const std::string& sourceID,
+                                                  const SourceQueryOptions& options,
+                                                  std::function<void(std::vector<Feature>)> reply) const {
+    auto* caller = Scheduler::GetCurrent(false);
+    const auto& actor = mapRenderer.actor();
+    if (!actor || !caller) {
+        reply(querySourceFeatures(sourceID, options));
+        return;
+    }
+    auto shared = std::make_shared<std::function<void(std::vector<Feature>)>>(std::move(reply));
+    actor->invoke(
+        &Renderer::querySourceFeaturesThen,
+        sourceID,
+        options,
+        std::function<void(std::vector<Feature>)>(
+            [scheduler = caller->makeWeakPtr(), shared](std::vector<Feature> features) mutable {
+                if (auto guard = scheduler.lock(); scheduler) {
+                    scheduler->schedule([shared, result = std::make_shared<std::vector<Feature>>(std::move(features))] {
+                        (*shared)(std::move(*result));
+                    });
+                }
+            }));
+}
+
 void AndroidRendererFrontend::setFeatureState(const std::string& sourceID,
                                               const std::optional<std::string>& sourceLayerID,
                                               const std::string& featureID,

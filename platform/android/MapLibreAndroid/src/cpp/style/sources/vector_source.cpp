@@ -10,6 +10,8 @@
 #include "../../conversion/conversion.hpp"
 #include "../../conversion/collection.hpp"
 #include "../../geojson/feature.hpp"
+#include "attach_env.hpp"
+#include "../../android_renderer_frontend.hpp"
 #include "../conversion/url_or_tileset.hpp"
 
 #include <mln/util/variant.hpp>
@@ -70,6 +72,37 @@ jni::Local<jni::Array<jni::Object<geojson::Feature>>> VectorSource::querySourceF
     return Feature::convert(env, features);
 }
 
+void VectorSource::querySourceFeaturesInBoundsAsync(jni::JNIEnv& env,
+                                                    const jni::Array<jni::String>& jSourceLayerIds,
+                                                    const jni::Array<jni::Object<>>& jfilter,
+                                                    jni::jdouble south,
+                                                    jni::jdouble west,
+                                                    jni::jdouble north,
+                                                    jni::jdouble east,
+                                                    const jni::Object<OnFeaturesQueried>& jcallback) {
+    using namespace mln::android::conversion;
+    using namespace mln::android::geojson;
+
+    auto callback = std::make_shared<jni::Global<jni::Object<OnFeaturesQueried>, jni::EnvAttachingDeleter>>(
+        jni::NewGlobal<jni::EnvAttachingDeleter>(env, jcallback));
+    const auto answer = [callback](std::vector<mln::Feature> features) {
+        android::UniqueEnv attached = android::AttachEnv();
+        static auto& javaClass = jni::Class<OnFeaturesQueried>::Singleton(*attached);
+        static auto onFeatures = javaClass.GetMethod<void(jni::Array<jni::Object<geojson::Feature>>)>(*attached,
+                                                                                                      "onFeatures");
+        callback->Call(*attached, onFeatures, Feature::convert(*attached, features));
+    };
+    if (!rendererFrontend) {
+        answer({});
+        return;
+    }
+    rendererFrontend->querySourceFeatures(source.getID(),
+                                          {toVector(env, jSourceLayerIds),
+                                           toFilter(env, jfilter),
+                                           mln::LatLngBounds::hull(mln::LatLng{south, west}, mln::LatLng{north, east})},
+                                          answer);
+}
+
 jni::Local<jni::Object<Source>> VectorSource::createJavaPeer(jni::JNIEnv& env) {
     static auto& javaClass = jni::Class<VectorSource>::Singleton(env);
     static auto constructor = javaClass.GetConstructor<jni::jlong>(env);
@@ -92,6 +125,7 @@ void VectorSource::registerNative(jni::JNIEnv& env) {
         "finalize",
         METHOD(&VectorSource::querySourceFeatures, "querySourceFeatures"),
         METHOD(&VectorSource::querySourceFeaturesInBounds, "nativeQuerySourceFeaturesInBounds"),
+        METHOD(&VectorSource::querySourceFeaturesInBoundsAsync, "nativeQuerySourceFeaturesInBoundsAsync"),
         METHOD(&VectorSource::getURL, "nativeGetUrl"));
 }
 

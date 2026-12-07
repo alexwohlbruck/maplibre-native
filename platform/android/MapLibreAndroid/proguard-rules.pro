@@ -54,3 +54,4 @@
     void onDecksChanged();
     void onDeckRouteLaid(java.lang.String, double[]);
 }
+-keep interface org.maplibre.android.style.sources.VectorSource$OnFeaturesQueried { *; }

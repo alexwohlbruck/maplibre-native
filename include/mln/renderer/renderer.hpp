@@ -5,6 +5,7 @@
 #include <mln/util/geo.hpp>
 #include <mln/util/geojson.hpp>
 
+#include <functional>
 #include <memory>
 #include <string>
 #include <vector>
@@ -62,6 +63,11 @@ public:
                                                const RenderedQueryOptions& options = {}) const;
     std::vector<Feature> queryRenderedFeatures(const ScreenBox& box, const RenderedQueryOptions& options = {}) const;
     std::vector<Feature> querySourceFeatures(const std::string& sourceID, const SourceQueryOptions& options = {}) const;
+    /// querySourceFeatures, handing the result to `reply` on the renderer's thread: a frontend whose renderer runs on
+    /// another thread sends it back to the caller's without waiting for the frame being drawn.
+    void querySourceFeaturesThen(const std::string& sourceID,
+                                 const SourceQueryOptions& options,
+                                 std::function<void(std::vector<Feature>)> reply) const;
     AnnotationIDs queryPointAnnotations(const ScreenBox& box) const;
     AnnotationIDs queryShapeAnnotations(const ScreenBox& box) const;
     AnnotationIDs getAnnotationIDs(const std::vector<Feature>&) const;

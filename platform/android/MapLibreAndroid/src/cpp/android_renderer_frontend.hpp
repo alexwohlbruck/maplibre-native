@@ -52,6 +52,11 @@ public:
     std::vector<Feature> queryRenderedFeatures(const ScreenCoordinate&, const RenderedQueryOptions&) const;
     std::vector<Feature> queryRenderedFeatures(const ScreenBox&, const RenderedQueryOptions&) const;
     std::vector<Feature> querySourceFeatures(const std::string& sourceID, const SourceQueryOptions&) const;
+    /// querySourceFeatures without waiting for the render thread: `reply` runs on the calling thread once the render
+    /// thread has read the features between its frames.
+    void querySourceFeatures(const std::string& sourceID,
+                             const SourceQueryOptions&,
+                             std::function<void(std::vector<Feature>)> reply) const;
     void setFeatureState(const std::string& sourceID,
                          const std::optional<std::string>& sourceLayerID,
                          const std::string& featureID,
