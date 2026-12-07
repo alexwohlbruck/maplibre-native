@@ -433,7 +433,8 @@ void RenderDeckLayer::update(gfx::ShaderRegistry& shaders,
                   .mesh = want.mesh,
                   .extent = extentOf(*want.mesh),
                   .bytes = bytes,
-                  .drawables = {}};
+                  .drawables = {},
+                  .casts = {}};
         if (!uploadPart(context, part)) continue;
         spent += bytes;
         residentBytes += bytes;
