@@ -9,6 +9,7 @@
 #import "MLNStyle.h"
 #import "MLNShadingOptions.h"
 #import "MLNGlobeSkyOptions.h"
+#import "MLNVehiclePuck.h"
 #import "MLNObjectOptions.h"
 #import "MLNLandmarkOptions.h"
 #import "MLNTunnelOptions.h"
@@ -1376,6 +1377,13 @@ of north, the map will automatically snap to exact north.
  default, for none. Hand it its images with ``setGlobeSkyImage:forKind:``.
  */
 @property (nonatomic, copy, nullable) MLNGlobeSkyOptions *globeSky;
+
+/**
+ The navigation puck drawn as a 3D vehicle over every layer, or `nil`, the default, for none. Set
+ it each frame the puck moves, from the guidance's position, facing and deck lift: a changed pose
+ redraws the map once without restyling, and an unchanged one does nothing.
+ */
+@property (nonatomic, copy, nullable) MLNVehiclePuck *vehiclePuck;
 
 /**
  How the map draws 3D objects from the style's detail, furniture and basemap sources, or `nil`
