@@ -305,6 +305,12 @@ std::optional<std::array<double, 2>> TileFeature::point() const {
 
 std::optional<double> bearingOf(const std::optional<Value>& value) {
     if (!value || value->is<NullValue>()) return std::nullopt;
+    // A number reads back as itself through its shortest text, so it skips the round trip.
+    if (value->is<double>() || value->is<int64_t>() || value->is<uint64_t>()) {
+        const auto degrees = tagged(value, -360, 360);
+        if (!degrees) return std::nullopt;
+        return (*degrees - modelRestingBearing) * pi / 180;
+    }
     const auto text = jsString(*value);
     if (!text || text->empty()) return std::nullopt;
     static const std::unordered_map<std::string, double> compass{
