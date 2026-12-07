@@ -148,6 +148,7 @@ public:
     DecksController decks;
     std::optional<GlobeSkyOptions> globeSky;
     std::shared_ptr<const GlobeSkyImages> globeSkyImages;
+    std::optional<VehiclePuck> vehiclePuck;
     ObjectsController objects;
     LandmarksController landmarks;
     std::shared_ptr<const std::set<std::string>> isolatedCollisionLayers = std::make_shared<std::set<std::string>>();

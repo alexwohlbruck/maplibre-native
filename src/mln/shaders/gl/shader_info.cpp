@@ -1,6 +1,7 @@
 #include <mln/shaders/gl/shader_info.hpp>
 #include <mln/shaders/deck_layer_ubo.hpp>
 #include <mln/shaders/globe_sky_ubo.hpp>
+#include <mln/shaders/vehicle_puck_ubo.hpp>
 #include <mln/shaders/object_layer_ubo.hpp>
 #include <mln/shaders/landmark_layer_ubo.hpp>
 #include <mln/shaders/shader_defines.hpp>
@@ -890,6 +891,18 @@ const std::vector<AttributeInfo> LightPoolShaderInfo::instanceAttributes = {
     AttributeInfo{"a_color", idLightPoolColorInstanceAttribute},
 };
 const std::vector<TextureInfo> LightPoolShaderInfo::textures = {};
+
+using VehiclePuckShaderInfo = ShaderInfo<BuiltIn::VehiclePuckShader, gfx::Backend::Type::OpenGL>;
+const std::vector<UniformBlockInfo> VehiclePuckShaderInfo::uniformBlocks = {
+    UniformBlockInfo{"VehiclePuckDrawableUBO", idVehiclePuckDrawableUBO},
+};
+const std::vector<AttributeInfo> VehiclePuckShaderInfo::attributes = {
+    AttributeInfo{"a_position", idVehiclePuckPositionVertexAttribute},
+    AttributeInfo{"a_normal", idVehiclePuckNormalVertexAttribute},
+    AttributeInfo{"a_color", idVehiclePuckColorVertexAttribute},
+    AttributeInfo{"a_paint", idVehiclePuckPaintVertexAttribute},
+};
+const std::vector<TextureInfo> VehiclePuckShaderInfo::textures = {};
 
 } // namespace shaders
 } // namespace mln

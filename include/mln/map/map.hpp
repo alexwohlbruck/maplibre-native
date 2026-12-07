@@ -5,6 +5,7 @@
 #include <mln/map/camera.hpp>
 #include <mln/map/decks.hpp>
 #include <mln/map/globe_sky.hpp>
+#include <mln/map/vehicle_puck.hpp>
 #include <mln/map/landmarks.hpp>
 #include <mln/map/objects.hpp>
 #include <mln/map/map_observer.hpp>
@@ -365,6 +366,12 @@ public:
     /// Hands the sky one of its images. Until an image is given, the sky draws without it, and it fades in over
     /// 600 ms once it is (at once on a still render).
     void setGlobeSkyImage(GlobeSkyImage, PremultipliedImage);
+
+    /// Draws the navigation puck as a 3D vehicle over every layer (the web's guidance VehicleLayer), or none
+    /// (nullopt, the default). Call it each frame the puck moves: a changed pose redraws the map once and restyles
+    /// nothing, and an unchanged one does nothing. See VehiclePuck.
+    void setVehiclePuck(const std::optional<VehiclePuck>&);
+    const std::optional<VehiclePuck>& getVehiclePuck() const;
 
     /// Whether the map centre rides the terrain surface rather than sea level. Off by
     /// default; with it on the center altitude follows the rendered terrain height under the

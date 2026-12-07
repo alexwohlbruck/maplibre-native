@@ -222,7 +222,8 @@ void Map::Impl::onUpdate() {
                                        ? SubdivisionGranularitySetting::none()
                                        : style->impl->getProjection()->impl->getSubdivisionGranularity(),
                                .globeSky = globeSky,
-                               .globeSkyImages = globeSkyImages};
+                               .globeSkyImages = globeSkyImages,
+                               .vehiclePuck = vehiclePuck};
 
     rendererFrontend.update(std::make_shared<UpdateParameters>(std::move(params)));
 }

@@ -1416,6 +1416,8 @@ void RenderOrchestrator::updateLayers(gfx::ShaderRegistry& shaders,
 
     globeDepthPass.update(shaders, context, state, *updateParameters, has3D);
     globeSkyPass.update(shaders, context, state, *updateParameters);
+    vehiclePuckPass.update(
+        shaders, context, state, *updateParameters, renderTerrain && renderTerrain->isEnabled() ? renderTerrain.get() : nullptr);
     if (globeSkyPass.needsRepaint()) {
         observer->onInvalidate();
     }

@@ -994,6 +994,16 @@ const std::optional<GlobeSkyOptions>& Map::getGlobeSky() const {
     return impl->globeSky;
 }
 
+void Map::setVehiclePuck(const std::optional<VehiclePuck>& puck) {
+    if (puck == impl->vehiclePuck) return;
+    impl->vehiclePuck = puck;
+    impl->onUpdate();
+}
+
+const std::optional<VehiclePuck>& Map::getVehiclePuck() const {
+    return impl->vehiclePuck;
+}
+
 void Map::setGlobeSkyImage(GlobeSkyImage kind, PremultipliedImage image) {
     auto images = impl->globeSkyImages ? std::make_shared<GlobeSkyImages>(*impl->globeSkyImages)
                                        : std::make_shared<GlobeSkyImages>();

@@ -673,6 +673,7 @@ const std::string setObjectsOp("setObjects");
 const std::string setLandmarksOp("setLandmarks");
 const std::string setShadingOp("setShading");
 const std::string setGlobeSkyOp("setGlobeSky");
+const std::string setVehiclePuckOp("setVehiclePuck");
 const std::string setSymbolClipOp("setSymbolClip");
 const std::string setIsolatedCollisionLayersOp("setIsolatedCollisionLayers");
 const std::string setTerrainCarvingOp("setTerrainCarving");
@@ -1036,6 +1037,35 @@ TestOperations parseTestOperations(TestMetadata& metadata) {
                     ctx.getMap().setGlobeSkyImage(kind, mln::decodeImage(*data));
                 }
                 ctx.getMap().setGlobeSky(options);
+                return true;
+            });
+        } else if (operationArray[0].GetString() == setVehiclePuckOp) {
+            // setVehiclePuck, with {"model" ("hatchback", "suv", "pickup", "bike"), "color" (a CSS colour), "position"
+            // [lng, lat], "bearing", "elevation", "lift"} or null
+            assert(operationArray.Size() >= 2u);
+            std::optional<mln::VehiclePuck> puck;
+            if (operationArray[1].IsObject()) {
+                const auto& spec = operationArray[1];
+                puck.emplace();
+                if (spec.HasMember("model")) {
+                    const std::string model = spec["model"].GetString();
+                    puck->model = model == "suv"      ? mln::VehicleModel::Suv
+                                  : model == "pickup" ? mln::VehicleModel::Pickup
+                                  : model == "bike"   ? mln::VehicleModel::Bike
+                                                      : mln::VehicleModel::Hatchback;
+                }
+                if (spec.HasMember("color")) {
+                    if (const auto color = mln::Color::parse(spec["color"].GetString())) puck->color = *color;
+                }
+                if (spec.HasMember("position")) {
+                    puck->position = {spec["position"][1].GetDouble(), spec["position"][0].GetDouble()};
+                }
+                if (spec.HasMember("bearing")) puck->bearing = spec["bearing"].GetDouble();
+                if (spec.HasMember("elevation")) puck->elevation = spec["elevation"].GetDouble();
+                if (spec.HasMember("lift")) puck->lift = spec["lift"].GetDouble();
+            }
+            result.emplace_back([puck](TestContext& ctx) {
+                ctx.getMap().setVehiclePuck(puck);
                 return true;
             });
         } else if (operationArray[0].GetString() == setObjectsOp) {

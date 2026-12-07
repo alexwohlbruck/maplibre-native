@@ -346,5 +346,12 @@
         "glsl_vert": "light_pool.vertex.glsl",
         "glsl_frag": "light_pool.fragment.glsl",
         "uses_ubos": true
+    },
+    {
+        "name": "VehiclePuckShader",
+        "header": "vehicle_puck",
+        "glsl_vert": "vehicle_puck.vertex.glsl",
+        "glsl_frag": "vehicle_puck.fragment.glsl",
+        "uses_ubos": true
     }
 ]

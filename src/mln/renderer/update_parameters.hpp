@@ -1,6 +1,7 @@
 #pragma once
 
 #include <mln/map/globe_sky.hpp>
+#include <mln/map/vehicle_puck.hpp>
 #include <mln/map/mode.hpp>
 #include <mln/util/subdivision_granularity.hpp>
 #include <mln/map/shading_options.hpp>
@@ -97,6 +98,9 @@ public:
     // The globe sky (Map::setGlobeSky, Map::setGlobeSkyImage); unset draws none.
     std::optional<GlobeSkyOptions> globeSky;
     std::shared_ptr<const GlobeSkyImages> globeSkyImages;
+
+    // The navigation puck as a 3D vehicle (Map::setVehiclePuck); unset draws none.
+    std::optional<VehiclePuck> vehiclePuck;
 };
 
 } // namespace mln
