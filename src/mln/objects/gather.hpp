@@ -67,6 +67,8 @@ struct SourceFeature {
     std::vector<std::vector<LngLat>> lines() const;
     /// Its polygons as mercator rings (the web's `polygonsOf`).
     std::vector<std::vector<Ring>> polygons() const;
+    /// Its polygons as lng/lat rings.
+    std::vector<std::vector<std::vector<LngLat>>> lngLatPolygons() const;
     /// A point feature's lng/lat.
     std::optional<LngLat> point() const;
     /// The tile it came from, in mercator units and in degrees (west, south, east, north).

@@ -459,6 +459,7 @@ const std::vector<ObjectSpec>& objectSpecs() {
          16,
          std::nullopt,
          [](const TileFeature& f, std::vector<ObjectInstance>& out) { placePoint(f, out, sportPropInstance); }},
+        {"golf", ObjectSource::Detail, "golf_features", 17, std::nullopt, nullptr},
         {"forest", ObjectSource::Basemap, "landcover", 14, std::nullopt, nullptr, false},
         {"lines", ObjectSource::Detail, "object_lines", 16, 8000, nullptr, false},
         {"areas", ObjectSource::Detail, "object_areas", 16, std::nullopt, nullptr, false},
@@ -578,6 +579,108 @@ std::vector<Placement> gatherSpecs(const Gather& gather,
             return *built;
         },
     };
+
+    // Golf flags (the web's `golf.ts`): on each pin, or in the middle of a green without one.
+    if (zoom >= 17) {
+        const auto features = gather.features(ObjectSource::Detail, "golf_features");
+        const auto siteKey = [](const SourceFeature& f) {
+            return f.string("kind").value_or("undefined") + ":" + f.id().value_or("undefined");
+        };
+        const auto insidePolygon = [](const LngLat& p, const std::vector<std::vector<LngLat>>& rings) {
+            bool hit = false;
+            for (const auto& ring : rings) {
+                for (std::size_t i = 0, j = ring.size() - 1; i < ring.size(); j = i++) {
+                    const auto& a = ring[i];
+                    const auto& b = ring[j];
+                    if ((a[1] > p[1]) != (b[1] > p[1]) && p[0] < (b[0] - a[0]) * (p[1] - a[1]) / (b[1] - a[1]) + a[0]) hit = !hit;
+                }
+            }
+            return hit;
+        };
+        std::map<std::string, LngLat> pins;
+        std::vector<std::string> pinOrder;
+        std::map<std::string, std::vector<std::vector<std::vector<LngLat>>>> greens;
+        std::vector<std::string> greenOrder;
+        for (const auto& f : features) {
+            const auto kind = f.string("kind");
+            if (!f.id()) continue;
+            if (kind == "pin" && f.type() == FeatureType::Point) {
+                if (const auto at = f.point()) {
+                    const auto key = siteKey(f);
+                    if (!pins.contains(key)) pinOrder.push_back(key);
+                    pins[key] = *at;
+                }
+            } else if (kind == "green" && f.type() == FeatureType::Polygon) {
+                const auto key = siteKey(f);
+                if (!greens.contains(key)) greenOrder.push_back(key);
+                for (auto& polygon : f.lngLatPolygons()) greens[key].push_back(std::move(polygon));
+            }
+        }
+        std::map<std::string, LngLat> sites = pins;
+        for (const auto& key : greenOrder) {
+            const auto& polygons = greens.at(key);
+            const bool pinned = std::ranges::any_of(pins, [&](const auto& pin) {
+                return std::ranges::any_of(polygons, [&](const auto& rings) { return insidePolygon(pin.second, rings); });
+            });
+            if (pinned) continue;
+            double west = INFINITY, south = INFINITY, east = -INFINITY, north = -INFINITY;
+            for (const auto& rings : polygons) {
+                for (const auto& ring : rings) {
+                    for (const auto& [lng, lat] : ring) {
+                        west = std::min(west, lng);
+                        east = std::max(east, lng);
+                        south = std::min(south, lat);
+                        north = std::max(north, lat);
+                    }
+                }
+            }
+            LngLat centre{(west + east) / 2, (south + north) / 2};
+            if (!std::ranges::any_of(polygons, [&](const auto& rings) { return insidePolygon(centre, rings); })) {
+                std::optional<LngLat> best;
+                double width = 0;
+                for (const auto& rings : polygons) {
+                    std::vector<double> crossings;
+                    for (const auto& ring : rings) {
+                        for (std::size_t i = 0, j = ring.size() - 1; i < ring.size(); j = i++) {
+                            const auto [xi, yi] = ring[i];
+                            const auto [xj, yj] = ring[j];
+                            if ((yi > centre[1]) != (yj > centre[1])) crossings.push_back(xi + ((centre[1] - yi) * (xj - xi)) / (yj - yi));
+                        }
+                    }
+                    std::ranges::sort(crossings);
+                    for (std::size_t k = 0; k + 1 < crossings.size(); k += 2) {
+                        if (crossings[k + 1] - crossings[k] <= width) continue;
+                        width = crossings[k + 1] - crossings[k];
+                        best = LngLat{(crossings[k] + crossings[k + 1]) / 2, centre[1]};
+                    }
+                }
+                centre = best.value_or(polygons[0][0][0]);
+            }
+            sites[key] = centre;
+        }
+        std::vector<ObjectInstance> instances;
+        std::set<std::string> seen;
+        for (const auto& f : features) {
+            const auto id = f.id();
+            if (id && !seen.insert(*id).second) continue;
+            const auto kind = f.string("kind");
+            if (kind != "pin" && kind != "green") continue;
+            const auto site = sites.find(siteKey(f));
+            if (site == sites.end()) continue;
+            const auto [lng, lat] = site->second;
+            constexpr double flagHeight = 2.13 * 2.5;
+            ObjectInstance o;
+            o.lng = lng;
+            o.lat = lat;
+            o.height = flagHeight;
+            o.spread = flagHeight;
+            o.heading = hash(id.value_or(jsString(lng) + "," + jsString(lat)), 7) * pi * 2;
+            o.shade = 1;
+            o.model = "golf-flag";
+            instances.push_back(std::move(o));
+        }
+        emit("golf", std::move(instances));
+    }
 
     // Woods (the web's `forest.ts`), with what grows in each from the detail bundle's `woods`.
     if (zoom >= 14) {

@@ -135,6 +135,17 @@ std::vector<std::vector<Ring>> SourceFeature::polygons() const {
     return out;
 }
 
+std::vector<std::vector<std::vector<LngLat>>> SourceFeature::lngLatPolygons() const {
+    std::vector<std::vector<std::vector<LngLat>>> out;
+    if (type() != FeatureType::Polygon) return out;
+    for (const auto& polygon : classifyRings(feature->getGeometries())) {
+        std::vector<std::vector<LngLat>> rings;
+        for (const auto& ring : polygon) rings.push_back(toLngLat(tile, ring));
+        out.push_back(std::move(rings));
+    }
+    return out;
+}
+
 std::optional<LngLat> SourceFeature::point() const {
     if (type() != FeatureType::Point) return std::nullopt;
     const auto& geometries = feature->getGeometries();

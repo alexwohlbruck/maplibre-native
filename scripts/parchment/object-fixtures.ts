@@ -90,6 +90,12 @@ const sports = [
   point({ kind: 'football-goalpost', direction: 90 }, at(170, 0, PARK)),
   point({ kind: 'pickleball-net', direction: 90, width: 6.1 }, at(130, -40, PARK)),
 ]
+// --- Golf: a green with its pin, and an L-shaped green without one, south-east of the courts.
+const golf = [
+  { ...polygon({ kind: 'green' }, [at(120, -70, PARK), at(150, -70, PARK), at(150, -50, PARK), at(120, -50, PARK)]), id: 8001 },
+  point({ kind: 'pin' }, at(140, -58, PARK), 8002),
+  { ...polygon({ kind: 'green' }, [at(165, -75, PARK), at(200, -75, PARK), at(200, -68, PARK), at(172, -68, PARK), at(172, -45, PARK), at(165, -45, PARK)]), id: 8003 },
+]
 const glyphs = [
   point({ glyph: 'signal-2', direction: 90 }, at(-100, -6)),
   point({ glyph: 'signal-3', direction: 270 }, at(100, 6)),
@@ -166,7 +172,7 @@ const range = (z: number) => {
   return tiles
 }
 for (const [x, y] of range(16)) {
-  const data = tile({ street_trees: trees, tree_rows: rows, sport_pitches: sports, road_glyphs: glyphs, ...ground,
+  const data = tile({ street_trees: trees, tree_rows: rows, sport_pitches: sports, golf_features: golf, road_glyphs: glyphs, ...ground,
     woods, object_areas: objectAreas, parking_areas: parking, object_lines: objectLines }, 16, x, y)
   fs.writeFileSync(path.join(out, `detail-16-${x}-${y}.mvt`), data)
   rows_.push(['http://tiles/parchment-objects/detail-{z}-{x}-{y}.mvt', 16, x, y, data])
