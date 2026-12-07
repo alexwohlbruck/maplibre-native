@@ -15,6 +15,7 @@ MLN_IOS_SDK_HEADERS = [
     "src/MLNTunnelOptions.h",
     "src/MLNShadingOptions.h",
     "src/MLNGlobeSkyOptions.h",
+    "src/MLNObjectOptions.h",
 ]
 
 MLN_IOS_PRIVATE_HEADERS = [
@@ -23,6 +24,7 @@ MLN_IOS_PRIVATE_HEADERS = [
     "src/UIDevice+MLNAdditions.h",
     "src/UIImage+MLNAdditions.h",
     "src/MLNGlobeSkyOptions_Private.h",
+    "src/MLNObjectOptions_Private.h",
     "src/MLNUserLocationHeadingArrowLayer.h",
     "src/MLNUserLocationHeadingIndicator.h",
     "src/UIColor+MLNAdditions.h",
@@ -74,6 +76,7 @@ MLN_IOS_PUBLIC_OBJCPP_SOURCE = [
     "src/UIColor+MLNAdditions.mm",
     "src/UIImage+MLNAdditions.mm",
     "src/MLNGlobeSkyOptions.mm",
+    "src/MLNObjectOptions.mm",
 ]
 MLN_IOS_PUBLIC_OBJCPP_OPENGL_SOURCE = [
     "src/MLNMapView+OpenGL.mm",

@@ -9,6 +9,7 @@
 #import "MLNStyle.h"
 #import "MLNShadingOptions.h"
 #import "MLNGlobeSkyOptions.h"
+#import "MLNObjectOptions.h"
 #import "MLNTunnelOptions.h"
 #import "MLNTypes.h"
 
@@ -1374,6 +1375,13 @@ of north, the map will automatically snap to exact north.
  default, for none. Hand it its images with ``setGlobeSkyImage:forKind:``.
  */
 @property (nonatomic, copy, nullable) MLNGlobeSkyOptions *globeSky;
+
+/**
+ How the map draws 3D objects from the style's detail, furniture and basemap sources, or `nil`
+ (the default) for none. While they draw, the map mutes the flat trees and furniture under them.
+ Setting options whose model pack cannot be read logs an error and leaves the objects as they were.
+ */
+@property (nonatomic, copy, nullable) MLNObjectOptions *objects;
 
 /**
  Hands the globe sky one of its images, the web's `assets/map-globe` file for `kind`. Until an

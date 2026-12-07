@@ -322,6 +322,8 @@ interface NativeMap {
 
   void setDecks(@Nullable DeckOptions decks);
 
+  void setObjects(@Nullable ObjectOptions objects);
+
   void setGlobeSky(@Nullable GlobeSkyOptions globeSky);
 
   void setGlobeSkyImage(@GlobeSkyOptions.Image int kind, @NonNull Bitmap image);

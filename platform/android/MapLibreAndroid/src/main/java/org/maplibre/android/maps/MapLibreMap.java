@@ -65,6 +65,8 @@ public final class MapLibreMap {
   @Nullable
   private DeckOptions decks;
   @Nullable
+  private ObjectOptions objects;
+  @Nullable
   private GlobeSkyOptions globeSky;
   private final NativeMap nativeMapView;
   @Nullable
@@ -676,6 +678,26 @@ public final class MapLibreMap {
   @Nullable
   public DeckOptions getDecks() {
     return decks;
+  }
+
+  /**
+   * Draws 3D objects from the style's detail, furniture and basemap sources, or none with null, the
+   * default. While they draw, the map mutes the flat trees and furniture under them. Options whose
+   * model pack cannot be read log an error and leave the objects as they were.
+   *
+   * @param objects how the objects are drawn, or null to draw none
+   */
+  public void setObjects(@Nullable ObjectOptions objects) {
+    this.objects = objects;
+    nativeMapView.setObjects(objects);
+  }
+
+  /**
+   * @return the options set with {@link #setObjects(ObjectOptions)}, or null
+   */
+  @Nullable
+  public ObjectOptions getObjects() {
+    return objects;
   }
 
   /**

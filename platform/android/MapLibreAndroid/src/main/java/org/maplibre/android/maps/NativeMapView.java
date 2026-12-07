@@ -1069,6 +1069,20 @@ final class NativeMapView implements NativeMap {
   }
 
   @Override
+  public void setObjects(@Nullable ObjectOptions objects) {
+    if (checkState("setObjects")) {
+      return;
+    }
+    if (objects == null) {
+      nativeSetObjects(false, null, "", "", "", "", false, false, 0, 1);
+    } else {
+      nativeSetObjects(true, objects.getModels(), objects.getDetailSourceId(), objects.getFurnitureSourceId(),
+        objects.getBasemapSourceId(), objects.getBeforeLayerId() == null ? "" : objects.getBeforeLayerId(),
+        objects.isDark(), objects.isSeasons(), objects.getYear(), objects.getOpacity());
+    }
+  }
+
+  @Override
   public void setDecks(@Nullable DeckOptions decks) {
     if (checkState("setDecks")) {
       return;
@@ -2257,6 +2271,11 @@ final class NativeMapView implements NativeMap {
 
   @Keep
   private native void nativeSetGlobeSkyImage(int kind, Bitmap image);
+
+  @Keep
+  private native void nativeSetObjects(boolean enabled, byte[] models, String detailSourceId,
+                                       String furnitureSourceId, String basemapSourceId, String beforeLayerId,
+                                       boolean dark, boolean seasons, double year, float opacity);
 
   @Keep
   private native void nativeSetDecks(boolean enabled, String detailSourceId, String deckSourceLayer,

@@ -1480,6 +1480,46 @@ void NativeMapView::setGlobeSkyImage(JNIEnv& env, jni::jint kind, const jni::Obj
     map->setGlobeSkyImage(static_cast<GlobeSkyImage>(kind), Bitmap::GetImage(env, image));
 }
 
+void NativeMapView::setObjects(JNIEnv& env,
+                               jni::jboolean enabled,
+                               const jni::Array<jni::jbyte>& models,
+                               const jni::String& detailSourceID,
+                               const jni::String& furnitureSourceID,
+                               const jni::String& basemapSourceID,
+                               const jni::String& beforeLayerID,
+                               jni::jboolean dark,
+                               jni::jboolean seasons,
+                               jni::jdouble year,
+                               jni::jfloat opacity) {
+    try {
+        if (!enabled || !models) {
+            map->setObjects(std::nullopt);
+            return;
+        }
+        const auto bytes = jni::Make<std::vector<jni::jbyte>>(env, models);
+        // The same pack is handed over again with every change of the other options; keep the parsed one then.
+        const auto* current = map->getObjects() ? map->getObjects()->models.get() : nullptr;
+        auto pack = current && current->size() == bytes.size() &&
+                            std::equal(bytes.begin(), bytes.end(), current->begin(),
+                                       [](jni::jbyte a, char b) { return a == static_cast<jni::jbyte>(b); })
+                        ? map->getObjects()->models
+                        : std::make_shared<const std::string>(reinterpret_cast<const char*>(bytes.data()), bytes.size());
+        ObjectOptions options;
+        options.models = std::move(pack);
+        options.detailSourceID = jni::Make<std::string>(env, detailSourceID);
+        options.furnitureSourceID = jni::Make<std::string>(env, furnitureSourceID);
+        options.basemapSourceID = jni::Make<std::string>(env, basemapSourceID);
+        options.beforeLayerID = jni::Make<std::string>(env, beforeLayerID);
+        options.dark = dark;
+        options.seasons = seasons;
+        options.year = year;
+        options.opacity = opacity;
+        map->setObjects(std::move(options));
+    } catch (const std::exception& error) {
+        Log::Error(Event::General, std::string("Could not read the object model pack: ") + error.what());
+    }
+}
+
 void NativeMapView::setDecks(JNIEnv& env,
                              jni::jboolean enabled,
                              const jni::String& detailSourceID,
@@ -1900,6 +1940,7 @@ void NativeMapView::registerNative(jni::JNIEnv& env) {
         METHOD(&NativeMapView::setSymbolClip, "nativeSetSymbolClip"),
         METHOD(&NativeMapView::setIsolatedCollisionLayers, "nativeSetIsolatedCollisionLayers"),
         METHOD(&NativeMapView::setDecks, "nativeSetDecks"),
+        METHOD(&NativeMapView::setObjects, "nativeSetObjects"),
         METHOD(&NativeMapView::setGlobeSky, "nativeSetGlobeSky"),
         METHOD(&NativeMapView::setGlobeSkyImage, "nativeSetGlobeSkyImage"),
         METHOD(&NativeMapView::getIsolatedCollisionLayers, "nativeGetIsolatedCollisionLayers"),

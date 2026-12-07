@@ -38,6 +38,7 @@
 
 #import "MLNDeckOptions_Private.h"
 #import "MLNGlobeSkyOptions_Private.h"
+#import "MLNObjectOptions_Private.h"
 #import "MLNFeature_Private.h"
 #import "MLNFoundation_Private.h"
 #import "MLNGeometry_Private.h"
@@ -4190,6 +4191,20 @@ static void *windowScreenContext = &windowScreenContext;
 - (void)setDecks:(MLNDeckOptions *)decks {
   MLNLogDebug(@"Setting decks: %@", decks);
   self.mbglMap.setDecks(decks ? std::optional<mln::DeckOptions>(decks.mbglOptions) : std::nullopt);
+}
+
+- (nullable MLNObjectOptions *)objects {
+  const auto &options = self.mbglMap.getObjects();
+  return options ? [[MLNObjectOptions alloc] initWithMBGLOptions:*options] : nil;
+}
+
+- (void)setObjects:(nullable MLNObjectOptions *)objects {
+  MLNLogDebug(@"Setting objects: %@", objects);
+  try {
+    self.mbglMap.setObjects(objects ? std::optional<mln::ObjectOptions>(objects.mbglOptions) : std::nullopt);
+  } catch (const std::exception &error) {
+    MLNLogError(@"Could not read the object model pack: %s", error.what());
+  }
 }
 
 - (nullable MLNGlobeSkyOptions *)globeSky {

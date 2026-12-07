@@ -389,6 +389,18 @@ public:
 
     void setGlobeSkyImage(JNIEnv&, jni::jint kind, const jni::Object<Bitmap>& image);
 
+    void setObjects(JNIEnv&,
+                    jni::jboolean enabled,
+                    const jni::Array<jni::jbyte>& models,
+                    const jni::String& detailSourceID,
+                    const jni::String& furnitureSourceID,
+                    const jni::String& basemapSourceID,
+                    const jni::String& beforeLayerID,
+                    jni::jboolean dark,
+                    jni::jboolean seasons,
+                    jni::jdouble year,
+                    jni::jfloat opacity);
+
     void setDecks(JNIEnv&,
                   jni::jboolean enabled,
                   const jni::String& detailSourceID,
