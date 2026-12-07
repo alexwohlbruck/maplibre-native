@@ -358,6 +358,9 @@ public:
      * only. nullopt without DEM data.
      */
     std::optional<std::function<float(const Point<float>&)>> elevationSampler(const UnwrappedTileID& tileID) const;
+    /// Changes whenever what `elevationSampler` answers could: the loaded DEM tiles and their data, the height copy
+    /// and the exaggeration. Never 0.
+    uint64_t elevationKey() const;
 
     /**
      * @brief Get the terrain exaggeration multiplier

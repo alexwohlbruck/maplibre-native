@@ -441,6 +441,10 @@ public:
 
     std::vector<SymbolInstance> symbolInstances;
     const std::vector<SortKeyRange> sortKeyRanges;
+    /// The terrain's height at each symbol's anchor for the cross-tile index's viewport test, and the terrain state
+    /// it was read in (`RenderTerrain::elevationKey`): an overscaled tile is tested every frame.
+    std::vector<float> anchorElevations;
+    uint64_t anchorElevationKey = 0;
 
     struct PaintProperties {
         SymbolIconBinders iconBinders;

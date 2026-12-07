@@ -52,6 +52,7 @@
 #include <mln/gfx/vertex_attribute.hpp> // VertexAttributeArray for the a_instance attribute
 
 #include <algorithm>
+#include <bit>
 #include <atomic>
 #include <cmath>
 #include <cstring>
@@ -1207,6 +1208,25 @@ std::optional<LatLng> RenderTerrain::pickLatLng(const TransformState& state, con
     }
     return pickTerrainSurface(
         state, pixel, [&index](const LatLng& latLng) { return index->getElevation(latLng); }, index->getMaxElevation());
+}
+
+uint64_t RenderTerrain::elevationKey() const {
+    uint64_t key = 0x9e3779b97f4a7c15ULL;
+    const auto mix = [&key](uint64_t value) {
+        key ^= value + 0x9e3779b97f4a7c15ULL + (key << 6) + (key >> 2);
+    };
+    mix(reinterpret_cast<uintptr_t>(elevationIndex.get()));
+    mix(std::bit_cast<uint32_t>(getExaggeration()));
+    mix(isEnabled() ? 1 : 0);
+    if (demSource) {
+        for (const auto& tile : loadedDEMTiles(demSource)) {
+            mix(std::hash<UnwrappedTileID>{}(tile.id));
+            mix(reinterpret_cast<uintptr_t>(tile.data));
+            mix(tile.data->getContentRevision());
+            mix(tile.data->getBorderRevision());
+        }
+    }
+    return key ? key : 1;
 }
 
 bool RenderTerrain::ElevationGridCopy::isCopyOf(const DEMData* dem) const {
