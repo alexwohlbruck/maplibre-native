@@ -1,0 +1,164 @@
+// Pans a continuously rendered map across a scene and prints each frame's render time: the frame time a phone sees
+// while the user drags the map, which a still render (mbgl-render, the render tests) does not show.
+//
+//   mbgl-pan --test /tmp/frame-path/tests/frame-path/style.json --cache /tmp/frame-path/cache.db \
+//            --models /tmp/frame-path/objects.pack --zoom 17 --frames 300
+//
+// The style is a render test's (scripts/parchment/frame-path.mjs writes one), its 3D layers set as its operations
+// set them; tiles come from the cache only.
+
+#include <mln/gfx/backend_scope.hpp>
+#include <mln/gfx/context.hpp>
+#include <mln/gfx/headless_frontend.hpp>
+#include <mln/gfx/rendering_stats.hpp>
+#include <mln/map/camera.hpp>
+#include <mln/map/decks.hpp>
+#include <mln/map/landmarks.hpp>
+#include <mln/map/map.hpp>
+#include <mln/map/map_observer.hpp>
+#include <mln/map/map_options.hpp>
+#include <mln/map/objects.hpp>
+#include <mln/shading/shading_json.hpp>
+#include <mln/storage/network_status.hpp>
+#include <mln/storage/resource_options.hpp>
+#include <mln/style/style.hpp>
+#include <mln/util/io.hpp>
+#include <mln/util/run_loop.hpp>
+
+#include <args.hxx>
+#include <rapidjson/document.h>
+#include <rapidjson/stringbuffer.h>
+#include <rapidjson/writer.h>
+
+#include <algorithm>
+#include <chrono>
+#include <cmath>
+#include <iostream>
+#include <numeric>
+
+using namespace mln;
+
+namespace {
+
+struct Frames : MapObserver {
+    int drawn = 0;
+    bool loaded = false;
+    void onDidFinishRenderingFrame(const RenderFrameStatus&) override { drawn++; }
+    void onDidFinishLoadingMap() override { loaded = true; }
+};
+
+std::string compact(const rapidjson::Value& value) {
+    rapidjson::StringBuffer buffer;
+    rapidjson::Writer<rapidjson::StringBuffer> writer(buffer);
+    value.Accept(writer);
+    return buffer.GetString();
+}
+
+} // namespace
+
+int main(int argc, char* argv[]) {
+    args::ArgumentParser parser("Pans a continuously rendered map and prints the frame times");
+    args::HelpFlag help(parser, "help", "Display this help menu", {"help"});
+    args::ValueFlag<std::string> testValue(parser, "file", "Render test style.json", {"test"});
+    args::ValueFlag<std::string> cacheValue(parser, "file", "Tile cache database", {"cache"});
+    args::ValueFlag<std::string> modelsValue(parser, "file", "Object model pack", {"models"});
+    args::ValueFlag<double> zoomValue(parser, "number", "Zoom", {"zoom"});
+    args::ValueFlag<double> pitchValue(parser, "degrees", "Pitch", {"pitch"});
+    args::ValueFlag<int> framesValue(parser, "number", "Frames to pan", {"frames"});
+    args::ValueFlag<double> stepValue(parser, "pixels", "Pixels panned a frame", {"step"});
+    try {
+        parser.ParseCLI(argc, argv);
+    } catch (const args::Help&) {
+        std::cout << parser;
+        return 0;
+    } catch (const args::Error& e) {
+        std::cerr << e.what() << "\n" << parser;
+        return 1;
+    }
+    if (!testValue || !cacheValue) {
+        std::cerr << parser;
+        return 1;
+    }
+    const int frames = framesValue ? args::get(framesValue) : 300;
+    const double step = stepValue ? args::get(stepValue) : 4;
+
+    util::RunLoop loop;
+    NetworkStatus::Set(NetworkStatus::Status::Offline);
+    rapidjson::Document style;
+    style.Parse(util::read_file(args::get(testValue)).c_str());
+    const auto& test = style["metadata"]["test"];
+    const Size size{test["width"].GetUint(), test["height"].GetUint()};
+    const auto ratio = test.HasMember("pixelRatio") ? test["pixelRatio"].GetFloat() : 1.0f;
+
+    Frames observer;
+    HeadlessFrontend frontend(size, ratio);
+    Map map(frontend,
+            observer,
+            MapOptions().withMapMode(MapMode::Continuous).withSize(size).withPixelRatio(ratio),
+            ResourceOptions().withCachePath(args::get(cacheValue)).withAssetPath("."));
+
+    for (const auto& op : test["operations"].GetArray()) {
+        const std::string name = op[0].GetString();
+        if (name == "setCenterClampedToGround") {
+            map.setCenterClampedToGround(op[1].GetBool());
+        } else if (name == "setObjects" && modelsValue) {
+            ObjectOptions options;
+            options.models = std::make_shared<std::string>(util::read_file(args::get(modelsValue)));
+            map.setObjects(options);
+        } else if (name == "setLandmarks") {
+            LandmarkOptions options;
+            options.sourceID = op[1]["sourceID"].GetString();
+            options.sourceLayer = op[1]["sourceLayer"].GetString();
+            map.setLandmarks(options);
+        } else if (name == "setDecks") {
+            DeckOptions options;
+            options.detailSourceID = op[1]["detailSourceID"].GetString();
+            options.deckSourceLayer = op[1]["deckSourceLayer"].GetString();
+            map.setDecks(options);
+        } else if (name == "setShading") {
+            map.setShading(shading::shadingFromJSON(compact(op[1])));
+        }
+    }
+    style["metadata"].SetObject();
+    map.getStyle().loadJSON(compact(style));
+    map.jumpTo(CameraOptions()
+                   .withZoom(zoomValue ? args::get(zoomValue) : 17)
+                   .withPitch(pitchValue ? args::get(pitchValue) : 60));
+
+    const auto runFor = [&](std::chrono::milliseconds duration) {
+        const auto until = std::chrono::steady_clock::now() + duration;
+        while (std::chrono::steady_clock::now() < until) loop.runOnce();
+    };
+    const auto settle = std::chrono::steady_clock::now() + std::chrono::seconds(30);
+    while (!observer.loaded && std::chrono::steady_clock::now() < settle) loop.runOnce();
+    runFor(std::chrono::seconds(3));
+
+    std::vector<double> times;
+    times.reserve(frames);
+    const auto start = std::chrono::steady_clock::now();
+    for (int i = 0; i < frames; i++) {
+        // East, then back west, so the pan stays over the cached tiles
+        const double dx = (i / 100) % 2 ? step : -step;
+        map.moveBy({dx, 0});
+        const int before = observer.drawn;
+        while (observer.drawn == before) loop.runOnce();
+        times.push_back(frontend.getFrameTime() * 1000);
+    }
+    const double wall = std::chrono::duration<double, std::milli>(std::chrono::steady_clock::now() - start).count();
+
+    std::vector<double> sorted = times;
+    std::ranges::sort(sorted);
+    const auto at = [&](double share) {
+        return sorted[std::min(sorted.size() - 1, static_cast<std::size_t>(share * sorted.size()))];
+    };
+    const double mean = std::accumulate(times.begin(), times.end(), 0.0) / times.size();
+    std::printf("frames %d  render ms: mean %.2f  p50 %.2f  p90 %.2f  p99 %.2f  max %.2f  wall ms/frame %.2f\n",
+                frames,
+                mean,
+                at(0.5),
+                at(0.9),
+                at(0.99),
+                sorted.back(),
+                wall / frames);
+    return 0;
+}

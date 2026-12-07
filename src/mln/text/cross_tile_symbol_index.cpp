@@ -144,8 +144,35 @@ bool CrossTileSymbolLayerIndex::addBucket(const OverscaledTileID& tileID,
             previousIndex = thisZoomIndexes.insert(std::move(node)).position;
         }
     }
+    // For overscaled tiles the viewport might be showing only a small part of the tile, so the off-screen symbols are
+    // left out. Their heights are read again only when the terrain's change.
+    const bool overscaled = tileID.overscaleFactor() > 1u;
+    std::vector<bool> inView;
+    if (overscaled) {
+        auto& elevations = bucket.anchorElevations;
+        if (getElevation && (!elevationKey || bucket.anchorElevationKey != elevationKey ||
+                             elevations.size() != bucket.symbolInstances.size())) {
+            elevations.assign(bucket.symbolInstances.size(), 0.0f);
+            for (std::size_t i = 0; i < elevations.size(); i++) {
+                const auto& symbolInstance = bucket.symbolInstances[i];
+                if (symbolInstance.check(SYM_GUARD_LOC))
+                    elevations[i] = (*getElevation)(symbolInstance.getAnchor().point);
+            }
+            bucket.anchorElevationKey = elevationKey;
+        }
+        inView.resize(bucket.symbolInstances.size());
+        for (std::size_t i = 0; i < inView.size(); i++) {
+            const auto& symbolInstance = bucket.symbolInstances[i];
+            inView[i] = symbolInstance.check(SYM_GUARD_LOC) &&
+                        isInVewport(projector, symbolInstance.getAnchor().point, getElevation ? elevations[i] : 0.0);
+        }
+    }
+
     if (previousIndex != thisZoomIndexes.end()) {
-        if (previousIndex->second.bucketInstanceId == bucket.bucketInstanceId && !bucket.hasUninitializedSymbols) {
+        // The same bucket with the same symbols in view is indexed already: indexing it again gives each the ID it has,
+        // at the cost of the whole bucket, on every frame of a pan over overscaled tiles.
+        if (previousIndex->second.bucketInstanceId == bucket.bucketInstanceId &&
+            (!bucket.hasUninitializedSymbols || inView == bucket.indexedInView)) {
             return false;
         } else {
             // We're replacing this bucket with an updated version
@@ -159,30 +186,17 @@ bool CrossTileSymbolLayerIndex::addBucket(const OverscaledTileID& tileID,
 
     bucket.hasUninitializedSymbols = false;
 
-    if (tileID.overscaleFactor() > 1u) {
-        auto& elevations = bucket.anchorElevations;
-        if (getElevation && (!elevationKey || bucket.anchorElevationKey != elevationKey ||
-                             elevations.size() != bucket.symbolInstances.size())) {
-            elevations.assign(bucket.symbolInstances.size(), 0.0f);
-            for (std::size_t i = 0; i < elevations.size(); i++) {
-                const auto& symbolInstance = bucket.symbolInstances[i];
-                if (symbolInstance.check(SYM_GUARD_LOC))
-                    elevations[i] = (*getElevation)(symbolInstance.getAnchor().point);
-            }
-            bucket.anchorElevationKey = elevationKey;
-        }
-        // For overscaled tiles the viewport might be showing only a small part of the tile,
-        // so we filter out the off-screen symbols to improve the performance.
+    if (overscaled) {
         for (std::size_t i = 0; i < bucket.symbolInstances.size(); i++) {
             auto& symbolInstance = bucket.symbolInstances[i];
-            if (symbolInstance.check(SYM_GUARD_LOC) &&
-                isInVewport(projector, symbolInstance.getAnchor().point, getElevation ? elevations[i] : 0.0)) {
+            if (inView[i]) {
                 symbolInstance.setCrossTileID(0u);
             } else {
                 symbolInstance.setCrossTileID(SymbolInstance::invalidCrossTileID);
                 bucket.hasUninitializedSymbols = true;
             }
         }
+        bucket.indexedInView = std::move(inView);
     } else {
         for (auto& symbolInstance : bucket.symbolInstances) {
             symbolInstance.setCrossTileID(0u);
