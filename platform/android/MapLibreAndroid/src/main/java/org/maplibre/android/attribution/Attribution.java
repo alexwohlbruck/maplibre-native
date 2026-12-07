@@ -22,7 +22,7 @@ public class Attribution {
   private String title;
   private String url;
 
-  Attribution(String title, String url) {
+  public Attribution(String title, String url) {
     this.title = title;
     this.url = url;
   }

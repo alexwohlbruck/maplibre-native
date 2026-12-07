@@ -724,6 +724,17 @@ public final class MapLibreMap {
   }
 
   /**
+   * The credits the licences of the landmark models on screen ask the map to show, each once and
+   * sorted; empty while none is drawn. The attribution dialog lists them after the sources' own.
+   *
+   * @return the credits, as their authors wrote them
+   */
+  @NonNull
+  public String[] getLandmarkCredits() {
+    return nativeMapView.getLandmarkCredits();
+  }
+
+  /**
    * Draws the globe sky over every layer while the map is a globe below zoom level 6, or none with
    * null, the default. Hand it its images with {@link #setGlobeSkyImage(int, Bitmap)}.
    *

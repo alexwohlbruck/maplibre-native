@@ -75,6 +75,10 @@ public:
         delegate.invoke(&RendererObserver::onDecksChanged, version, covered);
     }
 
+    void onLandmarkCreditsChanged(const std::vector<std::string>& credits) override {
+        delegate.invoke(&RendererObserver::onLandmarkCreditsChanged, credits);
+    }
+
     void onTerrainEyeElevationChanged(double elevationMeters) override {
         delegate.invoke(&RendererObserver::onTerrainEyeElevationChanged, elevationMeters);
     }

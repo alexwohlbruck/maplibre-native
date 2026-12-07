@@ -431,6 +431,8 @@ public:
 
     jni::Local<jni::Array<jni::String>> getIsolatedCollisionLayers(JNIEnv&);
 
+    jni::Local<jni::Array<jni::String>> getLandmarkCredits(JNIEnv&);
+
     void setShading(JNIEnv&, const jni::Array<jni::jfloat>& shading);
 
     void setTunnels(JNIEnv&,

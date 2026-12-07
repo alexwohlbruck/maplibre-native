@@ -1631,6 +1631,7 @@ fork (`scripts/parchment/reference/landmarks.ts`).
 | | Core | iOS | Android |
 |---|---|---|---|
 | Landmarks | `Map::setLandmarks(std::optional<LandmarkOptions>)`, `getLandmarks()` | `MLNMapView.landmarks` (`MLNLandmarkOptions`, `nil` = off) | `MapLibreMap.setLandmarks(@Nullable LandmarkOptions)`, `getLandmarks()` (JNI `nativeSetLandmarks`) |
+| Model credits | `Map::getLandmarkCredits()`; `MapObserver::onLandmarkCreditsChanged(credits)` | `MLNMapView.landmarkCredits`; listed in the attribution sheet | `MapLibreMap.getLandmarkCredits()` (JNI `nativeGetLandmarkCredits`); listed in the attribution dialog |
 
 `LandmarkOptions` (`include/mln/map/landmarks.hpp`): `sourceID` and `sourceLayer` (`landmarks`), `modelURL` (`{file}`
 for the model's name; empty: beside the source's tiles, `<tile URL up to /{z}>/models/{file}`, as Barrelman serves
@@ -1654,8 +1655,8 @@ defaults, the web's `landmarkFlavor(flavor)` without an object palette, when uns
 - Models are fetched through the map's FileSource (`Resource::Unknown`), so the apps' resource transform and auth
   apply, and they are cached like tiles. Nothing is bundled: Barrelman's catalog holds thousands of content-addressed
   models, and a model is fetched only when its landmark comes into view.
-- Show the credits: `RenderLandmarkLayer::getCredits()` holds the models' `attribution`, but nothing hands it to the
-  platforms yet (open).
+- Nothing for the credits: the SDKs' attribution UI lists them (see Credits). An app with its own attribution UI reads
+  `landmarkCredits` / `getLandmarkCredits()` and shows each while it is non-empty.
 
 **Layers** (`src/mln/map/landmarks_controller.cpp`, from `Map::Impl::onUpdate`): `parchment-landmarks` on the
 placements, and before it one `parchment-landmarks-buildings-<n>` per source and source-layer the style draws
@@ -1679,7 +1680,8 @@ The difference from the last report becomes feature-state changes (`replaced` se
 source-layer the style draws (refs; basemap `building` takes only the ids found by footprint), which the orchestrator
 applies at the start of the next frame, before the sources update, so their tiles draw it that frame. A model
 arriving between frames settles its replacement in its reply, so a still image waits for the buildings to go
-(`RenderOrchestrator::isLoaded` asks the layer: no model loading, no change waiting).
+(`RenderOrchestrator::isLoaded` asks the layer: no model loading, no change waiting; the renderer asks again after
+the layers update, `landmarksLoaded`, since a newly arrived tile's placements only ask for their models there).
 
 **Drawing**: one drawable per placement and batch (a batch's vertices cut into runs a 16-bit index reaches), in the
 translucent pass with the 3D layers' depth and the extrusions' projection, each a placement's matrix composed in
@@ -1698,6 +1700,20 @@ eye and height, the 7 × 7 ground, placement, look, palette, draw flags, and the
 `LandmarkGlowUBO` (144 B); the shading's `ShadingUBO`, or the layer's own carrying the flavor's facades when the map
 has no shading. Moving parts are drawn through their node's pose each frame (`poseGlb`), and the map asks for frames
 only while one is on screen.
+
+**Credits** (the web's `onAttribution` / `creditLandmarks`): a model's licence may ask for a credit while it is drawn,
+which Barrelman sends as the placement's `attribution` (trimmed; blank is none). Each `report` lists the credits of the
+placements whose model has parsed, each once and sorted by code unit (`landmarks::creditList`, the web's
+`[...new Set(...)].sort()`), held with the replacements while the view's models load. `RenderOrchestrator::updateLayers`
+gathers them from the landmark layers drawn and, when the list changes, reports
+`RendererObserver::onLandmarkCreditsChanged` (forwarded to the map thread by the Android frontend and the snapshotter,
+like the decks); the map keeps them for `Map::getLandmarkCredits()` and tells `MapObserver::onLandmarkCreditsChanged`.
+Turning landmarks off, or a style without the source, empties them. The web puts them in the landmark source's
+attribution, joined by ` · `; native leaves the sources alone, since both SDKs keep only linked text from a source's
+attribution HTML (Android's `AttributionParser` drops plain text), and appends them to the attribution UI instead:
+iOS adds an action per credit, as written (not title-cased) and with no link, after the sources' in `MLNMapView`'s attribution sheet;
+Android's `AttributionDialogManager` adds an `Attribution(credit, "")` per credit, which does nothing when tapped.
+Snapshots (`MLNMapSnapshotter`, Android `MapSnapshotter`) do not draw them.
 
 **Shadows**: a `ShadingCaster`, as the objects are: every opaque batch into the sun's depth (bias 1.5, 2; masks cut;
 lamps left out) and into the occlusion as the web's seed (`1 - smoothstep(6, 20, metres above the ground)`, blended
@@ -1721,9 +1737,10 @@ Only for inline tilesets; a TileJSON-URL source ignores it, and GeoJSON sources 
 - Objects do not stand on landmark lawns (`standOn`).
 - Textures are decoded premultiplied by the platform and unpremultiplied, so a texel with alpha 0 loses its colour;
   only a painted window's panes have that, and the facade draws glass over them.
-- Credits are kept but not shown.
+- Credits are listed in the SDKs' attribution sheet and dialog, not in the source's attribution (see Credits).
 
-**Tests.** Unit `Landmark.*` (`test/landmarks/`): placements as Barrelman writes them, roles and emissions, and every
+**Tests.** Unit `Landmark.*` (`test/landmarks/`): placements as Barrelman writes them, roles and emissions, the credit
+list, the credits a still map reports for placements in a tile built in the test (and none once landmarks are off), and every
 render-test model against the web's values (`bun scripts/parchment/landmark-web-values.ts` writes
 `test/fixtures/landmarks/web-values.json`: bounds, nodes, animation pose, coverage grid and lookups, ground contacts,
 batches, standing surface heights, packed halos, footprint tests, ground grid, placement key, and the web's

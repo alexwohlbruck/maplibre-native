@@ -1634,6 +1634,15 @@ jni::Local<jni::Array<jni::String>> NativeMapView::getIsolatedCollisionLayers(JN
     return result;
 }
 
+jni::Local<jni::Array<jni::String>> NativeMapView::getLandmarkCredits(JNIEnv& env) {
+    const auto& credits = map->getLandmarkCredits();
+    auto result = jni::Array<jni::String>::New(env, credits.size());
+    for (std::size_t i = 0; i < credits.size(); ++i) {
+        result.Set(env, i, jni::Make<jni::String>(env, credits[i]));
+    }
+    return result;
+}
+
 void NativeMapView::setShading(JNIEnv& env, const jni::Array<jni::jfloat>& shading) {
     if (!shading) {
         map->setShading(std::nullopt);
@@ -2021,6 +2030,7 @@ void NativeMapView::registerNative(jni::JNIEnv& env) {
         METHOD(&NativeMapView::setGlobeSky, "nativeSetGlobeSky"),
         METHOD(&NativeMapView::setGlobeSkyImage, "nativeSetGlobeSkyImage"),
         METHOD(&NativeMapView::getIsolatedCollisionLayers, "nativeGetIsolatedCollisionLayers"),
+        METHOD(&NativeMapView::getLandmarkCredits, "nativeGetLandmarkCredits"),
         METHOD(&NativeMapView::setTunnels, "nativeSetTunnels"),
         METHOD(&NativeMapView::setShading, "nativeSetShading"),
         METHOD(&NativeMapView::setCenterFromEye, "nativeSetCenterFromEye"),

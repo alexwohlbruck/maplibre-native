@@ -1392,6 +1392,12 @@ of north, the map will automatically snap to exact north.
 @property (nonatomic, copy, nullable) MLNLandmarkOptions *landmarks;
 
 /**
+ The credits the licences of the landmark models on screen ask the map to show, each once and
+ sorted; empty while none is drawn. The attribution sheet lists them after the sources' own.
+ */
+@property (nonatomic, readonly) NSArray<NSString *> *landmarkCredits;
+
+/**
  Hands the globe sky one of its images, the web's `assets/map-globe` file for `kind`. Until an
  image is given the sky draws without it; once given it fades in over 600 ms.
  */

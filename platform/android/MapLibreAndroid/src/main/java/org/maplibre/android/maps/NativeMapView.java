@@ -2323,6 +2323,18 @@ final class NativeMapView implements NativeMap {
     }
   }
 
+  @NonNull
+  @Override
+  public String[] getLandmarkCredits() {
+    if (checkState("getLandmarkCredits")) {
+      return new String[0];
+    }
+    return nativeGetLandmarkCredits();
+  }
+
+  @Keep
+  private native String[] nativeGetLandmarkCredits();
+
   @Keep
   private native void nativeSetLandmarks(boolean enabled, String sourceId, String sourceLayer, String modelUrl,
                                          String beforeLayerId, boolean dark, float opacity, boolean reducedMotion,
