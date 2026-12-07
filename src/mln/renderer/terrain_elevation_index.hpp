@@ -82,11 +82,11 @@ private:
         std::unordered_set<uint64_t> tiles;
     };
 
-    /// The deepest tile no deeper than `maxZoom` that covers `latLng`, and the location in its
-    /// tile units (0 to 1 across it)
-    const Tile* findTile(const LatLng& latLng, uint8_t maxZoom, Point<double>& inTile) const;
-    /// The drawn ground's height at `latLng`, unexaggerated, where a mesh tile covers it
-    std::optional<double> getMeshElevation(const LatLng& latLng) const;
+    /// The deepest tile no deeper than `maxZoom` that covers `world` (the location projected at zoom 0;
+    /// projecting at zoom z is exactly that times 2^z), and the location in its tile units (0 to 1 across it)
+    const Tile* findTile(const Point<double>& world, uint8_t maxZoom, Point<double>& inTile) const;
+    /// The drawn ground's height at `world`, unexaggerated, where a mesh tile covers it
+    std::optional<double> getMeshElevation(const Point<double>& world) const;
 
     static uint64_t key(int64_t x, int64_t y) {
         return (static_cast<uint64_t>(static_cast<uint32_t>(x)) << 32) | static_cast<uint32_t>(y);

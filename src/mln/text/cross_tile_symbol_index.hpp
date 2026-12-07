@@ -62,6 +62,8 @@ public:
                    const SymbolElevationFn* getElevation = nullptr);
     bool removeStaleBuckets(const std::unordered_set<uint32_t>& currentIDs);
     void handleWrapJump(float newLng);
+    /// The terrain state the elevations `addBucket` reads come from; 0 reads them afresh every time.
+    void setElevationKey(uint64_t key) { elevationKey = key; }
 
 private:
     void removeBucketCrossTileIDs(uint8_t zoom, const TileLayerIndex& removedBucket);
@@ -69,6 +71,7 @@ private:
     std::map<uint8_t, std::map<OverscaledTileID, TileLayerIndex>> indexes;
     std::map<uint8_t, std::set<uint32_t>> usedCrossTileIDs;
     float lng = 0;
+    uint64_t elevationKey = 0;
     uint32_t& maxCrossTileID;
 };
 

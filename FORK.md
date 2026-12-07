@@ -941,6 +941,27 @@ pitch-tile-zoom}` (`v6.21.0-transit.1-terrain.1`), each failing before its chang
 macOS Metal runner. `map-mode/tile-avoid-edges` (tile mode, which GL JS does not have, its image Native's own) is
 ignored: its Chicago style's road labels move with the zoom 18 size.
 
+### Frame time
+
+Profiled with `sample` on an optimized macOS Metal runner (RelWithDebInfo) over a Charlotte uptown path (z16 to 18,
+pitch 60, bearing −30 to 30; terrain from Mapterhorn, shading, decks, landmarks and objects on the Charlotte style,
+393 × 852 at pixel ratio 2, 367 frames, data from an app's tile cache). Over half the main thread went to
+`CrossTileSymbolIndex::addLayer`: an overscaled tile with symbols off screen is registered again every frame, and
+the viewport test read the terrain's height at every anchor, through a lat/lng round trip and a projection per zoom
+level. Three changes, none visible (the render suite is unchanged):
+
+- `TerrainElevationIndex` projects a location once, at zoom 0, and scales it by 2^z for each level and mesh level;
+  projecting at zoom z is exactly that, so the answers are bit for bit the same.
+- The bucket keeps its anchors' heights (`SymbolBucket::anchorElevations`) with the terrain state they were read in
+  (`RenderTerrain::elevationKey`: the height copy, the exaggeration and each loaded DEM tile's data and revisions),
+  and reads them again only when that changes.
+- `bearingOf` reads a number directly instead of formatting it as text and parsing it back (a line object's
+  heading), which reads back the same number.
+
+Main-thread CPU for the path fell from 60.5 s to 38–41 s (165 to about 107 ms a frame, static renders, which place
+labels every frame). What is left is the objects' gather (`runPlanted`, `buildExclusions`, rebuilt each gather) and
+Metal uploads. Per frame, averaged with loading: 447 draw calls, 351 buffer updates (424 KB), 70 uniform updates.
+
 ### Hiding without reload
 
 The web doc's three ways to hide features without reloading tiles, and isolated collision layers, which share the

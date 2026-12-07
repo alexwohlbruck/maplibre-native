@@ -113,8 +113,8 @@ namespace {
 
 // On terrain the point is lifted to the ground under it: at sea level, ground high above it near
 // the camera projects far below where it is drawn, and its labels were dropped while on screen.
-bool isInVewport(const TileProjector& projector, const Point<float>& point, const SymbolElevationFn* getElevation) {
-    const auto projected = projector.projectAsDrawn({point.x, point.y}, getElevation ? (*getElevation)(point) : 0.0);
+bool isInVewport(const TileProjector& projector, const Point<float>& point, double elevation) {
+    const auto projected = projector.projectAsDrawn({point.x, point.y}, elevation);
     const auto& p = projected.point;
 
     // buffer covers area of the next zoom level (current zoom - 1 covered area).
@@ -160,11 +160,23 @@ bool CrossTileSymbolLayerIndex::addBucket(const OverscaledTileID& tileID,
     bucket.hasUninitializedSymbols = false;
 
     if (tileID.overscaleFactor() > 1u) {
+        auto& elevations = bucket.anchorElevations;
+        if (getElevation && (!elevationKey || bucket.anchorElevationKey != elevationKey ||
+                             elevations.size() != bucket.symbolInstances.size())) {
+            elevations.assign(bucket.symbolInstances.size(), 0.0f);
+            for (std::size_t i = 0; i < elevations.size(); i++) {
+                const auto& symbolInstance = bucket.symbolInstances[i];
+                if (symbolInstance.check(SYM_GUARD_LOC))
+                    elevations[i] = (*getElevation)(symbolInstance.getAnchor().point);
+            }
+            bucket.anchorElevationKey = elevationKey;
+        }
         // For overscaled tiles the viewport might be showing only a small part of the tile,
         // so we filter out the off-screen symbols to improve the performance.
-        for (auto& symbolInstance : bucket.symbolInstances) {
+        for (std::size_t i = 0; i < bucket.symbolInstances.size(); i++) {
+            auto& symbolInstance = bucket.symbolInstances[i];
             if (symbolInstance.check(SYM_GUARD_LOC) &&
-                isInVewport(projector, symbolInstance.getAnchor().point, getElevation)) {
+                isInVewport(projector, symbolInstance.getAnchor().point, getElevation ? elevations[i] : 0.0)) {
                 symbolInstance.setCrossTileID(0u);
             } else {
                 symbolInstance.setCrossTileID(SymbolInstance::invalidCrossTileID);
@@ -260,6 +272,7 @@ auto CrossTileSymbolIndex::addLayer(const RenderLayer& layer,
     std::unordered_set<uint32_t> currentBucketIDs;
 
     layerIndex.handleWrapJump(lng);
+    layerIndex.setElevationKey(terrain ? terrain->elevationKey() : 0);
 
     for (const auto& item : layer.getPlacementData()) {
         const RenderTile& renderTile = item.tile;
