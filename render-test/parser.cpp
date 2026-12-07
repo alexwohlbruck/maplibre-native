@@ -669,6 +669,9 @@ const std::string setVerticalFieldOfViewOp("setVerticalFieldOfView");
 const std::string setNearFarZOp("setNearFarZ");
 const std::string setLayerMutedOp("setLayerMuted");
 const std::string setDecksOp("setDecks");
+const std::string setDeckRouteOp("setDeckRoute");
+const std::string setDeckRouteTravelledOp("setDeckRouteTravelled");
+const std::string setDeckRouteColorsOp("setDeckRouteColors");
 const std::string setObjectsOp("setObjects");
 const std::string setLandmarksOp("setLandmarks");
 const std::string setShadingOp("setShading");
@@ -985,6 +988,51 @@ TestOperations parseTestOperations(TestMetadata& metadata) {
             }
             result.emplace_back([options](TestContext& ctx) {
                 ctx.getMap().setDecks(options);
+                return true;
+            });
+        } else if (operationArray[0].GetString() == setDeckRouteOp) {
+            // setDeckRoute, with the route's id and {"line": [[lng, lat], ...], "distances", "offset", "rides": [[from,
+            // to], ...]} or null; any other keys are the web reference's
+            assert(operationArray.Size() >= 3u);
+            std::string id = operationArray[1].GetString();
+            std::optional<mln::DeckRoute> route;
+            if (operationArray[2].IsObject()) {
+                const auto& spec = operationArray[2];
+                route.emplace();
+                for (const auto& p : spec["line"].GetArray())
+                    route->line.emplace_back(p[1].GetDouble(), p[0].GetDouble());
+                if (spec.HasMember("distances")) {
+                    for (const auto& d : spec["distances"].GetArray()) route->distances.push_back(d.GetDouble());
+                }
+                if (spec.HasMember("offset")) route->offset = spec["offset"].GetDouble();
+                if (spec.HasMember("rides")) {
+                    for (const auto& r : spec["rides"].GetArray())
+                        route->rides.push_back({r[0].GetDouble(), r[1].GetDouble()});
+                }
+            }
+            result.emplace_back([id, route](TestContext& ctx) {
+                ctx.getMap().setDeckRoute(id, route);
+                return true;
+            });
+        } else if (operationArray[0].GetString() == setDeckRouteTravelledOp) {
+            // setDeckRouteTravelled, with metres
+            assert(operationArray.Size() >= 2u);
+            const double metres = operationArray[1].GetDouble();
+            result.emplace_back([metres](TestContext& ctx) {
+                ctx.getMap().setDeckRouteTravelled(metres);
+                return true;
+            });
+        } else if (operationArray[0].GetString() == setDeckRouteColorsOp) {
+            // setDeckRouteColors, with {"route", "casing"} as CSS colours, or null
+            assert(operationArray.Size() >= 2u);
+            std::optional<mln::DeckRouteColors> colors;
+            if (operationArray[1].IsObject()) {
+                const auto route = mln::Color::parse(operationArray[1]["route"].GetString());
+                const auto casing = mln::Color::parse(operationArray[1]["casing"].GetString());
+                if (route && casing) colors = mln::DeckRouteColors{*route, *casing};
+            }
+            result.emplace_back([colors](TestContext& ctx) {
+                ctx.getMap().setDeckRouteColors(colors);
                 return true;
             });
         } else if (operationArray[0].GetString() == setGlobeSkyOp) {

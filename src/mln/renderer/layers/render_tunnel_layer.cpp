@@ -118,9 +118,10 @@ void RenderTunnelLayer::release() {
     stale = true;
 }
 
-std::vector<tunnels::ServedCut> RenderTunnelLayer::served(const TransformState& state) const {
-    std::vector<tunnels::ServedCut> cuts;
-    if (!renderTiles || state.getZoom() < tunnels::minZoom) return cuts;
+RenderTunnelLayer::Served RenderTunnelLayer::served(const TransformState& state) const {
+    Served out;
+    auto& cuts = out.cuts;
+    if (!renderTiles || state.getZoom() < tunnels::minZoom) return out;
     // By the tile, so turning the camera within them changes nothing: x, then y, as the web reads them
     std::vector<const RenderTile*> tiles;
     for (const RenderTile& tile : *renderTiles) tiles.push_back(&tile);
@@ -132,9 +133,18 @@ std::vector<tunnels::ServedCut> RenderTunnelLayer::served(const TransformState& 
         return std::tie(xa, ia.canonical.y) < std::tie(xb, ib.canonical.y);
     });
     std::map<std::string, std::size_t> seen;
+    std::map<std::string, std::size_t> seenBeds;
     for (const auto* tile : tiles) {
         const auto* bucket = static_cast<const TunnelBucket*>(tile->getBucket(*baseImpl));
         if (!bucket) continue;
+        for (const auto& bed : bucket->beds) {
+            if (const auto it = seenBeds.find(bed.key); it != seenBeds.end()) {
+                out.beds[it->second] = bed;
+            } else {
+                seenBeds.emplace(bed.key, out.beds.size());
+                out.beds.push_back(bed);
+            }
+        }
         for (const auto& cut : bucket->cuts) {
             if (const auto it = seen.find(cut.key); it != seen.end()) {
                 cuts[it->second] = cut;
@@ -144,7 +154,7 @@ std::vector<tunnels::ServedCut> RenderTunnelLayer::served(const TransformState& 
             }
         }
     }
-    return cuts;
+    return out;
 }
 
 RenderTunnelLayer::MeshBuffers RenderTunnelLayer::buffersOf(const tunnels::Mesh& mesh) const {
@@ -190,9 +200,10 @@ void RenderTunnelLayer::update(gfx::ShaderRegistry& shaders,
         layerGroup->addLayerTweaker(tweaker);
     }
 
-    const auto cuts = served(state);
+    const auto [cuts, beds] = served(state);
     std::vector<std::string> keys;
     for (const auto& cut : cuts) keys.push_back(cut.key);
+    for (const auto& bed : beds) keys.push_back(bed.key);
     std::ranges::sort(keys);
     std::string key;
     for (const auto& k : keys) key += k + " ";
@@ -205,7 +216,7 @@ void RenderTunnelLayer::update(gfx::ShaderRegistry& shaders,
         builtKey = key;
         builtExaggeration = exaggeration;
         if (!close) origin = {at.x, at.y};
-        built = tunnels::buildTunnels(cuts, origin, exaggeration, impl(baseImpl).colors);
+        built = tunnels::buildTunnels(cuts, origin, exaggeration, impl(baseImpl).colors, beds);
         terrain::TerrainCarver::Carvings carvings;
         for (const auto& [name, footprint] : built.footprints) {
             carvings.emplace_back(name, terrain::cutCarving(footprint));

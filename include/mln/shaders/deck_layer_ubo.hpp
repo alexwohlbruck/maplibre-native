@@ -54,6 +54,7 @@ enum {
     idDeckBiasVertexAttribute,
     idDeckSpreadVertexAttribute,
     idDeckLiftVertexAttribute,
+    idDeckAlongVertexAttribute,
     deckVertexAttributeCount
 };
 static_assert(deckVertexAttributeCount <= maxAttributeCountPerShader);

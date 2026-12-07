@@ -1,5 +1,13 @@
 #include <mln/map/decks_controller.hpp>
 
+#include <mln/decks/deck_labels.hpp>
+#include <mln/decks/elevated_lines.hpp>
+#include <mln/style/conversion_impl.hpp>
+#include <mln/style/rapidjson_conversion.hpp>
+#include <mln/util/rapidjson.hpp>
+#include <mln/style/sources/geojson_source.hpp>
+#include <mln/text/symbol_clip.hpp>
+#include <mln/util/logging.hpp>
 #include <mln/decks/flat_bridges.hpp>
 #include <mln/style/layers/deck_layer.hpp>
 #include <mln/style/style.hpp>
@@ -14,6 +22,105 @@ void DecksController::setOptions(std::optional<DeckOptions> options_) {
     options = std::move(options_);
 }
 
+void DecksController::setRoute(const std::string& id, std::optional<DeckRoute> route) {
+    auto next = routes ? std::map<std::string, DeckRoute>(*routes) : std::map<std::string, DeckRoute>();
+    if (route)
+        next[id] = std::move(*route);
+    else
+        next.erase(id);
+    routes = next.empty() ? nullptr : std::make_shared<const std::map<std::string, DeckRoute>>(std::move(next));
+}
+
+void DecksController::setTravelled(double metres) {
+    travelled = metres;
+}
+
+void DecksController::setRouteColors(std::optional<DeckRouteColors> colors) {
+    routeColors = std::move(colors);
+}
+
+void DecksController::setLabels(std::shared_ptr<const decks::DeckLabels> labels_) {
+    labels = std::move(labels_);
+}
+
+std::optional<std::shared_ptr<const SymbolClip>> DecksController::takeSymbolClip() {
+    return std::exchange(clipChange, std::nullopt);
+}
+
+void DecksController::clearLabels(style::Style& style) {
+    for (const auto& id : raisedLabelLayers) {
+        if (style.getLayer(id)) style.removeLayer(id);
+    }
+    raisedLabelLayers.clear();
+    for (const auto sourceLayer : decks::raisedSourceLayers) {
+        const auto id = decks::raisedSource(sourceLayer);
+        if (style.getSource(id)) style.removeSource(id);
+    }
+    if (clipping) clipChange = std::shared_ptr<const SymbolClip>();
+    clipping = false;
+    labelsShown = nullptr;
+}
+
+void DecksController::syncLabels(style::Style& style) {
+    if (!labels || !options || (labels->transportation.empty() && labels->transportationName.empty())) {
+        if (labelsShown || !raisedLabelLayers.empty() || clipping) clearLabels(style);
+        return;
+    }
+    const auto& labelSource = options->labelSourceID;
+    std::erase_if(raisedLabelLayers, [&](const std::string& id) { return !style.getLayer(id); });
+    for (const auto sourceLayer : decks::raisedSourceLayers) {
+        const auto id = decks::raisedSource(sourceLayer);
+        if (style.getSource(id)) continue;
+        style.addSource(std::make_unique<style::GeoJSONSource>(id));
+        labelsShown = nullptr;
+    }
+    // A copy of each label layer reading the raised stretches, each placement at the deck's height under it
+    const auto layers = style.getLayers();
+    for (std::size_t i = 0; i < layers.size(); i++) {
+        auto* layer = layers[i];
+        const std::string sourceLayer = layer->getSourceLayer();
+        if (std::string_view(layer->getTypeInfo()->type) != "symbol" || layer->getSourceID() != labelSource ||
+            std::ranges::find(decks::raisedSourceLayers, sourceLayer) == decks::raisedSourceLayers.end()) {
+            continue;
+        }
+        const auto id = decks::raisedLayerId(layer->getID());
+        if (auto* copy = style.getLayer(id)) {
+            if (copy->getVisibility() != layer->getVisibility()) copy->setVisibility(layer->getVisibility());
+            continue;
+        }
+        auto copy = layer->cloneOntoSource(id, decks::raisedSource(sourceLayer));
+        JSDocument profile;
+        profile.Parse<0>(R"(["get", "elevation"])");
+        const JSValue* value = &profile;
+        if (const auto error = copy->setProperty("symbol-elevation-profile", style::conversion::Convertible(value))) {
+            Log::Warning(Event::Style, "Decks: could not raise " + layer->getID() + ": " + error->message);
+            continue;
+        }
+        style.addLayer(std::move(copy), i + 1 < layers.size() ? std::optional(layers[i + 1]->getID()) : std::nullopt);
+        raisedLabelLayers.insert(id);
+    }
+    if (labels == labelsShown) return;
+    labelsShown = labels;
+    const auto collection = [](const std::vector<decks::Feature>& features) {
+        return GeoJSON{mapbox::feature::feature_collection<double>(features.begin(), features.end())};
+    };
+    for (const auto sourceLayer : decks::raisedSourceLayers) {
+        auto* source = style.getSource(decks::raisedSource(sourceLayer));
+        if (!source) continue;
+        static_cast<style::GeoJSONSource&>(*source).setGeoJSON(
+            collection(sourceLayer == "transportation" ? labels->transportation : labels->transportationName));
+    }
+    std::vector<std::string> flat;
+    for (auto* layer : style.getLayers()) {
+        if (std::string_view(layer->getTypeInfo()->type) == "symbol" &&
+            std::ranges::find(decks::raisedSourceLayers, layer->getSourceLayer()) != decks::raisedSourceLayers.end()) {
+            flat.push_back(layer->getID());
+        }
+    }
+    clipChange = std::make_shared<const SymbolClip>(std::move(flat), Geometry<double>(labels->clip));
+    clipping = true;
+}
+
 bool DecksController::sync(style::Style& style) {
     if (syncing) return false;
     syncing = true;
@@ -22,6 +129,9 @@ bool DecksController::sync(style::Style& style) {
     const bool lost = covered && !active;
     if (!active) covered = false;
     syncMuting(style, covered);
+    decks::elevateLines(style, active, raisedLines);
+    if (!covered) labels = nullptr;
+    syncLabels(style);
     syncing = false;
     return lost;
 }
@@ -64,7 +174,19 @@ void DecksController::syncLayer(style::Style& style, bool active) {
     layer.setDrawn(options->drawn);
     layer.setOpacity(options->opacity);
     layer.setHDRoads(options->hdRoads);
-    layer.setPalette(palette.value_or(DeckPalette::light()));
+    auto colors = palette.value_or(DeckPalette::light());
+    if (routeColors) {
+        const auto rgb = [](const Color& c) {
+            const float a = c.a > 0 ? c.a : 1;
+            return std::array<float, 3>{c.r / a, c.g / a, c.b / a};
+        };
+        *colors.find("route") = rgb(routeColors->route);
+        *colors.find("routeCasing") = rgb(routeColors->casing);
+    }
+    layer.setPalette(colors);
+    layer.setRoutes(routes);
+    layer.setLabelSourceID(options->labelSourceID);
+    layer.setTravelled(travelled);
 }
 
 void DecksController::syncMuting(style::Style& style, bool cover) {

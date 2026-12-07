@@ -443,6 +443,20 @@ std::optional<ObjectInstance> fixtureInstance(const TileFeature& f, double lng, 
     return instance;
 }
 
+namespace {
+
+DeckMeeting lineDeckMeeting(const ObjectInstance& instance) {
+    static const std::set<std::string, std::less<>> onDecks = {
+        "catenary-mast", "catenary-wires", "guard-rail-span", "fence-span", "fence-post"};
+    // A wall or hedge drawn where a deck passes close over it is the bridge's own, or buried in it
+    static const std::set<std::string, std::less<>> clearOfDecks = {"wall-span", "hedge-span"};
+    if (onDecks.contains(instance.model)) return DeckMeeting::Along;
+    if (clearOfDecks.contains(instance.model)) return DeckMeeting::Clear;
+    return DeckMeeting::None;
+}
+
+} // namespace
+
 const std::vector<ObjectSpec>& objectSpecs() {
     static const std::vector<ObjectSpec> specs{
         {"trees", ObjectSource::Detail, "street_trees", 14.5, std::nullopt, placeTrees, true, true},
@@ -452,7 +466,10 @@ const std::vector<ObjectSpec>& objectSpecs() {
          "street_furniture",
          17,
          std::nullopt,
-         [](const TileFeature& f, std::vector<ObjectInstance>& out) { placePoint(f, out, furnitureInstance); }},
+         [](const TileFeature& f, std::vector<ObjectInstance>& out) { placePoint(f, out, furnitureInstance); },
+         true,
+         false,
+         [](const ObjectInstance&) { return DeckMeeting::Point; }},
         {"sports",
          ObjectSource::Detail,
          "sport_pitches",
@@ -461,7 +478,7 @@ const std::vector<ObjectSpec>& objectSpecs() {
          [](const TileFeature& f, std::vector<ObjectInstance>& out) { placePoint(f, out, sportPropInstance); }},
         {"golf", ObjectSource::Detail, "golf_features", 17, std::nullopt, nullptr},
         {"forest", ObjectSource::Basemap, "landcover", 14, std::nullopt, nullptr, false, true},
-        {"lines", ObjectSource::Detail, "object_lines", 16, 8000, nullptr, false},
+        {"lines", ObjectSource::Detail, "object_lines", 16, 8000, nullptr, false, false, lineDeckMeeting},
         {"areas", ObjectSource::Detail, "object_areas", 16, std::nullopt, nullptr, false, true},
         {"solar", ObjectSource::Detail, "object_areas", 17, 5000, nullptr, false},
         {"fixtures",

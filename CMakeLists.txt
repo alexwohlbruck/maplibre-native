@@ -561,6 +561,28 @@ list(APPEND SRC_FILES
     ${PROJECT_SOURCE_DIR}/src/mln/decks/deck_tile_cover.hpp
     ${PROJECT_SOURCE_DIR}/src/mln/decks/flat_bridges.cpp
     ${PROJECT_SOURCE_DIR}/src/mln/decks/flat_bridges.hpp
+    ${PROJECT_SOURCE_DIR}/src/mln/decks/deck_labels.cpp
+    ${PROJECT_SOURCE_DIR}/src/mln/decks/deck_labels.hpp
+    ${PROJECT_SOURCE_DIR}/src/mln/decks/elevated_lines.cpp
+    ${PROJECT_SOURCE_DIR}/src/mln/decks/elevated_lines.hpp
+    ${PROJECT_SOURCE_DIR}/src/mln/decks/beds.cpp
+    ${PROJECT_SOURCE_DIR}/src/mln/decks/beds.hpp
+    ${PROJECT_SOURCE_DIR}/src/mln/decks/bridge_labels.cpp
+    ${PROJECT_SOURCE_DIR}/src/mln/decks/bridge_labels.hpp
+    ${PROJECT_SOURCE_DIR}/src/mln/decks/deck_geometry.cpp
+    ${PROJECT_SOURCE_DIR}/src/mln/decks/deck_geometry.hpp
+    ${PROJECT_SOURCE_DIR}/src/mln/decks/deck_routes.cpp
+    ${PROJECT_SOURCE_DIR}/src/mln/decks/deck_routes.hpp
+    ${PROJECT_SOURCE_DIR}/src/mln/decks/deck_surface.cpp
+    ${PROJECT_SOURCE_DIR}/src/mln/decks/deck_surface.hpp
+    ${PROJECT_SOURCE_DIR}/src/mln/decks/deck_surface_index.cpp
+    ${PROJECT_SOURCE_DIR}/src/mln/decks/deck_surface_index.hpp
+    ${PROJECT_SOURCE_DIR}/src/mln/decks/footprints.cpp
+    ${PROJECT_SOURCE_DIR}/src/mln/decks/footprints.hpp
+    ${PROJECT_SOURCE_DIR}/src/mln/decks/roofs.cpp
+    ${PROJECT_SOURCE_DIR}/src/mln/decks/roofs.hpp
+    ${PROJECT_SOURCE_DIR}/src/mln/decks/route_overlay.cpp
+    ${PROJECT_SOURCE_DIR}/src/mln/decks/route_overlay.hpp
     ${PROJECT_SOURCE_DIR}/src/mln/objects/gather.cpp
     ${PROJECT_SOURCE_DIR}/src/mln/objects/gather.hpp
     ${PROJECT_SOURCE_DIR}/src/mln/objects/lines.cpp
@@ -1043,6 +1065,8 @@ list(APPEND SRC_FILES
     ${PROJECT_SOURCE_DIR}/src/mln/terrain/heights.hpp
     ${PROJECT_SOURCE_DIR}/src/mln/terrain/pad.cpp
     ${PROJECT_SOURCE_DIR}/src/mln/terrain/pad.hpp
+    ${PROJECT_SOURCE_DIR}/src/mln/terrain/road_beds.cpp
+    ${PROJECT_SOURCE_DIR}/src/mln/terrain/road_beds.hpp
     ${PROJECT_SOURCE_DIR}/src/mln/shading/shading_frame.cpp
     ${PROJECT_SOURCE_DIR}/src/mln/shading/shading_frame.hpp
     ${PROJECT_SOURCE_DIR}/src/mln/shading/shading_json.cpp
@@ -1060,6 +1084,8 @@ list(APPEND SRC_FILES
     ${PROJECT_SOURCE_DIR}/src/mln/tunnels/mesh.hpp
     ${PROJECT_SOURCE_DIR}/src/mln/tunnels/portal_mesh.cpp
     ${PROJECT_SOURCE_DIR}/src/mln/tunnels/portal_mesh.hpp
+    ${PROJECT_SOURCE_DIR}/src/mln/tunnels/served_properties.cpp
+    ${PROJECT_SOURCE_DIR}/src/mln/tunnels/served_properties.hpp
     ${PROJECT_SOURCE_DIR}/src/mln/tunnels/tunnel_build.cpp
     ${PROJECT_SOURCE_DIR}/src/mln/tunnels/tunnel_build.hpp
     ${PROJECT_SOURCE_DIR}/src/mln/tunnels/tunnel_controller.cpp

@@ -45,6 +45,18 @@ public:
         delegate.invoke(&RendererObserver::onDecksChanged, version, covered);
     }
 
+    void onDeckSurfacesChanged(std::shared_ptr<const decks::DeckSurfaceIndex> surfaces) override {
+        delegate.invoke(&RendererObserver::onDeckSurfacesChanged, std::move(surfaces));
+    }
+
+    void onDeckRoutesLaid(const std::map<std::string, std::vector<DeckRouteSpan>>& laid) override {
+        delegate.invoke(&RendererObserver::onDeckRoutesLaid, laid);
+    }
+
+    void onDeckLabelsChanged(std::shared_ptr<const decks::DeckLabels> labels) override {
+        delegate.invoke(&RendererObserver::onDeckLabelsChanged, std::move(labels));
+    }
+
     void onLandmarkCreditsChanged(const std::vector<std::string>& credits) override {
         delegate.invoke(&RendererObserver::onLandmarkCreditsChanged, credits);
     }
@@ -95,6 +107,18 @@ public:
     }
 
     void onDecksChanged(uint64_t version, bool covered) override { rendererObserver->onDecksChanged(version, covered); }
+
+    void onDeckSurfacesChanged(std::shared_ptr<const decks::DeckSurfaceIndex> surfaces) override {
+        rendererObserver->onDeckSurfacesChanged(std::move(surfaces));
+    }
+
+    void onDeckRoutesLaid(const std::map<std::string, std::vector<DeckRouteSpan>>& laid) override {
+        rendererObserver->onDeckRoutesLaid(laid);
+    }
+
+    void onDeckLabelsChanged(std::shared_ptr<const decks::DeckLabels> labels) override {
+        rendererObserver->onDeckLabelsChanged(std::move(labels));
+    }
 
     void onLandmarkCreditsChanged(const std::vector<std::string>& credits) override {
         rendererObserver->onLandmarkCreditsChanged(credits);

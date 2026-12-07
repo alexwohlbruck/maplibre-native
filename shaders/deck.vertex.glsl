@@ -17,6 +17,7 @@ layout (location = 2) in vec4 a_slots;
 layout (location = 3) in float a_bias;
 layout (location = 4) in vec3 a_spread;
 layout (location = 5) in float a_lift;
+layout (location = 6) in float a_along;
 
 out vec4 v_color;
 
@@ -34,7 +35,8 @@ void main() {
     float sun = dot(n, light) * 0.5 + 0.5;
     float sky = n.z * 0.5 + 0.5;
     float lit = mix(0.62, 1.0, mix(sun, sky, 0.6));
-    int shift = a_slots.z < u_flags.x ? 2 : 0;
+    // A route vertex carries its metres along the route; a baked part reads -1 travelled and never shifts.
+    int shift = a_along >= 0.0 && a_along < u_flags.x ? 2 : 0;
     vec3 high = u_palette[routeSlot(int(a_slots.x), shift)].rgb;
     vec3 low = u_palette[routeSlot(int(a_slots.y), shift)].rgb;
     float slope = mix(1.0 - u_light.w, 1.0, clamp(dot(n, light), 0.0, 1.0));

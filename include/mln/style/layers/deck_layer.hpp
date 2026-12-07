@@ -3,6 +3,9 @@
 #include <mln/map/decks.hpp>
 #include <mln/style/layer.hpp>
 
+#include <map>
+#include <memory>
+
 namespace mln {
 namespace style {
 
@@ -28,6 +31,19 @@ public:
 
     const DeckPalette& getPalette() const;
     void setPalette(const DeckPalette&);
+
+    using Routes = std::shared_ptr<const std::map<std::string, DeckRoute>>;
+    /// The routes laid over the decks, by id.
+    const Routes& getRoutes() const;
+    void setRoutes(Routes);
+
+    /// The basemap source whose road labels are raised onto the decks.
+    const std::string& getLabelSourceID() const;
+    void setLabelSourceID(const std::string&);
+
+    /// Metres of the measured routes already travelled, drawn in the travelled colours; negative for none.
+    double getTravelled() const;
+    void setTravelled(double);
 
     StyleProperty getProperty(const std::string&) const final;
 

@@ -106,8 +106,10 @@ terrain::Footprint backfill(const HeadwallJoin& join, const Point& origin, doubl
 BuiltTunnels buildTunnels(const std::vector<ServedCut>& cuts,
                           const Point& origin,
                           double exaggeration,
-                          const TunnelColors& colors) {
+                          const TunnelColors& colors,
+                          const std::vector<terrain::ServedBed>& beds) {
     BuiltTunnels built;
+    for (const auto& bed : beds) built.footprints.emplace_back(bed.key, terrain::bedCarving(bed));
     const auto floorColor = [&](BoreKind kind) -> Rgb {
         switch (kind) {
             case BoreKind::Road:

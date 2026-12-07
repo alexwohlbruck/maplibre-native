@@ -19,6 +19,9 @@ public:
     float opacity = 1;
     bool hdRoads = true;
     DeckPalette palette = DeckPalette::light();
+    Routes routes;
+    double travelled = -1;
+    std::string labelSourceID;
 
     DECLARE_LAYER_TYPE_INFO;
 };

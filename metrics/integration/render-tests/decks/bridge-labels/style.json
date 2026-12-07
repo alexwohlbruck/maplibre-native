@@ -1,0 +1,124 @@
+{
+  "version": 8,
+  "metadata": {
+    "test": {
+      "width": 512,
+      "height": 384,
+      "centerClampedToGround": true,
+      "allowed": 0.003,
+      "nativeAllowedReason": "The raised name on the deck matches the web; the flat name of the road under the bridge is placed at a different anchor along its line (0.23% of pixels), as native's line-label anchors still differ from GL JS's (B8).",
+      "description": "The bridge's name raised onto the arch: a copy of the road label layer reads the stretch over the deck with its heights, and the flat label is clipped out from under it.",
+      "operations": [
+        [
+          "setDecks",
+          {
+            "detailSourceID": "openmaptiles"
+          }
+        ],
+        [
+          "wait"
+        ],
+        [
+          "wait"
+        ]
+      ]
+    }
+  },
+  "center": [
+    -73.999,
+    40.7
+  ],
+  "zoom": 17.2,
+  "pitch": 58,
+  "bearing": -35,
+  "sources": {
+    "terrain": {
+      "type": "raster-dem",
+      "tiles": [
+        "local://tiles/parchment-decks/{z}-{x}-{y}.terrarium.png"
+      ],
+      "encoding": "terrarium",
+      "tileSize": 256,
+      "minzoom": 10,
+      "maxzoom": 14
+    },
+    "openmaptiles": {
+      "type": "vector",
+      "tiles": [
+        "local://tiles/parchment-decks/{z}-{x}-{y}.mvt?decks=1"
+      ],
+      "minzoom": 16,
+      "maxzoom": 16
+    }
+  },
+  "layers": [
+    {
+      "id": "background",
+      "type": "background",
+      "paint": {
+        "background-color": "#e9e5dc"
+      }
+    },
+    {
+      "id": "Major road",
+      "type": "line",
+      "source": "openmaptiles",
+      "source-layer": "transportation",
+      "filter": [
+        "!=",
+        [
+          "get",
+          "brunnel"
+        ],
+        "bridge"
+      ],
+      "paint": {
+        "line-color": "#ffffff",
+        "line-width": 8
+      }
+    },
+    {
+      "id": "Major road bridge",
+      "type": "line",
+      "source": "openmaptiles",
+      "source-layer": "transportation",
+      "filter": [
+        "==",
+        [
+          "get",
+          "brunnel"
+        ],
+        "bridge"
+      ],
+      "paint": {
+        "line-color": "#c8584f",
+        "line-width": 12
+      }
+    },
+    {
+      "id": "Road labels",
+      "type": "symbol",
+      "source": "openmaptiles",
+      "source-layer": "transportation",
+      "layout": {
+        "symbol-placement": "line",
+        "text-field": "Bridge Street",
+        "text-font": [
+          "Open Sans Semibold",
+          "Arial Unicode MS Bold"
+        ],
+        "text-size": 16
+      },
+      "paint": {
+        "text-color": "#222222",
+        "text-halo-color": "#ffffff",
+        "text-halo-width": 2
+      }
+    }
+  ],
+  "terrain": {
+    "source": "terrain",
+    "exaggeration": 1
+  },
+  "glyphs": "local://glyphs/{fontstack}/{range}.pbf"
+}

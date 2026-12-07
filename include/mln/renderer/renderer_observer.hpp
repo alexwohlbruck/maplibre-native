@@ -1,6 +1,7 @@
 #pragma once
 
 #include <mln/gfx/backend.hpp>
+#include <mln/map/decks.hpp>
 #include <mln/gfx/rendering_stats.hpp>
 #include <mln/shaders/shader_source.hpp>
 #include <mln/text/glyph_range.hpp>
@@ -10,6 +11,7 @@
 #include <mln/util/symbol_error_observer.hpp>
 
 #include <cstdint>
+#include <map>
 #include <vector>
 #include <exception>
 #include <functional>
@@ -19,6 +21,10 @@
 namespace mln {
 
 class TerrainElevationIndex;
+namespace decks {
+class DeckSurfaceIndex;
+struct DeckLabels;
+} // namespace decks
 
 namespace gfx {
 class ShaderRegistry;
@@ -99,6 +105,18 @@ public:
     /// The bridge decks drawn changed (a new `version`), or whether they cover the flat bridges did. Observers that
     /// forward to another thread must forward this too, or the map never mutes the flat bridges.
     virtual void onDecksChanged(uint64_t /*version*/, bool /*covered*/) {}
+
+    /// The decks drawn changed: a copy of them for the map to answer what stands on them, reported just before
+    /// onDecksChanged; null while they don't cover. Observers that forward to another thread must forward this too.
+    virtual void onDeckSurfacesChanged(std::shared_ptr<const decks::DeckSurfaceIndex>) {}
+
+    /// The routes laid over the decks were laid again: the stretches of each measured route laid, by id (empty
+    /// where none is). Observers that forward to another thread must forward this too.
+    virtual void onDeckRoutesLaid(const std::map<std::string, std::vector<DeckRouteSpan>>&) {}
+
+    /// The road labels raised onto the decks changed; null while there are none. Observers that forward to another
+    /// thread must forward this too.
+    virtual void onDeckLabelsChanged(std::shared_ptr<const decks::DeckLabels>) {}
 
     /// The credits of the landmark models drawn changed (see Map::getLandmarkCredits). Observers that forward to
     /// another thread must forward this too, or the map never shows them.

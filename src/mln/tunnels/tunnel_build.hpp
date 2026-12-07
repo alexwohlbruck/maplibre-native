@@ -1,6 +1,7 @@
 #pragma once
 
 #include <mln/terrain/footprint_carve.hpp>
+#include <mln/terrain/road_beds.hpp>
 #include <mln/tunnels/portal_mesh.hpp>
 
 #include <string>
@@ -53,8 +54,13 @@ std::vector<terrain::Footprint> carvingFor(const ServedCut&);
 /// The ground behind a wall joining two headwalls, filled up to its top and banking down away from it
 terrain::Footprint backfill(const HeadwallJoin&, const Point& origin, double exaggeration);
 
-/// The portals of every cut about `origin`, exaggerated, with what they carve
-BuiltTunnels buildTunnels(const std::vector<ServedCut>&, const Point& origin, double exaggeration, const TunnelColors&);
+/// The portals of every cut about `origin`, exaggerated, with what they carve: the road beds filled first, so a cut
+/// opening off one is carved into it
+BuiltTunnels buildTunnels(const std::vector<ServedCut>&,
+                          const Point& origin,
+                          double exaggeration,
+                          const TunnelColors&,
+                          const std::vector<terrain::ServedBed>& beds = {});
 
 /// The floors with an end on no elevation tile both fine enough and carved with the current carvings
 std::vector<FloorRange> exposedFloors(const std::vector<FloorRange>&, const std::vector<terrain::Bounds>& carvedTiles);

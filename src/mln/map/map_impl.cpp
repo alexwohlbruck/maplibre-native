@@ -115,6 +115,7 @@ void Map::Impl::onSourceChanged(style::Source& source) {
 
 void Map::Impl::onUpdate() {
     if (decks.sync(*style)) observer.onDecksChanged(0, false);
+    if (auto clip = decks.takeSymbolClip()) symbolClip = std::move(*clip);
     objects.sync(*style);
     landmarks.sync(*style);
 
@@ -696,6 +697,19 @@ void Map::Impl::onTerrainTransitionTargetElevationChanged(double elevationMeters
         return;
     }
     transform.retargetTransitionCenterAltitude(elevationMeters);
+}
+
+void Map::Impl::onDeckSurfacesChanged(std::shared_ptr<const decks::DeckSurfaceIndex> surfaces) {
+    deckSurfaces = std::move(surfaces);
+}
+
+void Map::Impl::onDeckRoutesLaid(const std::map<std::string, std::vector<DeckRouteSpan>>& laid) {
+    for (const auto& [id, spans] : laid) observer.onDeckRouteLaid(id, spans);
+}
+
+void Map::Impl::onDeckLabelsChanged(std::shared_ptr<const decks::DeckLabels> labels) {
+    decks.setLabels(std::move(labels));
+    onUpdate();
 }
 
 void Map::Impl::onDecksChanged(uint64_t version, bool covered) {

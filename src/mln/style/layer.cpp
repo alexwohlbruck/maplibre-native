@@ -298,6 +298,17 @@ bool isTruthy(const conversion::Convertible& value) {
 
 } // namespace
 
+std::unique_ptr<Layer> Layer::cloneOntoSource(const std::string& id, const std::string& sourceID) const {
+    // cloneRef leaves the paint behind: the copy takes this layer's whole state
+    auto copy = cloneRef(id);
+    auto impl = mutableBaseImpl();
+    impl->id = id;
+    impl->source = sourceID;
+    impl->sourceLayer.clear();
+    copy->baseImpl = std::move(impl);
+    return copy;
+}
+
 std::optional<conversion::Error> Layer::setMetadata(const conversion::Convertible& value) {
     using namespace conversion;
     LayerMetadata metadata;
@@ -307,6 +318,9 @@ std::optional<conversion::Error> Layer::setMetadata(const conversion::Convertibl
         }
         if (auto horizonFade = objectMember(value, "parchment:horizon-fade")) {
             metadata.horizonFade = toBool(*horizonFade) != std::optional<bool>(false);
+        }
+        if (auto band = objectMember(value, "parchment:band")) {
+            metadata.routeBand = toString(*band) == std::optional<std::string>("route");
         }
         if (auto tileFade = objectMember(value, "parchment:tile-fade")) {
             const auto duration = toNumber(*tileFade);

@@ -180,6 +180,9 @@ public:
 
     // Create a layer, copying all properties except id and paint properties from this layer.
     virtual std::unique_ptr<Layer> cloneRef(const std::string& id) const = 0;
+    /// A copy of this layer reading another source, without a source layer: the same layout and paint drawing
+    /// other features, as the decks' raised road labels do.
+    std::unique_ptr<Layer> cloneOntoSource(const std::string& id, const std::string& sourceID) const;
 
     void setObserver(LayerObserver*);
 

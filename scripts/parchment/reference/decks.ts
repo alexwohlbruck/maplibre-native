@@ -1,11 +1,30 @@
 // Hooks for render-web-reference.mjs (`--bundle`): the web app's own BakedBridgeLayer, wired as applyDecks in
 // maplibre-strategy.ts wires it, for the `setDecks` operation of the decks render tests.
 import { BakedBridgeLayer } from '../../../../parchment/web/src/lib/map-decks/baked/baked-bridge-layer'
-import { DECK_PALETTE, hsl } from '../../../../parchment/web/src/lib/map-decks/deck-palette'
+import { DECK_PALETTE, hsl, withRouteColors } from '../../../../parchment/web/src/lib/map-decks/deck-palette'
+import { distanceAlong } from '../../../../parchment/web/src/lib/guidance/nav-route'
 import { isFlatBridge } from '../../../../parchment/web/src/lib/map-decks/flat-bridges'
+import { attachBridgeLabels } from '../../../../parchment/web/src/services/map/bridge-labels.service'
+import { raisedSource } from '../../../../parchment/web/src/lib/map-decks/bridge-labels'
 
 let decks: BakedBridgeLayer | null = null
 const muted = new Set<string>()
+/** The routes laid over the decks, by the GeoJSON source holding each line (`setDeckRoute`'s `source`). */
+const routes = new Map<string, { measure?: any; offset?: number; rides?: (s: number) => boolean }>()
+let routeColors: { route: string; casing: string } | null = null
+/** The road labels raised onto the decks, as maplibre-strategy.ts attaches them, and the deck version they last read. */
+let labels: ReturnType<typeof attachBridgeLabels> | null = null
+let labelKey: number | null = null
+
+/** The engine's DeckRoute as the web's RouteTrack: measured along the given distances, riding only its spans. */
+function track(spec: any) {
+  const measured = spec.distances && { points: spec.line.map(([lng, lat]: number[]) => ({ lng, lat })), cumulative: Float64Array.from(spec.distances) }
+  return {
+    measure: measured ? ([lng, lat]: [number, number], from: number) => distanceAlong(measured, { lng, lat }, from) : undefined,
+    offset: spec.offset ?? 0,
+    rides: spec.rides?.length ? (s: number) => spec.rides.some(([a, b]: number[]) => s >= a && s <= b) : undefined,
+  }
+}
 
 /** The style's `parchment:deck-palette` over the light palette, as the engine reads it */
 function palette(map: any) {
@@ -31,27 +50,57 @@ function muteFlatBridges(map: any) {
   }
 }
 
-export function operation(map: any, [name, options]: [string, any]) {
+export function operation(map: any, [name, options, route]: [string, any, any]) {
+  if (name === 'setDeckRoute') {
+    if (route) routes.set(route.source, track(route))
+    else routes.clear()
+    decks?.refreshRoutes()
+    return true
+  }
+  if (name === 'setDeckRouteTravelled') {
+    decks?.setTravelled(options)
+    return true
+  }
+  if (name === 'setDeckRouteColors') {
+    routeColors = options
+    decks?.setPalette(routeColors ? withRouteColors(palette(map), routeColors.route, routeColors.casing) : palette(map))
+    return true
+  }
   if (name !== 'setDecks') return false
   if (decks && map.getLayer(decks.id)) map.removeLayer(decks.id)
   decks = null
   if (!options) return true
   decks = new BakedBridgeLayer({
     profiles: { source: options.detailSourceID, layer: options.deckSourceLayer ?? 'bridge_decks' },
-    routes: () => [],
-    track: () => null,
+    routes: () => [...routes.keys()],
+    track: (source: string) => routes.get(source) ?? null,
     hd: () => options.hdRoads ?? true,
-  }, palette(map))
+  }, routeColors ? withRouteColors(palette(map), routeColors.route, routeColors.casing) : palette(map))
   decks.setOpacity(options.opacity ?? 1)
   decks.setDrawn(options.drawn ?? true)
   decks.onBuilt = () => muteFlatBridges(map)
+  labels ??= attachBridgeLabels(map, () => decks && { surfaceAt: (lng, lat) => decks!.surfaceAt(lng, lat), footprints: () => decks!.footprints(), version: decks.version })
   const before = options.beforeLayerID && map.getLayer(options.beforeLayerID) ? options.beforeLayerID : firstSymbolLayer(map)
   map.addLayer(decks as any, before)
   return true
 }
 
 /** Settled: the decks cover the view and the map is idle */
+function raisingLabels(map: any) {
+  const key = decks?.covered ? decks.version : null
+  if (key !== labelKey) {
+    labelKey = key
+    labels?.update()
+    return true
+  }
+  const labelled = map.getStyle().layers.some((layer: any) => layer.type === 'symbol' && layer.source === 'openmaptiles')
+  const data = map.getSource(raisedSource('transportation'))?.serialize?.().data
+  return labelled && key !== null && !data?.features?.length
+}
+
 export function settled(map: any) {
   muteFlatBridges(map)
-  return (!decks || decks.covered) && map.loaded()
+  if (raisingLabels(map)) return false
+  const routing = !!decks && ((decks as any).routeSyncTimer !== undefined || !!(decks as any).routePending || (routes.size > 0 && (decks as any).routeDirty))
+  return (!decks || decks.covered) && !routing && map.loaded()
 }

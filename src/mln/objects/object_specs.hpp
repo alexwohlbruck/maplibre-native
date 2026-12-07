@@ -42,6 +42,15 @@ struct TileFeature {
 
 /// The web's `ObjectSourceSpec`, for what a tile alone decides: which source-layer it reads, from what zoom, how
 /// many it may draw nearest the view's centre, and how a tile's features become instances.
+/// How an instance meets a bridge deck: stands on one it runs `Along`, as a wire does, or at a `Point` on one; or keeps
+/// `Clear` of decks, as a wall drawn under one is the bridge's own.
+enum class DeckMeeting : uint8_t {
+    None,
+    Along,
+    Point,
+    Clear
+};
+
 struct ObjectSpec {
     std::string_view name;
     ObjectSource source;
@@ -55,6 +64,8 @@ struct ObjectSpec {
     bool distinct = true;
     /// Whether a newly placed object grows in, as a plant does, rather than appearing whole.
     bool grows = false;
+    /// How its instances meet the decks; null for none.
+    DeckMeeting (*deck)(const ObjectInstance&) = nullptr;
 };
 
 /// The order the web reads a source's tiles in (GL JS's `compareTileId`): the zoom each is drawn at first, lowest

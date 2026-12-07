@@ -699,6 +699,7 @@ const std::vector<AttributeInfo> DeckShaderInfo::attributes = {
     AttributeInfo{"a_bias", idDeckBiasVertexAttribute},
     AttributeInfo{"a_spread", idDeckSpreadVertexAttribute},
     AttributeInfo{"a_lift", idDeckLiftVertexAttribute},
+    AttributeInfo{"a_along", idDeckAlongVertexAttribute},
 };
 const std::vector<TextureInfo> DeckShaderInfo::textures = {};
 
