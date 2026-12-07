@@ -7,7 +7,8 @@ std::shared_ptr<ObjectBucket> ObjectBucket::create(objects::ObjectSource source,
                                                    const CanonicalTileID& tile) {
     std::shared_ptr<ObjectBucket> bucket(new ObjectBucket());
     bucket->placements = objects::placeTile(source, data, tile);
-    return bucket->hasData() ? bucket : nullptr;
+    bucket->data = data.clone();
+    return bucket;
 }
 
 } // namespace mln

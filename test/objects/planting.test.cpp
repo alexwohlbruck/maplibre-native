@@ -1,0 +1,80 @@
+#include <mln/test/util.hpp>
+
+#include <mln/objects/planting.hpp>
+
+using namespace mln;
+using namespace mln::objects;
+
+// Expected values are the web app's own (`forest.ts`, `areas.ts`, `planting.ts`, `solar.ts`, `lines.ts`), run with bun.
+
+namespace {
+
+bool hasCrown(const std::string&) {
+    return true;
+}
+
+} // namespace
+
+TEST(ObjectPlanting, ForestTreesMatchTheWeb) {
+    const auto tree = forestTree(-73.99, 40.726, 123456, 234567, {}, std::nullopt, std::string("mixed"), hasCrown);
+    EXPECT_EQ(tree.model, "tree-broadleaf-d");
+    EXPECT_NEAR(tree.height, 18.38808122673072, 1e-9);
+    EXPECT_NEAR(tree.spread, 26.49525292475082, 1e-9);
+    EXPECT_NEAR(tree.heading, 5.190425673697475, 1e-9);
+    EXPECT_NEAR(tree.shade, 0.9029345744848251, 1e-12);
+    EXPECT_NEAR(tree.tint, 0.4114647360984236, 1e-12);
+
+    const auto pine = forestTree(
+        -73.99, 40.726, 123457, 234567, {.sparse = true, .level = 1.5}, std::string("Pinus"), std::nullopt, hasCrown);
+    EXPECT_EQ(pine.model, "tree-pine-a");
+    EXPECT_NEAR(pine.height, 47.224277548207134, 1e-9);
+    EXPECT_NEAR(pine.spread, 96.81802330686321, 1e-9);
+}
+
+TEST(ObjectPlanting, AreasMatchTheWeb) {
+    const auto box = areaObject("shrubbery", -73.99, 40.726, 1000, 2000, std::string("box"));
+    ASSERT_TRUE(box);
+    EXPECT_EQ(box->model, "shrub-box");
+    EXPECT_EQ(box->height, 1);
+    EXPECT_EQ(box->spread, 1.5);
+    EXPECT_EQ(box->heading, 0);
+
+    const auto scrub = areaObject("scrub", -73.99, 40.726, 1001, 2000, std::nullopt);
+    ASSERT_TRUE(scrub);
+    EXPECT_EQ(scrub->model, "shrub-b");
+    EXPECT_NEAR(scrub->height, 1.4985092513263225, 1e-12);
+    EXPECT_NEAR(scrub->spread, 2.212213520756636, 1e-12);
+
+    EXPECT_FALSE(areaObject("solar", -73.99, 40.726, 0, 0, std::nullopt));
+}
+
+TEST(ObjectPlanting, PlantMatchesTheWeb) {
+    const double m = mercatorMetre;
+    const double x0 = mercX(-73.99), y0 = 0.37;
+    const Ring ring{{x0, y0}, {x0 + 200 * m, y0}, {x0 + 200 * m, y0 + 150 * m}, {x0, y0 + 150 * m}, {x0, y0}};
+    const auto points = plant({ring}, {x0 - 1, y0 - 1, x0 + 1, y0 + 1}, nullptr, {13, 13, 0.8});
+    ASSERT_EQ(points.size(), 169u);
+    EXPECT_EQ(std::ranges::count_if(points, [](const auto& p) { return p.interior; }), 77);
+    EXPECT_NEAR(points[0].lng, -73.98996907324471, 1e-11);
+    EXPECT_NEAR(points[0].lat, 42.32469934024081, 1e-11);
+    EXPECT_EQ(points[0].i, 907767);
+    EXPECT_EQ(points[0].j, 1140597);
+
+    EXPECT_TRUE(keeps(1024, 2048, 2.3));
+    EXPECT_TRUE(keeps(1025, 2048, 0.4));
+    EXPECT_EQ(latticeLevel(1024, 2048), 10);
+    EXPECT_NEAR(falloff(3, 10), 2.7369655941662066, 1e-12);
+}
+
+TEST(ObjectPlanting, SolarRowsMatchTheWeb) {
+    const Ring ring{{mercX(-73.99), mercY(40.726)},
+                    {mercX(-73.988), mercY(40.726)},
+                    {mercX(-73.988), mercY(40.727)},
+                    {mercX(-73.99), mercY(40.727)},
+                    {mercX(-73.99), mercY(40.726)}};
+    const auto rows = solarRows({{ring}}, {0, 0, 1, 1}, nullptr);
+    ASSERT_EQ(rows.size(), 180u);
+    EXPECT_NEAR(rows[0].lng, -73.98989191516243, 1e-10);
+    EXPECT_NEAR(rows[0].lat, 40.726966679153634, 1e-10);
+    EXPECT_NEAR(rows[0].length, 16.701938237603624, 1e-8);
+}

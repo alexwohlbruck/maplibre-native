@@ -556,6 +556,10 @@ list(APPEND SRC_FILES
     ${PROJECT_SOURCE_DIR}/src/mln/decks/deck_tile_cover.hpp
     ${PROJECT_SOURCE_DIR}/src/mln/decks/flat_bridges.cpp
     ${PROJECT_SOURCE_DIR}/src/mln/decks/flat_bridges.hpp
+    ${PROJECT_SOURCE_DIR}/src/mln/objects/gather.cpp
+    ${PROJECT_SOURCE_DIR}/src/mln/objects/gather.hpp
+    ${PROJECT_SOURCE_DIR}/src/mln/objects/planting.cpp
+    ${PROJECT_SOURCE_DIR}/src/mln/objects/planting.hpp
     ${PROJECT_SOURCE_DIR}/src/mln/objects/glb.cpp
     ${PROJECT_SOURCE_DIR}/src/mln/objects/glb.hpp
     ${PROJECT_SOURCE_DIR}/src/mln/objects/models.cpp

@@ -169,7 +169,7 @@ const std::vector<RenderObjectLayer::Primitive>& RenderObjectLayer::primitivesOf
     return primitives.emplace(name, std::move(out)).first->second;
 }
 
-void RenderObjectLayer::place(const TransformState&, const PaintParameters& paint) {
+void RenderObjectLayer::place(const TransformState& state, const PaintParameters& paint) {
     placed.clear();
     const auto* terrain = paint.terrain;
     const auto index = terrain ? terrain->getElevationIndex() : nullptr;
@@ -183,23 +183,28 @@ void RenderObjectLayer::place(const TransformState&, const PaintParameters& pain
         }
         return 0;
     };
-    std::vector<std::pair<CanonicalTileID, const ObjectBucket*>> ordered;
-    ordered.reserve(buckets.size());
-    for (const auto& [id, bucket] : buckets) ordered.emplace_back(id, bucket.get());
-    const auto zoomOf = [&](const CanonicalTileID& id) {
-        const auto it = readZoom.find(id);
-        return it == readZoom.end() ? id.z : it->second;
-    };
-    std::ranges::sort(ordered, [&](const auto& a, const auto& b) {
-        return objects::webTileOrder(zoomOf(a.first), a.first, zoomOf(b.first), b.first);
-    });
-    std::unordered_map<std::string_view, CanonicalTileID> readFrom;
-    for (const auto& [id, bucket] : ordered) {
-        for (const auto& placement : bucket->placements) {
-            if (!placement.key.empty()) {
-                const auto [it, first] = readFrom.try_emplace(placement.key, id);
-                if (!first && it->second != id) continue;
+    placements.clear();
+    const auto& scene = *impl().scene;
+    objects::Gather gather{.tiles = scene.tiles, .view = viewOf(state)};
+    for (const auto& [source, tiles] : scene.tiles) {
+        std::unordered_map<std::string_view, CanonicalTileID> readFrom;
+        const auto& sourceBuckets = scene.buckets.at(source);
+        for (std::size_t t = 0; t < tiles.size(); t++) {
+            for (const auto& placement : sourceBuckets[t]->placements) {
+                if (!placement.key.empty()) {
+                    const auto [at, first] = readFrom.try_emplace(placement.key, tiles[t].id);
+                    if (!first && at->second != tiles[t].id) continue;
+                }
+                placements.push_back(placement);
             }
+        }
+    }
+    for (auto& placement : objects::gatherSpecs(gather, memory, [&](const std::string& name) { return library->has(name); })) {
+        placements.push_back(std::move(placement));
+    }
+    placed.reserve(placements.size());
+    {
+        for (const auto& placement : placements) {
             const auto& instance = placement.instance;
             const auto [x, y] = mercator(instance.lng, instance.lat);
             Placed p{.placement = &placement, .x = x, .y = y, .z = 0, .perMetre = perMetreAt(instance.lat), .gx = 0, .gy = 0};
@@ -223,6 +228,65 @@ void RenderObjectLayer::place(const TransformState&, const PaintParameters& pain
             placed.push_back(p);
         }
     }
+}
+
+objects::View RenderObjectLayer::viewOf(const TransformState& state) const {
+    objects::View view;
+    view.zoom = state.getZoom();
+    const auto centre = state.getLatLng();
+    view.center = {centre.longitude(), centre.latitude()};
+    const Size size = state.getSize();
+    const double pitch = state.getPitch();
+    const double focal = state.getCameraToCenterDistance();
+    // GL JS's `getBounds`: the screen's corners, the top clamped to its horizon.
+    const double horizon = std::tan(pi / 2 - pitch) * focal * 0.85;
+    const double top = std::clamp(size.height / 2.0 - horizon, 0.0, static_cast<double>(size.height));
+    std::array<double, 4> bounds{180, 90, -180, -90};
+    for (const auto& [x, y] : std::array<std::array<double, 2>, 4>{
+             {{0, top}, {double(size.width), top}, {double(size.width), double(size.height)}, {0, double(size.height)}}}) {
+        const auto at = state.screenCoordinateToLatLng({x, y});
+        bounds = {std::min(bounds[0], at.longitude()),
+                  std::min(bounds[1], at.latitude()),
+                  std::max(bounds[2], at.longitude()),
+                  std::max(bounds[3], at.latitude())};
+    }
+    if (size.width > 0 && size.height > 0) view.bounds = bounds;
+    // The web's `plantingCamera`.
+    const double reach = focal / (512 * std::pow(2.0, view.zoom));
+    const double bearing = -state.getBearing();
+    const double back = reach * std::sin(pitch);
+    const double width = size.width ? size.width : 800, height = size.height ? size.height : 800;
+    view.camera = {.x = objects::mercX(view.center[0]) - back * std::sin(bearing),
+                   .y = objects::mercY(view.center[1]) + back * std::cos(bearing),
+                   .altitude = reach * std::cos(pitch),
+                   .focal = focal,
+                   .spacing = std::max(5.0, std::sqrt((width * height) / 9000))};
+    return view;
+}
+
+void RenderObjectLayer::publish() {
+    auto& scene = *impl().scene;
+    const auto role = impl().role;
+    std::vector<std::pair<CanonicalTileID, std::shared_ptr<const ObjectBucket>>> ordered(buckets.begin(), buckets.end());
+    const auto zoomOf = [&](const CanonicalTileID& id) {
+        const auto it = readZoom.find(id);
+        return it == readZoom.end() ? id.z : it->second;
+    };
+    std::ranges::sort(ordered, [&](const auto& a, const auto& b) {
+        return objects::webTileOrder(zoomOf(a.first), a.first, zoomOf(b.first), b.first);
+    });
+    auto& tiles = scene.tiles[role];
+    auto& held = scene.buckets[role];
+    tiles.clear();
+    held.clear();
+    std::string key;
+    for (const auto& [id, bucket] : ordered) {
+        tiles.push_back({id, zoomOf(id), bucket->data});
+        held.push_back(bucket);
+        key += util::toString(zoomOf(id)) + "/" + util::toString(id.z) + "/" + util::toString(id.x) + "/" +
+               util::toString(id.y) + ":" + std::to_string(reinterpret_cast<uintptr_t>(bucket.get())) + "|";
+    }
+    scene.keys[role] = std::move(key);
 }
 
 void RenderObjectLayer::arrange(gfx::Context& context, const TransformState& state) {
@@ -255,7 +319,7 @@ void RenderObjectLayer::arrange(gfx::Context& context, const TransformState& sta
     };
     for (std::size_t s = 0; s < specs.size(); s++) {
         auto& list = bySpec[s];
-        if (const auto budget = specs[s].budget; budget && list.size() > *budget) {
+        if (const auto budget = specs[s].budget; budget && specs[s].place && list.size() > *budget) {
             const auto away = [&](const Placed* p) {
                 const auto& i = p->placement->instance;
                 return std::pow((i.lng - centre.longitude()) * lngScale, 2) + std::pow(i.lat - centre.latitude(), 2);
@@ -458,19 +522,36 @@ void RenderObjectLayer::update(gfx::ShaderRegistry& shaders,
         if (!decks::childrenDrawn(id, isHeld)) drawn.emplace(id, bucket);
     }
 
+    buckets = std::move(drawn);
+    publish();
+    if (!options.draws) {
+        if (!batches.empty() || !placed.empty()) {
+            placed.clear();
+            removeAllDrawables();
+        }
+        return;
+    }
+
     const auto* terrain = paint.terrain;
     std::string key = terrain ? "terrain|" + std::to_string(terrain->getExaggeration()) + "|" +
                                     std::to_string(reinterpret_cast<uintptr_t>(terrain->getElevationIndex().get()))
                               : "flat";
-    for (const auto& [id, bucket] : drawn) {
-        key += "|" + util::toString(readZoom[id]) + "/" + util::toString(id.z) + "/" + util::toString(id.x) + "/" +
-               util::toString(id.y) + ":" +
-               std::to_string(reinterpret_cast<uintptr_t>(bucket.get()));
+    for (const auto& [source, sourceKey] : options.scene->keys) key += "#" + sourceKey;
+    // The planted areas follow the view: gathered again once it has moved a tenth of its span or turned.
+    {
+        const auto view = viewOf(state);
+        const double span = view.bounds ? std::max((*view.bounds)[2] - (*view.bounds)[0], (*view.bounds)[3] - (*view.bounds)[1])
+                                        : 1;
+        const double step = std::max(span * 0.1, 1e-9);
+        key += "@" + std::to_string(std::lround(view.zoom * 4)) + "/" + std::to_string(std::lround(view.center[0] / step)) +
+               "/" + std::to_string(std::lround(view.center[1] / step)) + "/" +
+               std::to_string(std::lround(util::rad2deg(state.getPitch()) / 5)) + "/" +
+               std::to_string(std::lround(util::rad2deg(state.getBearing()) / 10)) + "/" +
+               std::to_string(state.getSize().width) + "x" + std::to_string(state.getSize().height);
     }
     bool rearrange = stale;
     if (key != placedKey) {
         placedKey = key;
-        buckets = std::move(drawn);
         place(state, paint);
         rearrange = true;
     }

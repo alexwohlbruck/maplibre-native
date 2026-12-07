@@ -60,7 +60,11 @@ private:
 
     const style::ObjectLayer::Impl& impl() const;
 
-    /// Stand every placement of the drawn tiles on the ground.
+    /// Publish this layer's drawn tiles to the scene the drawing layer gathers over.
+    void publish();
+    /// What the gather reads of the view.
+    objects::View viewOf(const TransformState&) const;
+    /// Gather every source's placements and stand each on the ground.
     void place(const TransformState&, const PaintParameters&);
     /// Sort the placed objects into batches around the view and build their drawables.
     void arrange(gfx::Context&, const TransformState&);
@@ -89,6 +93,8 @@ private:
     std::map<CanonicalTileID, std::shared_ptr<const ObjectBucket>> buckets;
     /// The lowest zoom each drawn tile is read at, which leads the web's tile order.
     std::map<CanonicalTileID, uint8_t> readZoom;
+    std::vector<objects::Placement> placements;
+    objects::GatherMemory memory;
     std::vector<Placed> placed;
     std::string placedKey;
     bool stale = true;

@@ -1,6 +1,8 @@
 #pragma once
 
+#include <mln/objects/gather.hpp>
 #include <mln/objects/object_instance.hpp>
+#include <mln/objects/planting.hpp>
 #include <mln/tile/geometry_tile_data.hpp>
 #include <mln/tile/tile_id.hpp>
 
@@ -11,13 +13,6 @@
 
 namespace mln {
 namespace objects {
-
-/// The source an object spec reads: Barrelman's detail bundle, its street furniture, or the basemap.
-enum class ObjectSource : uint8_t {
-    Detail,
-    Furniture,
-    Basemap,
-};
 
 /// One object a tile places, and the spec that placed it.
 struct Placement {
@@ -53,6 +48,8 @@ struct ObjectSpec {
     std::string_view sourceLayer;
     float minzoom;
     std::optional<std::size_t> budget;
+    /// How a tile's features become instances, on the tile worker; null for a spec placed over every drawn tile at
+    /// once (`gatherSpecs`), which applies its own budget.
     void (*place)(const TileFeature&, std::vector<ObjectInstance>&);
     /// False when one feature arrives as several tile pieces that must all be kept.
     bool distinct = true;
@@ -64,6 +61,26 @@ bool webTileOrder(uint8_t zoomA, const CanonicalTileID& a, uint8_t zoomB, const 
 
 /// Every spec, in the web's `OBJECT_SPECS` order.
 const std::vector<ObjectSpec>& objectSpecs();
+
+/// What the specs placed over every drawn tile keep from one gather to the next.
+struct GatherMemory {
+    PlantingMemory forest;
+    PlantingMemory areas;
+};
+
+/// Everything the specs without a tile placement place over the drawn tiles of every source: woods, planted areas,
+/// solar arrays and lines. `hasModel` says which models the pack holds.
+std::vector<Placement> gatherSpecs(const Gather&, GatherMemory&, const std::function<bool(const std::string&)>& hasModel);
+
+/// Whether a spec of this source places anything at this zoom.
+bool anySpecAt(ObjectSource, double zoom);
+
+enum class TreeFamily : uint8_t { Broadleaf, Conifer, Pine, Palm, FanPalm, DatePalm, Blossom };
+TreeFamily treeFamilyOf(const std::string& genus,
+                        const std::string& species,
+                        const std::string& taxon,
+                        const std::string& leafType);
+const std::vector<std::string>& treeModels(TreeFamily);
 
 /// Everything a tile of `source` places, for each spec that reads it.
 std::vector<Placement> placeTile(ObjectSource, const GeometryTileData&, const CanonicalTileID&);

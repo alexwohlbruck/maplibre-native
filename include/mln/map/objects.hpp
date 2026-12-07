@@ -6,8 +6,9 @@
 
 namespace mln {
 
-/// How the map draws 3D objects (`Map::setObjects`): street furniture, trees, sport props and signals, as the web
-/// app's `ObjectLayer` draws them.
+/// How the map draws 3D objects (`Map::setObjects`) as the web app's `ObjectLayer` draws them: street furniture,
+/// street trees and tree rows, woods, shrubs, flower beds, solar arrays, fences, walls, hedges, guard rails, catenary,
+/// power lines, sport props and road fixtures.
 struct ObjectOptions {
     /// The model pack the web app serves (`web/public/models/objects.<hash>.pack`), as bytes. The apps bundle it.
     std::shared_ptr<const std::string> models;
@@ -15,6 +16,8 @@ struct ObjectOptions {
     std::string detailSourceID = "detail";
     /// Barrelman's street furniture.
     std::string furnitureSourceID = "furniture";
+    /// The basemap, whose woods are planted with trees and whose ways, buildings and water plantings keep clear of.
+    std::string basemapSourceID = "openmaptiles";
     /// The layer the objects are drawn under. Empty or missing: the style's `parchment:object-anchor` metadata, or the
     /// first symbol layer without it.
     std::string beforeLayerID;

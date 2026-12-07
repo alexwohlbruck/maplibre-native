@@ -6,11 +6,13 @@
 #include <optional>
 #include <set>
 #include <string>
+#include <vector>
 
 namespace mln {
 
 namespace objects {
 class ModelLibrary;
+struct ObjectScene;
 } // namespace objects
 
 namespace style {
@@ -23,6 +25,7 @@ class ObjectsController {
 public:
     static constexpr const char* detailLayerID = "parchment-objects-detail";
     static constexpr const char* furnitureLayerID = "parchment-objects-furniture";
+    static constexpr const char* basemapLayerID = "parchment-objects-basemap";
 
     /// Reads the model pack when it changes; throws `std::runtime_error` when it cannot, leaving the objects off.
     void setOptions(std::optional<ObjectOptions>);
@@ -35,6 +38,8 @@ private:
     std::optional<ObjectOptions> options;
     std::shared_ptr<const objects::ModelLibrary> library;
     std::set<std::string> muted;
+    std::shared_ptr<objects::ObjectScene> scene;
+    std::vector<std::string> present;
     bool syncing = false;
 };
 

@@ -8,7 +8,9 @@
 #include <mln/style/style_impl.hpp>
 
 #include <algorithm>
+#include <algorithm>
 #include <array>
+#include <tuple>
 
 namespace mln {
 
@@ -17,12 +19,13 @@ namespace {
 /// The flat forms of the objects (the web's `OBJECT_FLAT_LAYERS`).
 constexpr std::array<std::string_view, 3> flatLayers{"Trees", "Tree rows", "Street furniture"};
 
+/// The zoom a source's tiles are first read from: its own specs', or the woods' for what they read of the others.
 float minZoomOf(objects::ObjectSource source) {
     float zoom = 24;
     for (const auto& spec : objects::objectSpecs()) {
         if (spec.source == source) zoom = std::min(zoom, spec.minzoom);
     }
-    return zoom;
+    return source == objects::ObjectSource::Furniture ? zoom : std::min(zoom, 14.0f);
 }
 
 std::optional<std::string> anchorOf(style::Style& style, const std::string& beforeLayerID) {
@@ -47,21 +50,35 @@ void ObjectsController::setOptions(std::optional<ObjectOptions> options_) {
 void ObjectsController::sync(style::Style& style) {
     if (syncing) return;
     syncing = true;
-    bool active = false;
-    const std::array<std::tuple<const char*, objects::ObjectSource, std::string>, 2> roles{{
-        {detailLayerID, objects::ObjectSource::Detail, options ? options->detailSourceID : ""},
+    // Fed in this order, so the detail layer, which draws, is updated last and gathers what the others fed this frame.
+    const std::array<std::tuple<const char*, objects::ObjectSource, std::string>, 3> roles{{
         {furnitureLayerID, objects::ObjectSource::Furniture, options ? options->furnitureSourceID : ""},
+        {basemapLayerID, objects::ObjectSource::Basemap, options ? options->basemapSourceID : ""},
+        {detailLayerID, objects::ObjectSource::Detail, options ? options->detailSourceID : ""},
     }};
+    std::vector<std::string> wanted;
     for (const auto& [id, role, sourceID] : roles) {
-        const bool wanted = options && library && !sourceID.empty() && style.getSource(sourceID);
+        if (options && library && !sourceID.empty() && style.getSource(sourceID)) wanted.push_back(id);
+    }
+    const bool active = !wanted.empty();
+    bool rebuilt = false;
+    if (wanted != present) {
+        for (const auto& id : present) {
+            if (style.getLayer(id)) style.removeLayer(id);
+        }
+        present = wanted;
+        scene = std::make_shared<objects::ObjectScene>();
+        rebuilt = true;
+    }
+    for (const auto& [id, role, sourceID] : roles) {
+        if (std::ranges::find(wanted, std::string(id)) == wanted.end()) continue;
         auto* existing = style.getLayer(id);
-        if (existing && (!wanted || existing->getSourceID() != sourceID)) {
+        if (existing && existing->getSourceID() != sourceID) {
             style.removeLayer(id);
             existing = nullptr;
         }
-        if (!wanted) continue;
-        active = true;
-        if (!existing) {
+        if (!existing || rebuilt) {
+            if (existing) style.removeLayer(id);
             auto layer = std::make_unique<style::ObjectLayer>(id, sourceID);
             layer->setMinZoom(minZoomOf(role));
             layer->change([&](style::ObjectLayer::Impl& impl) { impl.role = role; });
@@ -75,6 +92,8 @@ void ObjectsController::sync(style::Style& style) {
             impl.seasons = options->seasons;
             impl.year = options->year;
             impl.opacity = options->opacity;
+            impl.scene = scene;
+            impl.draws = id == wanted.back();
         });
     }
 

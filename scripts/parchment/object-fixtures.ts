@@ -98,6 +98,44 @@ const glyphs = [
   point({ glyph: 'crossing-lights', direction: 0 }, at(-124, 7)),
 ]
 
+// --- A wood 400 m south of the street, with a path, a lane, a house, a pond and a pitch in it, and beside it scrub,
+// a garden of shrubs and flower beds, a solar farm, and the lines: fences, walls, hedges, a guard rail, catenary and
+// power lines.
+const WOOD: [number, number] = at(0, -400)
+const w = (east: number, north: number) => at(east, north, WOOD)
+const box = (properties: Record<string, any>, e0: number, n0: number, e1: number, n1: number, id?: number): Feature =>
+  ({ ...polygon(properties, [w(e0, n0), w(e1, n0), w(e1, n1), w(e0, n1)]), id })
+const basemap = {
+  landcover: [box({ class: 'wood' }, -150, -100, 150, 100, 5001)],
+  transportation: [
+    line({ class: 'path' }, [w(-160, -10), w(-40, 5), w(60, -20), w(160, 0)]),
+    line({ class: 'minor' }, [w(-160, 110), w(160, 110)]),
+  ],
+  building: [box({}, 40, 40, 62, 55)],
+  water: [box({}, -90, 30, -50, 60)],
+  landuse: [box({ class: 'pitch' }, -20, -80, 30, -50)],
+}
+const woods = [box({ leaf_type: 'mixed' }, -150, -100, 150, 100, 5001)]
+const objectAreas = [
+  box({ kind: 'scrub' }, -260, -60, -180, 0),
+  box({ kind: 'shrubbery', shape: 'box' }, -250, 30, -200, 33),
+  box({ kind: 'shrubbery' }, -250, 40, -230, 52),
+  box({ kind: 'flowerbed' }, -220, 40, -208, 46),
+  point({ kind: 'shrub' }, w(-195, 45)),
+  point({ kind: 'shrub' }, w(-190, 38)),
+  box({ kind: 'solar' }, 190, -60, 300, 10),
+]
+const parking = [box({}, 200, 30, 240, 50)]
+const objectLines = [
+  line({ kind: 'fence' }, [w(-150, -104), w(-60, -104), w(-20, -112), w(60, -104)]),
+  line({ kind: 'wall', height: 2.4 }, [w(-150, 104), w(-20, 104)]),
+  line({ kind: 'hedge' }, [w(0, 104), w(120, 104)]),
+  line({ kind: 'guard_rail' }, [w(-160, 115), w(160, 115)]),
+  line({ kind: 'catenary' }, [w(-200, 160), w(250, 160)]),
+  { ...line({ kind: 'power_line' }, [w(-400, -200), w(-100, -170), w(250, -180), w(500, -150)]), id: 7001 },
+  { ...line({ kind: 'power_minor_line' }, [w(-250, 140), w(-180, 142), w(-110, 140), w(-40, 142)]), id: 7002 },
+]
+
 const ground = {
   street: [polygon({ class: 'street' }, [at(-140, -6), at(140, -6), at(140, 6), at(-140, 6)])],
   sidewalk: [polygon({ class: 'sidewalk' }, [at(-140, -12), at(140, -12), at(140, 12), at(-140, 12)])],
@@ -121,14 +159,15 @@ const tileOf = ([lng, lat]: [number, number], z: number): [number, number] => {
 
 const rows_: Array<[string, number, number, number, Uint8Array]> = []
 const range = (z: number) => {
-  const [x0, y0] = tileOf(at(-260, 220), z)
-  const [x1, y1] = tileOf(at(320, -160), z)
+  const [x0, y0] = tileOf(at(-420, 220), z)
+  const [x1, y1] = tileOf(at(520, -640), z)
   const tiles: Array<[number, number]> = []
   for (let x = x0; x <= x1; x++) for (let y = y0; y <= y1; y++) tiles.push([x, y])
   return tiles
 }
 for (const [x, y] of range(16)) {
-  const data = tile({ street_trees: trees, tree_rows: rows, sport_pitches: sports, road_glyphs: glyphs, ...ground }, 16, x, y)
+  const data = tile({ street_trees: trees, tree_rows: rows, sport_pitches: sports, road_glyphs: glyphs, ...ground,
+    woods, object_areas: objectAreas, parking_areas: parking, object_lines: objectLines }, 16, x, y)
   fs.writeFileSync(path.join(out, `detail-16-${x}-${y}.mvt`), data)
   rows_.push(['http://tiles/parchment-objects/detail-{z}-{x}-{y}.mvt', 16, x, y, data])
 }
@@ -136,6 +175,12 @@ for (const [x, y] of range(17)) {
   const data = tile({ street_furniture: furniture }, 17, x, y)
   fs.writeFileSync(path.join(out, `furniture-17-${x}-${y}.mvt`), data)
   rows_.push(['http://tiles/parchment-objects/furniture-{z}-{x}-{y}.mvt', 17, x, y, data])
+}
+
+for (const [x, y] of range(14)) {
+  const data = tile(basemap, 14, x, y)
+  fs.writeFileSync(path.join(out, `basemap-14-${x}-${y}.mvt`), data)
+  rows_.push(['http://tiles/parchment-objects/basemap-{z}-{x}-{y}.mvt', 14, x, y, data])
 }
 
 // --- Terrain: 30 m up from the street to the park's north edge, a little across it too.

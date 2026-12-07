@@ -8,6 +8,8 @@
 #include <cmath>
 #include <map>
 #include <numbers>
+#include <set>
+#include <tuple>
 #include <unordered_map>
 
 namespace mln {
@@ -77,7 +79,7 @@ constexpr double modelRestingBearing = 180;
 
 // --- Trees (the web's `trees.ts`) ---
 
-enum class TreeFamily : uint8_t { Broadleaf, Conifer, Pine, Palm, FanPalm, DatePalm, Blossom };
+} // namespace
 
 const std::vector<std::string>& treeModels(TreeFamily family) {
     static const std::map<TreeFamily, std::vector<std::string>> families{
@@ -92,6 +94,8 @@ const std::vector<std::string>& treeModels(TreeFamily family) {
     };
     return families.at(family);
 }
+
+namespace {
 
 Range treeHeight(TreeFamily family) {
     switch (family) {
@@ -113,12 +117,14 @@ Range treeHeight(TreeFamily family) {
     return {7, 15};
 }
 
-TreeFamily treeFamily(const TileFeature& f) {
-    const auto text = [&](const char* key) {
-        return f.string(key).value_or("");
-    };
-    std::string taxon = trim(text("genus") + " " + text("species") + " " + text("taxon"));
-    std::ranges::transform(taxon, taxon.begin(), [](unsigned char c) { return static_cast<char>(std::tolower(c)); });
+} // namespace
+
+TreeFamily treeFamilyOf(const std::string& genus,
+                        const std::string& species,
+                        const std::string& taxon,
+                        const std::string& leafType) {
+    std::string name = trim(genus + " " + species + " " + taxon);
+    std::ranges::transform(name, name.begin(), [](unsigned char c) { return static_cast<char>(std::tolower(c)); });
     static const std::vector<std::pair<std::vector<std::string_view>, TreeFamily>> genera{
         {{"washingtonia", "sabal", "trachycarpus", "livistona", "chamaerops", "brahea"}, TreeFamily::FanPalm},
         {{"phoenix"}, TreeFamily::DatePalm},
@@ -142,12 +148,20 @@ TreeFamily treeFamily(const TileFeature& f) {
         {{"prunus", "malus", "cercis"}, TreeFamily::Blossom},
     };
     for (const auto& [names, family] : genera) {
-        if (std::ranges::any_of(names, [&](std::string_view name) { return taxon.starts_with(name); })) return family;
+        if (std::ranges::any_of(names, [&](std::string_view n) { return name.starts_with(n); })) return family;
     }
-    const auto leaf = f.string("leaf_type");
-    if (leaf == "needleleaved") return TreeFamily::Conifer;
-    if (leaf == "palm") return TreeFamily::Palm;
+    if (leafType == "needleleaved") return TreeFamily::Conifer;
+    if (leafType == "palm") return TreeFamily::Palm;
     return TreeFamily::Broadleaf;
+}
+
+namespace {
+
+TreeFamily treeFamily(const TileFeature& f) {
+    const auto text = [&](const char* key) {
+        return f.string(key).value_or("");
+    };
+    return treeFamilyOf(text("genus"), text("species"), text("taxon"), text("leaf_type"));
 }
 
 // --- Sports (the web's `sports.ts`) ---
@@ -444,6 +458,9 @@ const std::vector<ObjectSpec>& objectSpecs() {
          16,
          std::nullopt,
          [](const TileFeature& f, std::vector<ObjectInstance>& out) { placePoint(f, out, sportPropInstance); }},
+        {"forest", ObjectSource::Basemap, "landcover", 14, std::nullopt, nullptr, false},
+        {"areas", ObjectSource::Detail, "object_areas", 16, std::nullopt, nullptr, false},
+        {"solar", ObjectSource::Detail, "object_areas", 17, 5000, nullptr, false},
         {"fixtures",
          ObjectSource::Detail,
          "road_glyphs",
@@ -454,12 +471,196 @@ const std::vector<ObjectSpec>& objectSpecs() {
     return specs;
 }
 
+bool anySpecAt(ObjectSource source, double zoom) {
+    return std::ranges::any_of(objectSpecs(), [&](const ObjectSpec& s) { return s.source == source && zoom >= s.minzoom; });
+}
+
+namespace {
+
+uint8_t specIndex(std::string_view name) {
+    const auto& specs = objectSpecs();
+    for (std::size_t i = 0; i < specs.size(); i++) {
+        if (specs[i].name == name) return static_cast<uint8_t>(i);
+    }
+    return 0;
+}
+
+/// Kept to the budget nearest the view's centre, as the web trims its candidates.
+template <typename T, typename Position>
+void trimToBudget(std::vector<T>& items, std::size_t budget, const View& view, const Position& position) {
+    if (items.size() <= budget) return;
+    const double lngScale = std::cos(view.center[1] * pi / 180);
+    const auto away = [&](const T& item) {
+        const auto [lng, lat] = position(item);
+        return std::pow((lng - view.center[0]) * lngScale, 2) + std::pow(lat - view.center[1], 2);
+    };
+    std::ranges::stable_sort(items, [&](const T& a, const T& b) { return away(a) < away(b); });
+    items.resize(budget);
+}
+
+bool inView(const View& view, double lng, double lat) {
+    if (!view.bounds) return true;
+    const auto [w, s, e, n] = *view.bounds;
+    const double pad = std::max(e - w, n - s) * 0.35;
+    return lng >= w - pad && lng <= e + pad && lat >= s - pad && lat <= n + pad;
+}
+
+} // namespace
+
+std::vector<Placement> gatherSpecs(const Gather& gather,
+                                   GatherMemory& memory,
+                                   const std::function<bool(const std::string&)>& hasModel) {
+    std::vector<Placement> out;
+    const double zoom = gather.view.zoom;
+    const auto emit = [&](std::string_view spec, std::vector<ObjectInstance>&& instances) {
+        const auto index = specIndex(spec);
+        for (auto& instance : instances) out.push_back({std::move(instance), index, {}});
+    };
+
+    // The ways, buildings, water and open ground a planting keeps clear of (the web's `exclusionsFor` and
+    // `builtExclusionsFor`), built when first wanted.
+    std::optional<std::vector<SourceFeature>> ways;
+    std::optional<Exclusions> open, built;
+    std::vector<std::vector<SourceFeature>> areaSources;
+    const auto waysOf = [&]() -> const std::vector<SourceFeature>& {
+        if (!ways) ways = gather.features(ObjectSource::Basemap, "transportation");
+        return *ways;
+    };
+    const auto collect = [&](ObjectSource source, const char* layer, const std::function<bool(const SourceFeature&)>& keep) {
+        std::vector<const SourceFeature*> kept;
+        areaSources.push_back(gather.features(source, layer));
+        for (const auto& f : areaSources.back()) {
+            if (keep(f)) kept.push_back(&f);
+        }
+        return kept;
+    };
+    const auto all = [](const SourceFeature&) {
+        return true;
+    };
+    ExclusionSource exclusions{
+        .open = [&]() -> const Exclusions& {
+            if (!open) {
+                std::vector<const SourceFeature*> areas;
+                for (const auto* f : collect(ObjectSource::Basemap, "building", all)) areas.push_back(f);
+                for (const auto* f : collect(ObjectSource::Basemap, "water", all)) areas.push_back(f);
+                static const std::set<std::string> openLanduse{
+                    "pitch", "stadium", "playground", "track", "parking", "cemetery"};
+                for (const auto* f : collect(ObjectSource::Basemap, "landuse", [](const SourceFeature& f) {
+                         const auto c = f.string("class");
+                         return c && openLanduse.contains(*c);
+                     })) {
+                    areas.push_back(f);
+                }
+                for (const auto* f : collect(ObjectSource::Detail, "object_areas", [](const SourceFeature& f) {
+                         return f.string("kind") == "solar";
+                     })) {
+                    areas.push_back(f);
+                }
+                for (const auto* f : collect(ObjectSource::Detail, "sport_pitches", [](const SourceFeature& f) {
+                         return f.string("kind") == "surface";
+                     })) {
+                    areas.push_back(f);
+                }
+                for (const auto* f : collect(ObjectSource::Detail, "parking_areas", all)) areas.push_back(f);
+                open = buildExclusions(waysOf(), areas);
+            }
+            return *open;
+        },
+        .built = [&]() -> const Exclusions& {
+            if (!built) {
+                std::vector<const SourceFeature*> areas;
+                for (const auto* f : collect(ObjectSource::Basemap, "building", all)) areas.push_back(f);
+                for (const auto* f : collect(ObjectSource::Basemap, "water", all)) areas.push_back(f);
+                built = buildExclusions(waysOf(), areas);
+            }
+            return *built;
+        },
+    };
+
+    // Woods (the web's `forest.ts`), with what grows in each from the detail bundle's `woods`.
+    if (zoom >= 14) {
+        std::unordered_map<std::string, std::pair<std::optional<std::string>, std::optional<std::string>>> woods;
+        for (const auto& f : gather.features(ObjectSource::Detail, "woods")) {
+            if (const auto id = f.id()) woods.emplace(*id, std::make_pair(f.string("genus"), f.string("leaf_type")));
+        }
+        const PlantedSpec forest{
+            .source = ObjectSource::Basemap,
+            .sourceLayer = "landcover",
+            .minzoom = 14,
+            .budget = std::nullopt,
+            .falloffFull = 18000,
+            .sparseBelow = 15,
+            .grid = [](const SourceFeature& f) -> std::optional<Grid> {
+                if (f.string("class") == "wood") return Grid{13, 13, 0.8};
+                return std::nullopt;
+            },
+            .clear = [](const SourceFeature&) { return true; },
+            .instance = [&](const SourceFeature& f, double lng, double lat, int32_t i, int32_t j, const PlantedPlace& place)
+                -> std::optional<ObjectInstance> {
+                std::optional<std::string> genus, leaf;
+                if (const auto id = f.id()) {
+                    if (const auto it = woods.find(*id); it != woods.end()) std::tie(genus, leaf) = it->second;
+                }
+                return forestTree(lng, lat, i, j, place, genus, leaf, hasModel);
+            },
+        };
+        std::vector<ObjectInstance> instances;
+        runPlanted(forest, gather, memory.forest, exclusions, instances);
+        emit("forest", std::move(instances));
+    }
+
+    // Planted areas (the web's `areas.ts`): scrub, shrubbery, flower beds and lone shrubs.
+    if (zoom >= 16) {
+        static const std::unordered_map<std::string, Grid> grids{
+            {"scrub", {5, 5, 0.85}}, {"shrubbery", {1.6, 1.6, 0.25}}, {"flowerbed", {1.3, 1.3, 0.7}}};
+        const PlantedSpec areas{
+            .source = ObjectSource::Detail,
+            .sourceLayer = "object_areas",
+            .minzoom = 16,
+            .budget = std::nullopt,
+            .falloffFull = 18000,
+            .sparseBelow = std::nullopt,
+            .grid = [](const SourceFeature& f) -> std::optional<Grid> {
+                const auto kind = f.string("kind");
+                if (!kind) return std::nullopt;
+                const auto it = grids.find(*kind);
+                return it == grids.end() ? std::nullopt : std::optional<Grid>(it->second);
+            },
+            .clear = [](const SourceFeature& f) { return f.string("kind") == "scrub"; },
+            .instance = [](const SourceFeature& f, double lng, double lat, int32_t i, int32_t j, const PlantedPlace&) {
+                return areaObject(f.string("kind").value_or(""), lng, lat, i, j, f.string("shape"));
+            },
+        };
+        std::vector<ObjectInstance> instances;
+        runPlanted(areas, gather, memory.areas, exclusions, instances);
+        emit("areas", std::move(instances));
+    }
+
+    // Solar arrays (the web's `solar.ts`), laid in rows clear of the ways and buildings.
+    if (zoom >= 17) {
+        std::vector<SolarRow> rows;
+        for (const auto& f : gather.features(ObjectSource::Detail, "object_areas")) {
+            if (f.string("kind") != "solar") continue;
+            for (const auto& piece : f.pieces()) {
+                for (const auto& row : solarRows(piece.polygons, piece.bounds, &exclusions.built())) {
+                    if (inView(gather.view, row.lng, row.lat)) rows.push_back(row);
+                }
+            }
+        }
+        trimToBudget(rows, 5000, gather.view, [](const SolarRow& r) { return std::array<double, 2>{r.lng, r.lat}; });
+        std::vector<ObjectInstance> instances;
+        for (const auto& row : rows) instances.push_back(solarRow(row));
+        emit("solar", std::move(instances));
+    }
+    return out;
+}
+
 std::vector<Placement> placeTile(ObjectSource source, const GeometryTileData& data, const CanonicalTileID& tile) {
     std::vector<Placement> out;
     const auto& specs = objectSpecs();
     for (std::size_t s = 0; s < specs.size(); s++) {
         const auto& spec = specs[s];
-        if (spec.source != source) continue;
+        if (spec.source != source || !spec.place) continue;
         const auto layer = data.getLayer(std::string(spec.sourceLayer));
         if (!layer) continue;
         std::vector<ObjectInstance> instances;

@@ -1,0 +1,120 @@
+#pragma once
+
+#include <mln/tile/geometry_tile_data.hpp>
+#include <mln/tile/tile_id.hpp>
+
+#include <array>
+#include <cmath>
+#include <map>
+#include <memory>
+#include <numbers>
+#include <optional>
+#include <string>
+#include <vector>
+
+namespace mln {
+namespace objects {
+
+/// The source an object spec reads: Barrelman's detail bundle, its street furniture, or the basemap.
+enum class ObjectSource : uint8_t {
+    Detail,
+    Furniture,
+    Basemap,
+};
+
+using LngLat = std::array<double, 2>;
+using Point = std::array<double, 2>;
+using Ring = std::vector<Point>;
+
+struct Bounds {
+    double minX, minY, maxX, maxY;
+};
+
+inline double mercX(double lng) {
+    return (lng + 180) / 360;
+}
+inline double mercY(double lat) {
+    const double s = std::sin(lat * std::numbers::pi / 180);
+    return 0.5 - std::log((1 + s) / (1 - s)) / (4 * std::numbers::pi);
+}
+inline double lngOf(double x) {
+    return x * 360 - 180;
+}
+inline double latOf(double y) {
+    return (360 / std::numbers::pi) * std::atan(std::exp((1 - 2 * y) * std::numbers::pi)) - 90;
+}
+
+/// JavaScript's `Math.round`.
+inline double jsRound(double x) {
+    return std::floor(x + 0.5);
+}
+
+/// One feature as the web's `querySourceFeatures` hands it over: its tile, properties and lng/lat geometry.
+struct SourceFeature {
+    /// Held for the feature, which reads its layer's tables.
+    std::shared_ptr<const GeometryTileLayer> layer;
+    std::unique_ptr<const GeometryTileFeature> feature;
+    CanonicalTileID tile;
+    /// The zoom the tile is drawn at; above the tile's own the web reads it cut into that zoom's tiles.
+    uint8_t zoom = 0;
+
+    FeatureType type() const { return feature->getType(); }
+    std::optional<Value> value(const std::string& key) const { return feature->getValue(key); }
+    std::optional<std::string> string(const std::string& key) const;
+    /// `feature.id`, as JavaScript prints it.
+    std::optional<std::string> id() const;
+    /// Its lines, or a polygon's rings, in lng/lat (the web's `linesOf`).
+    std::vector<std::vector<LngLat>> lines() const;
+    /// Its polygons as mercator rings (the web's `polygonsOf`).
+    std::vector<std::vector<Ring>> polygons() const;
+    /// A point feature's lng/lat.
+    std::optional<LngLat> point() const;
+    /// The tile it came from, in mercator units and in degrees (west, south, east, north).
+    Bounds tileBounds() const;
+    std::array<double, 4> tileDegrees() const;
+
+    /// The feature as GL JS hands it over from each overzoomed tile it reaches (`sliceVectorTileLayer`): cut to the
+    /// tile and a buffer of 128 of its 4096 units, one piece per tile; the whole feature when the tile is not
+    /// overzoomed.
+    struct Piece {
+        CanonicalTileID tile;
+        std::vector<std::vector<LngLat>> lines;
+        std::vector<std::vector<Ring>> polygons;
+        Bounds bounds;
+        std::array<double, 4> degrees;
+    };
+    std::vector<Piece> pieces() const;
+};
+
+/// The camera over the ground in mercator units, its focal length and the target spacing in CSS pixels.
+struct PlantingCamera {
+    double x = 0, y = 0, altitude = 1, focal = 1, spacing = 5;
+};
+
+/// What a gather knows of the view (the web's `map.getZoom`, `getCenter`, `getBounds`).
+struct View {
+    double zoom = 0;
+    LngLat center{0, 0};
+    /// West, south, east, north; unset where the view cannot be bounded.
+    std::optional<std::array<double, 4>> bounds;
+    PlantingCamera camera;
+};
+
+/// One drawn tile of a source.
+struct GatherTile {
+    CanonicalTileID id;
+    uint8_t zoom = 0;
+    std::shared_ptr<const GeometryTileData> data;
+};
+
+/// Everything one gather reads: each source's drawn tiles in the web's tile order, and the view.
+struct Gather {
+    std::map<ObjectSource, std::vector<GatherTile>> tiles;
+    View view;
+
+    /// Every feature of a source-layer over the drawn tiles (the web's `sourceFeatures`).
+    std::vector<SourceFeature> features(ObjectSource, const std::string& sourceLayer) const;
+};
+
+} // namespace objects
+} // namespace mln

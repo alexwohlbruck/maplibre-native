@@ -7,9 +7,25 @@
 #include <mln/style/layer_properties.hpp>
 #include <mln/style/layers/object_layer.hpp>
 
+#include <map>
 #include <memory>
+#include <string>
 
 namespace mln {
+
+class ObjectBucket;
+
+namespace objects {
+/// The drawn tiles of every object layer's source, which the drawing layer gathers over. Render thread only.
+struct ObjectScene {
+    std::map<ObjectSource, std::vector<GatherTile>> tiles;
+    /// The buckets behind `tiles`, in the same order.
+    std::map<ObjectSource, std::vector<std::shared_ptr<const ObjectBucket>>> buckets;
+    /// Each source's drawn tiles and their data, as a key that changes with them.
+    std::map<ObjectSource, std::string> keys;
+};
+} // namespace objects
+
 namespace style {
 
 /// The object layer's internals. Only the role lays tiles out; the rest is read while drawing.
@@ -22,7 +38,8 @@ public:
 
     bool operator==(const Impl& other) const {
         return role == other.role && models == other.models && dark == other.dark && seasons == other.seasons &&
-               year == other.year && opacity == other.opacity && visibility == other.visibility;
+               year == other.year && opacity == other.opacity && visibility == other.visibility &&
+               scene == other.scene && draws == other.draws;
     }
 
     objects::ObjectSource role = objects::ObjectSource::Detail;
@@ -31,6 +48,9 @@ public:
     bool seasons = false;
     double year = objects::midsummer;
     float opacity = 1;
+    /// Shared by the map's object layers; the one that `draws` gathers every source's tiles from it.
+    std::shared_ptr<objects::ObjectScene> scene;
+    bool draws = false;
 
     DECLARE_LAYER_TYPE_INFO;
 };
