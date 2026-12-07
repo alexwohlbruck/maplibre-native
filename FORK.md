@@ -158,6 +158,95 @@ view), and restores both at any pitch.
   take `["setVerticalFieldOfView", deg]` and `["setNearFarZ", {"nearZ", "farZ"} | null]`. The web fork has no render test
   for `setNearFarZ` to port.
 
+## Runtime style JSON
+
+Adding a layer or source from style-spec JSON on a loaded map, so the apps add overlays without reloading the style.
+Not a web fork feature: GL JS's `map.addLayer(json, beforeId)` and `map.addSource(id, json)` already take JSON, and
+this gives the native apps the same entry point, handing the engine the JSON the web hands MapLibre GL.
+
+**APIs.** Errors come back as values; none of these throw or raise for bad JSON.
+
+| | Core (`mln::style::Style`) | iOS (`MLNStyle`) | Android (`Style`) |
+|---|---|---|---|
+| Add a layer | `addLayerFromJSON(json, std::optional<std::string> beforeLayerID)` → `expected<Layer*, std::string>` | `-addLayerWithJSON:belowLayerWithIdentifier:error:` → `MLNStyleLayer *` or `nil` (Swift `addLayer(json:below:) throws`) | `addLayerFromJson(String json, @Nullable String below)` → `Style.JsonResult<Layer>` |
+| Add a source | `addSourceFromJSON(id, json)` → `expected<Source*, std::string>` | `-addSourceWithIdentifier:JSON:error:` → `MLNSource *` or `nil` (Swift `addSource(identifier:json:) throws`) | `addSourceFromJson(String id, String json)` → `Style.JsonResult<Source>` |
+| Change a layer | `setLayerPropertiesFromJSON(layerID, json)` → `std::optional<std::string>` (the error) | `-setLayerPropertiesWithJSON:forLayerWithIdentifier:error:` → `BOOL` | `setLayerPropertiesFromJson(String layerId, String json)` → `@Nullable String` (the error) |
+
+iOS errors are `MLNErrorDomain`, `MLNErrorCodeInvalidStyleJSON` (12), with the core message as the localized
+description; they are logged too. Android's `JsonResult` has `getValue()`, `getError()` and `isSuccess()`; the JNI
+methods (`nativeAddLayerFromJson`, `nativeAddSourceFromJson`) throw `CannotAddLayerException` /
+`CannotAddSourceException`, which `Style` catches. The returned wrappers are the style's own peers: the same object
+`layerWithIdentifier:` / `getLayer` returns afterwards, typed (`MLNLineStyleLayer`, `MLNShapeSource`, `LineLayer`,
+`GeoJsonSource`, …), so the typed property setters and `MLNShapeSource.shape` / `GeoJsonSource.setGeoJson` work on
+them.
+
+**Behaviour.**
+- **Parsed exactly as a style file.** The layer goes through `conversion::convert<std::unique_ptr<Layer>>` and the
+  source through `conversion::convert<std::unique_ptr<Source>>(value, error, id)`, the converters `style::Parser` calls
+  for each entry of `layers` and `sources`. Every fork property (`line-elevation-profile`, `line-pitch-alignment`,
+  `line-depth-occlusion-factor`, `line-rounded-corner-distance`, line-progress `line-offset`, `symbol-anchor-offset`
+  and its alignment, `symbol-height-offset`/`-anchor`, `symbol-elevation-profile`, `fill-extrusion-ground` and the
+  shading paint properties) and every `metadata` key (`parchment:decal`, `parchment:horizon-fade`,
+  `parchment:tile-fade`) and source key (`parchment:fine-maxzoom`) therefore behave as they do in a style file.
+  Vector, raster, raster-dem, geojson and image sources are supported (everything the converter knows; not
+  `ref` layers, which only make sense inside a style).
+- **All or nothing.** Everything is checked before the style changes: JSON syntax, an object, the conversion, a layer
+  or source id the style already has, a `beforeLayerID` that does not exist (an error, as in GL JS, where
+  `Style::addLayer` would put the layer on top), and a source of the wrong kind for the layer (`supportsLayerType`). A
+  source the layer names that does not exist yet is allowed, as in a style file.
+- **Inline sources.** A layer whose `source` is an object adds that source too, under the layer's id (GL JS's
+  `addLayer` does the same), and both are checked first.
+- **Errors name the property.** The converters' messages name the value ("value must be a string"), so on a failure the
+  layer's properties are set one by one on a bare layer of the same type to find the culprit:
+  `layer 'route': line-color: value must be a string`. The style parser's warnings are unchanged.
+- **Global state.** A visibility expression is evaluated against the current global state when the layer is added
+  (`Style::Impl::addLayer`), as for a typed layer.
+- **Changing a layer.** `setLayerPropertiesFromJSON` takes the members of a layer object it can change in place:
+  `paint` and `layout` (each property merged in; `null` resets it to the default, `*-transition` keys allowed),
+  `filter`, `minzoom`, `maxzoom` and `metadata` (`null` resets each). `id`, `type`, `source` and `source-layer` may be
+  present (so a whole layer object can be passed) but must equal the layer's; changing one needs a remove and add. The
+  members are first converted onto a scratch layer of the same type, so a bad value sets nothing; then they are set
+  through `Layer::setProperty`, the path behind the typed setters, so the layer is updated like any runtime property
+  change (a paint change does not lay its tiles out again, a layout change does). The `metadata` member replaces the
+  layer's metadata keys (unset keys go back to their defaults).
+- The style's `mutated` flag is set as for any other runtime change.
+
+**What the apps must call.**
+- 09 (layers): stop splicing overlays and the imagery stack into the style JSON before load. After each style load,
+  add each drawn overlay's sources with `addSource(identifier:json:)` / `addSourceFromJson` and its layers with
+  `addLayer(json:below:)` / `addLayerFromJson` below its slot anchor (the first layer of the next slot), from the same
+  `overlays.json` entries; remove them (`removeLayer`, `removeSource`) when the drawn set changes instead of reloading.
+- 17 (canvas): add `style` and `library` layers, data presets and run layers with the same calls, passing the planners'
+  JSON unchanged; use `setLayerProperties(json:forLayerWithIdentifier:)` / `setLayerPropertiesFromJson` when a layer's
+  paint, layout, filter or zoom range changes, and remove and add it again when its type or source changes. Keep
+  setting new data on the live source (`MLNShapeSource.shape` / `GeoJsonSource.setGeoJson`).
+- 15 (transit): add the Portolan sources and the ribbon and symbol layers from `portolan-layers.json` (placeholders
+  filled) with these calls, and apply isolation and the time filters with `setLayerPropertiesFromJSON`.
+- On a style reload, every runtime layer and source is gone, as with typed ones: re-add them from the style-loaded
+  callback.
+- Check the returned error in debug builds; a failure means the exported JSON does not parse in Native.
+
+**Porting notes.** Android's JNI keeps the new methods next to `nativeSetLayerMuted` in `native_map_view.cpp`'s
+registration list. Upstream has no equivalent on either SDK (Android's `Style.addLayer` takes typed layers only;
+`MLNStyle` likewise), so a merge from upstream should not conflict beyond the touched lists. If upstream adds one,
+prefer its signature and keep these as thin aliases until the apps move.
+
+**Tests.** Unit: `Style.AddedFromJSONMatchesTheStyleFile` (every fork property and metadata key on raster, line,
+symbol, fill-extrusion and circle layers, over vector, raster-dem with `parchment:fine-maxzoom`, raster, geojson and
+image sources: added one by one on an empty style, each layer's `serialize()` and metadata equal the same style
+loaded from a file, nothing logged), `Style.AddLayerFromJSONPlacesItBelowALayer`,
+`Style.AddLayerFromJSONAddsAnInlineSource`, `Style.AddFromJSONReturnsErrorsAndAddsNothing` (bad JSON, missing id or
+type, unknown type, duplicate ids, bad fork values naming the property, a bad filter, an incompatible source, a missing
+sibling, bad sources), `Style.SetLayerPropertiesFromJSON` (merge, resets, all or nothing, fixed keys). Render:
+`runtime-json/static` loads an image source under a rounded line (`line-rounded-corner-distance`,
+`parchment:horizon-fade: false`), circles, and symbols with `symbol-anchor-offset-alignment: map` and
+`parchment:decal`; `runtime-json/added` starts from the background and one circle layer and adds the same sources and
+layers with the render-test operations `["addSourceFromJSON", id, source]` and `["addLayerFromJSON", layer,
+beforeLayerID?]` (each layer below that circle layer), and must match the same `expected.png`. iOS:
+`MLNStyleTests.testAddSourceAndLayerFromJSON`, `testAddFromJSONReturnsErrors`. Android: `StyleTest`
+(`testAddLayerFromJsonCachesTheLayer`, `testAddFromJsonReturnsErrorsInsteadOfThrowing`, Robolectric against a mocked
+native map); no instrumentation test yet, since the JNI path has only been compiled, not run on a device.
+
 ## Features
 
 Status: not started, parsed, not rendered (the style properties load and are stored, nothing draws them), in progress,
