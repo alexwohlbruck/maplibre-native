@@ -10,6 +10,8 @@
 #include <mln/tile/geometry_tile_data.hpp>
 #include <mln/util/subdivision_granularity.hpp>
 
+#include <functional>
+
 namespace mln {
 
 class BucketParameters;
@@ -17,6 +19,7 @@ class RenderFillExtrusionLayer;
 
 using FillExtrusionBinders = PaintPropertyBinders<style::FillExtrusionPaintProperties::DataDrivenProperties>;
 using FillExtrusionStaticVertex = gfx::Vertex<TypeList<attributes::pos>>;
+using FillExtrusionGroundVertex = gfx::Vertex<TypeList<attributes::anchor_elevation>>;
 
 #if MLN_USE_FILL_EXTRUSION_INSTANCING
 // NOTE: this struct is aliased directly as the OutlineInstance SSBO on
@@ -81,7 +84,6 @@ public:
                  static_cast<uint16_t>((fracPart.x * 256 + fracPart.y) * 2 + (isDiscarded ? 1 : 0)),
                  // The edgeDistance attribute is used for wrapping fill_extrusion patterns
                  edgeDistance},
-            // Per-polygon centroid, so the extrusion is raised by one terrain elevation
             .a3 = {centroid.x, centroid.y},
             .a4 = normals ? std::array<int8_t, 4>{pack(normals->start.x),
                                                   pack(normals->start.y),
@@ -110,7 +112,6 @@ public:
                  edgeDistance},
             // Multiply normal vector components in the 2D plane by 2^14 to pack them into integers
             .a3 = {static_cast<int16_t>(nx * factor), static_cast<int16_t>(ny * factor)},
-            // Per-polygon centroid, so the extrusion is raised by one terrain elevation
             .a4 = {centroid.x, centroid.y}};
     }
 #endif
@@ -137,6 +138,31 @@ public:
 
     /// Counts the feature-state repaints, which the shading's maps must be drawn again for
     uint64_t paintRevision = 0;
+
+    /// Each vertex's lowest and highest ground under 3D terrain, created by `ensureGround`
+    using GroundVector = gfx::VertexVector<FillExtrusionGroundVertex>;
+    std::shared_ptr<GroundVector> sharedGround;
+    /// Bumped whenever a polygon's ground moves: what the shading drew of the bucket is then stale
+    uint64_t groundRevision = 0;
+    /// What the ground was last read from: the terrain's height index, and a signature of its tiles around this one
+    const void* groundIndex = nullptr;
+    std::size_t groundSignature = 0;
+
+    const std::shared_ptr<GroundVector>& ensureGround();
+    /// Reads each polygon's ground again with `elevationAt` (tile units to exaggerated metres), rewriting only those
+    /// that moved by `fill_extrusion::anchorTolerance` or more. Returns whether any did.
+    bool updateGround(const std::function<float(double, double)>& elevationAt);
+
+private:
+    /// A polygon's vertices from `start` on, the anchor they share, and the ground last read for it
+    struct GroundRun {
+        uint32_t start;
+        Point<int16_t> anchor;
+        float lowest = 0;
+        float highest = 0;
+    };
+    std::vector<GroundRun> groundRuns;
+    bool groundRead = false;
 };
 
 } // namespace mln

@@ -1,4 +1,5 @@
 #include <mln/renderer/buckets/fill_extrusion_bucket.hpp>
+#include <mln/renderer/buckets/fill_extrusion_anchor.hpp>
 
 #include <mln/map/transform_state.hpp>
 #include <mln/renderer/bucket_parameters.hpp>
@@ -75,12 +76,12 @@ void FillExtrusionBucket::addFeature(const GeometryTileFeature& feature,
                                                                  : 0;
 
     const auto vertexOffset = vertices.elements();
+    const bool center = layout.get<FillExtrusionGround>() == FillExtrusionGroundType::Center;
 
     for (auto& rawPolygon : classifyRings(geometry)) {
-        // A copy of a polygon that lies wholly in the tile buffer is cut off at the buffer edge, so
-        // its centroid, and with it its terrain elevation, differs from the copy in the tile that
-        // holds it. Drawn together they step across the roof. Like maplibre-gl-js, draw it only there.
-        if (rawPolygon.empty() || isEntirelyOutside(rawPolygon.front())) continue;
+        // A polygon is drawn by the one tile that holds the centre of its bounds, on ground every tile agrees on
+        const auto anchor = fill_extrusion::terrainAnchor(rawPolygon, center);
+        if (!anchor || rawPolygon.empty() || isEntirelyOutside(rawPolygon.front())) continue;
 
         // Optimize polygons with many interior rings for earcut tessellation.
         limitHoles(rawPolygon, 500);
@@ -99,25 +100,9 @@ void FillExtrusionBucket::addFeature(const GeometryTileFeature& feature,
 
         if (totalVertices == 0) continue;
 
-        // Polygon centroid, so the whole extrusion is raised by a single terrain elevation
-        // instead of shearing across a slope (as gl-js does). Every ring takes part, holes included.
-        Point<int16_t> centroid{0, 0};
-        Point<double> accum{0.0, 0.0};
-        std::size_t sampled = 0;
-        for (const auto& ring : polygon) {
-            for (std::size_t i = 0; i < ring.size(); ++i) {
-                // A closed ring repeats its first vertex at the end. Counting it twice pulls the
-                // centroid towards wherever the ring happens to start, so leave it out.
-                if (i + 1 == ring.size() && ring.size() > 1 && ring.front() == ring.back()) continue;
-                accum.x += ring[i].x;
-                accum.y += ring[i].y;
-                ++sampled;
-            }
-        }
-        if (sampled > 0) {
-            centroid.x = static_cast<int16_t>(std::floor(accum.x / static_cast<double>(sampled)));
-            centroid.y = static_cast<int16_t>(std::floor(accum.y / static_cast<double>(sampled)));
-        }
+        const Point<int16_t> centroid = *anchor;
+        groundRuns.push_back(
+            {.start = static_cast<uint32_t>(vertices.elements()), .anchor = centroid, .lowest = 0, .highest = 0});
 
         std::vector<uint32_t> flatIndices;
         flatIndices.reserve(totalVertices);
@@ -266,6 +251,44 @@ void FillExtrusionBucket::upload([[maybe_unused]] gfx::UploadPass& uploadPass) {
     for (auto& pair : paintPropertyBinders) {
         pair.second.release();
     }
+}
+
+const std::shared_ptr<FillExtrusionBucket::GroundVector>& FillExtrusionBucket::ensureGround() {
+    if (!sharedGround) {
+        sharedGround = std::make_shared<GroundVector>();
+        sharedGround->extend(vertices.elements(), FillExtrusionGroundVertex{.a1 = {0.0f, 0.0f}});
+    }
+    return sharedGround;
+}
+
+bool FillExtrusionBucket::updateGround(const std::function<float(double, double)>& elevationAt) {
+    auto& ground = *ensureGround();
+    // A layer standing at its anchor is laid level, so nothing raises its top over the ground around
+    const bool level = layout.get<FillExtrusionGround>() == FillExtrusionGroundType::Center;
+    const auto count = ground.elements();
+    bool changed = !groundRead;
+    for (std::size_t r = 0; r < groundRuns.size(); ++r) {
+        auto& run = groundRuns[r];
+        auto [lowest, highest] = fill_extrusion::anchorElevation(run.anchor.x, run.anchor.y, elevationAt);
+        if (level) highest = lowest - fill_extrusion::groundClearance;
+        if (groundRead && std::abs(lowest - run.lowest) < fill_extrusion::anchorTolerance &&
+            std::abs(highest - run.highest) < fill_extrusion::anchorTolerance) {
+            continue;
+        }
+        run.lowest = lowest;
+        run.highest = highest;
+        changed = true;
+        const std::size_t end = r + 1 < groundRuns.size() ? groundRuns[r + 1].start : count;
+        for (std::size_t i = run.start; i < end; ++i) {
+            ground.at(i).a1 = {lowest, highest};
+        }
+    }
+    groundRead = true;
+    if (changed) {
+        groundRevision++;
+        ground.updateModified();
+    }
+    return changed;
 }
 
 bool FillExtrusionBucket::hasData() const {

@@ -17,6 +17,7 @@
 #include <mln/renderer/render_tile.hpp>
 #include <mln/renderer/render_orchestrator.hpp>
 #include <mln/renderer/render_terrain.hpp>
+#include <mln/renderer/terrain_elevation_index.hpp>
 #include <mln/renderer/render_tree.hpp>
 #include <mln/renderer/tile_render_data.hpp>
 #include <mln/renderer/update_parameters.hpp>
@@ -194,7 +195,7 @@ void RenderFillExtrusionLayer::update(gfx::ShaderRegistry& shaders,
                                       gfx::Context& context,
                                       const TransformState& state,
                                       const std::shared_ptr<UpdateParameters>& updateParameters,
-                                      [[maybe_unused]] const PaintParameters& paintParameters,
+                                      const PaintParameters& paintParameters,
                                       const RenderTree& renderTree,
                                       UniqueChangeRequestVec& changes) {
     updateProjectionVariant(state);
@@ -203,6 +204,11 @@ void RenderFillExtrusionLayer::update(gfx::ShaderRegistry& shaders,
     if (!renderTiles || renderTiles->empty() || passes == RenderPass::None) {
         removeAllDrawables();
         return;
+    }
+    const bool onTerrain = paintParameters.terrain && paintParameters.terrain->isEnabled();
+    if (onTerrain != grounded) {
+        removeAllDrawables();
+        grounded = onTerrain;
     }
     updateCasts(shaders, context, updateParameters);
 
@@ -461,10 +467,6 @@ void RenderFillExtrusionLayer::update(gfx::ShaderRegistry& shaders,
                                    gfx::AttributeDataType::Short2);
         }
 #endif
-        // Centroid on both paths: the non-instanced shaders (GL/WebGPU) and the
-        // instancing-path fill shader (Metal/Vulkan) sample the DEM at the
-        // polygon centroid for terrain elevation. The member differs per path:
-        // the instancing layout vertex is <pos, decimals_ed, centroid>.
 #if MLN_USE_FILL_EXTRUSION_INSTANCING
         constexpr std::size_t centroidOffset = offsetof(FillExtrusionLayoutVertex, a3);
 #else
@@ -477,6 +479,17 @@ void RenderFillExtrusionLayer::update(gfx::ShaderRegistry& shaders,
                                    sizeof(FillExtrusionLayoutVertex),
                                    gfx::AttributeDataType::Short2);
         }
+        const auto setGround = [&](gfx::VertexAttributeArray& attrs) {
+            if (!grounded) return;
+            if (const auto& attr = attrs.set(idFillExtrusionAnchorElevationVertexAttribute)) {
+                attr->setSharedRawData(bucket.ensureGround(),
+                                       0,
+                                       /*vertexOffset=*/0,
+                                       sizeof(FillExtrusionGroundVertex),
+                                       gfx::AttributeDataType::Float2);
+            }
+        };
+        setGround(*vertexAttrs);
 
         if (doDepthPass) {
             depthBuilder->setRawVertices({}, vertexCount, gfx::AttributeDataType::Short2);
@@ -567,6 +580,7 @@ void RenderFillExtrusionLayer::update(gfx::ShaderRegistry& shaders,
                                    sizeof(FillExtrusionLayoutVertex),
                                    gfx::AttributeDataType::UShort2);
         }
+        setGround(*instanceAttrs);
         if (doDepthPass) {
             instancedDepthBuilder->setRawVertices({}, instanceVertexCount, gfx::AttributeDataType::Short2);
             instancedDepthBuilder->setVertexAttributes(instanceVertexAttrs);
@@ -716,6 +730,17 @@ void RenderFillExtrusionLayer::updateCasts(gfx::ShaderRegistry& shaders,
 #else
         share(*attributes, idShadingCastCentroidVertexAttribute, offsetof(FillExtrusionLayoutVertex, a4), gfx::AttributeDataType::Short2);
 #endif
+        const auto shareGround = [&](gfx::VertexAttributeArray& array) {
+            if (!grounded) return;
+            if (const auto& attr = array.set(idShadingCastAnchorElevationVertexAttribute)) {
+                attr->setSharedRawData(bucket.ensureGround(),
+                                       0,
+                                       /*vertexOffset=*/0,
+                                       sizeof(FillExtrusionGroundVertex),
+                                       gfx::AttributeDataType::Float2);
+            }
+        };
+        shareGround(*attributes);
 
         const auto add = [&](CastPass pass,
                              const gfx::ShaderProgramBasePtr& program,
@@ -777,6 +802,7 @@ void RenderFillExtrusionLayer::updateCasts(gfx::ShaderRegistry& shaders,
             binders, evaluated, instanceProperties, idShadingCastBaseVertexAttribute);
         share(*instances, idShadingCastOutlinePosAttribute, offsetof(FillExtrusionLayoutVertex, a1), gfx::AttributeDataType::Short2);
         share(*instances, idShadingCastDecimalsEdAttribute, offsetof(FillExtrusionLayoutVertex, a2), gfx::AttributeDataType::UShort2);
+        shareGround(*instances);
         const auto wallShader = std::static_pointer_cast<gfx::ShaderProgramBase>(
             castInstancedShaderGroup->getOrCreateShader(context, instanceProperties, gfx::ProjectionVariant::Mercator));
         if (wallShader && staticDataIndices->elements()) {
@@ -796,7 +822,7 @@ void RenderFillExtrusionLayer::updateCasts(gfx::ShaderRegistry& shaders,
     }
 }
 
-void RenderFillExtrusionLayer::castKey(std::vector<double>& key, double zoom, const PaintParameters& parameters) const {
+void RenderFillExtrusionLayer::castKey(std::vector<double>& key, double zoom, const PaintParameters&) const {
     if (!renderTiles) return;
     const auto& evaluated = static_cast<const FillExtrusionLayerProperties&>(*evaluatedProperties).evaluated;
     // A height that still depends on the zoom is drawn again as the zoom moves through its tile's level
@@ -827,19 +853,7 @@ void RenderFillExtrusionLayer::castKey(std::vector<double>& key, double zoom, co
                     static_cast<double>(id.wrap),
                     static_cast<double>(bucket.paintRevision),
                     zoomed ? std::clamp(zoom - tileZoom, 0.0, 1.0) : 0.0});
-        // Standing on the terrain: the DEM it stands on
-        if (parameters.terrain && parameters.terrain->isEnabled()) {
-            if (const auto data_ = parameters.terrain->getTerrainData(id.toUnwrapped())) {
-                key.insert(key.end(),
-                           {static_cast<double>(reinterpret_cast<std::uintptr_t>(data_->demTexture.get())),
-                            data_->demCoords[0],
-                            data_->demCoords[1],
-                            data_->demCoords[2],
-                            parameters.terrain->getExaggeration()});
-            } else {
-                key.push_back(-1);
-            }
-        }
+        if (grounded) key.push_back(static_cast<double>(bucket.groundRevision));
     }
 }
 
@@ -894,6 +908,69 @@ void RenderFillExtrusionLayer::drawCast(CastPass pass,
         drawable.mutableUniformBuffers().createOrUpdate(idShadingCastDrawableUBO, &ubo, context);
     });
     group->render(orchestrator, parameters);
+}
+
+namespace {
+
+/// The height index's tiles an anchor of `tile` can read: those overlapping it, widened by the furthest reach (an
+/// eighth of a tile), with the DEM each holds
+std::size_t groundSignature(const TerrainElevationIndex* index, const OverscaledTileID& tile) {
+    if (!index) return 1;
+    const auto bounds = [](const UnwrappedTileID& id, double margin) {
+        const double n = std::exp2(id.canonical.z);
+        const double x = id.canonical.x + static_cast<double>(id.wrap) * n;
+        return std::array<double, 4>{(x - margin) / n, (id.canonical.y - margin) / n, (x + 1 + margin) / n,
+                                     (id.canonical.y + 1 + margin) / n};
+    };
+    const auto own = bounds(tile.toUnwrapped(), 1.0 / 8);
+    const auto overlaps = [&](const UnwrappedTileID& id) {
+        const auto b = bounds(id, 0);
+        return b[0] < own[2] && b[2] > own[0] && b[1] < own[3] && b[3] > own[1];
+    };
+    std::size_t seed = util::hash(index->getExaggeration());
+    for (const auto& id : index->getMeshTiles()) {
+        if (overlaps(id)) util::hash_combine(seed, util::hash(id.canonical.z, id.canonical.x, id.canonical.y, id.wrap));
+    }
+    for (const auto& dem : index->getTiles()) {
+        if (overlaps(dem.id)) {
+            util::hash_combine(seed,
+                               util::hash(dem.id.canonical.z,
+                                          dem.id.canonical.x,
+                                          dem.id.canonical.y,
+                                          dem.id.wrap,
+                                          reinterpret_cast<std::uintptr_t>(dem.grid.get())));
+        }
+    }
+    return seed;
+}
+
+} // namespace
+
+void RenderFillExtrusionLayer::updateGround(const RenderTerrain& terrain) {
+    if (!renderTiles || !grounded) return;
+    const auto& index = terrain.getElevationIndex();
+    for (const RenderTile& tile : *renderTiles) {
+        const auto* data = getRenderDataForPass(tile, RenderPass::Translucent);
+        if (!data || !data->bucket || !data->bucket->hasData()) continue;
+        auto& bucket = static_cast<FillExtrusionBucket&>(*data->bucket);
+        if (bucket.groundIndex == index.get() && bucket.groundRevision > 0) continue;
+        const auto& id = tile.getOverscaledTileID();
+        const auto signature = groundSignature(index.get(), id);
+        if (bucket.groundRevision == 0 || bucket.groundSignature != signature) {
+            const double n = std::exp2(id.canonical.z);
+            const double originX = id.canonical.x + static_cast<double>(id.wrap) * n;
+            const double originY = id.canonical.y;
+            bucket.updateGround([&](double x, double y) -> float {
+                if (!index) return 0.0f;
+                const double worldX = (originX + x / util::EXTENT) / n;
+                const double worldY = (originY + y / util::EXTENT) / n;
+                const LatLng at{util::rad2deg(std::atan(std::sinh(M_PI * (1 - 2 * worldY)))), worldX * 360.0 - 180.0};
+                return static_cast<float>(index->getElevation(at).value_or(0.0));
+            });
+        }
+        bucket.groundIndex = index.get();
+        bucket.groundSignature = signature;
+    }
 }
 
 void RenderFillExtrusionLayer::uploadCasts(gfx::UploadPass& uploadPass) {

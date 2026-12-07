@@ -11,7 +11,8 @@ struct ShaderSource<BuiltIn::ShadingCastShader, gfx::Backend::Type::OpenGL> {
     static constexpr const char* vertex = R"(// An extrusion as the map's shading sees it, from the sun or from overhead: where it stands, and nothing else
 layout (location = 0) in vec2 a_pos;
 layout (location = 1) in vec2 a_decimals_ed;
-layout (location = 2) in vec2 a_centroid;
+// The lowest and highest ground under the polygon (fill_extrusion::anchorElevation)
+layout (location = 2) in vec2 a_anchor_elevation;
 
 layout (std140) uniform ShadingCastDrawableUBO {
     highp mat4 u_matrix;
@@ -83,12 +84,12 @@ highp float facade_seed = u_facade_seed;
         return;
     }
 
-    // Raised by the terrain as the extrusion is drawn (fill_extrusion.vertex.glsl)
-    base = max(0.0, base);
-    height = max(0.0, height);
-    float ele = get_elevation(a_centroid, u_dem, u_dem_coords, u_dem_unpack, u_dem_dim, u_dem_exaggeration, u_dem_enabled);
-    base += ele - (base > 0.0 ? 0.0 : 10.0) * u_dem_enabled;
-    height += ele;
+    // Where the extrusion stands (fill_extrusion.vertex.glsl), without its basement
+    vec2 ground = a_anchor_elevation * u_dem_enabled;
+    bool grounded = base <= 0.0;
+    base = max(0.0, base) + ground.x;
+    height = max(0.0, height) + ground.x;
+    if (grounded && u_dem_enabled > 0.0) height = max(height, ground.y + GROUND_CLEARANCE);
 
     float top = mod(a_decimals_ed.x, 2.0);
     vec2 decimals = unpack_float(floor(a_decimals_ed.x / 2.0)) / 128.0;

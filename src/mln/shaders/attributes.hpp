@@ -30,9 +30,9 @@ MBGL_DEFINE_ATTRIBUTE(float, 2, shift);
 MBGL_DEFINE_ATTRIBUTE(uint16_t, 2, decimals_ed);
 MBGL_DEFINE_ATTRIBUTE(int8_t, 4, wall_normals);
 MBGL_DEFINE_ATTRIBUTE(int16_t, 2, normal2d);
-// Per-polygon centroid (tile-local), used to sample a single terrain elevation
-// per building so extrusions don't shear across a slope (see fill_extrusion)
+// A fill-extrusion polygon's terrain anchor (fill_extrusion::terrainAnchor), and the lowest and highest ground over it
 MBGL_DEFINE_ATTRIBUTE(int16_t, 2, centroid);
+MBGL_DEFINE_ATTRIBUTE(float, 2, anchor_elevation);
 
 MBGL_DEFINE_ATTRIBUTE(uint32_t, 3, triangle_indices);
 MBGL_DEFINE_ATTRIBUTE(int16_t, 2, prev_next_offset);

@@ -29,6 +29,27 @@ struct alignas(16) ShadingUBO {
 };
 static_assert(sizeof(ShadingUBO) == 11 * 16, "wrong size");
 
+// Metres a grounded extrusion's roof stands above the highest ground under it, under 3D terrain
+constant float GROUND_CLEARANCE = 2.0;
+
+// An extrusion's floor and roof on the lowest ground under it (`ground`: the lowest and highest under the polygon, used
+// when `enabled`), a floor at ground level dropped `basement` metres, and a grounded roof clear of the highest ground
+inline void stand_on_ground(thread float& base, thread float& height, float2 ground, float enabled, float basement) {
+    const bool grounded = base <= 0.0;
+    ground *= enabled;
+    base = max(base, 0.0) + ground.x - (grounded ? basement : 0.0) * enabled;
+    height = max(height, 0.0) + ground.x;
+    if (grounded && enabled > 0.0) height = max(height, ground.y + GROUND_CLEARANCE);
+}
+
+// The height of a roof (`top`) or floor vertex at `z` (its height or its base), standing as stand_on_ground has it
+inline float lifted_on_ground(float z, float top, float base, float2 ground, float enabled) {
+    float floor_ = base;
+    float roof = z;
+    stand_on_ground(floor_, roof, ground, enabled, 10.0);
+    return top != 0.0 ? roof : floor_;
+}
+
 // The maps are drawn into Metal textures upright, so v runs against the clip y they were drawn at
 inline float2 map_uv(float2 uv) {
     return float2(uv.x, 1.0 - uv.y);
@@ -226,22 +247,16 @@ struct FragmentStage {
 };
 
 // The paint values an extrusion vertex carries, and where it stands
-inline FragmentStage cast_vertex(float2 pos, float top, float2 centroid, float base, float height, float style,
-                                 float seed, device const ShadingCastDrawableUBO& drawable,
-                                 texture2d<float, access::sample> dem, sampler demSampler) {
+inline FragmentStage cast_vertex(float2 pos, float top, float2 ground, float base, float height, float style,
+                                 float seed, device const ShadingCastDrawableUBO& drawable) {
     FragmentStage out;
     out.lit = float3(style, shade_hash(float2(glMod(seed, 256.0), floor(seed / 256.0)) + 0.5), max(0.0, height));
     if (height < 0.0) {
         out.position = float4(2.0, 2.0, 2.0, 1.0);
         return out;
     }
-    // Raised by the terrain as the extrusion is drawn (fill_extrusion.hpp)
-    base = max(0.0, base);
-    height = max(0.0, height);
-    const float ele = get_elevation(centroid, dem, demSampler, drawable.dem_coords, drawable.dem_unpack,
-                                    drawable.dem_dim, drawable.dem_exaggeration, drawable.dem_enabled);
-    base += ele - (base > 0.0 ? 0.0 : 10.0) * drawable.dem_enabled;
-    height += ele;
+    // Where the extrusion stands (fill_extrusion.hpp), without its basement
+    stand_on_ground(base, height, ground, drawable.dem_enabled, 0.0);
     out.position = drawable.matrix * float4(pos, top > 0.0 ? height : base, 1.0);
     return out;
 }
@@ -276,7 +291,8 @@ struct ShaderSource<BuiltIn::ShadingCastShader, gfx::Backend::Type::Metal> {
 struct VertexStage {
     short2 pos [[attribute(0)]];
     ushort2 decimals_ed [[attribute(1)]];
-    short2 centroid [[attribute(2)]];
+    // The lowest and highest ground under the polygon
+    float2 anchor_elevation [[attribute(2)]];
 #if !defined(HAS_UNIFORM_u_base)
     float2 base [[attribute(3)]];
 #endif
@@ -316,8 +332,7 @@ FragmentStage vertex vertexMain(thread const VertexStage vertx [[stage_in]],
     const float seed = unpack_mix_float(vertx.facade_seed, drawable.facade_seed_t);
 #endif
     const float2 decimals = unpack_float(float(vertx.decimals_ed.x / 2)) / 128.0;
-    return cast_vertex(float2(vertx.pos) + decimals, 1.0, float2(vertx.centroid), base, height, style, seed, drawable,
-                       dem, demSampler);
+    return cast_vertex(float2(vertx.pos) + decimals, 1.0, vertx.anchor_elevation, base, height, style, seed, drawable);
 }
 )";
 };
@@ -329,7 +344,7 @@ struct ShaderSource<BuiltIn::ShadingCastInstancedShader, gfx::Backend::Type::Met
     static constexpr auto fragmentMainFunction = "fragmentMain";
 
     static const std::array<AttributeInfo, 1> attributes;
-    static const std::array<AttributeInfo, 6> instanceAttributes;
+    static const std::array<AttributeInfo, 7> instanceAttributes;
     static const std::array<TextureInfo, 1> textures;
 
     static constexpr auto prelude = shadingShaderPrelude;
@@ -350,6 +365,8 @@ struct VertexStage {
 #if !defined(HAS_UNIFORM_u_facade_seed)
     float2 facade_seed [[attribute(6)]];
 #endif
+    // The lowest and highest ground under the polygon, per instance
+    float2 anchor_elevation [[attribute(7)]];
 };
 
 // The bucket's layout vertex, read as the instance buffer (FillExtrusionInstancedShader's OutlineInstance)
@@ -394,8 +411,8 @@ FragmentStage vertex vertexMain(thread const VertexStage vertx [[stage_in]],
 #endif
     const float2 p1 = float2(outline[instanceID + 0].pos) + unpack_float(float(outline[instanceID + 0].decimals_ed.x / 2)) / 128.0;
     const float2 p2 = float2(outline[instanceID + 1].pos) + unpack_float(float(outline[instanceID + 1].decimals_ed.x / 2)) / 128.0;
-    return cast_vertex(vertx.pos.x == 0 ? p1 : p2, float(vertx.pos.y), float2(outline[instanceID].centroid_pos), base,
-                       height, style, seed, drawable, dem, demSampler);
+    return cast_vertex(vertx.pos.x == 0 ? p1 : p2, float(vertx.pos.y), vertx.anchor_elevation, base, height, style, seed,
+                       drawable);
 }
 )";
 };

@@ -551,8 +551,9 @@ enum {
 #else
     idFillExtrusionNormal2DVertexAttribute,
 #endif
-    // Both paths: polygon centroid for terrain elevation
+    // The polygon's terrain anchor (fill_extrusion::terrainAnchor), and the lowest and highest ground over it
     idFillExtrusionCentroidVertexAttribute,
+    idFillExtrusionAnchorElevationVertexAttribute,
 
     // Data driven
     idFillExtrusionBaseVertexAttribute,
@@ -699,6 +700,7 @@ enum {
     idShadingCastOutlinePosAttribute,
 #endif
     idShadingCastCentroidVertexAttribute,
+    idShadingCastAnchorElevationVertexAttribute,
 
     // Data driven
     idShadingCastBaseVertexAttribute,

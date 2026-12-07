@@ -22,8 +22,10 @@ GeometryCollection closedSquare(int16_t x0, int16_t y0, int16_t x1, int16_t y1) 
     return polygon;
 }
 
-std::unique_ptr<FillExtrusionBucket> buildBucket(GeometryCollection geometry) {
+std::unique_ptr<FillExtrusionBucket> buildBucket(
+    GeometryCollection geometry, style::FillExtrusionGroundType ground = style::FillExtrusionGroundType::Footprint) {
     FillExtrusionBucket::PossiblyEvaluatedLayoutProperties layout;
+    layout.get<style::FillExtrusionGround>() = ground;
     auto bucket = std::make_unique<FillExtrusionBucket>(
         layout, std::map<std::string, Immutable<style::LayerProperties>>{}, 17.0f, 1);
     StubGeometryTileFeature feature{FeatureType::Polygon, std::move(geometry)};
@@ -64,45 +66,67 @@ std::size_t wallCount(const FillExtrusionBucket& bucket, [[maybe_unused]] std::s
 
 } // namespace
 
-// The terrain lifts a whole extrusion by the elevation at one polygon centroid. A closed ring repeats its
-// first vertex, and counting that twice pulled the centroid towards wherever the ring starts.
-TEST(FillExtrusionBucket, CentroidIgnoresTheRepeatedClosingVertex) {
+// Every vertex of a polygon carries its terrain anchor (fill_extrusion::terrainAnchor): the centre of its bounds on
+// the 8-unit grid, with the reach of its half extents (500: 2^6 grid cells) in the low bits.
+TEST(FillExtrusionBucket, VerticesCarryTheTerrainAnchor) {
     const auto bucket = buildBucket(closedSquare(0, 0, 1000, 1000));
 
     ASSERT_GT(bucket->vertices.elements(), 0u);
     for (std::size_t i = 0; i < bucket->vertices.elements(); ++i) {
-        EXPECT_EQ((std::array<int16_t, 2>{500, 500}), centroidOf(*bucket, i)) << "vertex " << i;
+        EXPECT_EQ((std::array<int16_t, 2>{496 + 6, 496 + 6}), centroidOf(*bucket, i)) << "vertex " << i;
     }
 }
 
-// A copy of a polygon that lies wholly in the tile buffer is cut off at the buffer edge. Its centroid, and
-// so its terrain elevation, differs from the copy in the tile that holds the polygon, and drawn together
-// they step across the roof. Only the tile that holds it draws it.
-TEST(FillExtrusionBucket, PolygonWhollyInTheBufferIsNotDrawn) {
+TEST(FillExtrusionBucket, StandingAtTheCenterCarriesNoReach) {
+    const auto bucket = buildBucket(closedSquare(0, 0, 1000, 1000), style::FillExtrusionGroundType::Center);
+
+    ASSERT_GT(bucket->vertices.elements(), 0u);
+    EXPECT_EQ((std::array<int16_t, 2>{496, 496}), centroidOf(*bucket, 0));
+}
+
+// A polygon is drawn by the one tile that holds the centre of its bounds, so its pieces in other tiles' buffers are
+// not drawn twice.
+TEST(FillExtrusionBucket, PolygonIsDrawnByTheTileHoldingItsCentre) {
     const auto extent = static_cast<int16_t>(util::EXTENT);
     EXPECT_EQ(0u, buildBucket(closedSquare(1000, extent + 100, 2000, extent + 2048))->vertices.elements());
     EXPECT_EQ(0u, buildBucket(closedSquare(1000, -2048, 2000, -100))->vertices.elements());
-    EXPECT_EQ(0u, buildBucket(closedSquare(extent + 100, 1000, extent + 2048, 2000))->vertices.elements());
-    EXPECT_EQ(0u, buildBucket(closedSquare(-2048, 1000, -100, 2000))->vertices.elements());
-}
-
-TEST(FillExtrusionBucket, PolygonReachingIntoTheTileIsDrawn) {
-    const auto extent = static_cast<int16_t>(util::EXTENT);
-    EXPECT_GT(buildBucket(closedSquare(1000, extent - 100, 2000, extent + 2048))->vertices.elements(), 0u);
+    EXPECT_EQ(0u, buildBucket(closedSquare(1000, extent - 100, 2000, extent + 2048))->vertices.elements());
+    EXPECT_GT(buildBucket(closedSquare(1000, extent - 2048, 2000, extent + 100))->vertices.elements(), 0u);
     EXPECT_GT(buildBucket(closedSquare(1000, 1000, 2000, 2000))->vertices.elements(), 0u);
 }
 
-// maplibre-gl-js takes the centroid over every ring, holes included.
-TEST(FillExtrusionBucket, CentroidTakesTheHolesIn) {
-    auto polygon = closedSquare(0, 0, 1000, 1000);
-    polygon.push_back(closedHole(250, 250, 500, 500));
-    const auto bucket = buildBucket(std::move(polygon));
-
-    ASSERT_GT(bucket->vertices.elements(), 0u);
-    // Eight distinct corners: x and y add up to 2000 + 1500, and 3500 / 8 is 437.5.
-    for (std::size_t i = 0; i < bucket->vertices.elements(); ++i) {
-        EXPECT_EQ((std::array<int16_t, 2>{437, 437}), centroidOf(*bucket, i)) << "vertex " << i;
+// Each vertex takes its polygon's lowest and highest ground; a layer standing at the anchor has its highest ground
+// one clearance under its lowest, so nothing raises its roofs.
+TEST(FillExtrusionBucket, GroundIsReadPerPolygon) {
+    const auto slope = [](double x, double y) {
+        return static_cast<float>(x + 2 * y);
+    };
+    const auto bucket = buildBucket(closedSquare(0, 0, 1000, 1000));
+    EXPECT_TRUE(bucket->updateGround(slope));
+    const auto& ground = *bucket->sharedGround;
+    ASSERT_EQ(bucket->vertices.elements(), ground.elements());
+    // Reach 8 * 2^6 = 512 around (496, 496)
+    for (std::size_t i = 0; i < ground.elements(); ++i) {
+        EXPECT_EQ((std::array<float, 2>{-16.0f - 32.0f, 1008.0f + 2016.0f}), ground.at(i).a1) << "vertex " << i;
     }
+
+    const auto level = buildBucket(closedSquare(0, 0, 1000, 1000), style::FillExtrusionGroundType::Center);
+    level->updateGround(slope);
+    EXPECT_EQ((std::array<float, 2>{1488.0f, 1488.0f - 2.0f}), level->sharedGround->at(0).a1);
+}
+
+// The ground is written again, and the bucket's ground revision moves, only when a polygon's ground moved by a
+// centimetre or more.
+TEST(FillExtrusionBucket, GroundIsRewrittenOnlyWhereItMoved) {
+    const auto bucket = buildBucket(closedSquare(0, 0, 1000, 1000));
+    EXPECT_TRUE(bucket->updateGround([](double, double) { return 100.0f; }));
+    const auto revision = bucket->groundRevision;
+    EXPECT_FALSE(bucket->updateGround([](double, double) { return 100.005f; }));
+    EXPECT_EQ(revision, bucket->groundRevision);
+    EXPECT_EQ(100.0f, bucket->sharedGround->at(0).a1[0]);
+    EXPECT_TRUE(bucket->updateGround([](double, double) { return 100.02f; }));
+    EXPECT_EQ(revision + 1, bucket->groundRevision);
+    EXPECT_EQ(100.02f, bucket->sharedGround->at(0).a1[0]);
 }
 
 // A hole that lies wholly outside the tile is in the buffer: it has no walls.
