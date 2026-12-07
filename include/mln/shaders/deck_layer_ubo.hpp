@@ -11,7 +11,7 @@ namespace shaders {
 /// What every deck drawn in a frame shares.
 struct alignas(16) DeckPropsUBO {
     /*   0 */ std::array<std::array<float, 4>, deckMaterials.size()> palette;
-    /* 304 */ std::array<float, 4> light;  // direction, xyz; the light's intensity, w
+    /* 304 */ std::array<float, 4> deck_light; // direction, xyz; the light's intensity, w
     /* 320 */ std::array<float, 4> view;   // drawing buffer size, xy; street detail, z; the touchdown bias, w
     /* 336 */ std::array<float, 4> params; // min line px, exaggeration, relief strength, opacity
     /* 352 */

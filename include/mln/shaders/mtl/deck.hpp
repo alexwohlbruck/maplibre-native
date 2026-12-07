@@ -29,7 +29,7 @@ enum {
 
 struct alignas(16) DeckPropsUBO {
     /*   0 */ float4 palette[19];
-    /* 304 */ float4 light;
+    /* 304 */ float4 deck_light;
     /* 320 */ float4 view;
     /* 336 */ float4 params;
     /* 352 */
@@ -79,7 +79,7 @@ FragmentStage vertex vertexMain(thread const VertexStage vertx [[stage_in]],
                                 device const DeckDrawableUBO& drawable [[buffer(idDeckDrawableUBO)]]) {
     const bool lifted = drawable.flags.y > 0.5;
     const float scale = props.params.y;
-    const float3 light = props.light.xyz;
+    const float3 light = props.deck_light.xyz;
     const float3 normal = float3(vertx.normal.xyz) / 127.0;
     const float3 n = normalize(float3(normal.xy, lifted ? normal.z : normal.z / scale));
     const float sun = dot(n, light) * 0.5 + 0.5;
@@ -88,8 +88,8 @@ FragmentStage vertex vertexMain(thread const VertexStage vertx [[stage_in]],
     const int shift = vertx.along >= 0.0 && vertx.along < drawable.flags.x ? 2 : 0;
     const float3 high = props.palette[routeSlot(int(vertx.slots.x), shift)].rgb;
     const float3 low = props.palette[routeSlot(int(vertx.slots.y), shift)].rgb;
-    const float slope = mix(1.0 - props.light.w, 1.0, clamp(dot(n, light), 0.0, 1.0));
-    const float level = mix(1.0 - props.light.w, 1.0, clamp(light.z, 0.0, 1.0));
+    const float slope = mix(1.0 - props.deck_light.w, 1.0, clamp(dot(n, light), 0.0, 1.0));
+    const float level = mix(1.0 - props.deck_light.w, 1.0, clamp(light.z, 0.0, 1.0));
     const float relief = clamp(mix(1.0, slope / max(level, 0.05), props.params.z), 0.3, 1.5);
     const float3 color = mix(low, high, props.view.z) * mix(max(lit, n.z), relief, smoothstep(0.85, 0.95, n.z));
 

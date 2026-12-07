@@ -10,7 +10,7 @@ struct ShaderSource<BuiltIn::DeckShader, gfx::Backend::Type::OpenGL> {
     static constexpr const char* name = "DeckShader";
     static constexpr const char* vertex = R"(layout (std140) uniform DeckPropsUBO {
     highp vec4 u_palette[19];
-    highp vec4 u_light;
+    highp vec4 u_deck_light;
     highp vec4 u_view;
     highp vec4 u_params;
 };
@@ -45,7 +45,7 @@ int routeSlot(int slot, int shift) {
 void main() {
     bool lifted = u_flags.y > 0.5;
     float scale = u_params.y;
-    vec3 light = u_light.xyz;
+    vec3 light = u_deck_light.xyz;
     vec3 normal = a_normal.xyz / 127.0;
     vec3 n = normalize(vec3(normal.xy, lifted ? normal.z : normal.z / scale));
     float sun = dot(n, light) * 0.5 + 0.5;
@@ -55,8 +55,8 @@ void main() {
     int shift = a_along >= 0.0 && a_along < u_flags.x ? 2 : 0;
     vec3 high = u_palette[routeSlot(int(a_slots.x), shift)].rgb;
     vec3 low = u_palette[routeSlot(int(a_slots.y), shift)].rgb;
-    float slope = mix(1.0 - u_light.w, 1.0, clamp(dot(n, light), 0.0, 1.0));
-    float level = mix(1.0 - u_light.w, 1.0, clamp(light.z, 0.0, 1.0));
+    float slope = mix(1.0 - u_deck_light.w, 1.0, clamp(dot(n, light), 0.0, 1.0));
+    float level = mix(1.0 - u_deck_light.w, 1.0, clamp(light.z, 0.0, 1.0));
     float relief = clamp(mix(1.0, slope / max(level, 0.05), u_params.z), 0.3, 1.5);
     vec3 color = mix(low, high, u_view.z) * mix(max(lit, n.z), relief, smoothstep(0.85, 0.95, n.z));
     v_color = vec4(color, u_params.w);

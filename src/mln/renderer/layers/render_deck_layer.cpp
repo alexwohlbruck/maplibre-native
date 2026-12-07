@@ -495,7 +495,7 @@ void RenderDeckLayer::update(gfx::ShaderRegistry& shaders,
         const auto& c = options.palette.colors[i];
         props.palette[i] = {c[0], c[1], c[2], 1};
     }
-    props.light = {light[0], light[1], light[2], FillExtrusionBucket::lightIntensity(paint.evaluatedLight)};
+    props.deck_light = {light[0], light[1], light[2], FillExtrusionBucket::lightIntensity(paint.evaluatedLight)};
     props.view = {static_cast<float>(size.width * paint.pixelRatio),
                   static_cast<float>(size.height * paint.pixelRatio),
                   hd,
