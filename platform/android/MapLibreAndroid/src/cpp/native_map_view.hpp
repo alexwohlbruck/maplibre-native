@@ -372,6 +372,12 @@ public:
 
     void setLayerMuted(JNIEnv&, const jni::String&, jni::jboolean);
 
+    jni::Local<jni::Object<Layer>> addLayerFromJson(JNIEnv&, const jni::String&, const jni::String&);
+
+    jni::Local<jni::Object<Source>> addSourceFromJson(JNIEnv&, const jni::String&, const jni::String&);
+
+    jni::Local<jni::String> setLayerPropertiesFromJson(JNIEnv&, const jni::String&, const jni::String&);
+
     jni::jboolean isLayerMuted(JNIEnv&, const jni::String&);
 
     void setSymbolClip(JNIEnv&, const jni::Array<jni::String>&, const jni::Object<geojson::Geometry>&);

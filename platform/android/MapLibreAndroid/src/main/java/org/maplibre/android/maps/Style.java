@@ -128,6 +128,27 @@ public class Style {
   }
 
   /**
+   * Adds a source from its style-spec JSON, parsed exactly as an entry of a style's {@code sources}, including
+   * Parchment's keys. Vector, raster, raster-dem, geojson and image sources are supported.
+   *
+   * @param id   the source's id
+   * @param json the source object, such as {@code {"type": "geojson", "data": {...}}}
+   * @return the added source, or why nothing was added: invalid JSON, a bad property value or an id the style
+   *   already has. Never throws for bad JSON.
+   */
+  @NonNull
+  public JsonResult<Source> addSourceFromJson(@NonNull String id, @NonNull String json) {
+    validateState("addSourceFromJson");
+    try {
+      Source source = nativeMap.addSourceFromJson(id, json);
+      sources.put(id, source);
+      return JsonResult.success(source);
+    } catch (CannotAddSourceException exception) {
+      return JsonResult.failure(exception.getMessage());
+    }
+  }
+
+  /**
    * Retrieve a source by id
    *
    * @param id the source's id
@@ -240,6 +261,44 @@ public class Style {
     validateState("addLayerAbove");
     nativeMap.addLayerAt(layer, index);
     layers.put(layer.getId(), layer);
+  }
+
+  /**
+   * Adds a layer from its style-spec JSON, parsed exactly as an entry of a style's {@code layers}: every property
+   * the fork adds and the {@code parchment:} metadata keys behave as they do in a style file. A {@code source} given
+   * as an object rather than an id is added too, named after the layer.
+   *
+   * @param json  the layer object, such as {@code {"id": "route", "type": "line", "source": "route", ...}}
+   * @param below the layer to draw the new layer below, or null to draw it above every other layer
+   * @return the added layer, or why nothing was added: invalid JSON, a bad property value, an id the style already
+   *   has, a missing {@code below} layer or a source of the wrong kind. Never throws for bad JSON.
+   */
+  @NonNull
+  public JsonResult<Layer> addLayerFromJson(@NonNull String json, @Nullable String below) {
+    validateState("addLayerFromJson");
+    try {
+      Layer layer = nativeMap.addLayerFromJson(json, below);
+      layers.put(layer.getId(), layer);
+      return JsonResult.success(layer);
+    } catch (CannotAddLayerException exception) {
+      return JsonResult.failure(exception.getMessage());
+    }
+  }
+
+  /**
+   * Sets the properties given in a layer's style-spec JSON on an existing layer: {@code paint}, {@code layout},
+   * {@code filter}, {@code minzoom}, {@code maxzoom} and {@code metadata}. Anything not given keeps its value, and
+   * null resets it to the default. Either every property is set or none is; {@code id}, {@code type},
+   * {@code source} and {@code source-layer} may be given but must match the layer's.
+   *
+   * @param layerId the layer to change
+   * @param json    the properties, such as {@code {"paint": {"line-color": "red"}}}
+   * @return null when the properties were set, or why none were
+   */
+  @Nullable
+  public String setLayerPropertiesFromJson(@NonNull String layerId, @NonNull String json) {
+    validateState("setLayerPropertiesFromJson");
+    return nativeMap.setLayerPropertiesFromJson(layerId, json);
   }
 
   /**
@@ -874,6 +933,51 @@ public class Style {
       throw new IllegalStateException(
         String.format("Calling %s when a newer style is loading/has loaded.", methodCall)
       );
+    }
+  }
+
+  /**
+   * What adding style-spec JSON returned: the added object, or why nothing was added.
+   *
+   * @param <T> the kind of object added
+   */
+  public static final class JsonResult<T> {
+    @Nullable
+    private final T value;
+    @Nullable
+    private final String error;
+
+    private JsonResult(@Nullable T value, @Nullable String error) {
+      this.value = value;
+      this.error = error;
+    }
+
+    static <T> JsonResult<T> success(@NonNull T value) {
+      return new JsonResult<>(value, null);
+    }
+
+    static <T> JsonResult<T> failure(@Nullable String error) {
+      return new JsonResult<>(null, error != null ? error : "Invalid style JSON");
+    }
+
+    /**
+     * @return the added object, or null if nothing was added
+     */
+    @Nullable
+    public T getValue() {
+      return value;
+    }
+
+    /**
+     * @return why nothing was added, or null if the object was added
+     */
+    @Nullable
+    public String getError() {
+      return error;
+    }
+
+    public boolean isSuccess() {
+      return error == null;
     }
   }
 

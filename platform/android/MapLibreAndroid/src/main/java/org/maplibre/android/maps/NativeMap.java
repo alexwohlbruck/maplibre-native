@@ -314,6 +314,15 @@ interface NativeMap {
 
   void setLayerMuted(@NonNull String layerId, boolean muted);
 
+  @NonNull
+  Layer addLayerFromJson(@NonNull String json, @Nullable String below);
+
+  @NonNull
+  Source addSourceFromJson(@NonNull String id, @NonNull String json);
+
+  @Nullable
+  String setLayerPropertiesFromJson(@NonNull String layerId, @NonNull String json);
+
   boolean isLayerMuted(@NonNull String layerId);
 
   void setSymbolClip(@NonNull String[] layerIds, @Nullable Geometry area);

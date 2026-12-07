@@ -479,4 +479,37 @@ class StyleTest : BaseTest() {
             )
         }
     }
+
+    @Test
+    fun testAddLayerFromJsonCachesTheLayer() {
+        maplibreMap.setStyle(Style.Builder().fromJson("{}"))
+        maplibreMap.notifyStyleLoaded()
+        val layer = mockk<SymbolLayer>(relaxed = true)
+        every { layer.id } returns "labels"
+        every { nativeMapView.addLayerFromJson("{}", "below") } returns layer
+
+        val result = maplibreMap.style!!.addLayerFromJson("{}", "below")
+
+        Assert.assertTrue(result.isSuccess)
+        Assert.assertEquals(layer, result.value)
+        Assert.assertEquals(layer, maplibreMap.style!!.getLayer("labels"))
+    }
+
+    @Test
+    fun testAddFromJsonReturnsErrorsInsteadOfThrowing() {
+        maplibreMap.setStyle(Style.Builder().fromJson("{}"))
+        maplibreMap.notifyStyleLoaded()
+        every { nativeMapView.addLayerFromJson(any(), any()) } throws CannotAddLayerException("bad layer")
+        every { nativeMapView.addSourceFromJson(any(), any()) } throws CannotAddSourceException("bad source")
+        every { nativeMapView.getSource("id") } returns null
+
+        val layer = maplibreMap.style!!.addLayerFromJson("{", null)
+        val source = maplibreMap.style!!.addSourceFromJson("id", "{")
+
+        Assert.assertFalse(layer.isSuccess)
+        Assert.assertNull(layer.value)
+        Assert.assertEquals("bad layer", layer.error)
+        Assert.assertEquals("bad source", source.error)
+        Assert.assertNull(maplibreMap.style!!.getSource("id"))
+    }
 }

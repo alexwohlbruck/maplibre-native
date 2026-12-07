@@ -1426,6 +1426,42 @@ jni::Local<jni::Array<jni::jdouble>> NativeMapView::getNearFarZ(JNIEnv& env) {
     return result;
 }
 
+jni::Local<jni::Object<Layer>> NativeMapView::addLayerFromJson(JNIEnv& env,
+                                                               const jni::String& json,
+                                                               const jni::String& before) {
+    auto added = map->getStyle().addLayerFromJSON(
+        jni::Make<std::string>(env, json),
+        before ? std::optional<std::string>(jni::Make<std::string>(env, before)) : std::nullopt);
+    if (!added) {
+        jni::ThrowNew(env,
+                      jni::FindClass(env, "org/maplibre/android/style/layers/CannotAddLayerException"),
+                      added.error().c_str());
+        return jni::Local<jni::Object<Layer>>();
+    }
+    return LayerManagerAndroid::get()->createJavaLayerPeer(env, **added);
+}
+
+jni::Local<jni::Object<Source>> NativeMapView::addSourceFromJson(JNIEnv& env,
+                                                                 const jni::String& id,
+                                                                 const jni::String& json) {
+    auto added = map->getStyle().addSourceFromJSON(jni::Make<std::string>(env, id), jni::Make<std::string>(env, json));
+    if (!added) {
+        jni::ThrowNew(env,
+                      jni::FindClass(env, "org/maplibre/android/style/sources/CannotAddSourceException"),
+                      added.error().c_str());
+        return jni::Local<jni::Object<Source>>();
+    }
+    return jni::NewLocal(env, Source::peerForCoreSource(env, **added, *rendererFrontend, *map));
+}
+
+jni::Local<jni::String> NativeMapView::setLayerPropertiesFromJson(JNIEnv& env,
+                                                                  const jni::String& layerId,
+                                                                  const jni::String& json) {
+    auto error = map->getStyle().setLayerPropertiesFromJSON(jni::Make<std::string>(env, layerId),
+                                                            jni::Make<std::string>(env, json));
+    return error ? jni::Make<jni::String>(env, *error) : jni::Local<jni::String>();
+}
+
 void NativeMapView::setLayerMuted(JNIEnv& env, const jni::String& layerId, jni::jboolean muted) {
     map->setLayerMuted(jni::Make<std::string>(env, layerId), muted);
 }
@@ -1939,6 +1975,9 @@ void NativeMapView::registerNative(jni::JNIEnv& env) {
         METHOD(&NativeMapView::isLayerMuted, "nativeIsLayerMuted"),
         METHOD(&NativeMapView::setSymbolClip, "nativeSetSymbolClip"),
         METHOD(&NativeMapView::setIsolatedCollisionLayers, "nativeSetIsolatedCollisionLayers"),
+        METHOD(&NativeMapView::addLayerFromJson, "nativeAddLayerFromJson"),
+        METHOD(&NativeMapView::addSourceFromJson, "nativeAddSourceFromJson"),
+        METHOD(&NativeMapView::setLayerPropertiesFromJson, "nativeSetLayerPropertiesFromJson"),
         METHOD(&NativeMapView::setDecks, "nativeSetDecks"),
         METHOD(&NativeMapView::setObjects, "nativeSetObjects"),
         METHOD(&NativeMapView::setGlobeSky, "nativeSetGlobeSky"),

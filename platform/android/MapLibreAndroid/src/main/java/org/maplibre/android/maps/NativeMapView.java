@@ -1014,6 +1014,33 @@ final class NativeMapView implements NativeMap {
     return nearFarZ == null ? null : new NearFarZ(nearFarZ[0], nearFarZ[1]);
   }
 
+  @NonNull
+  @Override
+  public Layer addLayerFromJson(@NonNull String json, @Nullable String below) {
+    if (checkState("addLayerFromJson")) {
+      throw new CannotAddLayerException("The map has been destroyed");
+    }
+    return nativeAddLayerFromJson(json, below);
+  }
+
+  @NonNull
+  @Override
+  public Source addSourceFromJson(@NonNull String id, @NonNull String json) {
+    if (checkState("addSourceFromJson")) {
+      throw new CannotAddSourceException("The map has been destroyed");
+    }
+    return nativeAddSourceFromJson(id, json);
+  }
+
+  @Nullable
+  @Override
+  public String setLayerPropertiesFromJson(@NonNull String layerId, @NonNull String json) {
+    if (checkState("setLayerPropertiesFromJson")) {
+      return "The map has been destroyed";
+    }
+    return nativeSetLayerPropertiesFromJson(layerId, json);
+  }
+
   @Override
   public void setLayerMuted(@NonNull String layerId, boolean muted) {
     if (checkState("setLayerMuted")) {
@@ -2079,6 +2106,15 @@ final class NativeMapView implements NativeMap {
 
   @Keep
   private native void nativeAddLayer(long layerPtr, String before) throws CannotAddLayerException;
+
+  @Keep
+  private native Layer nativeAddLayerFromJson(String json, String before) throws CannotAddLayerException;
+
+  @Keep
+  private native Source nativeAddSourceFromJson(String id, String json) throws CannotAddSourceException;
+
+  @Keep
+  private native String nativeSetLayerPropertiesFromJson(String layerId, String json);
 
   @Keep
   private native void nativeAddLayerAbove(long layerPtr, String above) throws CannotAddLayerException;
