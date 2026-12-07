@@ -301,15 +301,15 @@ done (iOS/Android). Done features have a section under [Ported features](#ported
 | Hiding without reload | [Extrusions dropped by a negative height](https://github.com/alexwohlbruck/maplibre-gl-js/blob/v6.20.0-transit.1-terrain.7/FORK.md#extrusions-dropped-by-a-negative-height) | done (iOS/Android; see [Hiding without reload](#hiding-without-reload)) |
 | Shading | [Sun shadows and ground occlusion](https://github.com/alexwohlbruck/maplibre-gl-js/blob/v6.20.0-transit.1-terrain.7/FORK.md#sun-shadows-and-ground-occlusion) | done (iOS/Android; see [Shading](#shading)); casters other than extrusions through `ShadingCaster` (the 3D objects, see [3D objects](#3d-objects)); the wall shader is the built-in facades |
 | Shading | [Ground occlusion handed to casters; shading textures on their own unit](https://github.com/alexwohlbruck/maplibre-gl-js/blob/v6.20.0-transit.1-terrain.7/FORK.md#ground-occlusion-handed-to-casters-shading-textures-on-their-own-unit) | textures bound per draw by sampler slot (done); handing the occlusion to casters waits for casters (decks P9, B9) |
-| Shading | [Lamplight (light map from overhead, building spill)](https://github.com/alexwohlbruck/maplibre-gl-js/blob/v6.20.0-transit.1-terrain.7/FORK.md#lamplight-light-map-from-overhead-building-spill) | done for lit buildings' spill (iOS/Android; see [Shading](#shading)); lamps come with casters |
+| Shading | [Lamplight (light map from overhead, building spill)](https://github.com/alexwohlbruck/maplibre-gl-js/blob/v6.20.0-transit.1-terrain.7/FORK.md#lamplight-light-map-from-overhead-building-spill) | done (iOS/Android; see [Shading](#shading)): lit buildings' spill, and the lamps of objects and landmarks through `ShadingCaster::drawLights` |
 | Shading | [Terrain relief shading](https://github.com/alexwohlbruck/maplibre-gl-js/blob/v6.20.0-transit.1-terrain.7/FORK.md#terrain-relief-shading) | done (iOS/Android; see [Terrain relief shading](#terrain-relief-shading)) |
 | Bridge decks and tunnels | Deck data in: `BRM1`/`BDT1` decoding, field-20 pieces, the deck bucket (B9a phase P1; not a web fork feature, the web draws decks app-side) | done (P1) |
 | Bridge decks and tunnels | The `parchment-decks` layer, deck shader, `Map::setDecks`, flat-bridge muting, palette from style metadata (B9a phase P3) | done (core, iOS/Android APIs; render-tested on Metal and on the Android emulator's OpenGL ES). See [Bridge decks](#bridge-decks) |
 | Bridge decks and tunnels | Tunnel cuts: the `parchment-tunnels` layer, portal meshes, the stencil sequence, tunnel carving, flat-tunnel muting, `Map::setTunnels` (B9a phase P4; the web draws them app-side) | done (iOS/Android APIs; render-tested on Metal and on the Android emulator's OpenGL ES). See [Tunnel cuts](#tunnel-cuts) |
 | Globe | Upstream globe (`release/2026.11.2-globe`: the `projection` root property, vertical-perspective camera, subdivided tile meshes, globe placement and queries) | done (merged; iOS/Android; render-tested on Metal). See [Globe](#globe) |
 | 3D objects | The web app's object layer (`web/src/lib/map-objects`): furniture, street trees and rows, woods, shrubs, flower beds, solar arrays, fences, walls, hedges, guard rails, catenary, power lines, sport props, golf flags, road fixtures; their sun shadows and ground occlusion (B9; the web draws them app-side) | done (core, iOS/Android APIs; render-tested on Metal against the web). See [3D objects](#3d-objects) |
-| 3D objects | Landmarks (`landmarks/landmark-layer.ts`): models from Barrelman's placements replacing their buildings, textures and alpha masks, glass, windows, neon, lamps, floodlights, door glows and sign halos, rigid animation, shadows and ground occlusion (B9) | done for flat ground (core, iOS/Android APIs; render-tested on Metal against the web). See [3D landmarks](#3d-landmarks); terrain fills, lamp pools and glows, and objects standing on landmark lawns are open |
-| 3D objects | Objects' lamplight, plant growth and flag flutter | not started |
+| 3D objects | Landmarks (`landmarks/landmark-layer.ts`): models from Barrelman's placements replacing their buildings, textures and alpha masks, glass, windows, neon, lamps, floodlights, door glows and sign halos, rigid animation, shadows and ground occlusion (B9) | done (core, iOS/Android APIs; render-tested on Metal against the web), with the terrain filled under flat models, lamp pools and bulb glows, objects on their lawns and landmarks lingering as they leave. See [3D landmarks](#3d-landmarks) |
+| 3D objects | Objects' lamplight, lamp pools and glows, plant growth and leaving, flag flutter | done but flutter (iOS/Android; see [3D objects](#3d-objects)) |
 | Sources | `promoteId` on vector sources (a feature's id read from a property, by source-layer) | done for inline tilesets (iOS/Android). See [3D landmarks](#3d-landmarks) |
 | Globe | Parchment globe sky (the web app's `GlobeSky`: space, sun, stars, Milky Way, atmosphere, night side and city lights, moon, ocean glint, clouds) | done (core, iOS/Android APIs; render-tested on Metal against the web). See [Globe sky](#globe-sky) |
 
@@ -1193,8 +1193,8 @@ the arch to 75° at zoom 16.6, where its far half lies past the web's tile-zoom 
 Phase P2 of the decks and tunnels plan (Parchment `docs/native/features/04b-decks-tunnels.md`): the web's
 `lib/map-terrain` (`terrain-carver.ts`, `footprint-carve.ts`, `fill.ts`, `pad.ts`), its fine terrain
 (`lib/map-style/fine-terrain.ts`) and its ground sampler (`lib/map-decks/ground.ts`), in core. `road-beds.ts` waits
-for P5. Nothing in core sets carvings yet: the tunnel layer (P4), road beds and roofed decks (P5), and landmark fills
-and indoor pads (B9) become its owners.
+for P5. The tunnel layer (P4) and the landmark fills (B9, see [3D landmarks](#3d-landmarks)) carve; road beds and
+roofed decks (P5) and indoor pads become its owners later.
 
 **Carver** (`src/mln/terrain/terrain_carver.hpp`). `RenderOrchestrator` owns one `terrain::TerrainCarver`
 (`Renderer::getTerrainCarver()`, render thread). `set(owner, carvings, {rank, focus, widens})` and `clear(owner)`
@@ -1254,7 +1254,7 @@ and decodes them on the background scheduler; a failed load is asked for again. 
 `groundFill`/`fillAt`/`fillTile` and `pad`/`paddedAt`/`padSamples`/`padHeight`/`carvePads`, line for line, with
 the web's single-precision scratch buffers. `cutCarving`, `fillCarving` and `padCarving` wrap them as `Carving`s.
 `groundFill` runs in one call where the web steps it a millisecond at a time; the caller picks the thread. The
-landmark coverage it reads (`Coverage`) is built by the caller (`planCoverage` is not ported).
+landmark coverage it reads (`Coverage`) is the landmarks' `planCoverage`, copied over by the landmark layer.
 
 **Tests.** Unit: `FootprintCarve.*`, `GroundFill.*`, `Pad.*` and `TerrainCarver.*` (the vitest suites; the
 carver's frame-loop cases become set and `changedSince` cases, plus encoding, revision and focus cases),
@@ -1507,7 +1507,8 @@ in (`FacadeOptions`: `glass`, `glassMix`, `night`, `windowLight`, `windowGlow`, 
 - *renderMaps*, before the render targets: each map in an offscreen pass of its own with depth range 1. Occlusion:
   cast footprints from overhead (unblended, no depth) into a 1024² mipmapped RGBA8 target, then the two-pass blur at
   mip `blurLevel(sigma)`. Sun: depth into the shadow map (`shadowMapSize`²), depth test `Less`, polygon offset (1.5, 2).
-  Lights: what lit buildings spill (the facades' `wall_light`) into a 1024² mipmapped target, blurred by `lightBlur`.
+  Lights: what lit buildings spill (the facades' `wall_light`) into a 1024² mipmapped target, then each caster's lamps
+  (`ShadingCaster::drawLights`, added together: the web's `drawLights`), blurred by `lightBlur`.
   `RenderingStats::numShadingMapsDrawn` counts the maps drawn.
 - *drawGround*: with terrain off, the region quad (`shading_ground` shader: `ground_shade`, premultiplied, alpha
   blended, no depth) just before the ground layer's group in the translucent pass.
@@ -1524,6 +1525,18 @@ and paint attributes (`base`, `height`, `facade_style`, `facade_seed`). `Shading
 triangles; on Metal, whose walls are instanced, `ShadingCastInstancedShader` draws the walls into the sun's map too.
 They stand on the bucket's ground buffer as the extrusions do, without the basement (see [Building ground](#building-ground)), and drop a negative height off clip. Rebuilt per
 tile when its bucket changes, and after `removeAllDrawables` (the Android emulator's mitigation).
+
+**Light pools** (`src/mln/renderer/light_pools.{hpp,cpp}`, the web's `LightPools` in `lamp-light.ts`): soft discs of
+light, 7 floats each (centre in the frame drawn in, radius, linear colour), one instanced quad per disc.
+`LightPoolShader` (`shaders/light_pool.*.glsl`; MSL in `mtl/shading.hpp`), `LightPoolUBO` (128 B: matrix, the centres'
+local turn as three padded columns, radius scale, billboard). On the ground the quad is laid at z 0 of the frame
+(`centre.xy + corner × radius × scale`); with a billboard (clip units a mercator unit spans across and up,
+`billboardScale`: `512 × 2^zoom / tan(fov / 2)`, × height / width across) it faces the camera
+(`clip.xy += corner × radius × scale × billboard`). The colour is `rgb × (1 − |corner|)²` with alpha 0, added
+(`ColorMode::additive`); a pool drawn into the lamplight ignores depth, a glow in the main pass tests depth without
+writing it. `groundShare(raised) = 1 − smoothstep(1, 4, raised)`: what reaches the ground from a lamp on a deck or
+lawn. Casters draw their pools from `drawLights` in their own plain layer group, through the lights' overhead matrix
+(on Metal its z halved and lifted, as the casts are).
 
 **Shaders.** GLSL: `_shading_ubo.glsl`, `_shading.glsl` (`sun_shade`, `ground_occlusion`, `lamp_light`, `ground_shade`),
 `_facade.glsl` (the facades, in highp), pulled into shaders by `#include "file"`, which `generate_shader_code.mjs` and
@@ -1544,8 +1557,8 @@ samplers of two types share a unit, so no extrusion was drawn. `Texture2D::unbin
 0, and a sampler the compiler dropped is skipped rather than asserted on (the line shader's `u_dem` in some variants).
 
 **Differences from GL JS.**
-- No `ShadingCaster` interface yet: decks, tunnels and 3D objects neither cast nor receive (decks P9 and B9 add them,
-  with lamps into the lights map and the occlusion handed to decks). The deck relief is done.
+- Decks and tunnels neither cast nor receive yet (decks P9); objects and landmarks do, through `ShadingCaster`, lamps
+  included. The deck relief is done.
 - No pitch-dependent visibility function; `visibilityPitchRamp` covers the app's use. `fill-extrusion-translate` is
   not applied to the receivers' shading coordinates.
 - Vulkan and WebGPU have no shadow-map target; the shading stays off there.
@@ -1586,8 +1599,9 @@ behaviour is the web's; unit tests compare the kinds against the web's own code 
 `ObjectOptions` (`include/mln/map/objects.hpp`): `models` (the model pack's bytes), `detailSourceID` (`detail`),
 `furnitureSourceID` (`furniture`), `basemapSourceID` (`openmaptiles`), `beforeLayerID` (empty: the
 [object anchor](#object-anchor), else the first symbol layer), `dark`, `seasons` and `year` (0-1 from January 1st in
-the north, the web's `yearAt(day, latitude)`; read only with `seasons`), `opacity`. The render tests take
-`["setObjects", {"models": "local://models/objects.pack", ...} | null]`. A pack that cannot be read throws
+the north, the web's `yearAt(day, latitude)`; read only with `seasons`), `opacity`, `reducedMotion` (`MLNObjectOptions.reducesMotion`,
+Android `withReducedMotion`). The render tests take `["setObjects", {"models": "local://models/objects.pack",
+"reducedMotion" (default true), ...} | null]`. A pack that cannot be read throws
 `std::runtime_error` from `setObjects` (the platforms log it) and leaves the objects as they were.
 
 **Assets.** The apps bundle the web's model pack, `web/public/models/objects.<hash>.pack` (the file
@@ -1598,6 +1612,11 @@ the north, the web's `yearAt(day, latitude)`; read only with `seasons`), `opacit
 and keeps it while options keep pointing at the same bytes; setting the other options again reuses it. The apps
 follow the web's gate: objects on with the `objects3d` setting, `dark` with the night flavour, `seasons`/`year` with
 the plants setting, `opacity` with the surface opacity (the indoor basement).
+
+**What the apps must call:** set `reducedMotion` from the system's reduce-motion setting (iOS
+`UIAccessibility.isReduceMotionEnabled`, Android's animator duration scale of 0), as the web reads
+`prefers-reduced-motion`; and set it again when that changes. Nothing else: the lamplight, lamp pools and glows come
+from the shading the apps already set, and the lawns from the landmarks.
 
 **Layers** (`src/mln/map/objects_controller.cpp`, from `Map::Impl::onUpdate`): one `parchment-objects` layer
 (`style::ObjectLayer`, core-only on darwin and Android, peers as `MLNStyleLayer`/`EngineLayer`) per source the style
@@ -1650,6 +1669,35 @@ models swap to their bare branches by the season's leaf) and drawn one instanced
   remapped to [0, 1] on terrain only), so buildings and trees hide each other. Below opacity 1 the depth is read
   only and the colour premultiplied.
 
+**Lamplight** (the web's `lampLight`, `LAMPS`, `drawLights`, `lampLights`). Objects are lit by the shading's lamplight:
+the vertex shader hands the fragment the lamplight's uv at the object's ground point (`ObjectPropsUBO.light_uv`, the
+lights' uv about the layer's origin), its height over that point in metres (`(world.z − offset.z) / clock.w`) and
+`base × shade + 0.06`; the fragment adds `lit_base × (light.rgb × strength + spill × light.a) × edge fade × exp(−height
+/ 6)` (texture `u_lights`, `idObjectLightsTexture`), then a part whose role is `lamp` is drawn in its own colour while
+the lamplight is on (`crown.w`, gated by `ShadingUBO.light.a > 0`: the web's `u_lamp` with `night = strength > 0`).
+Per arrangement every `street-lamp` (its far model too) throws a pool, `(x, y, 0)` about the origin, radius 12 m,
+colour `[0.5, 0.36, 0.19] × groundShare(raised)`, drawn into the lamplight (`drawLights`), and a glow round its head at
+`z + model height × 0.93 × instance height`, radius 0.9 m, colour × 0.6, drawn in the main pass after the objects
+while the lamplight is on and the objects are solid (see [Light pools](#shading)). The glow shares the objects' 3D
+depth, read only.
+
+**Growth** (the web's `births.ts`, `birth`, `leaving`). The growing specs (`ObjectSpec::grows`: street trees, tree rows,
+woods, planted areas) key each plant by where it stands (`round(x × 2^26) × 2^26 + round(y × 2^26)`) in a
+`objects::Births` per spec (`src/mln/objects/births.cpp`): a plant met for the first time is born at
+`now + min(distance from the centre / (0.6 × the view's larger side), 1) × 0.25 + tint × 0.08` s on the layer's clock
+(seconds since the layer was made, `ObjectPropsUBO.clock.y`), one standing keeps its birth, one caught leaving grows
+back from what is left, and a spec out of its zoom range forgets every plant. A plant the last gather had and this one
+lost lingers while in view for 1.5 s (a tile swap may bring it back), then shrinks for 0.45 s (`died`); one off screen is
+dropped. The instance's `a_life` holds birth and death, which the shader's `growth` reads (unchanged). While a plant
+grows or shrinks, or a lost one waits, the layer asks for every frame (`setInvalidate`, from the orchestrator, as the
+landmarks); the wait ends with a fresh gather. With `reducedMotion`, and in still images and snapshots
+(`MapMode::Static`/`Tile`), every plant is born long ago and leaves at once.
+
+**Lawns** (the web's `landmarkAt` → `LandmarkLayer.standOn`). An object without a length that stands where a drawn
+landmark lays down a lawn or walkway stands on the highest of them (`landmarks::GroundSurfaces::standOn`, which the
+landmark layer publishes through `PaintParameters::landmarkGround`), `raised` by its height over the terrain; a lamp
+there throws `groundShare(raised)` of its pool. The objects are placed again when what the landmarks lay down changes.
+
 **Shadows.** `ShadingCaster` (`render_shading.hpp`) lets layers other than extrusions cast: the shading collects
 every object layer, folds its key (a version bumped per arrangement, and the origin) into the sun and occlusion
 keys, draws its casts when a map is redrawn, and hands it the frame (`receive`: the sun matrix about its origin, the
@@ -1664,16 +1712,21 @@ casting extrusions the ground shading goes under the bottom object layer.
   pitched 60°); native cuts at the zoom it draws the tile (18). Catenary masts and span shades, measured from each
   piece, then differ near the camera (`objects/lines`, allowed 0.3%). A tree row is read from the first tile piece
   holding it on both, which the web cuts to an overzoomed tile.
-- Objects arrive whole: no grow-in, no leaving, no flag flutter (as the web with reduced motion). Lamps throw no
-  pools or glows into the lamplight yet, and objects take no lamplight.
-- Decks and landmarks: objects neither stand on decks (`standOn`), keep clear of them, nor stand on landmark lawns.
+- No flag flutter (as the web with reduced motion).
+- The lamplight is read per pixel at the object's ground point; the web reads it per vertex.
+- A lost plant's wait is counted on the frames' clock, so the map draws every frame for up to 1.5 s after a plant
+  leaves; the web sets a timer.
+- Decks: objects neither stand on decks (`standOn`) nor keep clear of them.
 - Placement runs on the render thread when the inputs change, not sliced between frames.
 
-**Render tests** `render-tests/objects/*` (16, Metal): street, park, park in autumn, dark, terrain, below min zoom,
-sports, golf, woods, woods from z15.2, garden, solar, lines, power, and street and woods with the light flavour's
-shading. Fixtures: `bun scripts/parchment/object-fixtures.ts` writes the tiles, the pack and `cache-style.db`; the
+**Render tests** `render-tests/objects/*` (18, Metal): street, park, park in autumn, dark, terrain, below min zoom,
+sports, golf, woods, woods from z15.2, garden, solar, lines, power, street and woods with the light flavour's
+shading, `dark-lamplight` (the street at night with the dark flavour's shading: lamps lit, their pools and glows, the
+objects lit by them; 0.03%) and `street-motion` (motion allowed, a still image still whole). `landmarks/lawn-objects`
+covers the lawns. Fixtures: `bun scripts/parchment/object-fixtures.ts` writes the tiles, the pack and `cache-style.db`; the
 references: `node scripts/parchment/render-web-reference.mjs --bundle scripts/parchment/reference/objects.ts <tests>`.
-Unit tests `Object*` (`test/objects/`). Android rendering is unverified on a device.
+Unit tests `Object*` (`test/objects/`), `ObjectBirths.*` (the web's `births.test.ts`). Android rendering is unverified
+on a device.
 
 ### 3D landmarks
 
@@ -1746,6 +1799,34 @@ arriving between frames settles its replacement in its reply, so a still image w
 (`RenderOrchestrator::isLoaded` asks the layer: no model loading, no change waiting; the renderer asks again after
 the layers update, `landmarksLoaded`, since a newly arrived tile's placements only ask for their models there).
 
+**Ground fill** (the web's `fill`, `knownGround`, `drawnGround`, `carveFills`). Under terrain the layer reads the DEM's
+own heights at one zoom (`terrain::GroundSampler` over the terrain source's tileset through the FileSource, zoom
+`min(maxzoom, 15)`, five zooms down, 24 tiles) and keeps each placement's built ground once every contact has loaded
+(`knownGround`: `modelGround` of the bare heights). A landmark built flat (not following the DEM) and not raised gets
+`terrain::groundFill` of its plan coverage (`fillCarving`, the terrain carver's owner `landmarks`, rank 0, so a tunnel is
+cut into filled ground), worked out before it is placed. The carver keeps every drawn landmark's fill and the 64 most
+recent of those that left. Placing reads the drawn ground brought down to the fill where the tiles are not filled yet,
+the bare ground for `groundModel`'s `raw`, and the unfilled ground for the contacts. A sampler tile arriving gathers again.
+Still images wait for the fills (`isLoaded(updated)`, asked after the layers update, since in still mode no layer
+updates until the map is loaded).
+
+**Lights** (the web's `landmark-lights.ts`, `drawLights`, `drawLampGlows`). Each model's bulbs are its lamp vertices
+(not on a moving node) averaged per 2 m cell, in the order the cells are met. At night a lamp on a post (`y` < 18 m)
+throws a pool of 10 m, colour `[0.5, 0.36, 0.19] × min(1, (18 − y) / 8)`, and each lit sign one of
+`clamp(half width + 4 + 0.6 × height, 6, 45)` m, colour `color^2.2 × 0.5 × strength × min(1, width / 3) / (1 +
+(height / 12)²)` (left out under 0.03), at most 512; they are drawn into the lamplight through the placement's anchor
+and turn (`drawLights`). Each bulb glows, 1.6 m, `[0.16, 0.115, 0.06]`, at most 4,096, facing the camera after the
+models with the door glows and halos, scaled by the placement's scale. See [Light pools](#shading).
+
+**Lingering** (the web's `leave`). A placement the gather no longer finds, whose model had loaded, keeps being drawn
+(not reported, so its buildings come back) until 150 ms after it left, when the web first looks whether the building
+sources are laid out again; the buildings come back by feature state in the next frame, so they are. Its fill is kept
+meanwhile. Counted on the frames' clock.
+
+**Lawns.** The drawing layer publishes the lawns and walkways of the models drawn (the detail model's once it is on the
+GPU, else the low one's) and their origins to `PaintParameters::landmarkGround` when they change, for the objects to
+stand on (see [3D objects](#3d-objects)); a layer removed takes them away.
+
 **Drawing**: one drawable per placement and batch (a batch's vertices cut into runs a 16-bit index reaches), in the
 translucent pass with the 3D layers' depth and the extrusions' projection, each a placement's matrix composed in
 double (`anchorMatrix`: clip from the anchor's metres east, south and up). Shaders `landmark`, `landmark_cast`,
@@ -1791,30 +1872,31 @@ Only for inline tilesets; a TileJSON-URL source ignores it, and GeoJSON sources 
 `feature-state/promote-id*` tests stay ignored).
 
 **Differences from the web.**
-- No terrain fill or knife: on terrain a model is set whole on the lowest drawn ground under it (`groundModel`, with
-  `modelGround` read from the drawn DEM at its contacts), but the web's ground fill under a flat model
-  (`TerrainCarver` owner `landmarks`) and the bare-DEM cache (`knownGround`) are not ported, so lidar the model draws
-  itself still shows through its base.
-- Lamps throw no pools into the lamplight and their bulbs no glows (`LightPools`); neon halos and door glows are drawn.
-- No lingering: a landmark that leaves is dropped at once, since a feature-state change does not lay tiles out again.
-- Objects do not stand on landmark lawns (`standOn`).
+- The ground fill runs on the render thread in one call, where the web steps it between frames.
+- Lingering lasts 150 ms: the web's first look, which here always finds the buildings laid out.
 - Textures are decoded premultiplied by the platform and unpremultiplied, so a texel with alpha 0 loses its colour;
   only a painted window's panes have that, and the facade draws glass over them.
 - Credits are listed in the SDKs' attribution sheet and dialog, not in the source's attribution (see Credits).
 
 **Tests.** Unit `Landmark.*` (`test/landmarks/`): placements as Barrelman writes them, roles and emissions, the credit
 list, the credits a still map reports for placements in a tile built in the test (and none once landmarks are off), the
-hold while a model loads on a render thread whose scheduler is not a `RunLoop`, the replaced buildings given back once
-landmarks are off, and every
+hold while a model loads on a render thread whose scheduler is not a `RunLoop`, every replaced building given back once
+landmarks are off, objects standing on the highest lawn (`ObjectsStandOnTheHighestLawn`), and every
 render-test model against the web's values (`bun scripts/parchment/landmark-web-values.ts` writes
 `test/fixtures/landmarks/web-values.json`: bounds, nodes, animation pose, coverage grid and lookups, ground contacts,
-batches, standing surface heights, packed halos, footprint tests, ground grid, placement key, and the web's
+batches, standing surface heights, packed halos, lamp pools and bulb glows, footprint tests, ground grid, placement key, and the web's
 `modelGround`/`groundModel`/`elevationGround` cases). Render tests `render-tests/landmarks/*` (12, Metal): replace (a
 building replacing its `buildings_3d` by ref and a basemap building by footprint), lattice (alpha mask), glass,
-night (neon, lamps, doors), detail, animated, lawns, shadows (with the light flavour's shading), below min zoom, and
-the Empire State, Chrysler Building and Statue of Liberty. Fixtures: `bun scripts/parchment/landmark-fixtures.ts`; the
+night (neon, lamps, doors, bulb glows), detail, animated, lawns, shadows (with the light flavour's shading), below min
+zoom, the Empire State, Chrysler Building and Statue of Liberty, `night-lamplight` (the dark flavour's shading: the
+pools of lamps and signs in the lamplight), `terrain-fill` (Nathan's Famous on a DEM whose lidar still holds a block
+taller than the model; `python3 scripts/parchment/landmark-terrain-fixture.py`, the reference with the web's own
+`TerrainCarver`) and `lawn-objects` (trees on the Museum of the Future's podium; `bun
+scripts/parchment/landmark-lawn-fixtures.ts`, `--bundle scripts/parchment/reference/landmark-lawns.ts`, which wires
+the two layers as the strategy does). Fixtures: `bun scripts/parchment/landmark-fixtures.ts`; the
 references: `node scripts/parchment/render-web-reference.mjs --bundle scripts/parchment/reference/landmarks.ts <tests>`.
-Each allows 0.03–0.34% for single pixels along silhouettes and fine parts; `night` also for the missing bulb glows.
+Each allows 0.03–0.34% for single pixels along silhouettes and fine parts; `night-lamplight` 0.22% for the roofline
+edge of a near-clipped neighbour.
 Android rendering is unverified on a device.
 
 ### Globe

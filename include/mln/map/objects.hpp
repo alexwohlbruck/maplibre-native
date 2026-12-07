@@ -30,6 +30,8 @@ struct ObjectOptions {
     double year = 182.0 / 365;
     /// Below 1 the objects draw see-through and write no depth.
     float opacity = 1;
+    /// The system's reduce-motion setting: plants appear whole instead of growing in, and leave at once.
+    bool reducedMotion = false;
 
     bool operator==(const ObjectOptions&) const = default;
 };

@@ -409,6 +409,12 @@ TEST(Landmark, MatchesTheWebOnTheRenderTestModels) {
         const auto halos = packHalos(neonHalos(glb.primitives));
         ASSERT_EQ(web["halos"].Size(), halos.size());
         for (std::size_t i = 0; i < halos.size(); i++) EXPECT_NEAR(web["halos"][i].GetDouble(), halos[i], 1e-3);
+        const auto pools = landmarkPools(glb.primitives, neonHalos(glb.primitives));
+        ASSERT_EQ(web["pools"].Size(), pools.size());
+        for (std::size_t i = 0; i < pools.size(); i++) EXPECT_NEAR(web["pools"][i].GetDouble(), pools[i], 1e-3);
+        const auto glows = landmarkGlows(glb.primitives);
+        ASSERT_EQ(web["glows"].Size(), glows.size());
+        for (std::size_t i = 0; i < glows.size(); i++) EXPECT_NEAR(web["glows"][i].GetDouble(), glows[i], 1e-3);
 
         const auto l = placed(file);
         EXPECT_EQ(web["inside"]["small"].GetBool(), insideFootprint(l, coverage, square(2)));
@@ -450,6 +456,32 @@ TEST(Landmark, GroundMatchesTheWeb) {
         EXPECT_NEAR(e["groundAt"].GetDouble(), g.groundAt, 1e-9);
         EXPECT_NEAR(e["floor"].GetDouble(), g.floor, 1e-9);
     }
+}
+
+// Objects stand on the highest lawn under them, in the terrain's metres: the model's origin plus the lawn, scaled.
+TEST(Landmark, ObjectsStandOnTheHighestLawn) {
+    const auto glb = modelOf("dubai-museum-of-the-future-low.b05290b683cf.glb");
+    const auto surface = std::make_shared<const StandingSurface>(*standingSurface(glb.primitives));
+    Landmark l;
+    l.id = "museum";
+    l.lng = 55.2818;
+    l.lat = 25.2191;
+    l.bearing = 30;
+    l.scale = 1.5;
+    GroundSurfaces ground;
+    EXPECT_FALSE(ground.standOn(l.lng, l.lat));
+    ground.entries.push_back({.landmark = l, .origin = 4, .surface = surface});
+    const auto at = modelToLngLat(l, -19, 22);
+    const auto lawn = surfaceHeight(*surface, -19, 22);
+    ASSERT_TRUE(lawn);
+    ASSERT_TRUE(ground.standOn(at[0], at[1]));
+    EXPECT_NEAR(4 + *lawn * 1.5, *ground.standOn(at[0], at[1]), 1e-6);
+    // A lower lawn over the same point does not win; off every lawn there is none
+    auto lower = l;
+    lower.id = "lower";
+    ground.entries.push_back({.landmark = lower, .origin = -50, .surface = surface});
+    EXPECT_NEAR(4 + *lawn * 1.5, *ground.standOn(at[0], at[1]), 1e-6);
+    EXPECT_FALSE(ground.standOn(l.lng + 0.01, l.lat));
 }
 
 TEST(Landmark, PrincipalAxesOfAStretchedRotatedCovariance) {

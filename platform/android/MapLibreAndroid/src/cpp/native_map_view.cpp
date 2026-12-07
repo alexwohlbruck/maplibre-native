@@ -1563,7 +1563,8 @@ void NativeMapView::setObjects(JNIEnv& env,
                                jni::jboolean dark,
                                jni::jboolean seasons,
                                jni::jdouble year,
-                               jni::jfloat opacity) {
+                               jni::jfloat opacity,
+                               jni::jboolean reducedMotion) {
     try {
         if (!enabled || !models) {
             map->setObjects(std::nullopt);
@@ -1587,6 +1588,7 @@ void NativeMapView::setObjects(JNIEnv& env,
         options.seasons = seasons;
         options.year = year;
         options.opacity = opacity;
+        options.reducedMotion = reducedMotion;
         map->setObjects(std::move(options));
     } catch (const std::exception& error) {
         Log::Error(Event::General, std::string("Could not read the object model pack: ") + error.what());

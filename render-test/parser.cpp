@@ -1040,7 +1040,7 @@ TestOperations parseTestOperations(TestMetadata& metadata) {
             });
         } else if (operationArray[0].GetString() == setObjectsOp) {
             // setObjects, with {"models" (a local:// URL of the model pack), "detailSourceID", "furnitureSourceID",
-            // "beforeLayerID", "dark", "seasons", "year", "opacity"} or null
+            // "beforeLayerID", "dark", "seasons", "year", "opacity", "reducedMotion" (default true)} or null
             assert(operationArray.Size() >= 2u);
             std::optional<mln::ObjectOptions> options;
             std::string modelsURL;
@@ -1057,6 +1057,7 @@ TestOperations parseTestOperations(TestMetadata& metadata) {
                 if (spec.HasMember("seasons")) options->seasons = spec["seasons"].GetBool();
                 if (spec.HasMember("year")) options->year = spec["year"].GetDouble();
                 if (spec.HasMember("opacity")) options->opacity = spec["opacity"].GetFloat();
+                options->reducedMotion = !spec.HasMember("reducedMotion") || spec["reducedMotion"].GetBool();
             }
             result.emplace_back([options, modelsURL](TestContext& ctx) mutable {
                 if (options) {

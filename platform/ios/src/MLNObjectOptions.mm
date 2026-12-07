@@ -32,6 +32,7 @@
     _followsSeasons = options.seasons;
     _year = options.year;
     _opacity = options.opacity;
+    _reducesMotion = options.reducedMotion;
   }
   return self;
 }
@@ -53,6 +54,7 @@
   options.seasons = self.followsSeasons;
   options.year = self.year;
   options.opacity = static_cast<float>(self.opacity);
+  options.reducedMotion = self.reducesMotion;
   return options;
 }
 

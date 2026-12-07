@@ -575,6 +575,8 @@ list(APPEND SRC_FILES
     ${PROJECT_SOURCE_DIR}/src/mln/objects/object_specs.hpp
     ${PROJECT_SOURCE_DIR}/src/mln/objects/palette.cpp
     ${PROJECT_SOURCE_DIR}/src/mln/objects/palette.hpp
+    ${PROJECT_SOURCE_DIR}/src/mln/objects/births.cpp
+    ${PROJECT_SOURCE_DIR}/src/mln/objects/births.hpp
     ${PROJECT_SOURCE_DIR}/src/mln/objects/vary.cpp
     ${PROJECT_SOURCE_DIR}/src/mln/objects/vary.hpp
     ${PROJECT_SOURCE_DIR}/src/mln/decks/mesh_segments.cpp
@@ -631,6 +633,8 @@ list(APPEND SRC_FILES
     ${PROJECT_SOURCE_DIR}/src/mln/map/objects_controller.hpp
     ${PROJECT_SOURCE_DIR}/src/mln/layermanager/landmark_layer_factory.cpp
     ${PROJECT_SOURCE_DIR}/src/mln/renderer/layers/render_landmark_layer.cpp
+    ${PROJECT_SOURCE_DIR}/src/mln/renderer/light_pools.cpp
+    ${PROJECT_SOURCE_DIR}/src/mln/renderer/light_pools.hpp
     ${PROJECT_SOURCE_DIR}/src/mln/renderer/layers/render_landmark_layer.hpp
     ${PROJECT_SOURCE_DIR}/src/mln/map/landmarks_controller.cpp
     ${PROJECT_SOURCE_DIR}/src/mln/map/landmarks_controller.hpp

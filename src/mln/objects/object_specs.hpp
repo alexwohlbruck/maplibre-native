@@ -53,6 +53,8 @@ struct ObjectSpec {
     void (*place)(const TileFeature&, std::vector<ObjectInstance>&);
     /// False when one feature arrives as several tile pieces that must all be kept.
     bool distinct = true;
+    /// Whether a newly placed object grows in, as a plant does, rather than appearing whole.
+    bool grows = false;
 };
 
 /// The order the web reads a source's tiles in (GL JS's `compareTileId`): the zoom each is drawn at first, lowest

@@ -536,5 +536,68 @@ half4 fragment fragmentMain(FragmentStage in [[stage_in]],
 )";
 };
 
+template <>
+struct ShaderSource<BuiltIn::LightPoolShader, gfx::Backend::Type::Metal> {
+    static constexpr auto name = "LightPoolShader";
+    static constexpr auto vertexMainFunction = "vertexMain";
+    static constexpr auto fragmentMainFunction = "fragmentMain";
+
+    static const std::array<AttributeInfo, 1> attributes;
+    static const std::array<AttributeInfo, 2> instanceAttributes;
+    static constexpr std::array<TextureInfo, 0> textures{};
+
+    static constexpr auto prelude = R"(
+
+enum {
+    idLightPoolUBO = drawableReservedUBOCount,
+    lightPoolUBOCount
+};
+
+struct alignas(16) LightPoolUBO {
+    /*   0 */ float4x4 matrix;
+    /*  64 */ float4 local[3];
+    /* 112 */ float4 params;
+    /* 128 */
+};
+static_assert(sizeof(LightPoolUBO) == 8 * 16, "wrong size");
+
+)";
+
+    static constexpr auto source = R"(
+
+struct VertexStage {
+    float2 corner [[attribute(0)]];
+    float4 pool [[attribute(1)]];
+    float3 color [[attribute(2)]];
+};
+
+struct FragmentStage {
+    float4 position [[position, invariant]];
+    float2 corner;
+    float3 color;
+};
+
+// A soft disc of light (the web's `LightPools`): on the ground from overhead, or facing the camera as a glow
+FragmentStage vertex vertexMain(thread const VertexStage vertx [[stage_in]],
+                                device const LightPoolUBO& u [[buffer(idLightPoolUBO)]]) {
+    const float3x3 local = float3x3(u.local[0].xyz, u.local[1].xyz, u.local[2].xyz);
+    const float3 centre = local * vertx.pool.xyz;
+    float4 position;
+    if (u.params.y > 0.0) {
+        position = u.matrix * float4(centre, 1.0);
+        position.xy += vertx.corner * vertx.pool.w * u.params.x * u.params.yz;
+    } else {
+        position = u.matrix * float4(centre.xy + vertx.corner * vertx.pool.w * u.params.x, 0.0, 1.0);
+    }
+    return {.position = position, .corner = vertx.corner, .color = vertx.color};
+}
+
+half4 fragment fragmentMain(FragmentStage in [[stage_in]]) {
+    const float fall = 1.0 - clamp(length(in.corner), 0.0, 1.0);
+    return half4(float4(in.color * fall * fall, 0.0));
+}
+)";
+};
+
 } // namespace shaders
 } // namespace mln

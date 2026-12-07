@@ -305,6 +305,7 @@ void RenderShading::prepare(gfx::Context& context,
 
 void RenderShading::updateUniforms(gfx::Context& context, const PaintParameters& parameters) {
     ShadingUBO ubo{};
+    lightStrength = 0;
     if (active && options) {
         const auto& o = *options;
         const double groundShare = groundOpacity() * o.opacity;
@@ -319,6 +320,7 @@ void RenderShading::updateUniforms(gfx::Context& context, const PaintParameters&
                                  std::max(narrow, 1.0)};
         }
         const double light = lights ? o.lightIntensity * groundShare : 0;
+        lightStrength = light;
         const auto f = [](double v) {
             return static_cast<float>(v);
         };
@@ -541,6 +543,7 @@ void RenderShading::renderMaps(RenderOrchestrator& orchestrator, PaintParameters
                           parameters,
                           [&](const OverscaledTileID& id) { return shading::multiply(overhead, tileToMercator(id, 0)); });
             }
+            for (ShadingCaster& caster : casters) caster.drawLights(orchestrator, parameters, overhead);
         });
         blur(orchestrator, parameters, lamps.texture->getTexture(), lit, lightsBlur, lights->sigma);
         drawn.lights++;

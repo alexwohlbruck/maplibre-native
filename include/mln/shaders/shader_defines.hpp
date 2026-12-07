@@ -307,6 +307,11 @@ enum {
 };
 
 enum {
+    idLightPoolUBO = getEnumValue(drawableReservedUBOCount, drawableUBOStartId), // UBO
+    lightPoolUBOCount
+};
+
+enum {
     idShadingGroundDrawableUBO = getEnumValue(drawableReservedUBOCount, drawableUBOStartId), // UBO
     idShadingGroundShadingUBO,
     shadingGroundUBOCount
@@ -714,6 +719,13 @@ enum {
 enum {
     idShadingQuadPosVertexAttribute,
     shadingQuadVertexAttributeCount
+};
+
+enum {
+    idLightPoolCornerVertexAttribute,
+    idLightPoolPoolInstanceAttribute,
+    idLightPoolColorInstanceAttribute,
+    lightPoolAttributeCount
 };
 
 static constexpr uint32_t maxAttributeCountPerShader = std::max({

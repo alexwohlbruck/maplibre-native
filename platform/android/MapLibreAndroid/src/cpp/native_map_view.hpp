@@ -417,7 +417,8 @@ public:
                     jni::jboolean dark,
                     jni::jboolean seasons,
                     jni::jdouble year,
-                    jni::jfloat opacity);
+                    jni::jfloat opacity,
+                    jni::jboolean reducedMotion);
 
     void setDecks(JNIEnv&,
                   jni::jboolean enabled,

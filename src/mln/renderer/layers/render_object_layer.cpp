@@ -1,6 +1,7 @@
 #include <mln/renderer/layers/render_object_layer.hpp>
 
 #include <mln/decks/deck_tile_cover.hpp>
+#include <mln/landmarks/landmarks.hpp>
 #include <mln/gfx/context.hpp>
 #include <mln/gfx/cull_face_mode.hpp>
 #include <mln/gfx/drawable_builder.hpp>
@@ -14,10 +15,12 @@
 #include <mln/renderer/buckets/fill_extrusion_bucket.hpp>
 #include <mln/renderer/buckets/object_bucket.hpp>
 #include <mln/renderer/layer_group.hpp>
+#include <mln/renderer/light_pools.hpp>
 #include <mln/renderer/paint_parameters.hpp>
 #include <mln/renderer/render_terrain.hpp>
 #include <mln/renderer/render_tile.hpp>
 #include <mln/renderer/terrain_elevation_index.hpp>
+#include <mln/renderer/update_parameters.hpp>
 #include <mln/shaders/object_layer_ubo.hpp>
 #include <mln/shaders/segment.hpp>
 #include <mln/util/constants.hpp>
@@ -45,6 +48,20 @@ constexpr double farBelowZoom = 17;
 constexpr float longAgo = -1e6f;
 constexpr float never = 1e6f;
 constexpr float ambient = 0.58f;
+
+/// Models that are lamps at night (the web's `LAMPS`): metres their pool reaches, its linear colour, the share of the
+/// model's height the head hangs at and the metres its glow reaches; and the glow's strength against the pool.
+struct Lamp {
+    double reach;
+    std::array<double, 3> color;
+    double head;
+    double glow;
+};
+const Lamp* lampOf(std::string_view model) {
+    static const Lamp streetLamp{.reach = 12, .color = {0.5, 0.36, 0.19}, .head = 0.93, .glow = 0.9};
+    return model == "street-lamp" ? &streetLamp : nullptr;
+}
+constexpr double lampGlow = 0.6;
 
 struct ObjectVertex {
     std::array<float, 3> position;
@@ -135,6 +152,8 @@ std::size_t RenderObjectLayer::removeAllDrawables() {
         if (castGroups[pass]) castGroups[pass]->clearDrawables();
         castHeights[pass].clear();
     }
+    if (lightsGroup) lightsGroup->clearDrawables();
+    pools = glows = nullptr;
     return RenderLayer::removeAllDrawables();
 }
 
@@ -174,7 +193,28 @@ const std::vector<RenderObjectLayer::Primitive>& RenderObjectLayer::primitivesOf
 }
 
 void RenderObjectLayer::place(const TransformState& state, const PaintParameters& paint) {
+    // The last gather's, kept while the plants it lost are carried over
+    auto previous = std::move(placed);
+    const auto previousPlacements = std::move(placements);
+    const auto previousLeaving = std::move(leavingPlacements);
     placed.clear();
+    placements.clear();
+    leavingPlacements.clear();
+    const auto& specs = objects::objectSpecs();
+    if (births.size() != specs.size()) births.assign(specs.size(), {});
+    std::set<std::size_t> outOfRange;
+    const double now = clock();
+    for (std::size_t s = 0; s < specs.size(); s++) {
+        if (!specs[s].grows) continue;
+        if (state.getZoom() < specs[s].minzoom) {
+            // Out of its range every plant has gone, so each grows in again on the way back
+            births[s].clear();
+            outOfRange.insert(s);
+        } else {
+            births[s].begin(now);
+        }
+    }
+    const auto* lawns = paint.landmarkGround && !paint.landmarkGround->entries.empty() ? paint.landmarkGround : nullptr;
     const auto* terrain = paint.terrain;
     const auto index = terrain ? terrain->getElevationIndex() : nullptr;
     const auto heightAt = [&](double lng, double lat) -> double {
@@ -187,7 +227,6 @@ void RenderObjectLayer::place(const TransformState& state, const PaintParameters
         }
         return 0;
     };
-    placements.clear();
     const auto& scene = *impl().scene;
     objects::Gather gather{.tiles = scene.tiles, .view = viewOf(state)};
     for (const auto& [source, tiles] : scene.tiles) {
@@ -221,6 +260,11 @@ void RenderObjectLayer::place(const TransformState& state, const PaintParameters
                 p.z = plane.elevation * p.perMetre;
                 p.gx = plane.gx;
                 p.gy = plane.gy;
+            } else if (const auto lifted = !instance.length && lawns ? lawns->standOn(instance.lng, instance.lat)
+                                                                       : std::nullopt) {
+                // On a landmark's lawn: a park built over the water has only the river under it in the terrain
+                p.raised = *lifted - (terrain ? heightAt(instance.lng, instance.lat) : 0);
+                p.z = *lifted * p.perMetre;
             } else if (terrain) {
                 p.z = heightAt(instance.lng, instance.lat) * p.perMetre;
             }
@@ -229,8 +273,83 @@ void RenderObjectLayer::place(const TransformState& state, const PaintParameters
                 p.gx += run * std::cos(instance.heading);
                 p.gy += run * std::sin(instance.heading);
             }
+            if (specs[placement.spec].grows) {
+                p.key = std::llround(x * objects::keyCells) * static_cast<int64_t>(objects::keyCells) +
+                        std::llround(y * objects::keyCells);
+            }
             placed.push_back(p);
         }
+    }
+    birth(state);
+    leave(previous, outOfRange, gather.view);
+}
+
+double RenderObjectLayer::clock() const {
+    return std::chrono::duration<double>(Clock::now() - epoch).count();
+}
+
+void RenderObjectLayer::birth(const TransformState& state) {
+    const double now = clock();
+    const bool still = impl().reducedMotion || !continuous;
+    const auto centre = state.getLatLng();
+    const auto [cx, cy] = mercator(centre.longitude(), centre.latitude());
+    const Size size = state.getSize();
+    const double reach = mercatorPerPixel(state.getZoom()) *
+                         std::max(size.width ? size.width : 1000.0, size.height ? size.height : 1000.0) * 0.6;
+    for (auto& p : placed) {
+        if (!p.key) continue;
+        const auto birth = births[p.placement->spec].of(*p.key, [&] {
+            const double away = std::min(std::hypot(p.x - cx, p.y - cy) / reach, 1.0);
+            return still ? static_cast<double>(longAgo)
+                         : now + away * objects::growRippleSeconds + p.placement->instance.tint * 0.08;
+        });
+        p.born = birth.born;
+        if (birth.isNew) growingUntil = std::max(growingUntil, birth.born + objects::growSeconds);
+    }
+}
+
+void RenderObjectLayer::leave(std::vector<Placed>& previous,
+                              const std::set<std::size_t>& outOfRange,
+                              const objects::View& view) {
+    leaveCheckAt.reset();
+    if (impl().reducedMotion || !continuous) return;
+    const double now = clock();
+    std::set<std::pair<std::size_t, int64_t>> standing;
+    for (const auto& p : placed) {
+        if (p.key) standing.emplace(p.placement->spec, *p.key);
+    }
+    bool lingering = false;
+    std::vector<Placed> kept;
+    for (auto& p : previous) {
+        if (!p.key) continue;
+        const std::size_t spec = p.placement->spec;
+        if (standing.contains({spec, *p.key})) continue;
+        // One off screen is simply dropped
+        if (view.bounds) {
+            const auto [lng, lat] = unproject(p.x, p.y);
+            const auto& b = *view.bounds;
+            if (lng < b[0] || lng > b[2] || lat < b[1] || lat > b[3]) continue;
+        }
+        if (!p.died) {
+            if (!p.missingSince) p.missingSince = now;
+            // It lingers a moment while in view, in case a tile swap brings it straight back
+            if (!outOfRange.contains(spec) && now - *p.missingSince < objects::graceSeconds) {
+                kept.push_back(p);
+                lingering = true;
+                continue;
+            }
+            p.died = now;
+            births[spec].leave(*p.key, now);
+        }
+        if (now - *p.died >= objects::growSeconds) continue;
+        kept.push_back(p);
+        growingUntil = std::max(growingUntil, *p.died + objects::growSeconds);
+    }
+    // Look again once the lingering ones have waited long enough, or once the leaving ones are gone
+    if (!kept.empty()) leaveCheckAt = now + (lingering ? objects::graceSeconds : objects::growSeconds) + 0.05;
+    for (auto& p : kept) {
+        p.placement = &leavingPlacements.emplace_back(*p.placement);
+        placed.push_back(p);
     }
 }
 
@@ -296,6 +415,9 @@ void RenderObjectLayer::publish() {
 void RenderObjectLayer::arrange(gfx::Context& context, const TransformState& state) {
     RenderLayer::removeAllDrawables();
     batches.clear();
+    pools = glows = nullptr;
+    if (!lightsGroup) lightsGroup = context.createLayerGroup(layerIndex, /*initialCapacity=*/1, getID() + "/lights", false);
+    if (lightsGroup) lightsGroup->clearDrawables();
     castVersion++;
     for (std::size_t pass = 0; pass < 2; pass++) {
         if (!castGroups[pass]) {
@@ -307,6 +429,8 @@ void RenderObjectLayer::arrange(gfx::Context& context, const TransformState& sta
     const auto& options = impl();
     const double zoom = state.getZoom();
     arrangedZoom = zoom;
+    const double clockNow = clock();
+    std::erase_if(placed, [&](const Placed& p) { return p.died && clockNow - *p.died >= objects::growSeconds; });
     const auto centre = state.getLatLng();
     origin = mercator(centre.longitude(), centre.latitude());
     const double nearLimit = nearPixels * mercatorPerPixel(zoom);
@@ -373,6 +497,7 @@ void RenderObjectLayer::arrange(gfx::Context& context, const TransformState& sta
     const bool ghost = options.opacity < 1;
     const auto flavor = options.dark ? objects::ObjectFlavor::Dark : objects::ObjectFlavor::Light;
     auto& group = static_cast<LayerGroup&>(*layerGroup);
+    std::vector<float> lampPools, lampGlows;
     for (const auto& [name, list] : groups) {
         const auto* model = library->find(name);
         if (!model) continue;
@@ -397,10 +522,28 @@ void RenderObjectLayer::arrange(gfx::Context& context, const TransformState& sta
                           static_cast<float>(instance.length ? *instance.length / (length * across) : 1.0)},
                 .look = {static_cast<float>(instance.shade), static_cast<float>(instance.tint)},
                 .slope = {static_cast<float>(p->gx), static_cast<float>(p->gy)},
-                .life = {longAgo, never},
+                .life = {p->born ? static_cast<float>(*p->born) : longAgo, p->died ? static_cast<float>(*p->died) : never},
             });
         }
         batches.push_back({.model = name, .count = list.size()});
+        if (const auto* lamp = lampOf(objects::nearOf(name))) {
+            const double perMetre = placed.front().perMetre;
+            for (const auto* p : list) {
+                const float x = static_cast<float>(p->x - origin[0]), y = static_cast<float>(p->y - origin[1]);
+                const double share = light_pools::groundShare(p->raised);
+                if (share > 0) {
+                    lampPools.insert(lampPools.end(),
+                                     {x, y, 0, static_cast<float>(lamp->reach * perMetre),
+                                      static_cast<float>(lamp->color[0] * share), static_cast<float>(lamp->color[1] * share),
+                                      static_cast<float>(lamp->color[2] * share)});
+                }
+                const double head = p->z + model->height * lamp->head * p->placement->instance.height * p->perMetre;
+                lampGlows.insert(lampGlows.end(),
+                                 {x, y, static_cast<float>(head), static_cast<float>(lamp->glow * perMetre),
+                                  static_cast<float>(lamp->color[0] * lampGlow), static_cast<float>(lamp->color[1] * lampGlow),
+                                  static_cast<float>(lamp->color[2] * lampGlow)});
+            }
+        }
         if (castShader) {
             double scale = 0;
             bool stretched = false;
@@ -473,7 +616,7 @@ void RenderObjectLayer::arrange(gfx::Context& context, const TransformState& sta
             const ObjectDrawableUBO ubo{
                 .color = {color[0], color[1], color[2], static_cast<float>(seasons.rowOf(role))},
                 .color_alt = {alt[0], alt[1], alt[2], objects::isSheer(role) ? 1.0f : 0.0f},
-                .crown = {extra.occlusion[0], extra.occlusion[1], extra.occlusion[2], 0.0f},
+                .crown = {extra.occlusion[0], extra.occlusion[1], extra.occlusion[2], role == "lamp" ? 1.0f : 0.0f},
                 .flutter = {0.0f, extra.flutter[1], extra.flutter[2], 0.0f},
             };
             for (auto& drawable : builder->clearDrawables()) {
@@ -482,6 +625,18 @@ void RenderObjectLayer::arrange(gfx::Context& context, const TransformState& sta
                 ++stats.drawablesAdded;
             }
         }
+    }
+    if (lightsGroup) {
+        if (auto drawable = light_pools::build(context, poolShader, getID() + "/pools", light_pools::instances(lampPools), false)) {
+            pools = drawable.get();
+            static_cast<LayerGroup&>(*lightsGroup).addDrawable(std::move(drawable));
+        }
+    }
+    if (auto drawable = light_pools::build(context, poolShader, getID() + "/glows", light_pools::instances(lampGlows), true)) {
+        drawable->setDrawPriority(std::numeric_limits<int32_t>::max() / 2);
+        drawable->setEnabled(false);
+        glows = drawable.get();
+        group.addDrawable(std::move(drawable));
     }
 }
 
@@ -577,6 +732,24 @@ void RenderObjectLayer::uploadCasts(gfx::UploadPass& uploadPass) {
     for (auto& group : castGroups) {
         if (group) group->upload(uploadPass);
     }
+    if (lightsGroup) lightsGroup->upload(uploadPass);
+}
+
+void RenderObjectLayer::drawLights(RenderOrchestrator& orchestrator, PaintParameters& parameters, const shading::Mat4& toClip) {
+    if (!pools || !lightsGroup) return;
+    mat4 about;
+    matrix::identity(about);
+    matrix::translate(about, about, origin[0], origin[1], 0);
+    mat4 clip;
+    std::copy(toClip.begin(), toClip.end(), clip.begin());
+    matrix::multiply(clip, clip, about);
+    auto m = util::cast<float>(clip);
+#if !MLN_RENDER_BACKEND_OPENGL
+    for (int c = 0; c < 4; c++) m[c * 4 + 2] = (m[c * 4 + 2] + m[c * 4 + 3]) * 0.5f;
+#endif
+    const auto ubo = light_pools::uniforms(m, light_pools::identityLocal, 1);
+    pools->mutableUniformBuffers().createOrUpdate(idLightPoolUBO, &ubo, parameters.context);
+    lightsGroup->render(orchestrator, parameters);
 }
 
 void RenderObjectLayer::receive(gfx::Context& context, const RenderShading& shading) {
@@ -594,22 +767,44 @@ void RenderObjectLayer::receive(gfx::Context& context, const RenderShading& shad
         matrix::identity(identity);
         props.sun_light = util::cast<float>(identity);
     }
+    if (const auto* uv = shading.getLightsUV()) {
+        mat4 about;
+        matrix::identity(about);
+        matrix::translate(about, about, origin[0], origin[1], 0);
+        mat4 lights;
+        std::copy(uv->begin(), uv->end(), lights.begin());
+        matrix::multiply(lights, lights, about);
+        props.light_uv = util::cast<float>(lights);
+    }
     layerGroup->mutableUniformBuffers().createOrUpdate(idObjectPropsUBO, &props, context);
     layerGroup->mutableUniformBuffers().set(idObjectShadingUBO, shading.getUniformBuffer(true));
     const auto& sunTexture = shading.getSunTexture();
-    static_cast<LayerGroup&>(*layerGroup).visitDrawables(
-        [&](gfx::Drawable& drawable) { drawable.setTexture(sunTexture, idObjectSunShadowTexture); });
+    const auto& lightsTexture = shading.getLightsTexture();
+    static_cast<LayerGroup&>(*layerGroup).visitDrawables([&](gfx::Drawable& drawable) {
+        if (&drawable == glows) return;
+        drawable.setTexture(sunTexture, idObjectSunShadowTexture);
+        drawable.setTexture(lightsTexture, idObjectLightsTexture);
+    });
+    // The glow round each lamp's head, at night and only over solid objects
+    if (glows) {
+        glows->setEnabled(shading.getLightStrength() > 0 && impl().opacity >= 1);
+        const auto ubo = light_pools::uniforms(props.matrix, light_pools::identityLocal, 1, billboard);
+        glows->mutableUniformBuffers().createOrUpdate(idLightPoolUBO, &ubo, context);
+    }
 }
 
 void RenderObjectLayer::update(gfx::ShaderRegistry& shaders,
                                gfx::Context& context,
                                const TransformState& state,
-                               const std::shared_ptr<UpdateParameters>&,
+                               const std::shared_ptr<UpdateParameters>& parameters,
                                const PaintParameters& paint,
                                const RenderTree&,
                                UniqueChangeRequestVec& changes) {
+    // A still image or snapshot shows every plant whole
+    continuous = parameters->mode == MapMode::Continuous;
     if (!shader) shader = context.getGenericShader(shaders, "ObjectShader", gfx::ProjectionVariant::Mercator);
     if (!castShader) castShader = context.getGenericShader(shaders, "ObjectCastShader", gfx::ProjectionVariant::Mercator);
+    if (!poolShader) poolShader = context.getGenericShader(shaders, "LightPoolShader", gfx::ProjectionVariant::Mercator);
     if (!shader) return;
     if (!layerGroup) {
         auto group = context.createLayerGroup(layerIndex, /*initialCapacity=*/64, getID(), /*renderToTerrain=*/false);
@@ -671,6 +866,7 @@ void RenderObjectLayer::update(gfx::ShaderRegistry& shaders,
                                     std::to_string(reinterpret_cast<uintptr_t>(terrain->getElevationIndex().get()))
                               : "flat";
     for (const auto& [source, sourceKey] : options.scene->keys) key += "#" + sourceKey;
+    if (paint.landmarkGround) key += "|lawns:" + paint.landmarkGround->key;
     // The planted areas follow the view: gathered again once it has moved a tenth of its span or turned.
     {
         const auto view = viewOf(state);
@@ -684,6 +880,7 @@ void RenderObjectLayer::update(gfx::ShaderRegistry& shaders,
                std::to_string(state.getSize().width) + "x" + std::to_string(state.getSize().height);
     }
     bool rearrange = stale;
+    if (leaveCheckAt && clock() >= *leaveCheckAt) placedKey.clear();
     if (key != placedKey) {
         placedKey = key;
         place(state, paint);
@@ -743,10 +940,14 @@ void RenderObjectLayer::update(gfx::ShaderRegistry& shaders,
                    static_cast<float>(-position[1] / scale),
                    static_cast<float>(position[2] / scale),
                    ambient};
-    props.clock = {0.0f, 0.0f, static_cast<float>(options.seasons ? options.year : objects::midsummer),
+    props.clock = {0.0f, static_cast<float>(clock()), static_cast<float>(options.seasons ? options.year : objects::midsummer),
                    static_cast<float>(placed.empty() ? 1.0 : placed.front().perMetre)};
     props.shadow = {0, 0, 0, 0};
     props.flags = {std::clamp(options.opacity, 0.0f, 1.0f), 0, 0, 0};
+    // Every frame is drawn while a plant grows in or shrinks away, or a lost one waits to be let go
+    if ((clock() < growingUntil || leaveCheckAt) && invalidate) invalidate();
+    billboard = light_pools::billboardScale(state.getZoom(), state.getFieldOfView(), state.getSize().width, state.getSize().height);
+    if (glows) glows->setEnabled(false);
     layerGroup->mutableUniformBuffers().createOrUpdate(idObjectPropsUBO, &props, context);
 }
 

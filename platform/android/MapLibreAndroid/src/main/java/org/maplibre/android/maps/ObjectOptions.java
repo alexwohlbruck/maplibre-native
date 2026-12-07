@@ -25,6 +25,7 @@ public final class ObjectOptions {
   private boolean seasons;
   private double year = 182.0 / 365;
   private float opacity = 1;
+  private boolean reducedMotion;
 
   /**
    * @param models the app's bundled model pack (the web's {@code public/models/objects.<hash>.pack})
@@ -86,6 +87,13 @@ public final class ObjectOptions {
     return this;
   }
 
+  /** Plants appear whole instead of growing in, as with the system's remove-animations setting. */
+  @NonNull
+  public ObjectOptions withReducedMotion(boolean reducedMotion) {
+    this.reducedMotion = reducedMotion;
+    return this;
+  }
+
   @NonNull
   public byte[] getModels() {
     return models;
@@ -125,5 +133,9 @@ public final class ObjectOptions {
 
   public float getOpacity() {
     return opacity;
+  }
+
+  public boolean isReducedMotion() {
+    return reducedMotion;
   }
 }

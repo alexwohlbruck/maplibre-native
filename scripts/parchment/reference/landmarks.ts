@@ -1,7 +1,9 @@
 // Hooks for render-web-reference.mjs (`--bundle`): the web app's own LandmarkLayer, wired as applyLandmarks in
 // maplibre-strategy.ts wires it, for the `setLandmarks` operation of the landmarks render tests. Moving parts hold
-// still at t = 0, as with reduced motion. No terrain carver or heights: the tests are flat.
+// still at t = 0, as with reduced motion. On terrain the app's own TerrainCarver fills the ground under them, and
+// `waitForFills` (reference only) holds the image until that many fills are carved.
 import { LandmarkLayer, type Replaced } from '../../../../parchment/web/src/lib/map-objects/landmarks/landmark-layer'
+import { TerrainCarver } from '../../../../parchment/web/src/lib/map-terrain/terrain-carver'
 import { landmarkFlavor, REPLACEABLE_SOURCE_LAYERS, REPLACED_STATE, replacedIds } from '../../../../parchment/web/src/lib/map-objects/landmarks/landmarks'
 import { BUILDING_3D_TILES } from '../../../../parchment/web/src/lib/map-style/detail-layers'
 import { createBuildingShade, removeBuildingShade, shadowCasters } from '../../../../parchment/web/src/lib/map/lighting/building-shade'
@@ -17,17 +19,21 @@ const LAYER_ID = 'map-landmarks'
 let layer: LandmarkLayer | null = null
 /** Whether the live layer has reported what it replaces since it was added. */
 let reported = false
+/** Fills to wait for before the image is taken. */
+let waitForFills = 0
 const replacedFeatures = new Map<string, Set<string | number>>()
 
 function firstSymbolLayer(map: any) {
   return map.getStyle().layers.find((l: any) => l.type === 'symbol')?.id
 }
 
-// `setShading` as the app turns it on (`createBuildingShade`, light flavor, the landmarks among its casters), then
+// `setShading` as the app turns it on (`createBuildingShade`, the light flavor unless `flavor` says, the landmarks among its casters), then
 // with the test's fields assigned over it.
 function setShading(map: any, options: any) {
   if (!options) return removeBuildingShade(map)
-  Object.assign(createBuildingShade(map, 'light'), options)
+  // `flavor` picks the app's tuning and facades; `facades` is native's spelling of that wall shader, already set.
+  const { flavor = 'light', facades: _facades, ...fields } = options
+  Object.assign(createBuildingShade(map, flavor), fields)
 }
 
 /** The strategy's `markFeatures`: set a feature state on the ids each replaceable source-layer carries, clear the rest. */
@@ -81,8 +87,10 @@ export function operation(map: any, [name, options]: [string, any]) {
       reported = true
     },
     buildings: buildingSources(map),
+    carver: map.getTerrain() ? new TerrainCarver(() => map) : undefined,
   })
   layer = next
+  waitForFills = options.waitForFills ?? 0
   next.setOpacity(options.opacity ?? 1)
   shadowCasters.add(next)
   map.addLayer(next as any, firstSymbolLayer(map))
@@ -101,5 +109,8 @@ function uploaded(l: any) {
 /** Settled: the models are in and uploaded, the replaced buildings have been reported, no gather is pending, and the map is idle */
 export function settled(map: any) {
   const l = layer as any
-  return (!l || (reported && !l.scheduled && uploaded(l))) && map.loaded()
+  return (!l || (reported && !l.scheduled && uploaded(l) && l.fills.size >= waitForFills)) && map.loaded()
 }
+
+/** The live layer, for a bundle that wires it to the objects */
+export const landmarkLayer = () => layer

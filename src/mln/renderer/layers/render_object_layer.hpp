@@ -1,13 +1,18 @@
 #pragma once
 
+#include <mln/objects/births.hpp>
 #include <mln/objects/object_specs.hpp>
 #include <mln/renderer/render_layer.hpp>
 #include <mln/renderer/render_shading.hpp>
 #include <mln/shaders/object_layer_ubo.hpp>
 #include <mln/style/layers/object_layer_impl.hpp>
 
+#include <deque>
+#include <functional>
 #include <map>
 #include <memory>
+#include <optional>
+#include <set>
 #include <string>
 #include <vector>
 
@@ -48,16 +53,24 @@ public:
         double x, y, z;
         double perMetre;
         double gx, gy;
+        /// Metres it stands over the ground, on a landmark's lawn
+        double raised = 0;
+        /// A plant that grows in: where it stands, and when it was born and started to leave, on the layer's clock
+        std::optional<int64_t> key;
+        std::optional<double> born, died, missingSince;
     };
 
     bool hasCasts() const override { return !batches.empty(); }
     void castKey(std::vector<double>&) const override;
     void drawCast(bool sun, RenderOrchestrator&, PaintParameters&, const shading::Mat4& toClip, double least) override;
     void uploadCasts(gfx::UploadPass&) override;
+    void drawLights(RenderOrchestrator&, PaintParameters&, const shading::Mat4& toClip) override;
     void receive(gfx::Context&, const RenderShading&) override;
 
     /// How many objects are drawn, by model.
     std::map<std::string, std::size_t> drawnCounts() const;
+    /// How to ask for another frame while plants grow in or leave
+    void setInvalidate(std::function<void()> fn) { invalidate = std::move(fn); }
 
 private:
     void transition(const TransitionParameters&) override {}
@@ -76,6 +89,12 @@ private:
     void place(const TransformState&, const PaintParameters&);
     /// Sort the placed objects into batches around the view and build their drawables.
     void arrange(gfx::Context&, const TransformState&);
+    /// Seconds on the layer's own clock, which the shader's growth reads too
+    double clock() const;
+    /// Give each plant placed for the first time a moment to grow in from, rippling out from the middle of the view
+    void birth(const TransformState&);
+    /// The plants the last gather had and this one lost, still to be drawn while they linger or shrink away
+    void leave(std::vector<Placed>& previous, const std::set<std::size_t>& outOfRange, const objects::View&);
 
     struct Primitive {
         std::shared_ptr<gfx::VertexVectorBase> vertices;
@@ -97,6 +116,12 @@ private:
 
     gfx::ShaderProgramBasePtr shader;
     gfx::ShaderProgramBasePtr castShader;
+    gfx::ShaderProgramBasePtr poolShader;
+    /// The pool each lamp throws, drawn into the shading's lamplight; the glow round each lamp's head
+    std::shared_ptr<LayerGroupBase> lightsGroup;
+    gfx::Drawable* pools = nullptr;
+    gfx::Drawable* glows = nullptr;
+    std::array<float, 2> billboard{0, 0};
     /// Into the sun's map, and from overhead into the occlusion; each drawable with its batch's tallest object
     std::array<std::shared_ptr<LayerGroupBase>, 2> castGroups;
     std::array<std::vector<std::pair<gfx::Drawable*, double>>, 2> castHeights;
@@ -113,6 +138,14 @@ private:
     /// The lowest zoom each drawn tile is read at, which leads the web's tile order.
     std::map<CanonicalTileID, uint8_t> readZoom;
     std::vector<objects::Placement> placements;
+    /// What the plants still leaving were placed as, which outlive the gather that placed them
+    std::deque<objects::Placement> leavingPlacements;
+    std::vector<objects::Births> births;
+    TimePoint epoch = Clock::now();
+    double growingUntil = 0;
+    bool continuous = false;
+    std::optional<double> leaveCheckAt;
+    std::function<void()> invalidate;
     objects::GatherMemory memory;
     std::vector<Placed> placed;
     std::string placedKey;

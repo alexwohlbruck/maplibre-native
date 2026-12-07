@@ -16,7 +16,7 @@ struct ShaderSource<BuiltIn::ObjectShader, gfx::Backend::Type::Metal> {
 
     static const std::array<AttributeInfo, 2> attributes;
     static const std::array<AttributeInfo, 5> instanceAttributes;
-    static const std::array<TextureInfo, 2> textures;
+    static const std::array<TextureInfo, 3> textures;
 
     static constexpr auto prelude = MLN_SHADING_MSL_PRELUDE R"(
 
@@ -65,6 +65,9 @@ struct VertexStage {
 struct FragmentStage {
     float4 position [[position, invariant]];
     float3 color;
+    float3 base;
+    float3 lamp_base;
+    float3 light;
     float leaf;
     float3 grain;
     float4 sun;
@@ -134,12 +137,14 @@ FragmentStage vertex vertexMain(thread const VertexStage vertx [[stage_in]],
     float3 base = mix(drawable.color.rgb, drawable.color_alt.rgb, tint);
     const float leaf = day.a * smoothstep(0.0, 0.5, grown);
     if (seasonal) base = day.rgb;
-    float3 color = base * shade * occlusion * mix(props.lighting.w, 1.0, lit);
-    color = mix(color, base, drawable.crown.w);
+    const float3 color = base * shade * occlusion * mix(props.lighting.w, 1.0, lit);
 
     return {
         .position = props.matrix * float4(world, 1.0),
         .color = color,
+        .base = base,
+        .lamp_base = base * shade + 0.06,
+        .light = float3((props.light_uv * float4(world.xy, 0.0, 1.0)).xy, (world.z - vertx.offset.z) / props.clock.w),
         .leaf = leaf,
         .grain = vertx.position * 8.0 + vertx.shape.z * 17.0,
         .sun = props.sun_light * float4(world, 1.0),
@@ -167,13 +172,28 @@ fragment float4 fragmentMain(FragmentStage in [[stage_in]],
                              device const ObjectDrawableUBO& drawable [[buffer(idObjectDrawableUBO)]],
                              device const ShadingUBO& shading [[buffer(idObjectShadingUBO)]],
                              depth2d<float, access::sample> sunMap [[texture(1)]],
-                             sampler sunSampler [[sampler(1)]]) {
+                             sampler sunSampler [[sampler(1)]],
+                             texture2d<float, access::sample> lightsMap [[texture(2)]],
+                             sampler lightsSampler [[sampler(2)]]) {
     const float cover = drawable.color_alt.w > 0.0 ? hash3(float3(floor(in.position.xy), 0.0)) : clumps(in.grain);
     if (in.leaf < 0.999 && cover > in.leaf) discard_fragment();
     const float facing = clamp(in.facing, 0.0, 1.0);
     const float shadowed = sun_shade(in.sun, sqrt(1.0 - facing * facing) / max(facing, 0.2), shading, sunMap, sunSampler);
     const float shade = shading.sun.x > 0.0 ? mix(shading.sun.x, shadowed, smoothstep(-0.3, 0.3, in.facing)) : 0.0;
-    const float3 color = mix(in.color, shading.shadow_color.rgb, shading.occlusion_ground.w * shade);
+    float3 lit = in.color;
+    if (shading.light.a > 0.0) {
+        // The lamplight under it, faded by its height over the ground (the web's `lampLight`, 6 m); a lamp drawn lit
+        const float2 uv = in.light.xy;
+        const float2 edge = abs(uv * 2.0 - 1.0);
+        const float reach = max(edge.x, edge.y);
+        if (reach < 1.0) {
+            const float4 light = lightsMap.sample(lightsSampler, float2(uv.x, 1.0 - uv.y), level(0.0));
+            lit += in.lamp_base * (light.rgb * shading.light.a + shading.light.rgb * light.a) *
+                   (1.0 - smoothstep(0.8, 1.0, reach)) * exp(-max(in.light.z, 0.0) / 6.0);
+        }
+        lit = mix(lit, in.base, drawable.crown.w);
+    }
+    const float3 color = mix(lit, shading.shadow_color.rgb, shading.occlusion_ground.w * shade);
     return float4(color * props.flags.x, props.flags.x);
 }
 )";

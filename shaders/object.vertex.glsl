@@ -28,6 +28,9 @@ layout (location = 6) in vec2 a_life;
 uniform highp sampler2D u_ramps;
 
 out vec3 v_color;
+out vec3 v_base;
+out vec3 v_lamp_base;
+out vec3 v_light;
 out float v_leaf;
 out vec3 v_grain;
 out vec4 v_sun;
@@ -96,7 +99,10 @@ void main() {
     if (seasonal) base = day.rgb;
     v_grain = a_position * 8.0 + a_shape.z * 17.0;
     v_color = base * shade * occlusion * mix(u_lighting.w, 1.0, lit);
-    v_color = mix(v_color, base, u_crown.w);
+    v_base = base;
+    // The lamplight reaching it, read where it stands and faded by its height over the ground
+    v_lamp_base = base * shade + 0.06;
+    v_light = vec3((u_light_uv * vec4(world.xy, 0.0, 1.0)).xy, (world.z - a_offset.z) / u_clock.w);
     v_facing = dot(unit, u_lighting.xyz);
     v_sun = u_sun_light * vec4(world, 1.0);
 

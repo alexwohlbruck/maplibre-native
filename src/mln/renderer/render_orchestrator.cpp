@@ -4,6 +4,8 @@
 #include <mln/renderer/layers/render_fill_extrusion_layer.hpp>
 #include <mln/style/layers/fill_extrusion_layer_impl.hpp>
 #include <mln/renderer/layers/render_landmark_layer.hpp>
+#include <mln/renderer/layers/render_object_layer.hpp>
+#include <mln/style/layers/object_layer_impl.hpp>
 #include <mln/style/layers/landmark_layer_impl.hpp>
 #include <mln/renderer/layers/render_tunnel_layer.hpp>
 #include <mln/style/layers/raster_layer_impl.hpp>
@@ -1200,11 +1202,11 @@ bool RenderOrchestrator::isLoaded() const {
     return landmarksLoaded();
 }
 
-bool RenderOrchestrator::landmarksLoaded() const {
-    return std::ranges::none_of(renderLayers, [](const auto& entry) {
+bool RenderOrchestrator::landmarksLoaded(bool updated) const {
+    return std::ranges::none_of(renderLayers, [updated](const auto& entry) {
         const auto& layer = *entry.second;
         return layer.baseImpl->getTypeInfo() == style::LandmarkLayer::Impl::staticTypeInfo() &&
-               !static_cast<const RenderLandmarkLayer&>(layer).isLoaded();
+               !static_cast<const RenderLandmarkLayer&>(layer).isLoaded(updated);
     });
 }
 
@@ -1345,10 +1347,13 @@ void RenderOrchestrator::updateLayers(gfx::ShaderRegistry& shaders,
         if (androidGoldfishMitigationEnabled) {
             renderLayer.removeAllDrawables();
         }
+        const auto wake = [this, alive = std::weak_ptr<int>(wakeToken)] {
+            if (alive.lock() && observer) observer->onInvalidate();
+        };
         if (renderLayer.baseImpl->getTypeInfo() == style::LandmarkLayer::Impl::staticTypeInfo()) {
-            static_cast<RenderLandmarkLayer&>(renderLayer).setInvalidate([this, alive = std::weak_ptr<int>(wakeToken)] {
-                if (alive.lock() && observer) observer->onInvalidate();
-            });
+            static_cast<RenderLandmarkLayer&>(renderLayer).setInvalidate(wake);
+        } else if (renderLayer.baseImpl->getTypeInfo() == style::ObjectLayer::Impl::staticTypeInfo()) {
+            static_cast<RenderObjectLayer&>(renderLayer).setInvalidate(wake);
         }
         try {
             renderLayer.update(shaders, context, state, updateParameters, paintParameters, renderTree, changes);

@@ -6,6 +6,7 @@
 #include <mln/shaders/landmark_layer_ubo.hpp>
 #include <mln/shaders/shading_ubo.hpp>
 #include <mln/style/layers/landmark_layer_impl.hpp>
+#include <mln/terrain/ground_fill.hpp>
 #include <mln/util/chrono.hpp>
 #include <mln/util/feature.hpp>
 
@@ -27,6 +28,12 @@ class Texture2D;
 
 class AsyncRequest;
 class LandmarkBucket;
+class Tileset;
+
+namespace terrain {
+class GroundSampler;
+class TerrainCarver;
+} // namespace terrain
 
 /// 3D landmarks drawn in place of the buildings they replace (the web app's `LandmarkLayer`). The layer on the
 /// placements gathers what its tiles hold, fetches each model through the FileSource, stands it on the ground whole,
@@ -48,6 +55,7 @@ public:
     void layerChanged(const TransitionParameters&,
                       const Immutable<style::Layer::Impl>&,
                       UniqueChangeRequestVec&) override;
+    void layerRemoved(UniqueChangeRequestVec&) override;
     std::size_t removeAllDrawables() override;
 
     /// A feature state to set (`replaced`: true) or remove, in one source-layer.
@@ -61,8 +69,9 @@ public:
     std::vector<StateChange> takeStateChanges();
     /// Every building the layer still replaces given back, after the changes not yet taken: for a layer going away
     std::vector<StateChange> releaseStates();
-    /// Nothing is loading and every change has been handed over
-    bool isLoaded() const;
+    /// Nothing is loading and every change has been handed over; `updated`, asked after the layers update, also waits
+    /// on the ground fills, which only an update can make
+    bool isLoaded(bool updated = false) const;
     /// How to ask for another frame when a model arrives between frames
     void setInvalidate(std::function<void()> fn) { invalidate = std::move(fn); }
     /// Whether this is the layer that draws (the others only read building tiles)
@@ -77,6 +86,7 @@ public:
     void castKey(std::vector<double>&) const override;
     void drawCast(bool sun, RenderOrchestrator&, PaintParameters&, const shading::Mat4& toClip, double least) override;
     void uploadCasts(gfx::UploadPass&) override;
+    void drawLights(RenderOrchestrator&, PaintParameters&, const shading::Mat4& toClip) override;
     void receive(gfx::Context&, const RenderShading&) override;
 
     struct Parsed;
@@ -94,7 +104,22 @@ private:
 
     void publishBuildings();
     void gather(const TransformState&, const PaintParameters&);
-    Placement place(const landmarks::Landmark&, const PaintParameters&, bool detailed) const;
+    Placement place(const landmarks::Landmark&, const PaintParameters&, bool detailed);
+    /// The terrain's own heights before any fill, at one zoom; NaN until its tile is in
+    double bareAt(const std::array<double, 2>& lngLat);
+    void updateBare(const UpdateParameters&, const PaintParameters&);
+    /// The ground a placed model was built on, once the detailed DEM under all its contacts has loaded
+    std::optional<landmarks::ModelGround> knownGround(const landmarks::Landmark&, const Parsed&);
+    /// Work out the terrain filled under a landmark, once its model and the bare ground round it have loaded
+    void fill(const landmarks::Landmark&);
+    /// Hand the fills to the carver, keeping those of landmarks that left the view
+    void carveFills();
+    void releaseCarver();
+    /// Hand the lawns of the models drawn to the objects, when they change (the web's `reportSurfaces`)
+    void publishGround();
+    void showLeaving();
+    /// Let the landmarks that left go once their buildings are back
+    void linger(TimePoint now);
     void load(const std::string& file, TimePoint now, const std::shared_ptr<FileSource>&);
     bool ready(const std::string& file) const;
     const Model* drawnModel(const Placement&) const;
@@ -111,6 +136,11 @@ private:
     gfx::ShaderProgramBasePtr shader;
     gfx::ShaderProgramBasePtr castShader;
     gfx::ShaderProgramBasePtr glowShader;
+    gfx::ShaderProgramBasePtr poolShader;
+    /// The pools its lamps and signs throw, drawn into the shading's lamplight
+    std::shared_ptr<LayerGroupBase> lightsGroup;
+    /// Clip units a mercator unit spans across and up the view, for the lamps' glows
+    std::array<float, 2> billboard{0, 0};
     std::shared_ptr<gfx::Texture2D> white;
     std::shared_ptr<gfx::VertexVectorBase> corners;
     std::shared_ptr<gfx::IndexVectorBase> cornerIndices;
@@ -122,7 +152,7 @@ private:
         gfx::Drawable* drawable;
         std::size_t placement;
         std::size_t batch;
-        enum class Kind { Main, Sun, Seed, Glow } kind;
+        enum class Kind { Main, Sun, Seed, Glow, Pool, LampGlow } kind;
         /// The batch's colours and emissions, as the drawable block carries them
         std::array<float, 128> materials;
     };
@@ -133,6 +163,10 @@ private:
     std::map<CanonicalTileID, std::shared_ptr<const LandmarkBucket>> buckets;
     std::map<std::string, std::shared_ptr<Model>> models;
     std::vector<Placement> placements;
+    /// Landmarks that have left, drawn until their buildings are back, and what is drawn: the placements, then those
+    std::vector<Placement> leaving;
+    std::vector<Placement> shown;
+    TimePoint leftAt{};
     std::string gatheredKey;
     uint64_t version = 0;
     uint64_t modelVersion = 0;
@@ -155,6 +189,19 @@ private:
     std::optional<TimePoint> holding;
     std::vector<std::string> credits;
     TimePoint evicted{};
+
+    /// Fills the terrain under each flat-built landmark (the web's `TerrainCarver` owner `landmarks`)
+    terrain::TerrainCarver* carver = nullptr;
+    std::unique_ptr<terrain::GroundSampler> bare;
+    std::string bareTemplate;
+    uint64_t bareRevision = 0;
+    std::map<std::string, landmarks::ModelGround> grounds;
+    /// By placement key, oldest first: the order `rememberedFills` drops them in
+    std::vector<std::pair<std::string, terrain::GroundFill>> fills;
+    std::string carvedKey;
+    landmarks::GroundSurfaces* ground = nullptr;
+    /// A fill waits on the bare ground round its landmark
+    bool fillsPending = false;
 
     std::function<void()> invalidate;
     /// Held while the layer lives, for the replies of model loads

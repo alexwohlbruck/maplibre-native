@@ -5,6 +5,7 @@
 
 #include <array>
 #include <cstdint>
+#include <memory>
 #include <optional>
 #include <string>
 #include <string_view>
@@ -204,6 +205,23 @@ struct StandingSurface {
 std::optional<StandingSurface> standingSurface(const std::vector<objects::GlbPrimitive>&);
 std::optional<double> surfaceHeight(const StandingSurface&, double x, double z);
 
+/// The lawns and walkways the drawn landmarks lay down, for objects to stand on (the web's `LandmarkLayer.standOn`).
+/// Published by the drawing landmark layer each time it changes, read by the object layers.
+struct GroundSurfaces {
+    struct Entry {
+        Landmark landmark;
+        /// The model's origin, in the terrain's metres
+        double origin = 0;
+        std::shared_ptr<const StandingSurface> surface;
+    };
+    std::vector<Entry> entries;
+    /// Changes whenever what `standOn` answers does
+    std::string key;
+
+    /// The highest lawn or walkway over a point, in the terrain's metres, or nullopt
+    std::optional<double> standOn(double lng, double lat) const;
+};
+
 /// A lit sign's glow (the web's `neon-halos.ts`).
 struct Halo {
     std::array<double, 3> centre, u, v, color;
@@ -216,6 +234,11 @@ inline constexpr float neonHaloOpacity = 0.2f;
 std::vector<Halo> neonHalos(const std::vector<objects::GlbPrimitive>&);
 std::vector<float> packHalos(const std::vector<Halo>&);
 std::array<std::array<double, 3>, 3> principalAxes(std::array<std::array<double, 3>, 3> matrix);
+
+/// The light a landmark throws at night (the web's `landmark-lights.ts`), as `light_pools::poolFloats` per pool in
+/// model space: a pool on the ground under each lamp on a post and each lit sign, and a glow round each bulb.
+std::vector<float> landmarkPools(const std::vector<objects::GlbPrimitive>&, const std::vector<Halo>&);
+std::vector<float> landmarkGlows(const std::vector<objects::GlbPrimitive>&);
 
 /// Landmarks taller than this are floodlit at their crown at night, over this share of their height.
 inline constexpr double crownMinHeight = 120;

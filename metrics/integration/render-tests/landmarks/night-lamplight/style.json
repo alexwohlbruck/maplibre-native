@@ -1,0 +1,220 @@
+{
+  "version": 8,
+  "metadata": {
+    "test": {
+      "width": 512,
+      "height": 384,
+      "centerClampedToGround": true,
+      "description": "Nathan's Famous at night with the dark flavor's shading: the pools its lamps and lit signs throw on the ground in the lamplight, and the glow round each bulb.",
+      "operations": [
+        [
+          "setShading",
+          {
+            "flavor": "dark",
+            "shadowOffset": [
+              0.6,
+              -0.6
+            ],
+            "edgeWidth": 2.55,
+            "band": 0.51,
+            "fadeZoom": 2.4,
+            "topDownOpacity": 0.5,
+            "aoRadiusMin": 26,
+            "aoRadiusMax": 58,
+            "shadowAlpha": 0.25,
+            "aoIntensity": 0.57,
+            "strength": 0.39,
+            "edge": 0.44,
+            "lightIntensity": 0.6,
+            "spillColor": [
+              0.5,
+              0.36,
+              0.2
+            ],
+            "lightBlur": 3,
+            "facades": {
+              "glass": [
+                0.14,
+                0.18,
+                0.27
+              ],
+              "glassMix": 0.3,
+              "night": 1,
+              "windowLight": [
+                0.95,
+                0.76,
+                0.5
+              ],
+              "windowGlow": 0.65,
+              "litScale": 1
+            }
+          }
+        ],
+        [
+          "setLandmarks",
+          {
+            "sourceID": "landmarks",
+            "modelURL": "local://models/landmarks/{file}",
+            "dark": true,
+            "opacity": 1
+          }
+        ],
+        [
+          "wait"
+        ],
+        [
+          "wait"
+        ]
+      ],
+      "allowed": 0.0022,
+      "nativeAllowedReason": "The image is the web app's own LandmarkLayer and the dark flavor's shading (createBuildingShade) on the web fork in headless Chromium. The pools and glows match; the difference is the roofline edge along the near-clipped building at the bottom left (0.17%), and single pixels along the model's silhouettes."
+    }
+  },
+  "center": [
+    -73.981459,
+    40.575224
+  ],
+  "zoom": 17.8,
+  "pitch": 55,
+  "bearing": 40,
+  "sources": {
+    "landmarks": {
+      "type": "vector",
+      "tiles": [
+        "local://tiles/parchment-landmarks/landmarks-{z}-{x}-{y}.mvt"
+      ],
+      "minzoom": 12,
+      "maxzoom": 14
+    },
+    "detail": {
+      "type": "vector",
+      "tiles": [
+        "local://tiles/parchment-landmarks/buildings-{z}-{x}-{y}.mvt"
+      ],
+      "minzoom": 14,
+      "maxzoom": 16,
+      "promoteId": {
+        "buildings_3d": "id"
+      }
+    },
+    "openmaptiles": {
+      "type": "vector",
+      "tiles": [
+        "local://tiles/parchment-landmarks/basemap-{z}-{x}-{y}.mvt"
+      ],
+      "minzoom": 14,
+      "maxzoom": 14
+    }
+  },
+  "layers": [
+    {
+      "id": "background",
+      "type": "background",
+      "paint": {
+        "background-color": "#1f2227"
+      }
+    },
+    {
+      "id": "Landmarks",
+      "type": "circle",
+      "source": "landmarks",
+      "source-layer": "landmarks",
+      "minzoom": 12,
+      "paint": {
+        "circle-opacity": 0,
+        "circle-radius": 1
+      }
+    },
+    {
+      "id": "Building",
+      "type": "fill-extrusion",
+      "source": "openmaptiles",
+      "source-layer": "building",
+      "paint": {
+        "fill-extrusion-color": "#3a3d44",
+        "fill-extrusion-height": [
+          "case",
+          [
+            "any",
+            [
+              "boolean",
+              [
+                "feature-state",
+                "replaced"
+              ],
+              false
+            ],
+            [
+              "boolean",
+              [
+                "feature-state",
+                "inside"
+              ],
+              false
+            ]
+          ],
+          -1,
+          [
+            "get",
+            "render_height"
+          ]
+        ],
+        "fill-extrusion-base": [
+          "get",
+          "render_min_height"
+        ],
+        "fill-extrusion-cast-shadows": true
+      }
+    },
+    {
+      "id": "Buildings 3D",
+      "type": "fill-extrusion",
+      "source": "detail",
+      "source-layer": "buildings_3d",
+      "paint": {
+        "fill-extrusion-color": "#33363c",
+        "fill-extrusion-height": [
+          "case",
+          [
+            "any",
+            [
+              "boolean",
+              [
+                "feature-state",
+                "replaced"
+              ],
+              false
+            ],
+            [
+              "boolean",
+              [
+                "feature-state",
+                "inside"
+              ],
+              false
+            ]
+          ],
+          -1,
+          [
+            "get",
+            "render_height"
+          ]
+        ],
+        "fill-extrusion-base": [
+          "get",
+          "render_min_height"
+        ],
+        "fill-extrusion-cast-shadows": true
+      }
+    }
+  ],
+  "light": {
+    "anchor": "map",
+    "position": [
+      1.2,
+      315,
+      30
+    ],
+    "intensity": 0.3
+  }
+}

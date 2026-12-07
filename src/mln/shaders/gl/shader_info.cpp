@@ -795,6 +795,7 @@ const std::vector<AttributeInfo> ObjectShaderInfo::instanceAttributes = {
 const std::vector<TextureInfo> ObjectShaderInfo::textures = {
     TextureInfo{"u_ramps", idObjectRampsTexture},
     TextureInfo{"u_sun_shadow", idObjectSunShadowTexture},
+    TextureInfo{"u_lights", idObjectLightsTexture},
 };
 
 // Object cast
@@ -874,6 +875,21 @@ const std::vector<AttributeInfo> LandmarkGlowShaderInfo::instanceAttributes = {
     AttributeInfo{"a_kind", idLandmarkKindInstanceAttribute},
 };
 const std::vector<TextureInfo> LandmarkGlowShaderInfo::textures = {};
+
+using LightPoolShaderInfo = ShaderInfo<BuiltIn::LightPoolShader, gfx::Backend::Type::OpenGL>;
+const std::vector<UniformBlockInfo> LightPoolShaderInfo::uniformBlocks = {
+    UniformBlockInfo{"LightPoolUBO", idLightPoolUBO},
+};
+const std::vector<AttributeInfo> LightPoolShaderInfo::attributes = {
+    AttributeInfo{"a_corner", idLightPoolCornerVertexAttribute},
+    AttributeInfo{"a_pool", idLightPoolPoolInstanceAttribute},
+    AttributeInfo{"a_color", idLightPoolColorInstanceAttribute},
+};
+const std::vector<AttributeInfo> LightPoolShaderInfo::instanceAttributes = {
+    AttributeInfo{"a_pool", idLightPoolPoolInstanceAttribute},
+    AttributeInfo{"a_color", idLightPoolColorInstanceAttribute},
+};
+const std::vector<TextureInfo> LightPoolShaderInfo::textures = {};
 
 } // namespace shaders
 } // namespace mln

@@ -1,0 +1,201 @@
+{
+  "version": 8,
+  "metadata": {
+    "test": {
+      "width": 512,
+      "height": 384,
+      "centerClampedToGround": true,
+      "description": "The Museum of the Future with trees planted on its grass podium: each stands on the lawn the model lays down, not on the ground under the podium.",
+      "operations": [
+        [
+          "setLandmarks",
+          {
+            "sourceID": "landmarks",
+            "modelURL": "local://models/landmarks/{file}",
+            "dark": false,
+            "opacity": 1
+          }
+        ],
+        [
+          "setObjects",
+          {
+            "models": "local://models/objects.pack"
+          }
+        ],
+        [
+          "wait"
+        ],
+        [
+          "wait"
+        ]
+      ],
+      "allowed": 0.0018,
+      "nativeAllowedReason": "The image is the web app's LandmarkLayer and ObjectLayer wired together as maplibre-strategy.ts wires them (scripts/parchment/reference/landmark-lawns.ts) on the web fork in headless Chromium. The trees match; the rest is the lawns test's difference along the model's window frames (0.13%)."
+    }
+  },
+  "center": [
+    55.2818293,
+    25.2191117
+  ],
+  "zoom": 16.9,
+  "pitch": 55,
+  "bearing": -20,
+  "sources": {
+    "landmarks": {
+      "type": "vector",
+      "tiles": [
+        "local://tiles/parchment-landmarks/landmarks-{z}-{x}-{y}.mvt"
+      ],
+      "minzoom": 12,
+      "maxzoom": 14
+    },
+    "openmaptiles": {
+      "type": "vector",
+      "tiles": [
+        "local://tiles/parchment-landmarks/basemap-{z}-{x}-{y}.mvt"
+      ],
+      "minzoom": 14,
+      "maxzoom": 14
+    },
+    "buildings": {
+      "type": "vector",
+      "tiles": [
+        "local://tiles/parchment-landmarks/buildings-{z}-{x}-{y}.mvt"
+      ],
+      "minzoom": 14,
+      "maxzoom": 16,
+      "promoteId": {
+        "buildings_3d": "id"
+      }
+    },
+    "detail": {
+      "type": "vector",
+      "tiles": [
+        "local://tiles/parchment-landmarks/lawn-trees-{z}-{x}-{y}.mvt"
+      ],
+      "minzoom": 16,
+      "maxzoom": 16
+    }
+  },
+  "layers": [
+    {
+      "id": "background",
+      "type": "background",
+      "paint": {
+        "background-color": "#ebe7df"
+      }
+    },
+    {
+      "id": "Trees",
+      "type": "circle",
+      "source": "detail",
+      "source-layer": "street_trees",
+      "paint": {
+        "circle-color": "#5f9e4a",
+        "circle-radius": 6
+      }
+    },
+    {
+      "id": "Landmarks",
+      "type": "circle",
+      "source": "landmarks",
+      "source-layer": "landmarks",
+      "minzoom": 12,
+      "paint": {
+        "circle-opacity": 0,
+        "circle-radius": 1
+      }
+    },
+    {
+      "id": "Building",
+      "type": "fill-extrusion",
+      "source": "openmaptiles",
+      "source-layer": "building",
+      "paint": {
+        "fill-extrusion-color": "#d8cfc2",
+        "fill-extrusion-height": [
+          "case",
+          [
+            "any",
+            [
+              "boolean",
+              [
+                "feature-state",
+                "replaced"
+              ],
+              false
+            ],
+            [
+              "boolean",
+              [
+                "feature-state",
+                "inside"
+              ],
+              false
+            ]
+          ],
+          -1,
+          [
+            "get",
+            "render_height"
+          ]
+        ],
+        "fill-extrusion-base": [
+          "get",
+          "render_min_height"
+        ],
+        "fill-extrusion-cast-shadows": true
+      }
+    },
+    {
+      "id": "Buildings 3D",
+      "type": "fill-extrusion",
+      "source": "buildings",
+      "source-layer": "buildings_3d",
+      "paint": {
+        "fill-extrusion-color": "#e4ddd2",
+        "fill-extrusion-height": [
+          "case",
+          [
+            "any",
+            [
+              "boolean",
+              [
+                "feature-state",
+                "replaced"
+              ],
+              false
+            ],
+            [
+              "boolean",
+              [
+                "feature-state",
+                "inside"
+              ],
+              false
+            ]
+          ],
+          -1,
+          [
+            "get",
+            "render_height"
+          ]
+        ],
+        "fill-extrusion-base": [
+          "get",
+          "render_min_height"
+        ],
+        "fill-extrusion-cast-shadows": true
+      }
+    }
+  ],
+  "light": {
+    "anchor": "map",
+    "position": [
+      1.2,
+      315,
+      30
+    ],
+    "intensity": 0.1
+  }
+}

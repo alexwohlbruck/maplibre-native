@@ -16,6 +16,7 @@ const { standingSurface, surfaceHeight } = await import(path.join(lib, 'landmark
 const { neonHalos, packHalos } = await import(path.join(lib, 'landmarks/neon-halos.ts'))
 const { insideFootprint, groundGrid, materialRole, isWindow } = await import(path.join(lib, 'landmarks/landmarks.ts'))
 const { placementKey } = await import(path.join(lib, 'landmarks/landmark-tiles.ts'))
+const { landmarkPools, landmarkGlows } = await import(path.join(lib, 'landmarks/landmark-lights.ts'))
 
 const models = path.join(root, 'metrics/integration/models/landmarks')
 const out: any = { models: {}, ground: [] }
@@ -62,6 +63,8 @@ for (const file of fs.readdirSync(models).filter(f => f.endsWith('.glb')).sort()
     batches: batchPrimitives(glb.primitives).map((b: any) => ({ primitives: b.primitives.length, vertices: b.position.length / 3, indices: b.index.length, opacity: round(b.opacity), floodlight: !!b.floodlight, uv: !!b.uv })),
     surface: samples.map(([x, z, y]) => [round(x), round(z), y === null ? null : round(y)]),
     halos: Array.from(packHalos(neonHalos(glb.primitives)) as Float32Array).map(round),
+    pools: Array.from(landmarkPools(glb.primitives, neonHalos(glb.primitives)) as Float32Array).map(round),
+    glows: Array.from(landmarkGlows(glb.primitives) as Float32Array).map(round),
     kind: glb.primitives.some((p: any) => isWindow(p.material)) ? 'building' : 'other',
     roles: glb.primitives.map((p: any) => materialRole(p.material)),
     inside: { small: insideFootprint(landmark, coverage, square(2)), large: insideFootprint(landmark, coverage, square(400)) },

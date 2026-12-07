@@ -7,6 +7,7 @@
 #include <mln/actor/scheduler.hpp>
 #include <mln/renderer/renderer.hpp>
 #include <mln/renderer/render_source_observer.hpp>
+#include <mln/landmarks/landmarks.hpp>
 #include <mln/terrain/terrain_carver.hpp>
 #include <mln/renderer/render_light.hpp>
 #include <mln/renderer/texture_pool.hpp>
@@ -112,6 +113,7 @@ public:
 
     /// What is carved into the terrain's DEM tiles
     terrain::TerrainCarver& getTerrainCarver() { return terrainCarver; }
+    landmarks::GroundSurfaces& getLandmarkGround() { return landmarkGround; }
 
     bool addLayerGroup(LayerGroupBasePtr);
     bool removeLayerGroup(const LayerGroupBasePtr&);
@@ -191,7 +193,7 @@ public:
     }
 
     /// The landmarks ask for their models in their update, after the render tree has judged the map loaded
-    bool landmarksLoaded() const;
+    bool landmarksLoaded(bool updated = false) const;
 
 private:
     bool isLoaded() const;
@@ -252,6 +254,7 @@ private:
     std::unique_ptr<RenderTerrain> renderTerrain;
     RenderShading renderShading;
     terrain::TerrainCarver terrainCarver;
+    landmarks::GroundSurfaces landmarkGround;
 
     CrossTileSymbolIndex crossTileSymbolIndex;
     PlacementController placementController;

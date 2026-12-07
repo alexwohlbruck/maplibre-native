@@ -15,6 +15,7 @@
 #include <mln/renderer/buckets/fill_extrusion_bucket.hpp>
 #include <mln/renderer/buckets/landmark_bucket.hpp>
 #include <mln/renderer/layer_group.hpp>
+#include <mln/renderer/light_pools.hpp>
 #include <mln/renderer/paint_parameters.hpp>
 #include <mln/renderer/render_terrain.hpp>
 #include <mln/renderer/render_tile.hpp>
@@ -24,6 +25,9 @@
 #include <mln/storage/file_source.hpp>
 #include <mln/storage/resource.hpp>
 #include <mln/storage/response.hpp>
+#include <mln/style/sources/tile_source_impl.hpp>
+#include <mln/terrain/ground_sampler.hpp>
+#include <mln/terrain/terrain_carver.hpp>
 #include <mln/util/async_request.hpp>
 #include <mln/util/constants.hpp>
 #include <mln/util/convert.hpp>
@@ -66,8 +70,14 @@ constexpr std::size_t maxIdleModels = 48;
 constexpr Duration evictEvery = std::chrono::seconds(5);
 /// Milliseconds a moving part's shadow holds a pose.
 constexpr double castPoseMs = 66;
+/// How long after a landmark leaves the web first looks whether its buildings are laid out again.
+constexpr Duration lingerLook = std::chrono::milliseconds(150);
 /// Glass draws after every opaque model, the farthest first; the glows after both.
 constexpr gfx::DrawPriority glassPriority = 1'000'000;
+/// Its name among the terrain carver's owners; ranked first, so a tunnel is cut into filled ground.
+constexpr const char* carverOwner = "landmarks";
+/// Fills of landmarks no longer drawn that are kept, so the ground under one that comes back is not raw for a frame
+constexpr std::size_t rememberedFillCount = 64;
 
 struct LandmarkVertex {
     std::array<float, 3> position;
@@ -174,6 +184,9 @@ struct RenderLandmarkLayer::Parsed {
     std::optional<StandingSurface> surface;
     Coverage coverage;
     std::vector<float> halos;
+    /// What its lamps and signs throw on the ground, and the glow round each bulb (`light_pools::poolFloats` each)
+    std::vector<float> pools;
+    std::vector<float> glows;
     Kind kind = Kind::Building;
     double height = 0;
     double reach = 0;
@@ -195,6 +208,8 @@ struct RenderLandmarkLayer::Model {
     std::vector<Part> parts;
     std::vector<gfx::Texture2DPtr> textures;
     std::shared_ptr<gfx::VertexVectorBase> halos;
+    std::shared_ptr<gfx::VertexVectorBase> pools;
+    std::shared_ptr<gfx::VertexVectorBase> glows;
     bool uploaded = false;
     std::map<int, std::array<float, 16>> pose;
     double poseAt = -1;
@@ -225,7 +240,10 @@ std::shared_ptr<const RenderLandmarkLayer::Parsed> parseModel(const std::string&
     std::map<int, std::array<float, 16>> rest;
     if (glb.animation) rest = objects::poseGlb(*glb.animation, 0);
     out->coverage = planCoverage(glb, &rest);
-    out->halos = packHalos(neonHalos(glb.primitives));
+    const auto halos = neonHalos(glb.primitives);
+    out->halos = packHalos(halos);
+    out->pools = landmarkPools(glb.primitives, halos);
+    out->glows = landmarkGlows(glb.primitives);
     out->kind = std::ranges::any_of(glb.primitives, [](const auto& p) { return isWindow(p.material); }) ? Kind::Building
                                                                                                         : Kind::Other;
     for (const auto& batch : batchPrimitives(glb.primitives)) {
@@ -324,12 +342,19 @@ void RenderLandmarkLayer::layerChanged(const TransitionParameters& parameters,
     stale = true;
 }
 
+void RenderLandmarkLayer::layerRemoved(UniqueChangeRequestVec& changes_) {
+    releaseCarver();
+    if (ground && draws()) *ground = {};
+    RenderLayer::layerRemoved(changes_);
+}
+
 std::size_t RenderLandmarkLayer::removeAllDrawables() {
     items.clear();
     builtKey.clear();
     for (auto& group : castGroups) {
         if (group) group->clearDrawables();
     }
+    if (lightsGroup) lightsGroup->clearDrawables();
     return RenderLayer::removeAllDrawables();
 }
 
@@ -347,9 +372,9 @@ std::vector<RenderLandmarkLayer::StateChange> RenderLandmarkLayer::releaseStates
     return released;
 }
 
-bool RenderLandmarkLayer::isLoaded() const {
+bool RenderLandmarkLayer::isLoaded(bool updated) const {
     if (!draws()) return true;
-    if (!changes.empty()) return false;
+    if (!changes.empty() || (updated && fillsPending)) return false;
     for (const auto& p : placements) {
         for (const auto* file : {&p.landmark.model, p.detailed ? &p.landmark.detail->model : nullptr}) {
             if (!file) continue;
@@ -463,7 +488,7 @@ void RenderLandmarkLayer::load(const std::string& file, TimePoint now, const std
 
 RenderLandmarkLayer::Placement RenderLandmarkLayer::place(const Landmark& landmark,
                                                           const PaintParameters& paint,
-                                                          bool detailed) const {
+                                                          bool detailed) {
     const auto it = models.find(landmark.model);
     const auto* parsed = it != models.end() ? it->second->parsed.get() : nullptr;
     const auto* terrain = paint.terrain;
@@ -483,24 +508,45 @@ RenderLandmarkLayer::Placement RenderLandmarkLayer::place(const Landmark& landma
     p.detailed = detailed;
     double base = 0;
     if (terrain) {
+        constexpr double nan = std::numeric_limits<double>::quiet_NaN();
         const double exaggeration = terrain->getExaggeration();
+        const auto key = placementKey(landmark);
+        const auto found = std::ranges::find(fills, key, &decltype(fills)::value_type::first);
+        const terrain::GroundFill* filling = found != fills.end() ? &found->second : nullptr;
+        const auto filled = [&](const std::array<double, 2>& point) -> std::optional<double> {
+            if (!filling) return std::nullopt;
+            const auto [x, y] = mercator(point[0], point[1]);
+            return terrain::fillAt(*filling, {x, y});
+        };
+        // The ground as the terrain draws it, brought down to the fill where its tiles have not been filled yet; and
+        // the ground before the fill, raw, where the fill reaches.
+        const auto drawnAt = [&](const std::array<double, 2>& point) {
+            const double h = sample(point);
+            const auto f = h != 0 ? filled(point) : std::nullopt;
+            return f ? std::min(h, *f * exaggeration) : h;
+        };
+        const auto unfilled = [&](const std::array<double, 2>& point) {
+            if (filled(point)) return bareAt(point);
+            const double h = sample(point) / exaggeration;
+            return h != 0 && !std::isnan(h) ? h : nan;
+        };
         const auto points = parsed ? groundGrid(landmark, parsed->footprint)
                                    : std::vector<std::array<double, 2>>{{landmark.lng, landmark.lat}};
         std::vector<double> heights, raw, under;
         for (const auto& point : points) {
-            heights.push_back(sample(point));
-            raw.push_back(std::numeric_limits<double>::quiet_NaN());
+            heights.push_back(drawnAt(point));
+            raw.push_back(bareAt(point));
         }
         ModelGround own;
         if (parsed) {
-            std::vector<double> unfilled;
-            for (const auto& [x, y, z] : parsed->contacts) {
-                const auto at = modelToLngLat(landmark, x, z);
-                const double h = sample(at);
-                under.push_back(h);
-                unfilled.push_back(h != 0 ? h / exaggeration : std::numeric_limits<double>::quiet_NaN());
+            if (const auto known = knownGround(landmark, *parsed)) {
+                own = *known;
+            } else {
+                std::vector<double> contacts;
+                for (const auto& [x, y, z] : parsed->contacts) contacts.push_back(unfilled(modelToLngLat(landmark, x, z)));
+                own = modelGround(parsed->contacts, contacts, landmark.scale);
             }
-            own = modelGround(parsed->contacts, unfilled, landmark.scale);
+            for (const auto& [x, y, z] : parsed->contacts) under.push_back(drawnAt(modelToLngLat(landmark, x, z)));
         }
         const double sink = groundSink(own, true);
         const auto grounded = groundModel(heights, exaggeration, own, landmark.scale, sink, raw, under);
@@ -515,6 +561,156 @@ RenderLandmarkLayer::Placement RenderLandmarkLayer::place(const Landmark& landma
     p.z = p.origin * p.perMetre;
     p.elevated = elevationGround(landmark.elevation, landmark.scale, terrain != nullptr);
     return p;
+}
+
+double RenderLandmarkLayer::bareAt(const std::array<double, 2>& lngLat) {
+    if (!bare) return std::numeric_limits<double>::quiet_NaN();
+    const auto [x, y] = mercator(lngLat[0], lngLat[1]);
+    return bare->at({x, y}).value_or(std::numeric_limits<double>::quiet_NaN());
+}
+
+void RenderLandmarkLayer::updateBare(const UpdateParameters& parameters, const PaintParameters& paint) {
+    carver = paint.terrainCarver;
+    const auto* terrain = paint.terrain;
+    const Tileset* tileset = nullptr;
+    if (terrain && carver) {
+        for (const auto& source : *parameters.sources) {
+            if (source->id != terrain->getSourceID() || source->type != style::SourceType::RasterDEM) continue;
+            const auto& tiles = static_cast<const style::TileSource::Impl&>(*source).tileset;
+            if (tiles && !tiles->tiles.empty()) tileset = &*tiles;
+        }
+    }
+    if (!tileset) {
+        if (bare || !fills.empty()) releaseCarver();
+        return;
+    }
+    if (bare && bareTemplate == tileset->tiles.front()) return;
+    releaseCarver();
+    carver = paint.terrainCarver;
+    bareTemplate = tileset->tiles.front();
+    const auto zoom = static_cast<uint8_t>(std::min<int>(tileset->zoomRange.max, 15));
+    bare = std::make_unique<terrain::GroundSampler>(
+        terrain::fileSourceHeights(parameters.fileSource, *tileset),
+        terrain::GroundSampler::Options{.zoom = zoom,
+                                        .minZoom = static_cast<uint8_t>(std::max(0, zoom - 5)),
+                                        .capacity = 24,
+                                        .onLoad = [this] {
+                                            bareRevision++;
+                                            if (invalidate) invalidate();
+                                        }});
+}
+
+std::optional<ModelGround> RenderLandmarkLayer::knownGround(const Landmark& landmark, const Parsed& parsed) {
+    const auto key = landmark.id + " " + landmark.model + " " + util::toString(landmark.lng) + " " +
+                     util::toString(landmark.lat) + " " + util::toString(landmark.bearing) + " " +
+                     util::toString(landmark.scale);
+    if (const auto it = grounds.find(key); it != grounds.end()) return it->second;
+    // Kept only from the detailed DEM: the drawn terrain is coarse far from the eye, and read there it can make a
+    // model built on the terrain look flat.
+    std::vector<double> raw;
+    for (const auto& [x, y, z] : parsed.contacts) {
+        raw.push_back(bareAt(modelToLngLat(landmark, x, z)));
+        if (!std::isfinite(raw.back())) return std::nullopt;
+    }
+    const auto fitted = modelGround(parsed.contacts, raw, landmark.scale);
+    grounds.emplace(key, fitted);
+    return fitted;
+}
+
+void RenderLandmarkLayer::fill(const Landmark& landmark) {
+    const auto key = placementKey(landmark);
+    if (!carver || !bare || landmark.elevation > 0 ||
+        std::ranges::find(fills, key, &decltype(fills)::value_type::first) != fills.end()) {
+        return;
+    }
+    const auto it = models.find(landmark.model);
+    const auto* parsed = it != models.end() ? it->second->parsed.get() : nullptr;
+    if (!parsed || parsed->coverage.sums.empty() || parsed->coverage.sums.back() <= 0) return;
+    for (const auto& [x, y, z] : parsed->contacts) {
+        const auto at = modelToLngLat(landmark, x, z);
+        const auto [mx, my] = mercator(at[0], at[1]);
+        if (!bare->at({mx, my})) {
+            fillsPending = true;
+            return;
+        }
+    }
+    // Not under one built on the DEM, whose feet stand on that ground; that waits until its ground is known.
+    const auto known = knownGround(landmark, *parsed);
+    if (!known || known->follows) return;
+    const auto& c = parsed->coverage;
+    const terrain::Coverage coverage{.minX = c.bounds.minX,
+                                     .maxX = c.bounds.maxX,
+                                     .minZ = c.bounds.minZ,
+                                     .maxZ = c.bounds.maxZ,
+                                     .cell = c.cell,
+                                     .cols = c.cols,
+                                     .rows = c.rows,
+                                     .sums = c.sums};
+    auto made = terrain::groundFill(
+        coverage,
+        [&](double x, double z) {
+            const auto at = modelToLngLat(landmark, x, z);
+            const auto [mx, my] = mercator(at[0], at[1]);
+            return terrain::Point{mx, my};
+        },
+        landmark.scale,
+        [&](const terrain::Point& point) {
+            const auto h = bare->at(point);
+            if (!h) fillsPending = true;
+            return h;
+        });
+    if (made) fills.emplace_back(key, std::move(*made));
+}
+
+void RenderLandmarkLayer::carveFills() {
+    if (!carver) return;
+    std::set<std::string> drawn;
+    for (const auto& p : shown) drawn.insert(placementKey(p.landmark));
+    decltype(fills) gone, kept;
+    for (auto& entry : fills) (drawn.contains(entry.first) ? kept : gone).push_back(std::move(entry));
+    if (gone.size() > rememberedFillCount) {
+        gone.erase(gone.begin(), gone.begin() + static_cast<std::ptrdiff_t>(gone.size() - rememberedFillCount));
+    }
+    fills = std::move(gone);
+    std::ranges::move(kept, std::back_inserter(fills));
+    std::string key;
+    for (const auto& [k, fill] : fills) key += k + "|";
+    if (key == carvedKey) return;
+    carvedKey = std::move(key);
+    terrain::TerrainCarver::Carvings carvings;
+    for (const auto& [k, fill] : fills) carvings.emplace_back(k, terrain::fillCarving(fill));
+    carver->set(carverOwner, std::move(carvings), {});
+}
+
+void RenderLandmarkLayer::publishGround() {
+    if (!ground) return;
+    GroundSurfaces next;
+    for (const auto& p : placements) {
+        const auto* model = drawnModel(p);
+        const auto low = models.find(p.landmark.model);
+        std::shared_ptr<const Parsed> parsed = model && model->parsed && model->parsed->surface ? model->parsed : nullptr;
+        if (!parsed && low != models.end() && low->second->parsed && low->second->parsed->surface) {
+            parsed = low->second->parsed;
+        }
+        if (!parsed) continue;
+        const bool detail = low == models.end() || model != low->second.get();
+        next.key += p.landmark.id + (detail ? ":detail:" : ":low:") + util::toString(std::round(p.origin * 100) / 100) + "|";
+        next.entries.push_back({.landmark = p.landmark,
+                                .origin = p.origin,
+                                .surface = std::shared_ptr<const StandingSurface>(parsed, &*parsed->surface)});
+    }
+    if (next.key == ground->key) return;
+    *ground = std::move(next);
+    if (invalidate) invalidate();
+}
+
+void RenderLandmarkLayer::releaseCarver() {
+    if (carver) carver->clear(carverOwner);
+    fills.clear();
+    carvedKey.clear();
+    grounds.clear();
+    bare.reset();
+    bareTemplate.clear();
 }
 
 void RenderLandmarkLayer::gather(const TransformState& state, const PaintParameters& paint) {
@@ -565,11 +761,48 @@ void RenderLandmarkLayer::gather(const TransformState& state, const PaintParamet
         seen.insert(id);
         wanted.push_back(l);
     }
+    // Filled before any is placed: the ground each stands on comes down to its fill.
+    fillsPending = false;
+    if (paint.terrain) {
+        for (const auto& l : wanted) fill(l);
+    }
     std::vector<Placement> next;
     next.reserve(wanted.size());
     for (const auto& l : wanted) next.push_back(place(l, paint, detailed(l)));
+    // Landmarks that left keep being drawn a moment, so the swap back to their buildings has no gap (the web's `leave`)
+    std::vector<Placement> gone;
+    for (const auto& [id, p] : previous) {
+        if (!seen.contains(id) && ready(p->landmark.model)) gone.push_back(*p);
+    }
+    std::erase_if(leaving, [&](const Placement& p) {
+        return seen.contains(p.landmark.id) ||
+               std::ranges::any_of(gone, [&](const Placement& g) { return g.landmark.id == p.landmark.id; });
+    });
+    std::ranges::move(gone, std::back_inserter(leaving));
+    if (!gone.empty()) leftAt = Clock::now();
     placements = std::move(next);
+    showLeaving();
+    carveFills();
     version++;
+}
+
+void RenderLandmarkLayer::showLeaving() {
+    shown = placements;
+    shown.insert(shown.end(), leaving.begin(), leaving.end());
+}
+
+void RenderLandmarkLayer::linger(TimePoint now) {
+    if (leaving.empty()) return;
+    // The web lets them go once the building sources have laid out again, looked at first 150 ms on and at most
+    // 1.5 s on. Here the buildings come back by feature state in the next frame, so they are laid out at the first look.
+    if (now - leftAt >= lingerLook) {
+        leaving.clear();
+        showLeaving();
+        carveFills();
+        version++;
+    } else if (invalidate) {
+        invalidate();
+    }
 }
 
 void RenderLandmarkLayer::findContained() {
@@ -764,7 +997,7 @@ void RenderLandmarkLayer::evict(TimePoint now) {
     if (now - evicted < evictEvery) return;
     evicted = now;
     std::set<std::string> wanted;
-    for (const auto& p : placements) {
+    for (const auto& p : shown) {
         wanted.insert(p.landmark.model);
         if (p.detailed) wanted.insert(p.landmark.detail->model);
     }
@@ -832,6 +1065,8 @@ void RenderLandmarkLayer::uploadModels(gfx::Context& context) {
             }
             model->halos = std::move(halos);
         }
+        if (!parsed.pools.empty()) model->pools = light_pools::instances(parsed.pools);
+        if (!parsed.glows.empty()) model->glows = light_pools::instances(parsed.glows);
         model->uploaded = true;
         modelVersion++;
     }
@@ -846,13 +1081,15 @@ void RenderLandmarkLayer::build(gfx::Context& context) {
         }
         if (castGroups[pass]) castGroups[pass]->clearDrawables();
     }
+    if (!lightsGroup) lightsGroup = context.createLayerGroup(layerIndex, /*initialCapacity=*/16, getID() + "/lights", false);
+    if (lightsGroup) lightsGroup->clearDrawables();
     auto& group = static_cast<LayerGroup&>(*layerGroup);
     const auto& options = *impl().options;
     const bool ghost = options.opacity < 1;
     const bool night = flavor.night > 0;
     gfx::DrawPriority priority = 0;
-    for (std::size_t pi_ = 0; pi_ < placements.size(); pi_++) {
-        const auto& p = placements[pi_];
+    for (std::size_t pi_ = 0; pi_ < shown.size(); pi_++) {
+        const auto& p = shown[pi_];
         const auto* model = drawnModel(p);
         if (!model) continue;
         const auto& parsed = *model->parsed;
@@ -967,8 +1204,20 @@ void RenderLandmarkLayer::build(gfx::Context& context) {
                 }
             }
         }
+        if (!night) continue;
+        // The pools its lamps and signs throw, into the lamplight; the glow round each bulb, after the models.
+        if (auto pools = lightsGroup ? light_pools::build(context, poolShader, getID() + "/pools", model->pools, false)
+                                     : nullptr) {
+            items.push_back({pools.get(), pi_, 0, DrawItem::Kind::Pool, {}});
+            static_cast<LayerGroup&>(*lightsGroup).addDrawable(std::move(pools));
+        }
+        if (auto glows = light_pools::build(context, poolShader, getID() + "/bulbs", model->glows, true)) {
+            glows->setDrawPriority(2'000'000'000 + static_cast<gfx::DrawPriority>(pi_ * 3 + 2));
+            items.push_back({glows.get(), pi_, 0, DrawItem::Kind::LampGlow, {}});
+            group.addDrawable(std::move(glows));
+        }
         // Door glows and sign halos at night, after the models; additive, tested against depth, never writing it.
-        if (!night || !glowShader) continue;
+        if (!glowShader) continue;
         std::vector<std::pair<std::shared_ptr<gfx::VertexVectorBase>, std::size_t>> glows;
         if (!p.landmark.entrances.empty()) {
             auto doors = std::make_shared<gfx::VertexVector<GlowInstance>>();
@@ -1010,7 +1259,7 @@ void RenderLandmarkLayer::build(gfx::Context& context) {
             builder->setSegments(gfx::Triangles(), cornerIndices, &segment, 1);
             builder->flush(context);
             for (auto& drawable : builder->clearDrawables()) {
-                drawable->setDrawPriority(2'000'000'000 + static_cast<gfx::DrawPriority>(pi_ * 2 + mode));
+                drawable->setDrawPriority(2'000'000'000 + static_cast<gfx::DrawPriority>(pi_ * 3 + mode));
                 items.push_back({drawable.get(), pi_, mode, DrawItem::Kind::Glow, {}});
                 group.addDrawable(std::move(drawable));
             }
@@ -1066,9 +1315,9 @@ void RenderLandmarkLayer::updateUniforms(gfx::Context& context, const TransformS
                                ? 0
                                : std::chrono::duration<double>(Clock::now().time_since_epoch()).count();
     moving = false;
-    std::vector<bool> onScreen(placements.size(), false);
-    for (std::size_t i = 0; i < placements.size(); i++) {
-        const auto& p = placements[i];
+    std::vector<bool> onScreen(shown.size(), false);
+    for (std::size_t i = 0; i < shown.size(); i++) {
+        const auto& p = shown[i];
         const auto* drawn = drawnModel(p);
         if (!drawn) continue;
         const double metres = drawn->parsed->reach * p.landmark.scale * lean;
@@ -1084,11 +1333,12 @@ void RenderLandmarkLayer::updateUniforms(gfx::Context& context, const TransformS
         if (model.parsed->glb.animation && !options.reducedMotion && onScreen[i]) moving = true;
     }
     for (const auto& item : items) {
-        if (item.kind == DrawItem::Kind::Main || item.kind == DrawItem::Kind::Glow) {
+        if (item.kind == DrawItem::Kind::Main || item.kind == DrawItem::Kind::Glow || item.kind == DrawItem::Kind::LampGlow) {
             item.drawable->setEnabled(onScreen[item.placement]);
         }
     }
     std::copy(camera.begin(), camera.end(), frameCamera.begin());
+    billboard = light_pools::billboardScale(state.getZoom(), state.getFieldOfView(), size.width, size.height);
     writeDrawables(context);
     // Translucent drawables test the 3D layers' depth without writing it.
     const auto range = paint.depthModeFor3D().range;
@@ -1102,12 +1352,18 @@ void RenderLandmarkLayer::updateUniforms(gfx::Context& context, const TransformS
 
 void RenderLandmarkLayer::writeDrawables(gfx::Context& context) {
     for (const auto& item : items) {
-        const auto& p = placements[item.placement];
+        const auto& p = shown[item.placement];
         const auto* model = drawnModel(p);
         if (!model) continue;
-        if (item.kind == DrawItem::Kind::Sun || item.kind == DrawItem::Kind::Seed) continue;
+        if (item.kind == DrawItem::Kind::Sun || item.kind == DrawItem::Kind::Seed || item.kind == DrawItem::Kind::Pool) continue;
         const auto anchored = anchorMatrix(frameCamera, p.x, p.y, p.z, p.perMetre);
         const auto local = localMatrix(p.landmark.bearing, p.landmark.scale);
+        if (item.kind == DrawItem::Kind::LampGlow) {
+            const auto ubo = light_pools::uniforms(
+                anchored, local, static_cast<float>(p.landmark.scale * p.perMetre), billboard);
+            item.drawable->mutableUniformBuffers().createOrUpdate(idLightPoolUBO, &ubo, context);
+            continue;
+        }
         if (item.kind == DrawItem::Kind::Glow) {
             const bool doors = item.batch == 0;
             const auto glow = entranceGlowColor();
@@ -1166,6 +1422,7 @@ void RenderLandmarkLayer::update(gfx::ShaderRegistry& shaders,
     if (!shader) shader = context.getGenericShader(shaders, "LandmarkShader", gfx::ProjectionVariant::Mercator);
     if (!castShader) castShader = context.getGenericShader(shaders, "LandmarkCastShader", gfx::ProjectionVariant::Mercator);
     if (!glowShader) glowShader = context.getGenericShader(shaders, "LandmarkGlowShader", gfx::ProjectionVariant::Mercator);
+    if (!poolShader) poolShader = context.getGenericShader(shaders, "LightPoolShader", gfx::ProjectionVariant::Mercator);
     if (!shader) return;
     if (!layerGroup) {
         auto group = context.createLayerGroup(layerIndex, /*initialCapacity=*/64, getID(), /*renderToTerrain=*/false);
@@ -1208,8 +1465,11 @@ void RenderLandmarkLayer::update(gfx::ShaderRegistry& shaders,
 
     const auto now = Clock::now();
     const auto* terrain = paint.terrain;
+    updateBare(*parameters, paint);
+    ground = paint.landmarkGround;
     std::string key = terrain ? "terrain|" + std::to_string(terrain->getExaggeration()) + "|" +
-                                    std::to_string(reinterpret_cast<uintptr_t>(terrain->getElevationIndex().get()))
+                                    std::to_string(reinterpret_cast<uintptr_t>(terrain->getElevationIndex().get())) +
+                                    "|" + std::to_string(bareRevision)
                               : "flat";
     for (const auto& [id, bucket] : buckets) key += "#" + std::to_string(reinterpret_cast<uintptr_t>(bucket.get()));
     key += "@" + std::to_string(std::lround(state.getZoom() * 20)) + "/" + std::to_string(modelVersion) + "/" +
@@ -1224,12 +1484,14 @@ void RenderLandmarkLayer::update(gfx::ShaderRegistry& shaders,
         gatheredKey = key;
         gather(state, paint);
     }
-    for (const auto& p : placements) {
+    for (const auto& p : shown) {
         load(p.landmark.model, now, parameters->fileSource);
         if (p.detailed) load(p.landmark.detail->model, now, parameters->fileSource);
     }
+    linger(now);
     evict(now);
     uploadModels(context);
+    publishGround();
 
     std::string contained = std::to_string(version) + "|" + std::to_string(modelVersion);
     for (const auto& [sourceLayer, sourceKey] : impl().scene->keys) contained += "#" + sourceKey;
@@ -1245,14 +1507,14 @@ void RenderLandmarkLayer::update(gfx::ShaderRegistry& shaders,
     {
         const auto centre = state.getLatLng();
         std::vector<std::size_t> order;
-        for (std::size_t i = 0; i < placements.size(); i++) {
-            const auto* model = drawnModel(placements[i]);
+        for (std::size_t i = 0; i < shown.size(); i++) {
+            const auto* model = drawnModel(shown[i]);
             if (model && std::ranges::any_of(model->parsed->batches, [](const auto& b) { return b.opacity < 1; })) {
                 order.push_back(i);
             }
         }
         const auto away = [&](std::size_t i) {
-            const auto& l = placements[i].landmark;
+            const auto& l = shown[i].landmark;
             return std::pow(l.lng - centre.longitude(), 2) + std::pow(l.lat - centre.latitude(), 2);
         };
         std::ranges::stable_sort(order, [&](std::size_t a, std::size_t b) { return away(a) > away(b); });
@@ -1261,7 +1523,7 @@ void RenderLandmarkLayer::update(gfx::ShaderRegistry& shaders,
     std::string drawKey = std::to_string(version) + "|" + std::to_string(modelVersion) + "|" +
                           std::to_string(reinterpret_cast<uintptr_t>(options.get())) + "|";
     for (const auto i : glassOrder) drawKey += std::to_string(i) + ",";
-    for (const auto& p : placements) {
+    for (const auto& p : shown) {
         const auto* model = drawnModel(p);
         drawKey += "#" + p.landmark.id + ":" + std::to_string(reinterpret_cast<uintptr_t>(model));
     }
@@ -1282,6 +1544,7 @@ void RenderLandmarkLayer::castKey(std::vector<double>& key) const {
     key.push_back(static_cast<double>(version));
     key.push_back(static_cast<double>(modelVersion));
     key.push_back(static_cast<double>(items.size()));
+    key.push_back(flavor.night);
     if (moving) {
         const double ms = std::chrono::duration<double, std::milli>(Clock::now().time_since_epoch()).count();
         key.push_back(std::floor(ms / castPoseMs));
@@ -1297,7 +1560,7 @@ void RenderLandmarkLayer::drawCast(
     const auto kind = sun ? DrawItem::Kind::Sun : DrawItem::Kind::Seed;
     for (const auto& item : items) {
         if (item.kind != kind) continue;
-        const auto& p = placements[item.placement];
+        const auto& p = shown[item.placement];
         const auto* model = drawnModel(p);
         if (!model) continue;
         const auto& batch = model->parsed->batches[item.batch];
@@ -1331,6 +1594,27 @@ void RenderLandmarkLayer::uploadCasts(gfx::UploadPass& uploadPass) {
     for (auto& group : castGroups) {
         if (group) group->upload(uploadPass);
     }
+    if (lightsGroup) lightsGroup->upload(uploadPass);
+}
+
+void RenderLandmarkLayer::drawLights(RenderOrchestrator& orchestrator,
+                                     PaintParameters& parameters,
+                                     const shading::Mat4& toClip) {
+    if (!lightsGroup || lightsGroup->empty() || flavor.night <= 0) return;
+    Mat clip;
+    std::copy(toClip.begin(), toClip.end(), clip.begin());
+    for (const auto& item : items) {
+        if (item.kind != DrawItem::Kind::Pool) continue;
+        const auto& p = shown[item.placement];
+        auto m = anchorMatrix(clip, p.x, p.y, p.z, p.perMetre);
+#if !MLN_RENDER_BACKEND_OPENGL
+        for (int c = 0; c < 4; c++) m[c * 4 + 2] = (m[c * 4 + 2] + m[c * 4 + 3]) * 0.5f;
+#endif
+        const auto ubo = light_pools::uniforms(
+            m, localMatrix(p.landmark.bearing, p.landmark.scale), static_cast<float>(p.landmark.scale));
+        item.drawable->mutableUniformBuffers().createOrUpdate(idLightPoolUBO, &ubo, parameters.context);
+    }
+    lightsGroup->render(orchestrator, parameters);
 }
 
 void RenderLandmarkLayer::receive(gfx::Context& context, const RenderShading& shading) {

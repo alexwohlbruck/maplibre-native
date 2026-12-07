@@ -33,6 +33,8 @@ MLN_EXPORT
 @property (nonatomic) double year;
 /** Below `1` the objects draw see-through. The default is `1`. */
 @property (nonatomic) CGFloat opacity;
+/** Plants appear whole instead of growing in, as with Reduce Motion. The default is `NO`. */
+@property (nonatomic) BOOL reducesMotion;
 
 - (instancetype)initWithModels:(NSData *)models;
 
