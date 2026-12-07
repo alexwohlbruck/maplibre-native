@@ -70,6 +70,8 @@ constexpr std::size_t maxIdleModels = 48;
 constexpr Duration evictEvery = std::chrono::seconds(5);
 /// Milliseconds a moving part's shadow holds a pose.
 constexpr double castPoseMs = 66;
+/// How long after a landmark leaves the web first looks whether its buildings are laid out again.
+constexpr Duration lingerLook = std::chrono::milliseconds(150);
 /// Glass draws after every opaque model, the farthest first; the glows after both.
 constexpr gfx::DrawPriority glassPriority = 1'000'000;
 /// Its name among the terrain carver's owners; ranked first, so a tunnel is cut into filled ground.
@@ -663,7 +665,7 @@ void RenderLandmarkLayer::fill(const Landmark& landmark) {
 void RenderLandmarkLayer::carveFills() {
     if (!carver) return;
     std::set<std::string> drawn;
-    for (const auto& p : placements) drawn.insert(placementKey(p.landmark));
+    for (const auto& p : shown) drawn.insert(placementKey(p.landmark));
     decltype(fills) gone, kept;
     for (auto& entry : fills) (drawn.contains(entry.first) ? kept : gone).push_back(std::move(entry));
     if (gone.size() > rememberedFillCount) {
@@ -767,9 +769,40 @@ void RenderLandmarkLayer::gather(const TransformState& state, const PaintParamet
     std::vector<Placement> next;
     next.reserve(wanted.size());
     for (const auto& l : wanted) next.push_back(place(l, paint, detailed(l)));
+    // Landmarks that left keep being drawn a moment, so the swap back to their buildings has no gap (the web's `leave`)
+    std::vector<Placement> gone;
+    for (const auto& [id, p] : previous) {
+        if (!seen.contains(id) && ready(p->landmark.model)) gone.push_back(*p);
+    }
+    std::erase_if(leaving, [&](const Placement& p) {
+        return seen.contains(p.landmark.id) ||
+               std::ranges::any_of(gone, [&](const Placement& g) { return g.landmark.id == p.landmark.id; });
+    });
+    std::ranges::move(gone, std::back_inserter(leaving));
+    if (!gone.empty()) leftAt = Clock::now();
     placements = std::move(next);
+    showLeaving();
     carveFills();
     version++;
+}
+
+void RenderLandmarkLayer::showLeaving() {
+    shown = placements;
+    shown.insert(shown.end(), leaving.begin(), leaving.end());
+}
+
+void RenderLandmarkLayer::linger(TimePoint now) {
+    if (leaving.empty()) return;
+    // The web lets them go once the building sources have laid out again, looked at first 150 ms on and at most
+    // 1.5 s on. Here the buildings come back by feature state in the next frame, so they are laid out at the first look.
+    if (now - leftAt >= lingerLook) {
+        leaving.clear();
+        showLeaving();
+        carveFills();
+        version++;
+    } else if (invalidate) {
+        invalidate();
+    }
 }
 
 void RenderLandmarkLayer::findContained() {
@@ -964,7 +997,7 @@ void RenderLandmarkLayer::evict(TimePoint now) {
     if (now - evicted < evictEvery) return;
     evicted = now;
     std::set<std::string> wanted;
-    for (const auto& p : placements) {
+    for (const auto& p : shown) {
         wanted.insert(p.landmark.model);
         if (p.detailed) wanted.insert(p.landmark.detail->model);
     }
@@ -1055,8 +1088,8 @@ void RenderLandmarkLayer::build(gfx::Context& context) {
     const bool ghost = options.opacity < 1;
     const bool night = flavor.night > 0;
     gfx::DrawPriority priority = 0;
-    for (std::size_t pi_ = 0; pi_ < placements.size(); pi_++) {
-        const auto& p = placements[pi_];
+    for (std::size_t pi_ = 0; pi_ < shown.size(); pi_++) {
+        const auto& p = shown[pi_];
         const auto* model = drawnModel(p);
         if (!model) continue;
         const auto& parsed = *model->parsed;
@@ -1282,9 +1315,9 @@ void RenderLandmarkLayer::updateUniforms(gfx::Context& context, const TransformS
                                ? 0
                                : std::chrono::duration<double>(Clock::now().time_since_epoch()).count();
     moving = false;
-    std::vector<bool> onScreen(placements.size(), false);
-    for (std::size_t i = 0; i < placements.size(); i++) {
-        const auto& p = placements[i];
+    std::vector<bool> onScreen(shown.size(), false);
+    for (std::size_t i = 0; i < shown.size(); i++) {
+        const auto& p = shown[i];
         const auto* drawn = drawnModel(p);
         if (!drawn) continue;
         const double metres = drawn->parsed->reach * p.landmark.scale * lean;
@@ -1319,7 +1352,7 @@ void RenderLandmarkLayer::updateUniforms(gfx::Context& context, const TransformS
 
 void RenderLandmarkLayer::writeDrawables(gfx::Context& context) {
     for (const auto& item : items) {
-        const auto& p = placements[item.placement];
+        const auto& p = shown[item.placement];
         const auto* model = drawnModel(p);
         if (!model) continue;
         if (item.kind == DrawItem::Kind::Sun || item.kind == DrawItem::Kind::Seed || item.kind == DrawItem::Kind::Pool) continue;
@@ -1451,10 +1484,11 @@ void RenderLandmarkLayer::update(gfx::ShaderRegistry& shaders,
         gatheredKey = key;
         gather(state, paint);
     }
-    for (const auto& p : placements) {
+    for (const auto& p : shown) {
         load(p.landmark.model, now, parameters->fileSource);
         if (p.detailed) load(p.landmark.detail->model, now, parameters->fileSource);
     }
+    linger(now);
     evict(now);
     uploadModels(context);
     publishGround();
@@ -1473,14 +1507,14 @@ void RenderLandmarkLayer::update(gfx::ShaderRegistry& shaders,
     {
         const auto centre = state.getLatLng();
         std::vector<std::size_t> order;
-        for (std::size_t i = 0; i < placements.size(); i++) {
-            const auto* model = drawnModel(placements[i]);
+        for (std::size_t i = 0; i < shown.size(); i++) {
+            const auto* model = drawnModel(shown[i]);
             if (model && std::ranges::any_of(model->parsed->batches, [](const auto& b) { return b.opacity < 1; })) {
                 order.push_back(i);
             }
         }
         const auto away = [&](std::size_t i) {
-            const auto& l = placements[i].landmark;
+            const auto& l = shown[i].landmark;
             return std::pow(l.lng - centre.longitude(), 2) + std::pow(l.lat - centre.latitude(), 2);
         };
         std::ranges::stable_sort(order, [&](std::size_t a, std::size_t b) { return away(a) > away(b); });
@@ -1489,7 +1523,7 @@ void RenderLandmarkLayer::update(gfx::ShaderRegistry& shaders,
     std::string drawKey = std::to_string(version) + "|" + std::to_string(modelVersion) + "|" +
                           std::to_string(reinterpret_cast<uintptr_t>(options.get())) + "|";
     for (const auto i : glassOrder) drawKey += std::to_string(i) + ",";
-    for (const auto& p : placements) {
+    for (const auto& p : shown) {
         const auto* model = drawnModel(p);
         drawKey += "#" + p.landmark.id + ":" + std::to_string(reinterpret_cast<uintptr_t>(model));
     }
@@ -1526,7 +1560,7 @@ void RenderLandmarkLayer::drawCast(
     const auto kind = sun ? DrawItem::Kind::Sun : DrawItem::Kind::Seed;
     for (const auto& item : items) {
         if (item.kind != kind) continue;
-        const auto& p = placements[item.placement];
+        const auto& p = shown[item.placement];
         const auto* model = drawnModel(p);
         if (!model) continue;
         const auto& batch = model->parsed->batches[item.batch];
@@ -1571,7 +1605,7 @@ void RenderLandmarkLayer::drawLights(RenderOrchestrator& orchestrator,
     std::copy(toClip.begin(), toClip.end(), clip.begin());
     for (const auto& item : items) {
         if (item.kind != DrawItem::Kind::Pool) continue;
-        const auto& p = placements[item.placement];
+        const auto& p = shown[item.placement];
         auto m = anchorMatrix(clip, p.x, p.y, p.z, p.perMetre);
 #if !MLN_RENDER_BACKEND_OPENGL
         for (int c = 0; c < 4; c++) m[c * 4 + 2] = (m[c * 4 + 2] + m[c * 4 + 3]) * 0.5f;

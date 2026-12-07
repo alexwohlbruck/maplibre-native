@@ -117,6 +117,9 @@ private:
     void releaseCarver();
     /// Hand the lawns of the models drawn to the objects, when they change (the web's `reportSurfaces`)
     void publishGround();
+    void showLeaving();
+    /// Let the landmarks that left go once their buildings are back
+    void linger(TimePoint now);
     void load(const std::string& file, TimePoint now, const std::shared_ptr<FileSource>&);
     bool ready(const std::string& file) const;
     const Model* drawnModel(const Placement&) const;
@@ -160,6 +163,10 @@ private:
     std::map<CanonicalTileID, std::shared_ptr<const LandmarkBucket>> buckets;
     std::map<std::string, std::shared_ptr<Model>> models;
     std::vector<Placement> placements;
+    /// Landmarks that have left, drawn until their buildings are back, and what is drawn: the placements, then those
+    std::vector<Placement> leaving;
+    std::vector<Placement> shown;
+    TimePoint leftAt{};
     std::string gatheredKey;
     uint64_t version = 0;
     uint64_t modelVersion = 0;
