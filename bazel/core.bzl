@@ -709,6 +709,8 @@ MLN_CORE_SOURCE = [
     "src/mln/tile/custom_geometry_tile.hpp",
     "src/mln/tile/custom_vector_tile.cpp",
     "src/mln/tile/custom_vector_tile.hpp",
+    "src/mln/tile/feature_area_index.cpp",
+    "src/mln/tile/feature_area_index.hpp",
     "src/mln/tile/geojson_tile.cpp",
     "src/mln/tile/geojson_tile.hpp",
     "src/mln/tile/geojson_tile_data.hpp",

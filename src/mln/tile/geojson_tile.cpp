@@ -41,26 +41,8 @@ void GeoJSONTile::querySourceFeatures(std::vector<Feature>& result,
                                       const GlobalStateMap* globalState) {
     MLN_TRACE_FUNC();
 
-    const auto area = queryArea(options);
     // Ignore the sourceLayer, there is only one
-    if (auto tileData = getData()) {
-        if (auto layer = tileData->getLayer({})) {
-            auto featureCount = layer->featureCount();
-            for (std::size_t i = 0; i < featureCount; i++) {
-                auto feature = layer->getFeature(i);
-                if (!meetsQueryArea(*feature, area)) continue;
-
-                // Apply filter, if any
-                if (options.filter && !(*options.filter)(style::expression::EvaluationContext{
-                                          static_cast<float>(this->id.overscaledZ), feature.get()}
-                                                             .withGlobalState(globalState))) {
-                    continue;
-                }
-
-                result.push_back(convertFeature(*feature, id.canonical));
-            }
-        }
-    }
+    queryLayer(result, {}, options, globalState);
 }
 
 } // namespace mln
