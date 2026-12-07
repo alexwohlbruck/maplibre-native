@@ -4,7 +4,9 @@
     "test": {
       "height": 512,
       "width": 512,
-      "description": "A tall opaque fill-extrusion stands in the valley just behind the ridge at the map centre, seen from the south at pitch 60. The ridge is nearer the camera than the block, so it must hide the block's lower two thirds and leave only the top showing above the skyline; a block painted over the ridge in full means the extrusion is not depth-tested against the terrain mesh."
+      "description": "A tall opaque fill-extrusion stands in the valley just behind the ridge at the map centre, seen from the south at pitch 60. The ridge is nearer the camera than the block, so it must hide the block's lower two thirds and leave only the top showing above the skyline; a block painted over the ridge in full means the extrusion is not depth-tested against the terrain mesh.",
+      "allowed": 0.003,
+      "nativeAllowedReason": "The Metal image stands the block at its centroid; since B4 it stands on the lowest ground under its footprint, as the web fork does, so the top that clears the ridge is a few pixels lower (0.27% of the pixels). Over the block, the image is now 3.7% from the web fork's (against 11.4% before); the web's whole frame is not used because its drape takes finer raster tiles in the foreground."
     }
   },
   "center": [

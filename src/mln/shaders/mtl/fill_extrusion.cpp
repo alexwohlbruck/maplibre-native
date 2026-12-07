@@ -18,9 +18,8 @@ const std::array<AttributeInfo, 9> FillExtrusionShaderSource::attributes = {
     AttributeInfo{3, gfx::AttributeDataType::Float2, fillExtrusionUBOCount + 1, idFillExtrusionBaseVertexAttribute},
     AttributeInfo{4, gfx::AttributeDataType::Float2, fillExtrusionUBOCount + 1, idFillExtrusionHeightVertexAttribute},
 
-    // Polygon centroid for the terrain elevation lookup. Interleaved in the same
-    // shared vertex buffer as pos/decimals_ed, so it shares their buffer index.
-    AttributeInfo{5, gfx::AttributeDataType::Short2, fillExtrusionUBOCount + 0, idFillExtrusionCentroidVertexAttribute},
+    // The lowest and highest ground under the polygon, in a buffer of its own
+    AttributeInfo{5, gfx::AttributeDataType::Float2, fillExtrusionUBOCount + 2, idFillExtrusionAnchorElevationVertexAttribute},
 
     // Data driven, for the shading
     AttributeInfo{6, gfx::AttributeDataType::Float4, fillExtrusionUBOCount + 1, idFillExtrusionRoofColorVertexAttribute},
@@ -45,7 +44,7 @@ using FillExtrusionInstancedShaderSource =
 const std::array<AttributeInfo, 1> FillExtrusionInstancedShaderSource::attributes = {
     AttributeInfo{0, gfx::AttributeDataType::Short2, fillExtrusionUBOCount + 0, idFillExtrusionPosVertexAttribute},
 };
-const std::array<AttributeInfo, 8> FillExtrusionInstancedShaderSource::instanceAttributes = {
+const std::array<AttributeInfo, 9> FillExtrusionInstancedShaderSource::instanceAttributes = {
     AttributeInfo{1, gfx::AttributeDataType::Short2, fillExtrusionUBOCount + 1, idFillExtrusionOutlinePosAttribute},
     AttributeInfo{2, gfx::AttributeDataType::UShort2, fillExtrusionUBOCount + 1, idFillExtrusionDecimalsEdAttribute},
 
@@ -56,6 +55,9 @@ const std::array<AttributeInfo, 8> FillExtrusionInstancedShaderSource::instanceA
     AttributeInfo{6, gfx::AttributeDataType::Float4, fillExtrusionUBOCount + 2, idFillExtrusionRoofColorVertexAttribute},
     AttributeInfo{7, gfx::AttributeDataType::Float2, fillExtrusionUBOCount + 2, idFillExtrusionFacadeStyleVertexAttribute},
     AttributeInfo{8, gfx::AttributeDataType::Float2, fillExtrusionUBOCount + 2, idFillExtrusionFacadeSeedVertexAttribute},
+
+    // The lowest and highest ground under the polygon
+    AttributeInfo{9, gfx::AttributeDataType::Float2, fillExtrusionUBOCount + 3, idFillExtrusionAnchorElevationVertexAttribute},
 };
 const std::array<TextureInfo, 4> FillExtrusionInstancedShaderSource::textures = {
     TextureInfo{0, idFillExtrusionDEMTexture},
@@ -81,9 +83,8 @@ const std::array<AttributeInfo, 7> FillExtrusionPatternShaderSource::attributes 
     AttributeInfo{
         5, gfx::AttributeDataType::UShort4, fillExtrusionUBOCount + 1, idFillExtrusionPatternToVertexAttribute},
 
-    // Polygon centroid for the terrain elevation lookup, interleaved in the same shared vertex
-    // buffer as pos/decimals_ed, so it shares their buffer index.
-    AttributeInfo{6, gfx::AttributeDataType::Short2, fillExtrusionUBOCount + 0, idFillExtrusionCentroidVertexAttribute},
+    // The lowest and highest ground under the polygon, in a buffer of its own
+    AttributeInfo{6, gfx::AttributeDataType::Float2, fillExtrusionUBOCount + 2, idFillExtrusionAnchorElevationVertexAttribute},
 };
 // The image is sampled in the fragment stage, the DEM in the vertex stage; Metal binds both
 // textures to both stages, so they need different slots.
@@ -101,7 +102,7 @@ using FillExtrusionPatternInstancedShaderSource =
 const std::array<AttributeInfo, 1> FillExtrusionPatternInstancedShaderSource::attributes = {
     AttributeInfo{0, gfx::AttributeDataType::Short2, fillExtrusionUBOCount + 0, idFillExtrusionPosVertexAttribute},
 };
-const std::array<AttributeInfo, 6> FillExtrusionPatternInstancedShaderSource::instanceAttributes = {
+const std::array<AttributeInfo, 7> FillExtrusionPatternInstancedShaderSource::instanceAttributes = {
     AttributeInfo{1, gfx::AttributeDataType::Short2, fillExtrusionUBOCount + 1, idFillExtrusionOutlinePosAttribute},
     AttributeInfo{2, gfx::AttributeDataType::UShort2, fillExtrusionUBOCount + 1, idFillExtrusionDecimalsEdAttribute},
 
@@ -112,6 +113,9 @@ const std::array<AttributeInfo, 6> FillExtrusionPatternInstancedShaderSource::in
         5, gfx::AttributeDataType::UShort4, fillExtrusionUBOCount + 2, idFillExtrusionPatternFromVertexAttribute},
     AttributeInfo{
         6, gfx::AttributeDataType::UShort4, fillExtrusionUBOCount + 2, idFillExtrusionPatternToVertexAttribute},
+
+    // The lowest and highest ground under the polygon
+    AttributeInfo{7, gfx::AttributeDataType::Float2, fillExtrusionUBOCount + 3, idFillExtrusionAnchorElevationVertexAttribute},
 };
 const std::array<TextureInfo, 2> FillExtrusionPatternInstancedShaderSource::textures = {
     TextureInfo{0, idFillExtrusionImageTexture},

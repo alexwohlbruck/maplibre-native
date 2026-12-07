@@ -11,7 +11,8 @@ struct ShaderSource<BuiltIn::FillExtrusionPatternShader, gfx::Backend::Type::Ope
     static constexpr const char* vertex = R"(layout (location = 0) in vec2 a_pos;
 layout (location = 1) in vec2 a_decimals_ed;
 layout (location = 2) in vec2 a_normal2d;
-layout (location = 3) in vec2 a_centroid;
+// The lowest and highest ground under the polygon (fill_extrusion::anchorElevation)
+layout (location = 3) in vec2 a_anchor_elevation;
 
 out vec2 v_pos_a;
 out vec2 v_pos_b;
@@ -138,6 +139,7 @@ mediump vec4 pattern_to = u_pattern_to;
     vec2 display_size_a = vec2((pattern_br_a.x - pattern_tl_a.x) / pixelRatio, (pattern_br_a.y - pattern_tl_a.y) / pixelRatio);
     vec2 display_size_b = vec2((pattern_br_b.x - pattern_tl_b.x) / pixelRatio, (pattern_br_b.y - pattern_tl_b.y) / pixelRatio);
 
+    bool grounded = base <= 0.0;
     base = max(0.0, base);
     height = max(0.0, height);
 
@@ -148,12 +150,11 @@ mediump vec4 pattern_to = u_pattern_to;
 #ifdef PROJECTION_GLOBE
     gl_Position = projectTileFor3D(a_pos + decimals, z);
 #else
-    // Raise the extrusion by the terrain elevation sampled once at the polygon centroid, and
-    // drop ground-level floors slightly so buildings don't hang off a slope (as the plain
-    // extrusion shader does, and maplibre-gl-js). The pattern position and the side gradient
+    // Standing as the plain extrusion does (fill_extrusion.vertex.glsl). The pattern position and the side gradient
     // keep the height above the ground, so the pattern does not shift with the terrain.
-    float ele = get_elevation(a_centroid, u_dem, u_dem_coords, u_dem_unpack, u_dem_dim, u_dem_exaggeration, u_dem_enabled);
-    float lifted_z = z + ele - (t > 0.0 || base > 0.0 ? 0.0 : 10.0) * u_dem_enabled;
+    vec2 ground = a_anchor_elevation * u_dem_enabled;
+    float lifted_z = z + ground.x - (t > 0.0 || !grounded ? 0.0 : 10.0) * u_dem_enabled;
+    if (t > 0.0 && grounded && u_dem_enabled > 0.0) lifted_z = max(lifted_z, ground.y + GROUND_CLEARANCE);
 
     gl_Position = u_matrix * vec4(a_pos + decimals, lifted_z, 1);
 #endif

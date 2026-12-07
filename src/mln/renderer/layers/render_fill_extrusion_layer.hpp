@@ -13,6 +13,7 @@
 namespace mln {
 
 class RenderOrchestrator;
+class RenderTerrain;
 
 class RenderFillExtrusionLayer final : public RenderLayer {
 public:
@@ -42,6 +43,10 @@ public:
                   const TileMatrix& tileMatrix,
                   const gfx::UniformBufferPtr& shading);
     void uploadCasts(gfx::UploadPass&);
+
+    /// Reads the ground each tile's buildings stand on off the terrain as drawn this frame, once the terrain has been
+    /// updated
+    void updateGround(const RenderTerrain&);
 
     std::size_t removeAllDrawables() override;
 
@@ -90,6 +95,9 @@ private:
 #if MLN_USE_FILL_EXTRUSION_INSTANCING
     gfx::ShaderGroupPtr castInstancedShaderGroup;
 #endif
+
+    /// Whether the drawables bind the ground buffer: built while terrain is on
+    bool grounded = false;
 
     gfx::ShaderGroupPtr fillExtrusionGroup;
     gfx::ShaderGroupPtr fillExtrusionPatternGroup;

@@ -196,8 +196,8 @@ struct VertexStage {
     float2 height [[attribute(4)]];
 #endif
 
-    // Polygon centroid, for the terrain elevation lookup
-    short2 centroid [[attribute(5)]];
+    // The lowest and highest ground under the polygon
+    float2 anchor_elevation [[attribute(5)]];
 
 #if !defined(HAS_UNIFORM_u_roof_color)
     float4 roof_color [[attribute(6)]];
@@ -262,15 +262,7 @@ FragmentStage vertex vertexMain(thread const VertexStage vertx [[stage_in]],
     const float gradient_base = base;
     const float gradient_height = height;
 
-    // Raise the whole extrusion by the terrain elevation sampled once at the
-    // polygon centroid (so it doesn't shear across a slope), and drop
-    // ground-level floors slightly so buildings don't hang off a slope
-    // (mirrors the GL fill_extrusion.vertex.glsl / maplibre-gl-js)
-    const float ele = get_elevation(float2(vertx.centroid), demTexture, demSampler, drawable.dem_coords,
-                                    drawable.dem_unpack, drawable.dem_dim, drawable.dem_exaggeration,
-                                    drawable.dem_enabled);
-    base += ele - (base > 0.0 ? 0.0 : 10.0) * drawable.dem_enabled;
-    height += ele;
+    stand_on_ground(base, height, vertx.anchor_elevation, drawable.dem_enabled, 10.0);
 
     const float3 normal = float3(0.0, 0.0, 1.0);
     const float t = 1.0;
@@ -393,7 +385,7 @@ struct ShaderSource<BuiltIn::FillExtrusionInstancedShader, gfx::Backend::Type::M
     static constexpr auto fragmentMainFunction = "fragmentMain";
 
     static const std::array<AttributeInfo, 1> attributes;
-    static const std::array<AttributeInfo, 8> instanceAttributes;
+    static const std::array<AttributeInfo, 9> instanceAttributes;
     static const std::array<TextureInfo, 4> textures;
 
     static constexpr auto prelude = fillExtrusionShaderPrelude;
@@ -421,12 +413,13 @@ struct VertexStage {
 #if !defined(HAS_UNIFORM_u_facade_seed)
     float2 facade_seed [[attribute(8)]];
 #endif
+    // The lowest and highest ground under the polygon, per instance
+    float2 anchor_elevation [[attribute(9)]];
 };
 
 // Aliases the 12-byte FillExtrusionLayoutVertex (shared vertex buffer used as
-// the instance buffer); centroid_pos is the polygon centroid for terrain
-// elevation. Keep the layout in sync with the C++ struct and the Vulkan
-// OutlineInstance.
+// the instance buffer); centroid_pos is the polygon's terrain anchor. Keep the
+// layout in sync with the C++ struct and the Vulkan OutlineInstance.
 struct OutlineInstance {
     short2 pos;
     ushort2 decimals_ed;
@@ -495,14 +488,7 @@ FragmentStage vertex vertexMain(thread const VertexStage vertx [[stage_in]],
     const float gradient_base = base;
     const float gradient_height = height;
 
-    // Same rigid whole-building lift as the roof shader: elevation at the
-    // polygon centroid (from the aliased instance record), so walls and roof
-    // stay attached on a slope
-    const float ele = get_elevation(float2(outline[instanceID].centroid_pos), demTexture, demSampler,
-                                    drawable.dem_coords, drawable.dem_unpack, drawable.dem_dim,
-                                    drawable.dem_exaggeration, drawable.dem_enabled);
-    base += ele - (base > 0.0 ? 0.0 : 10.0) * drawable.dem_enabled;
-    height += ele;
+    stand_on_ground(base, height, vertx.anchor_elevation, drawable.dem_enabled, 10.0);
 
     const float2 p1 = float2(outline[instanceID + 0].pos) + unpack_float(float(outline[instanceID + 0].decimals_ed.x / 2)) / 128.0;
     const float2 p2 = float2(outline[instanceID + 1].pos) + unpack_float(float(outline[instanceID + 1].decimals_ed.x / 2)) / 128.0;
@@ -654,8 +640,8 @@ struct VertexStage {
     ushort4 pattern_to [[attribute(5)]];
 #endif
 
-    // Polygon centroid, for the terrain elevation lookup
-    short2 centroid [[attribute(6)]];
+    // The lowest and highest ground under the polygon
+    float2 anchor_elevation [[attribute(6)]];
 };
 
 struct FragmentStage {
@@ -716,14 +702,9 @@ FragmentStage vertex vertexMain(thread const VertexStage vertx [[stage_in]],
 #if defined(PROJECTION_GLOBE)
     const float4 position = projectTileFor3D(float2(vertx.pos) + decimals, z, projectionVector[uboIndex]);
 #else
-    // Raise the extrusion by the terrain elevation sampled once at the polygon centroid, and
-    // drop ground-level floors slightly so buildings don't hang off a slope (as the plain
-    // extrusion shader does). The pattern position and the side gradient keep the height
-    // above the ground, so the pattern does not shift with the terrain.
-    const float ele = get_elevation(float2(vertx.centroid), demTexture, demSampler, drawable.dem_coords,
-                                    drawable.dem_unpack, drawable.dem_dim, drawable.dem_exaggeration,
-                                    drawable.dem_enabled);
-    const float lifted_z = z + ele - (t != 0.0 || base > 0.0 ? 0.0 : 10.0) * drawable.dem_enabled;
+    // Standing as the plain extrusion does. The pattern position and the side gradient keep the height above the
+    // ground, so the pattern does not shift with the terrain.
+    const float lifted_z = lifted_on_ground(z, t, base, vertx.anchor_elevation, drawable.dem_enabled);
 
     const float4 position = drawable.matrix * float4(float2(vertx.pos) + decimals, lifted_z, 1);
 #endif
@@ -844,7 +825,7 @@ struct ShaderSource<BuiltIn::FillExtrusionPatternInstancedShader, gfx::Backend::
     static constexpr auto fragmentMainFunction = "fragmentMain";
 
     static const std::array<AttributeInfo, 1> attributes;
-    static const std::array<AttributeInfo, 6> instanceAttributes;
+    static const std::array<AttributeInfo, 7> instanceAttributes;
     static const std::array<TextureInfo, 2> textures;
 
     static constexpr auto prelude = fillExtrusionShaderPrelude;
@@ -865,12 +846,13 @@ struct VertexStage {
 #if !defined(HAS_UNIFORM_u_pattern_to)
     ushort4 pattern_to [[attribute(6)]];
 #endif
+    // The lowest and highest ground under the polygon, per instance
+    float2 anchor_elevation [[attribute(7)]];
 };
 
 // Aliases the 12-byte FillExtrusionLayoutVertex (shared vertex buffer used as
-// the instance buffer); centroid_pos is the polygon centroid for terrain
-// elevation. Keep the layout in sync with the C++ struct and the Vulkan
-// OutlineInstance.
+// the instance buffer); centroid_pos is the polygon's terrain anchor. Keep the
+// layout in sync with the C++ struct and the Vulkan OutlineInstance.
 struct OutlineInstance {
     short2 pos;
     ushort2 decimals_ed;
@@ -962,13 +944,9 @@ FragmentStage vertex vertexMain(thread const VertexStage vertx [[stage_in]],
 #if defined(PROJECTION_GLOBE)
     const float4 position = projectTileFor3D(vertx.pos.x == 0.0 ? p1 : p2, z, projectionVector[uboIndex]);
 #else
-    // Same rigid whole-building lift as the plain instanced shader: elevation at the polygon
-    // centroid (from the aliased instance record). The pattern position and the side gradient
-    // keep the height above the ground, so the pattern does not shift with the terrain.
-    const float ele = get_elevation(float2(outline[instanceID].centroid_pos), demTexture, demSampler,
-                                    drawable.dem_coords, drawable.dem_unpack, drawable.dem_dim,
-                                    drawable.dem_exaggeration, drawable.dem_enabled);
-    const float lifted_z = z + ele - (t != 0.0 || base > 0.0 ? 0.0 : 10.0) * drawable.dem_enabled;
+    // Standing as the plain extrusion does. The pattern position and the side gradient keep the height above the
+    // ground, so the pattern does not shift with the terrain.
+    const float lifted_z = lifted_on_ground(z, t, base, vertx.anchor_elevation, drawable.dem_enabled);
 
     const float4 position = drawable.matrix * float4(vertx.pos.x == 0.0 ? p1 : p2, lifted_z, 1);
 #endif

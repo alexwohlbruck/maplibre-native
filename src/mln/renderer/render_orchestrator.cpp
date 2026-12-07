@@ -1,6 +1,8 @@
 #include <mln/renderer/render_orchestrator.hpp>
 
 #include <mln/renderer/layers/render_deck_layer.hpp>
+#include <mln/renderer/layers/render_fill_extrusion_layer.hpp>
+#include <mln/style/layers/fill_extrusion_layer_impl.hpp>
 #include <mln/renderer/layers/render_landmark_layer.hpp>
 #include <mln/style/layers/landmark_layer_impl.hpp>
 #include <mln/renderer/layers/render_tunnel_layer.hpp>
@@ -1395,6 +1397,14 @@ void RenderOrchestrator::updateLayers(gfx::ShaderRegistry& shaders,
     // Update terrain if enabled
     if (renderTerrain && renderTerrain->isEnabled()) {
         renderTerrain->update(*this, shaders, context, texturePool, state, updateParameters, renderTree, changes);
+        // Buildings stand on the ground as this frame draws it
+        renderTerrain->updateElevationIndex();
+        for (const auto& item : items) {
+            auto& renderLayer = item.layer.get();
+            if (renderLayer.baseImpl->getTypeInfo() == style::FillExtrusionLayer::Impl::staticTypeInfo()) {
+                static_cast<RenderFillExtrusionLayer&>(renderLayer).updateGround(*renderTerrain);
+            }
+        }
     }
 
     addChanges(changes);

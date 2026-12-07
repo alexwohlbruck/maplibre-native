@@ -3,8 +3,8 @@
   "metadata": {
     "test": {
       "centerClampedToGround": true,
-      "allowed": 0.018,
-      "nativeAllowedReason": "Upstream's image has no horizon haze: here the far ridge at the top fades out past 2.5 times the camera-to-centre distance, as the web fork draws it (0.2% of the pixels). The web fork's own image is not used because it also sinks the extrusions (fill-extrusion-ground, not ported yet).",
+      "allowed": 0.002,
+      "nativeAllowedReason": "The image is the web fork's (v6.20.0-transit.1-terrain.7, scripts/parchment/render-web-reference.mjs): its committed expected.png is upstream GL JS's, which stands each building at its centroid, where the fork stands it on its tile-agreed ground anchor (B4). The buildings match; 0.13% of the pixels differ along the draped hillshade's ridge lines.",
       "height": 500,
       "width": 500,
       "operations": [

@@ -23,8 +23,8 @@
         ]
       ],
       "centerClampedToGround": true,
-      "allowed": 0.085,
-      "nativeAllowedReason": "The image is the web fork's (v6.20.0-transit.1-terrain.7), rendered with its own Map.setShading in headless Chromium. Over terrain Native raises the extrusions by the DEM at their centroid, where GL JS stands them on its CPU-computed ground anchor (web FORK.md, building ground elevation, not yet ported), and draws one building taller: with the shading off the same view already differs from the web by 2.2% of the pixels. The shadows and occlusion on the drape follow the buildings as each engine draws them (7.8%)."
+      "allowed": 0.0005,
+      "nativeAllowedReason": "The image is the web fork's (v6.20.0-transit.1-terrain.7), rendered with its own Map.setShading in headless Chromium. The buildings stand on the same ground anchor as in GL JS (B4); what differs is the antialiasing of a few roof and shadow edges (0.003% of the pixels)."
     }
   },
   "center": [

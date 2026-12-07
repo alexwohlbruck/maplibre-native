@@ -10,7 +10,7 @@ const std::array<AttributeInfo, 7> ShadingCastShaderSource::attributes = {
     // The extrusion bucket's interleaved layout vertex
     AttributeInfo{0, gfx::AttributeDataType::Short2, shadingCastUBOCount + 0, idShadingCastPosVertexAttribute},
     AttributeInfo{1, gfx::AttributeDataType::UShort2, shadingCastUBOCount + 0, idShadingCastDecimalsEdAttribute},
-    AttributeInfo{2, gfx::AttributeDataType::Short2, shadingCastUBOCount + 0, idShadingCastCentroidVertexAttribute},
+    AttributeInfo{2, gfx::AttributeDataType::Float2, shadingCastUBOCount + 2, idShadingCastAnchorElevationVertexAttribute},
 
     // Data driven
     AttributeInfo{3, gfx::AttributeDataType::Float2, shadingCastUBOCount + 1, idShadingCastBaseVertexAttribute},
@@ -27,7 +27,7 @@ using ShadingCastInstancedShaderSource = ShaderSource<BuiltIn::ShadingCastInstan
 const std::array<AttributeInfo, 1> ShadingCastInstancedShaderSource::attributes = {
     AttributeInfo{0, gfx::AttributeDataType::Short2, shadingCastUBOCount + 0, idShadingCastPosVertexAttribute},
 };
-const std::array<AttributeInfo, 6> ShadingCastInstancedShaderSource::instanceAttributes = {
+const std::array<AttributeInfo, 7> ShadingCastInstancedShaderSource::instanceAttributes = {
     AttributeInfo{1, gfx::AttributeDataType::Short2, shadingCastUBOCount + 1, idShadingCastOutlinePosAttribute},
     AttributeInfo{2, gfx::AttributeDataType::UShort2, shadingCastUBOCount + 1, idShadingCastDecimalsEdAttribute},
 
@@ -36,6 +36,9 @@ const std::array<AttributeInfo, 6> ShadingCastInstancedShaderSource::instanceAtt
     AttributeInfo{4, gfx::AttributeDataType::Float2, shadingCastUBOCount + 2, idShadingCastHeightVertexAttribute},
     AttributeInfo{5, gfx::AttributeDataType::Float2, shadingCastUBOCount + 2, idShadingCastFacadeStyleVertexAttribute},
     AttributeInfo{6, gfx::AttributeDataType::Float2, shadingCastUBOCount + 2, idShadingCastFacadeSeedVertexAttribute},
+
+    // The lowest and highest ground under the polygon
+    AttributeInfo{7, gfx::AttributeDataType::Float2, shadingCastUBOCount + 3, idShadingCastAnchorElevationVertexAttribute},
 };
 const std::array<TextureInfo, 1> ShadingCastInstancedShaderSource::textures = {
     TextureInfo{0, idShadingCastDEMTexture},

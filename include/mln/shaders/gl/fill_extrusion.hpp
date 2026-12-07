@@ -11,7 +11,8 @@ struct ShaderSource<BuiltIn::FillExtrusionShader, gfx::Backend::Type::OpenGL> {
     static constexpr const char* vertex = R"(layout (location = 0) in vec2 a_pos;
 layout (location = 1) in vec2 a_decimals_ed;
 layout (location = 2) in vec2 a_normal2d;
-layout (location = 3) in vec2 a_centroid;
+// The lowest and highest ground under the polygon (fill_extrusion::anchorElevation)
+layout (location = 3) in vec2 a_anchor_elevation;
 out vec4 v_color;
 
 layout (std140) uniform GlobalPaintParamsUBO {
@@ -185,15 +186,13 @@ highp float facade_seed = u_facade_seed;
     float gradient_base = max(0.0, base);
     float gradient_height = max(0.0, height);
 
-    base = max(0.0, base);
-    height = max(0.0, height);
-
-    // Raise the whole extrusion by the terrain elevation sampled once at the
-    // polygon centroid (so it doesn't shear across a slope), and drop ground-level
-    // floors slightly so buildings don't hang off a slope (matches maplibre-gl-js)
-    float ele = get_elevation(a_centroid, u_dem, u_dem_coords, u_dem_unpack, u_dem_dim, u_dem_exaggeration, u_dem_enabled);
-    base += ele - (base > 0.0 ? 0.0 : 10.0) * u_dem_enabled;
-    height += ele;
+    // On the lowest ground under the polygon, ground-level floors in a 10 m basement, and a grounded roof clear of the
+    // highest ground under it
+    vec2 ground = a_anchor_elevation * u_dem_enabled;
+    bool grounded = base <= 0.0;
+    base = max(0.0, base) + ground.x - (grounded ? 10.0 : 0.0) * u_dem_enabled;
+    height = max(0.0, height) + ground.x;
+    if (grounded && u_dem_enabled > 0.0) height = max(height, ground.y + GROUND_CLEARANCE);
 
     float t = mod(a_decimals_ed.x, 2.0);
     float z = t > 0.0 ? height : base;

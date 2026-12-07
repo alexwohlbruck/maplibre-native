@@ -701,6 +701,8 @@ list(APPEND SRC_FILES
     ${PROJECT_SOURCE_DIR}/src/mln/renderer/buckets/debug_bucket.hpp
     ${PROJECT_SOURCE_DIR}/src/mln/renderer/buckets/fill_bucket.cpp
     ${PROJECT_SOURCE_DIR}/src/mln/renderer/buckets/fill_bucket.hpp
+    ${PROJECT_SOURCE_DIR}/src/mln/renderer/buckets/fill_extrusion_anchor.cpp
+    ${PROJECT_SOURCE_DIR}/src/mln/renderer/buckets/fill_extrusion_anchor.hpp
     ${PROJECT_SOURCE_DIR}/src/mln/renderer/buckets/fill_extrusion_bucket.cpp
     ${PROJECT_SOURCE_DIR}/src/mln/renderer/buckets/fill_extrusion_bucket.hpp
     ${PROJECT_SOURCE_DIR}/src/mln/renderer/buckets/heatmap_bucket.cpp

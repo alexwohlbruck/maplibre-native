@@ -280,9 +280,9 @@ done (iOS/Android). Done features have a section under [Ported features](#ported
 | Terrain and draping | [Drape beneath (`drapeBeneath` map option)](https://github.com/alexwohlbruck/maplibre-gl-js/blob/v6.20.0-transit.1-terrain.7/FORK.md#drape-beneath-drapebeneath-map-option) | not started |
 | Terrain and draping | [Terrain worker (DEM decodes on a dedicated worker)](https://github.com/alexwohlbruck/maplibre-gl-js/blob/v6.20.0-transit.1-terrain.7/FORK.md#terrain-worker-dem-decodes-on-a-dedicated-worker) | not started |
 | Terrain and draping | [Per-frame elevation-range cache](https://github.com/alexwohlbruck/maplibre-gl-js/blob/v6.20.0-transit.1-terrain.7/FORK.md#per-frame-elevation-range-cache) | not started |
-| Terrain and draping | [Building ground elevation from a CPU-computed buffer, at a tile-agreed anchor](https://github.com/alexwohlbruck/maplibre-gl-js/blob/v6.20.0-transit.1-terrain.7/FORK.md#building-ground-elevation-from-a-cpu-computed-buffer-at-a-tile-agreed-anchor) | not started |
-| Terrain and draping | [`fill-extrusion-ground`: standing at the anchor instead of the footprint](https://github.com/alexwohlbruck/maplibre-gl-js/blob/v6.20.0-transit.1-terrain.7/FORK.md#fill-extrusion-ground-standing-at-the-anchor-instead-of-the-footprint) | parsed, not rendered |
-| Terrain and draping | [Anchors kept on the GPU for custom layers](https://github.com/alexwohlbruck/maplibre-gl-js/blob/v6.20.0-transit.1-terrain.7/FORK.md#anchors-kept-on-the-gpu-for-custom-layers) | not started |
+| Terrain and draping | [Building ground elevation from a CPU-computed buffer, at a tile-agreed anchor](https://github.com/alexwohlbruck/maplibre-gl-js/blob/v6.20.0-transit.1-terrain.7/FORK.md#building-ground-elevation-from-a-cpu-computed-buffer-at-a-tile-agreed-anchor) | done (Metal render-tested; GL ES compiled and validated, not yet run on Android; see [Building ground](#building-ground)) |
+| Terrain and draping | [`fill-extrusion-ground`: standing at the anchor instead of the footprint](https://github.com/alexwohlbruck/maplibre-gl-js/blob/v6.20.0-transit.1-terrain.7/FORK.md#fill-extrusion-ground-standing-at-the-anchor-instead-of-the-footprint) | done (as above; see [Building ground](#building-ground)) |
+| Terrain and draping | [Anchors kept on the GPU for custom layers](https://github.com/alexwohlbruck/maplibre-gl-js/blob/v6.20.0-transit.1-terrain.7/FORK.md#anchors-kept-on-the-gpu-for-custom-layers) | not taken: Native's custom layers never see buckets, and the objects and landmarks (core layers) read the ground from the terrain's height index, as the web's do |
 | Terrain and draping | [Whole depth range under terrain](https://github.com/alexwohlbruck/maplibre-gl-js/blob/v6.20.0-transit.1-terrain.7/FORK.md#whole-depth-range-under-terrain) | done (iOS/Android; see [Renderer prerequisites for decks and tunnels](#renderer-prerequisites-for-decks-and-tunnels)) |
 | Terrain and draping | [3D depth range for custom layers](https://github.com/alexwohlbruck/maplibre-gl-js/blob/v6.20.0-transit.1-terrain.7/FORK.md#3d-depth-range-for-custom-layers) | done in core (`CustomLayerRenderParameters::depthRangeFor3D`); not yet on the iOS/Android custom-layer APIs |
 | Terrain and draping | [Clip distances (`setNearFarZ`)](https://github.com/alexwohlbruck/maplibre-gl-js/blob/v6.20.0-transit.1-terrain.7/FORK.md#clip-distances-setnearfarz) | done (iOS/Android; see [Plan view](#plan-view-field-of-view-and-clip-distances)) |
@@ -624,6 +624,67 @@ zoom, pitch and bearing unchanged, the eye back where it started).
 **Label differences that remain:** see [Label placement](#label-placement), which also covers the far-field cover
 and the curving waterways once listed here.
 
+### Building ground
+
+The web fork's [building ground elevation](https://github.com/alexwohlbruck/maplibre-gl-js/blob/v6.20.0-transit.1-terrain.7/FORK.md#building-ground-elevation-from-a-cpu-computed-buffer-at-a-tile-agreed-anchor)
+and [`fill-extrusion-ground`](https://github.com/alexwohlbruck/maplibre-gl-js/blob/v6.20.0-transit.1-terrain.7/FORK.md#fill-extrusion-ground-standing-at-the-anchor-instead-of-the-footprint).
+Under terrain every fill-extrusion polygon stands on the lowest ground under its footprint, read once per change of the
+drawn terrain on the CPU, at an anchor every tile holding a piece of it agrees on.
+
+**Anchor (worker).** `fill_extrusion::terrainAnchor` (`renderer/buckets/fill_extrusion_anchor.cpp`) is the web's
+`terrainAnchor` line for line: the bounds' centre snapped to the 8-unit grid with the 3-bit `reach` of each half extent
+in the low bits, the edge or corner for a piece a tile edge cuts, no reach bits for `center`. A polygon whose bounds'
+centre lies outside `[0, EXTENT)` is not added to the tile, terrain on or off; this replaces the fork's older rule
+(drop a polygon whose outer ring lies wholly in the buffer), which `isEntirelyOutside` still applies after it, as GL
+JS does. The anchor goes into the layout vertex's centroid slot (`a3` with instancing, `a4` without), and the bucket
+keeps a run per polygon: its first vertex and its anchor.
+
+**Ground (render thread).** `RenderOrchestrator::updateLayers`, after `RenderTerrain::update`, brings the terrain's
+height index up to date (`updateElevationIndex`, so it holds this frame's mesh tiles) and calls
+`RenderFillExtrusionLayer::updateGround`. For each tile's bucket, when the index changed, it hashes the index's mesh
+tiles and DEM tiles (id and height copy) that overlap the tile widened by an eighth (the furthest reach); a new hash
+reads every run again with `fill_extrusion::anchorElevation` (up to five samples, min and max), each sample through
+`TerrainElevationIndex::getElevation`: the drawn mesh's height where a mesh tile covers the point, else the deepest DEM
+tile, else 0. That is the ground the objects and landmarks stand on too. A run is rewritten only if its lowest or
+highest moved by `anchorTolerance` (0.01 m); `center` writes highest = lowest − `groundClearance` (2 m). Any rewrite
+bumps `FillExtrusionBucket::groundRevision`, which replaces the DEM texture in the shading's cast key.
+
+**Buffer.** `FillExtrusionBucket::sharedGround`, a `VertexVector<FillExtrusionGroundVertex>` (`a_anchor_elevation`,
+`Float2`: lowest, highest), created on the render thread while terrain is on and updated in place (its CPU copy is
+kept). Bound as `idFillExtrusionAnchorElevationVertexAttribute` / `idShadingCastAnchorElevationVertexAttribute`: a vertex
+attribute (GL location 3 or 2; Metal attribute 5 or 6 of the roof shaders at buffer `UBOCount + 2`, attribute 2 of the
+cast roofs) and, for Metal's instanced walls, a per-instance attribute (9, 7 and 7 at buffer `UBOCount + 3`), which the
+wall instance of vertex `i` reads as vertex `i`'s ground. The layer rebuilds its drawables when terrain turns on or off.
+
+**Shaders.** GLSL `fill_extrusion`, `fill_extrusion_pattern` and `shading_cast`; MSL `stand_on_ground` and
+`lifted_on_ground` in `MLN_SHADING_MSL_PRELUDE`, used by the four extrusion shaders and `cast_vertex`;
+`GROUND_CLEARANCE` (2.0) in `_prelude.vertex.glsl` and the MSL prelude. With `ground = a_anchor_elevation × dem_enabled`:
+`base = max(0, base) + ground.x − (base ≤ 0 ? 10 : 0)`, `height = max(0, height) + ground.x`, and for a grounded part
+(`base ≤ 0`) `height = max(height, ground.y + GROUND_CLEARANCE)`. The casts leave out the 10 m basement, as the web's
+depth shader does. The vertical gradient and the shading's wall coordinates keep the feature's own heights.
+
+**Differences from GL JS.**
+- The ground is read off Native's terrain mesh (piecewise linear between its vertices) where GL JS reads the DEM
+  bilinearly in the drawn tile; they differ by centimetres at the mesh's resolution.
+- No per-bucket key string: the index's identity, then the hash of the tiles around the bucket, decide a re-read.
+- Vulkan and WebGPU (not maintained) still sample the DEM in the shader, now at the anchor point, without the reach or
+  the clearance.
+
+**Tests.** Unit: `FillExtrusionAnchor.*` (the web's `fill_extrusion_anchor.test.ts`), `FillExtrusionBucket.*` (anchors
+on the vertices, `center` without reach, the tile holding the centre draws the polygon, ground per polygon, rewritten
+only where it moved). Render tests on Metal, graded against the web fork's own renders
+(`scripts/parchment/render-web-reference.mjs`), whose committed images for the terrain extrusion tests are still
+upstream GL JS's centroid ones: `terrain/building-ground` (new: a hillside with a tile-straddling building, a short
+one, a raised part, a `center` slab, and the shading; 0.02%), `terrain/fill-extrusion-multiple` (0.005%),
+`terrain/fill-extrusion-multipolygon` (0.13%, the drape's ridge lines), and `shading/terrain` (7.8% before, 0.003%
+now, allowed down from 8.5% to 0.05%). `terrain/fill-extrusion` now uses the clamped camera and the web's image; its
+buildings match but its far ridge does not (ignored, B8). `terrain/fill-extrusion-occluded` (native only) allows the
+block's lower top (0.27%). `terrain/symbol-height-offset-building` takes the web fork's render too (its building
+stands lower; the allowance stays the drape's). The tile rule changes two upstream pattern tests whose buildings sit on
+tile edges: `fill-extrusion-pattern/tile-buffer` and `global-state` keep their Native images, which hold a copy from
+every tile, and allow the walls whose pattern now starts elsewhere along the ring (4.7% and 10.3%); the web fork's renders
+draw those walls as the fork does but sample patterns differently, 3 to 5% on every pattern test.
+
 ### Symbols and fading
 
 The web doc's horizon fade, terrain haze, decal icons and tile fade-in (its fourth, distant label gamma precision, is
@@ -708,8 +769,7 @@ macOS Metal runner:
 - The haze changes upstream tests at steep pitch. `terrain/center-clamped-to-ground` (and its `platform-ios-metal`
   expectation), `terrain/symbol-height-offset-occluded-ground` and `symbol-height-offset/elevated-symbol-above-horizon`
   now hold the web fork's image; `center-clamped-to-ground` allows 0.25% for outline rasterisation.
-  `terrain/fill-extrusion-multipolygon` keeps upstream's image with 0.018 allowed, since the web fork's also sinks the
-  extrusions (`fill-extrusion-ground`, B4).
+  `terrain/fill-extrusion-multipolygon` takes the web fork's own render since B4 (see [Building ground](#building-ground)).
 - Unit: `StyleConversion.ParchmentLayerMetadata`; `TileFades.*` (GL JS's `tile_fade.test.ts` cases: the fade over its
   duration, a parent or child standing in, the record forgotten after 3 s, and a fill in a continuously rendering map
   hidden by a long fade and whole after a short one). `TerrainHaze.*` (upstream's) now measure the range haze against
@@ -1462,7 +1522,7 @@ in (`FacadeOptions`: `glass`, `glassMix`, `night`, `windowLight`, `windowGlow`, 
 drawables in three plain groups the orchestrator does not draw — sun, occlusion, lit — sharing the bucket's vertices
 and paint attributes (`base`, `height`, `facade_style`, `facade_seed`). `ShadingCastShader` draws the bucket's
 triangles; on Metal, whose walls are instanced, `ShadingCastInstancedShader` draws the walls into the sun's map too.
-They are raised by the DEM at the centroid as the extrusions are, and drop a negative height off clip. Rebuilt per
+They stand on the bucket's ground buffer as the extrusions do, without the basement (see [Building ground](#building-ground)), and drop a negative height off clip. Rebuilt per
 tile when its bucket changes, and after `removeAllDrawables` (the Android emulator's mitigation).
 
 **Shaders.** GLSL: `_shading_ubo.glsl`, `_shading.glsl` (`sun_shade`, `ground_occlusion`, `lamp_light`, `ground_shade`),
@@ -1486,9 +1546,6 @@ samplers of two types share a unit, so no extrusion was drawn. `Texture2D::unbin
 **Differences from GL JS.**
 - No `ShadingCaster` interface yet: decks, tunnels and 3D objects neither cast nor receive (decks P9 and B9 add them,
   with lamps into the lights map and the occlusion handed to decks). The deck relief is done.
-- Over terrain the extrusions stand on the DEM at their centroid, not the web's CPU ground anchor (web FORK.md,
-  building ground elevation; not ported), so a building can stand taller or lower than the web's and its shadow with it.
-  The shading itself does not depend on the anchor.
 - No pitch-dependent visibility function; `visibilityPitchRamp` covers the app's use. `fill-extrusion-translate` is
   not applied to the receivers' shading coordinates.
 - Vulkan and WebGPU have no shadow-map target; the shading stays off there.
@@ -1792,7 +1849,7 @@ this section records what the merge changed and what the apps must do.
   blended to Mercator (zoom 12 with the `globe` projection). The terrain's DEM tiles stay in their source, so
   the mesh rebuilds without refetching. The extrusion shaders also skip the shading branch under `PROJECTION_GLOBE`.
   GL JS draws terrain on the globe; the fork does not (see the B7 report).
-- **Not taken.** The fill-extrusion bucket keeps the fork's build (rounded corners, the centroid terrain lift), without
+- **Not taken.** The fill-extrusion bucket keeps the fork's build (rounded corners, the terrain anchor), without
   upstream's globe subdivision of walls and roofs: a building wider than a few degrees cuts through the sphere.
   Parchment draws extrusions only above the transition zoom. `Subdivision.FillExtrusion*` are disabled for it. The
   Vulkan and WebGPU shader headers keep the fork's side (not maintained, see Distribution). Fill polygons with

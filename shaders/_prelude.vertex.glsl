@@ -18,6 +18,9 @@ precision highp float;
 
 const float PI = 3.141592653589793;
 
+// Metres a grounded extrusion's roof stands above the highest ground under it, under 3D terrain
+#define GROUND_CLEARANCE 2.0
+
 // Unpack a pair of values that have been packed into a single float.
 // The packed values are assumed to be 8-bit unsigned integers, and are
 // packed like so:

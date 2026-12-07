@@ -13,7 +13,8 @@
           "wait"
         ]
       ],
-      "allowed": 0.002
+      "allowed": 0.105,
+      "nativeAllowedReason": "Since B4 the fork draws a polygon only from the tile holding the centre of its bounds, as the web fork does (web FORK.md, building ground elevation). These buildings straddle a tile corner, and this image is drawn from every tile's piece, so its walls' pattern starts elsewhere along the ring (10.3% of the pixels, all on walls). The fork's walls match the web fork's render, which cannot stand in: its pattern sampling differs from Native's by 3 to 5% on every pattern test."
     }
   },
   "state": {

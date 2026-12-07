@@ -4,6 +4,7 @@
     "test": {
       "centerClampedToGround": true,
       "allowed": 0.002,
+            "nativeAllowedReason": "The image is the web fork's (v6.20.0-transit.1-terrain.7, scripts/parchment/render-web-reference.mjs): its committed expected.png is upstream GL JS's, which stands each building at its centroid, where the fork stands it on its tile-agreed ground anchor (B4). 0.005% of the pixels differ, on the buildings' edges.",
       "height": 500,
       "width": 500
     }
