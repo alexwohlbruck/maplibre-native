@@ -47,6 +47,9 @@ std::optional<Tileset> Converter<Tileset>::operator()(const Convertible& value, 
         if (options->fineMaxzoom) {
             result.fineMaxZoom = options->fineMaxzoom;
         }
+        if (options->promoteId) {
+            result.promoteId = *options->promoteId;
+        }
         if (const auto encoding = options->vectorEncoding) {
             result.vectorEncoding = encoding;
         }

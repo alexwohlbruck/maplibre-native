@@ -22,7 +22,9 @@
         [
           "wait"
         ]
-      ]
+      ],
+      "allowed": 0.0013,
+      "nativeAllowedReason": "The image is the web app's own LandmarkLayer (scripts/parchment/reference/landmarks.ts) on the web fork in headless Chromium. Metal matches it but for single pixels along the model's silhouettes and fine parts, where the two rasterise an edge a pixel apart."
     }
   },
   "center": [

@@ -64,7 +64,28 @@ std::optional<SourceOptions> Converter<SourceOptions>::operator()(const Converti
     if (invalid) {
         return std::nullopt;
     }
-    any = any || options.minzoom || options.maxzoom || options.fineMaxzoom;
+    if (const auto promote = objectMember(value, "promoteId")) {
+        std::map<std::string, std::string> byLayer;
+        if (const auto property = toString(*promote)) {
+            byLayer.emplace("", *property);
+        } else if (isObject(*promote)) {
+            const auto failed = eachMember(*promote, [&](const std::string& layer, const Convertible& member) -> std::optional<Error> {
+                const auto property = toString(member);
+                if (!property) return Error{"promoteId values must be strings"};
+                byLayer.emplace(layer, *property);
+                return std::nullopt;
+            });
+            if (failed) {
+                error = *failed;
+                return std::nullopt;
+            }
+        } else {
+            error.message = "promoteId must be a string or an object of strings";
+            return std::nullopt;
+        }
+        options.promoteId = std::move(byLayer);
+    }
+    any = any || options.minzoom || options.maxzoom || options.fineMaxzoom || options.promoteId;
 
     if (!any) {
         return {};

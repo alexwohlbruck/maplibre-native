@@ -344,7 +344,7 @@ bool RenderLandmarkLayer::isLoaded() const {
         for (const auto* file : {&p.landmark.model, p.detailed ? &p.landmark.detail->model : nullptr}) {
             if (!file) continue;
             const auto it = models.find(*file);
-            if (it == models.end() || (!it->second->failed && !it->second->uploaded)) return false;
+            if (it == models.end() || (!it->second->failed && !it->second->parsed)) return false;
         }
     }
     return true;
@@ -415,15 +415,17 @@ void RenderLandmarkLayer::load(const std::string& file, TimePoint now, const std
         return;
     }
     const std::weak_ptr<Model> weak = model;
+    const std::weak_ptr<int> layer = alive;
     auto wake = invalidate;
     // A model that will not load leaves its building standing. Not retried: the name is content-addressed.
-    model->request = fileSource->request(Resource(Resource::Kind::Unknown, url), [weak, wake, file](const Response& response) {
+    model->request = fileSource->request(Resource(Resource::Kind::Unknown, url), [this, layer, weak, wake, file](const Response& response) {
         auto held = weak.lock();
         if (!held) return;
         held->request.reset();
         if (response.error || !response.data || response.noContent) {
             held->failed = true;
             Log::Warning(Event::Render, "landmark model " + file + " did not load");
+            if (layer.lock()) settle();
             if (wake) wake();
             return;
         }
@@ -437,11 +439,13 @@ void RenderLandmarkLayer::load(const std::string& file, TimePoint now, const std
                     return nullptr;
                 }
             },
-            [weak, wake](const std::shared_ptr<const Parsed>& parsed) {
+            [this, layer, weak, wake](const std::shared_ptr<const Parsed>& parsed) {
                 if (auto model = weak.lock()) {
                     model->parsed = parsed;
                     model->failed = !parsed;
                 }
+                // What it replaces is known before the next frame, which a still image waits on, applies it.
+                if (layer.lock()) settle();
                 if (wake) wake();
             });
     });
@@ -740,6 +744,12 @@ void RenderLandmarkLayer::report() {
         }
         before = std::move(now_);
     }
+}
+
+void RenderLandmarkLayer::settle() {
+    containedKey.clear();
+    findContained();
+    report();
 }
 
 void RenderLandmarkLayer::evict(TimePoint now) {
@@ -1221,6 +1231,7 @@ void RenderLandmarkLayer::update(gfx::ShaderRegistry& shaders,
     }
     report();
     if (!changes.empty() && invalidate) invalidate();
+
 
     // Glass is drawn farthest first, so a change in that order builds the drawables again.
     {

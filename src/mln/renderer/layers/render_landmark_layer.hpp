@@ -99,6 +99,8 @@ private:
     const Model* drawnModel(const Placement&) const;
     void findContained();
     void report();
+    /// Find what the models loaded so far cover, and report it
+    void settle();
     void evict(TimePoint now);
     void uploadModels(gfx::Context&);
     void build(gfx::Context&);
@@ -155,6 +157,8 @@ private:
     TimePoint evicted{};
 
     std::function<void()> invalidate;
+    /// Held while the layer lives, for the replies of model loads
+    std::shared_ptr<int> alive = std::make_shared<int>(0);
     landmarks::Flavor flavor;
     std::shared_ptr<const LandmarkOptions> flavorOptions;
 

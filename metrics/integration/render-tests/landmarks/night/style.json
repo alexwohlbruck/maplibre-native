@@ -22,7 +22,9 @@
         [
           "wait"
         ]
-      ]
+      ],
+      "allowed": 0.0009,
+      "nativeAllowedReason": "The image is the web app's own LandmarkLayer (scripts/parchment/reference/landmarks.ts) on the web fork in headless Chromium. Metal matches it but for single pixels along the model's silhouettes and fine parts, and the faint glow round each lamp bulb, which the web draws through LightPools and native does not draw yet (FORK.md, 3D landmarks)."
     }
   },
   "center": [
