@@ -22,7 +22,8 @@ target_compile_options(mbgl-vendor-csscolorparser PRIVATE $<${_OPT_CONFIGS}:-Oz>
 target_compile_options(mbgl-vendor-icu PRIVATE $<${_OPT_CONFIGS}:-Oz> $<${_OPT_CONFIGS}:-Qunused-arguments> $<${_LTO_CONFIGS}:-flto>)
 target_compile_options(mbgl-vendor-parsedate PRIVATE $<${_OPT_CONFIGS}:-Oz> $<${_OPT_CONFIGS}:-Qunused-arguments> $<${_LTO_CONFIGS}:-flto>)
 target_compile_options(mbgl-vendor-sqlite PRIVATE $<${_OPT_CONFIGS}:-Oz> $<${_OPT_CONFIGS}:-Qunused-arguments> $<${_LTO_CONFIGS}:-flto>)
-target_compile_options(mbgl-compiler-options INTERFACE $<${_OPT_CONFIGS}:-Oz> $<${_OPT_CONFIGS}:-Qunused-arguments> $<${_LTO_CONFIGS}:-flto>)
+# Parchment: the core is built for speed (-O2), as the iOS framework is; upstream builds it for size (-Oz).
+target_compile_options(mbgl-compiler-options INTERFACE $<${_OPT_CONFIGS}:-O2> $<${_OPT_CONFIGS}:-Qunused-arguments> $<${_LTO_CONFIGS}:-flto>)
 # cmake-format: on
 
 target_link_libraries(
