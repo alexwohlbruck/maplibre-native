@@ -4,6 +4,7 @@
 #include <mln/map/camera.hpp>
 #include <mln/style/image.hpp>
 #include <mln/style/transition_options.hpp>
+#include <mln/util/expected.hpp>
 #include <mln/util/feature.hpp>
 #include <mln/util/geo.hpp>
 #include <mln/util/immutable.hpp>
@@ -85,6 +86,10 @@ public:
     void addSource(std::unique_ptr<Source>);
     std::unique_ptr<Source> removeSource(const std::string& sourceID);
 
+    /// Adds a source from its style-spec JSON, parsed exactly as an entry of a style's `sources`.
+    /// Returns the source, or why it was not added; never throws.
+    expected<Source*, std::string> addSourceFromJSON(const std::string& sourceID, const std::string& json);
+
     // Layers
     std::vector<Layer*> getLayers();
     std::vector<const Layer*> getLayers() const;
@@ -94,6 +99,17 @@ public:
 
     void addLayer(std::unique_ptr<Layer>, const std::optional<std::string>& beforeLayerID = std::nullopt);
     std::unique_ptr<Layer> removeLayer(const std::string& layerID);
+
+    /// Adds a layer from its style-spec JSON, parsed exactly as an entry of a style's `layers`, drawn below
+    /// `beforeLayerID` or on top. A `source` object is added as a source named after the layer, as GL JS does.
+    /// Returns the layer, or why it was not added (nothing is added then); never throws.
+    expected<Layer*, std::string> addLayerFromJSON(const std::string& json,
+                                                   const std::optional<std::string>& beforeLayerID = std::nullopt);
+
+    /// Sets the `paint` and `layout` properties, `filter`, `minzoom`, `maxzoom` and `metadata` given in a layer's
+    /// style-spec JSON on an existing layer; anything not given keeps its value, and null resets it to the default.
+    /// All or nothing: returns why nothing was set; never throws.
+    std::optional<std::string> setLayerPropertiesFromJSON(const std::string& layerID, const std::string& json);
 
     // Private implementation
     class Impl;

@@ -12,6 +12,10 @@
 #include <mln/style/sources/vector_source.hpp>
 #include <mln/style/layer.hpp>
 #include <mln/style/layers/line_layer.hpp>
+#include <mln/style/layers/symbol_layer.hpp>
+#include <mln/style/sources/image_source.hpp>
+#include <mln/style/sources/raster_dem_source.hpp>
+#include <mln/style/sources/raster_source.hpp>
 #include <mln/style/projection.hpp>
 #include <mln/style/rapidjson_conversion.hpp>
 #include <mln/util/exception.hpp>
@@ -596,4 +600,226 @@ TEST(Style, TransitionOptionsPublishUpdates) {
     const auto updates = observer.updates;
     style.setTransitionOptions({Milliseconds(123), Milliseconds(45), false});
     EXPECT_EQ(updates, observer.updates);
+}
+
+namespace {
+
+constexpr const char* runtimeSources[][2] = {
+    {"tiles", R"({"type": "vector", "tiles": ["http://example.com/{z}/{x}/{y}.pbf"], "maxzoom": 14})"},
+    {"dem",
+     R"({"type": "raster-dem", "tiles": ["http://example.com/{z}/{x}/{y}.png"], "encoding": "terrarium",
+         "parchment:fine-maxzoom": 16})"},
+    {"imagery", R"({"type": "raster", "tiles": ["http://example.com/{z}/{x}/{y}.jpg"], "tileSize": 256})"},
+    {"shapes", R"({"type": "geojson", "data": {"type": "FeatureCollection", "features": []}})"},
+    {"plan",
+     R"({"type": "image", "url": "http://example.com/plan.png",
+         "coordinates": [[-1, 1], [1, 1], [1, -1], [-1, -1]]})"},
+};
+
+// Every fork property and metadata key on the layer types that take them.
+constexpr const char* runtimeLayers[] = {
+    R"({"id": "imagery", "type": "raster", "source": "imagery", "paint": {"raster-opacity": 0.8}})",
+    R"({"id": "bridges", "type": "line", "source": "tiles", "source-layer": "roads",
+        "metadata": {"parchment:horizon-fade": false, "parchment:tile-fade": 300},
+        "filter": ["==", ["get", "class"], "bridge"], "minzoom": 12, "maxzoom": 20,
+        "layout": {"line-rounded-corner-distance": 2, "line-elevation-profile": ["coalesce", ["get", "profile"], ""]},
+        "paint": {"line-pitch-alignment": "viewport", "line-depth-occlusion-factor": 0,
+                  "line-offset": ["interpolate", ["linear"], ["line-progress"], 0, 0, 1, 4]}})",
+    R"({"id": "stations", "type": "symbol", "source": "tiles", "source-layer": "stations",
+        "metadata": {"parchment:decal": 1},
+        "layout": {"symbol-height-offset": ["get", "height"],
+                   "symbol-height-anchor": ["case", ["get", "elevated"], "absolute", "ground"],
+                   "symbol-elevation-profile": ["get", "profile"],
+                   "symbol-anchor-offset": ["interpolate", ["linear"], ["zoom"], 10, ["literal", [0, 0]], 16,
+                                            ["literal", [4, -2]]],
+                   "symbol-anchor-offset-alignment": "map", "text-field": ["get", "name"]}})",
+    R"({"id": "buildings", "type": "fill-extrusion", "source": "tiles", "source-layer": "buildings",
+        "layout": {"fill-extrusion-ground": "center"},
+        "paint": {"fill-extrusion-cast-shadows": true,
+                  "fill-extrusion-roof-color": ["case", ["boolean", ["feature-state", "hover"], false], "#f00", "#ccc"],
+                  "fill-extrusion-roof-color-transition": {"duration": 300},
+                  "fill-extrusion-facade-style": ["get", "facade"]}})",
+    R"({"id": "markers", "type": "circle", "source": "shapes", "metadata": {"parchment:horizon-fade": false}})",
+    R"({"id": "plan", "type": "raster", "source": "plan"})",
+};
+
+std::string staticStyle() {
+    std::string json = R"({"version": 8, "sources": {)";
+    for (const auto& source : runtimeSources) {
+        json += std::string(&source == runtimeSources ? "" : ",") + "\"" + source[0] + "\": " + source[1];
+    }
+    json += R"(}, "layers": [)";
+    for (const auto& layer : runtimeLayers) {
+        json += std::string(&layer == runtimeLayers ? "" : ",") + layer;
+    }
+    return json + "]}";
+}
+
+constexpr const char* emptyStyle = R"({"version": 8, "sources": {}, "layers": []})";
+
+struct StyleFixture {
+    util::RunLoop loop;
+    std::shared_ptr<StubFileSource> fileSource = std::make_shared<StubFileSource>();
+    Style style{fileSource, 1.0, {Scheduler::GetBackground(), {}}};
+};
+
+} // namespace
+
+TEST(Style, AddedFromJSONMatchesTheStyleFile) {
+    FixtureLog log;
+    StyleFixture loaded;
+    loaded.style.loadJSON(staticStyle());
+
+    StyleFixture added;
+    added.style.loadJSON(emptyStyle);
+    for (const auto& source : runtimeSources) {
+        auto result = added.style.addSourceFromJSON(source[0], source[1]);
+        ASSERT_TRUE(result) << result.error();
+        EXPECT_EQ(added.style.getSource(source[0]), *result);
+    }
+    for (const auto& layer : runtimeLayers) {
+        auto result = added.style.addLayerFromJSON(layer);
+        ASSERT_TRUE(result) << result.error();
+    }
+    EXPECT_EQ(0u, log.uncheckedCount()) << log.unchecked();
+
+    const auto expectedLayers = loaded.style.getLayers();
+    const auto actualLayers = added.style.getLayers();
+    ASSERT_EQ(expectedLayers.size(), actualLayers.size());
+    for (std::size_t i = 0; i < expectedLayers.size(); ++i) {
+        EXPECT_EQ(expectedLayers[i]->serialize(), actualLayers[i]->serialize()) << expectedLayers[i]->getID();
+        EXPECT_EQ(expectedLayers[i]->getMetadata(), actualLayers[i]->getMetadata()) << expectedLayers[i]->getID();
+    }
+
+    const auto& symbol = static_cast<const SymbolLayer&>(*added.style.getLayer("stations"));
+    EXPECT_TRUE(symbol.getSymbolAnchorOffset().isExpression() || symbol.getSymbolAnchorOffset().isDataDriven());
+    EXPECT_EQ(SymbolAnchorOffsetAlignmentType::Map, symbol.getSymbolAnchorOffsetAlignment().asConstant());
+    EXPECT_TRUE(symbol.getMetadata().decal);
+    const auto& line = static_cast<const LineLayer&>(*added.style.getLayer("bridges"));
+    EXPECT_TRUE(line.getLineElevationProfile().isDataDriven());
+    EXPECT_FALSE(line.getMetadata().horizonFade);
+    EXPECT_EQ(300, line.getMetadata().tileFadeDuration);
+
+    for (const auto& source : runtimeSources) {
+        const Source* expected = loaded.style.getSource(source[0]);
+        const Source* actual = added.style.getSource(source[0]);
+        ASSERT_TRUE(actual);
+        EXPECT_EQ(expected->getType(), actual->getType()) << source[0];
+    }
+    const auto* dem = added.style.getSource("dem")->as<RasterDEMSource>();
+    ASSERT_TRUE(dem);
+    const auto& tileset = dem->getURLOrTileset().get<Tileset>();
+    EXPECT_EQ(std::optional<uint8_t>(16), tileset.fineMaxZoom);
+    EXPECT_EQ(Tileset::RasterEncoding::Terrarium, tileset.rasterEncoding);
+    const auto* plan = added.style.getSource("plan")->as<ImageSource>();
+    ASSERT_TRUE(plan);
+    EXPECT_EQ(std::optional<std::string>("http://example.com/plan.png"), plan->getURL());
+}
+
+TEST(Style, AddLayerFromJSONPlacesItBelowALayer) {
+    StyleFixture fixture;
+    fixture.style.loadJSON(
+        R"({"version": 8, "sources": {}, "layers": [{"id": "a", "type": "background"},
+            {"id": "b", "type": "background"}]})");
+
+    ASSERT_TRUE(fixture.style.addLayerFromJSON(R"({"id": "c", "type": "background"})", std::string("b")));
+    ASSERT_TRUE(fixture.style.addLayerFromJSON(R"({"id": "d", "type": "background"})"));
+
+    std::vector<std::string> ids;
+    for (const auto* layer : fixture.style.getLayers()) ids.push_back(layer->getID());
+    EXPECT_EQ((std::vector<std::string>{"a", "c", "b", "d"}), ids);
+}
+
+TEST(Style, AddLayerFromJSONAddsAnInlineSource) {
+    StyleFixture fixture;
+    fixture.style.loadJSON(emptyStyle);
+
+    auto layer = fixture.style.addLayerFromJSON(
+        R"({"id": "dots", "type": "circle", "source": {"type": "geojson", "data": {"type": "Point", "coordinates": [0, 0]}}})");
+    ASSERT_TRUE(layer) << layer.error();
+    EXPECT_EQ("dots", (*layer)->getSourceID());
+    ASSERT_TRUE(fixture.style.getSource("dots"));
+    EXPECT_EQ(SourceType::GeoJSON, fixture.style.getSource("dots")->getType());
+}
+
+TEST(Style, AddFromJSONReturnsErrorsAndAddsNothing) {
+    StyleFixture fixture;
+    fixture.style.loadJSON(
+        R"({"version": 8, "sources": {"shapes": {"type": "geojson", "data": {"type": "FeatureCollection", "features": []}},
+            "imagery": {"type": "raster", "tiles": ["http://example.com/{z}/{x}/{y}.png"]}},
+            "layers": [{"id": "existing", "type": "background"}]})");
+
+    const std::pair<const char*, const char*> badLayers[] = {
+        {"{", "Missing a name for object member"},
+        {"[]", "layer must be an object"},
+        {R"({"type": "fill"})", "layer must have an id"},
+        {R"({"id": "x"})", "layer must have a type"},
+        {R"({"id": "x", "type": "cloud"})", "Unsupported layer type"},
+        {R"({"id": "existing", "type": "background"})", "Layer existing already exists"},
+        {R"({"id": "x", "type": "line", "source": "shapes", "paint": {"line-color": 5}})", "line-color"},
+        {R"({"id": "x", "type": "line", "source": "shapes", "layout": {"line-elevation-profile": 3}})",
+         "line-elevation-profile"},
+        {R"({"id": "x", "type": "symbol", "source": "shapes", "layout": {"symbol-anchor-offset-alignment": "sky"}})",
+         "symbol-anchor-offset-alignment"},
+        {R"({"id": "x", "type": "fill", "source": "shapes", "filter": ["get"]})", "layer 'x': filter: "},
+        {R"({"id": "x", "type": "fill", "source": "imagery"})", "is not compatible with source 'imagery'"},
+        {R"({"id": "shapes", "type": "fill", "source": {"type": "geojson", "data": {"type": "FeatureCollection", "features": []}}})",
+         "Source shapes already exists"},
+        {R"({"id": "y", "type": "fill", "source": {"type": "nope"}})", ""},
+    };
+    for (const auto& [json, message] : badLayers) {
+        auto result = fixture.style.addLayerFromJSON(json);
+        ASSERT_FALSE(result) << json;
+        EXPECT_NE(std::string::npos, result.error().find(message)) << json << ": " << result.error();
+    }
+    auto below = fixture.style.addLayerFromJSON(R"({"id": "x", "type": "background"})", std::string("missing"));
+    ASSERT_FALSE(below);
+    EXPECT_NE(std::string::npos, below.error().find("missing"));
+
+    const std::pair<const char*, const char*> badSources[] = {
+        {"{", "Missing a name for object member"},
+        {R"({"type": "nope"})", "source type"},
+        {R"({"type": "image", "url": "http://example.com/a.png"})", "coordinates"},
+        {R"({"type": "geojson", "data": {"type": "FeatureCollection", "features": []}})",
+         "Source shapes already exists"},
+    };
+    for (const auto& [json, message] : badSources) {
+        auto result = fixture.style.addSourceFromJSON("shapes", json);
+        ASSERT_FALSE(result) << json;
+        EXPECT_NE(std::string::npos, result.error().find(message)) << json << ": " << result.error();
+    }
+
+    EXPECT_EQ(1u, fixture.style.getLayers().size());
+    EXPECT_EQ(2u, fixture.style.getSources().size());
+}
+
+TEST(Style, SetLayerPropertiesFromJSON) {
+    StyleFixture fixture;
+    fixture.style.loadJSON(
+        R"({"version": 8, "sources": {"shapes": {"type": "geojson", "data": {"type": "FeatureCollection", "features": []}}},
+            "layers": [{"id": "route", "type": "line", "source": "shapes", "minzoom": 4,
+                        "paint": {"line-color": "red", "line-width": 3}}]})");
+    auto& line = static_cast<LineLayer&>(*fixture.style.getLayer("route"));
+
+    EXPECT_FALSE(fixture.style.setLayerPropertiesFromJSON(
+        "route",
+        R"({"id": "route", "paint": {"line-width": 5, "line-color": null}, "layout": {"line-elevation-profile": ["get", "p"]},
+            "metadata": {"parchment:horizon-fade": false}, "minzoom": null, "filter": ["has", "p"]})"));
+    EXPECT_EQ(5.f, line.getLineWidth().asConstant());
+    EXPECT_TRUE(line.getLineColor().isUndefined());
+    EXPECT_TRUE(line.getLineElevationProfile().isDataDriven());
+    EXPECT_FALSE(line.getMetadata().horizonFade);
+    EXPECT_EQ(-std::numeric_limits<float>::infinity(), line.getMinZoom());
+    EXPECT_TRUE(line.getFilter());
+
+    // All or nothing: the valid width is not set when the colour is bad.
+    auto error = fixture.style.setLayerPropertiesFromJSON("route", R"({"paint": {"line-width": 9, "line-color": 5}})");
+    ASSERT_TRUE(error);
+    EXPECT_EQ("layer 'route': line-color: value must be a string", *error);
+    EXPECT_EQ(5.f, line.getLineWidth().asConstant());
+
+    EXPECT_TRUE(fixture.style.setLayerPropertiesFromJSON("route", R"({"type": "fill"})"));
+    EXPECT_TRUE(fixture.style.setLayerPropertiesFromJSON("route", R"({"source": "other"})"));
+    EXPECT_TRUE(fixture.style.setLayerPropertiesFromJSON("missing", R"({})"));
+    EXPECT_TRUE(fixture.style.setLayerPropertiesFromJSON("route", R"(nope)"));
 }
