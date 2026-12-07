@@ -46,6 +46,22 @@
 
 namespace mln {
 
+namespace {
+
+/// The buildings a landmark layer replaces, as feature states on their sources
+void applyLandmarkStates(RenderOrchestrator& orchestrator, const std::vector<RenderLandmarkLayer::StateChange>& states) {
+    for (const auto& change : states) {
+        if (change.replaced) {
+            orchestrator.setFeatureState(
+                change.source, change.sourceLayer, change.featureID, FeatureState{{"replaced", true}});
+        } else {
+            orchestrator.removeFeatureState(change.source, change.sourceLayer, change.featureID, std::string("replaced"));
+        }
+    }
+}
+
+} // namespace
+
 using namespace style;
 
 LayerRenderItem::LayerRenderItem(RenderLayer& layer_, RenderSource* source_, uint32_t index_)
@@ -211,13 +227,7 @@ std::unique_ptr<RenderTree> RenderOrchestrator::createRenderTree(
     // What the landmarks replaced last frame, applied before the sources update so their tiles take it this frame
     for (const auto& [id, layer] : renderLayers) {
         if (layer->baseImpl->getTypeInfo() != style::LandmarkLayer::Impl::staticTypeInfo()) continue;
-        for (const auto& change : static_cast<RenderLandmarkLayer&>(*layer).takeStateChanges()) {
-            if (change.replaced) {
-                setFeatureState(change.source, change.sourceLayer, change.featureID, FeatureState{{"replaced", true}});
-            } else {
-                removeFeatureState(change.source, change.sourceLayer, change.featureID, std::string("replaced"));
-            }
-        }
+        applyLandmarkStates(*this, static_cast<RenderLandmarkLayer&>(*layer).takeStateChanges());
     }
 
     if (LayerManager::annotationsEnabled) {
@@ -437,6 +447,9 @@ std::unique_ptr<RenderTree> RenderOrchestrator::createRenderTree(
         MLN_TRACE_ZONE(remove layer);
         const auto hit = renderLayers.find(entry.first);
         if (hit != renderLayers.end()) {
+            if (hit->second->baseImpl->getTypeInfo() == style::LandmarkLayer::Impl::staticTypeInfo()) {
+                applyLandmarkStates(*this, static_cast<RenderLandmarkLayer&>(*hit->second).releaseStates());
+            }
             hit->second->layerRemoved(changes);
             renderLayers.erase(hit);
         }
