@@ -1,6 +1,7 @@
 #pragma once
 
 #include <mln/objects/births.hpp>
+#include <mln/objects/flutter.hpp>
 #include <mln/objects/object_specs.hpp>
 #include <mln/renderer/render_layer.hpp>
 #include <mln/renderer/render_shading.hpp>
@@ -143,6 +144,18 @@ private:
     std::vector<objects::Births> births;
     TimePoint epoch = Clock::now();
     double growingUntil = 0;
+    /// The flags' wave: the parts that flutter, with their uniforms at rest, and where the fluttering objects stand
+    struct FlutterPart {
+        gfx::Drawable* drawable;
+        shaders::ObjectDrawableUBO ubo;
+    };
+    objects::Flutter flutter;
+    std::vector<FlutterPart> flutterParts;
+    std::vector<LatLng> flutterPlaces;
+    float flutterGain = 0;
+    std::optional<std::array<double, 5>> lastCamera;
+    /// Start, run or stop the flags' wave for this frame.
+    void updateFlutter(gfx::Context&, const TransformState&);
     bool continuous = false;
     std::optional<double> leaveCheckAt;
     std::function<void()> invalidate;
