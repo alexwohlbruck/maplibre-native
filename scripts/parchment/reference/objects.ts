@@ -22,11 +22,13 @@ function firstSymbolLayer(map: any) {
   return map.getStyle().layers.find((l: any) => l.type === 'symbol')?.id
 }
 
-// `setShading` as the app turns it on (`createBuildingShade`, light flavor, the objects among its casters), then
+// `setShading` as the app turns it on (`createBuildingShade`, the light flavor unless `flavor` says, the objects among its casters), then
 // with the test's fields assigned over it.
 function setShading(map: any, options: any) {
   if (!options) return removeBuildingShade(map)
-  Object.assign(createBuildingShade(map, 'light'), options)
+  // `flavor` picks the app's tuning and facades; `facades` is native's spelling of that wall shader, already set.
+  const { flavor = 'light', facades: _facades, ...fields } = options
+  Object.assign(createBuildingShade(map, flavor), fields)
 }
 
 export function operation(map: any, [name, options]: [string, any]) {

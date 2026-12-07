@@ -48,12 +48,15 @@ public:
         double x, y, z;
         double perMetre;
         double gx, gy;
+        /// Metres it stands over the ground, on a landmark's lawn
+        double raised = 0;
     };
 
     bool hasCasts() const override { return !batches.empty(); }
     void castKey(std::vector<double>&) const override;
     void drawCast(bool sun, RenderOrchestrator&, PaintParameters&, const shading::Mat4& toClip, double least) override;
     void uploadCasts(gfx::UploadPass&) override;
+    void drawLights(RenderOrchestrator&, PaintParameters&, const shading::Mat4& toClip) override;
     void receive(gfx::Context&, const RenderShading&) override;
 
     /// How many objects are drawn, by model.
@@ -97,6 +100,12 @@ private:
 
     gfx::ShaderProgramBasePtr shader;
     gfx::ShaderProgramBasePtr castShader;
+    gfx::ShaderProgramBasePtr poolShader;
+    /// The pool each lamp throws, drawn into the shading's lamplight; the glow round each lamp's head
+    std::shared_ptr<LayerGroupBase> lightsGroup;
+    gfx::Drawable* pools = nullptr;
+    gfx::Drawable* glows = nullptr;
+    std::array<float, 2> billboard{0, 0};
     /// Into the sun's map, and from overhead into the occlusion; each drawable with its batch's tallest object
     std::array<std::shared_ptr<LayerGroupBase>, 2> castGroups;
     std::array<std::vector<std::pair<gfx::Drawable*, double>>, 2> castHeights;

@@ -71,6 +71,7 @@ static_assert(objectAttributeCount <= maxAttributeCountPerShader);
 enum {
     idObjectRampsTexture,
     idObjectSunShadowTexture,
+    idObjectLightsTexture,
     objectTextureCount
 };
 

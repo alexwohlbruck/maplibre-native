@@ -17,9 +17,10 @@ const std::array<AttributeInfo, 5> ObjectShaderSource::instanceAttributes = {
     AttributeInfo{5, gfx::AttributeDataType::Float2, objectUBOCount + 1, idObjectSlopeInstanceAttribute},
     AttributeInfo{6, gfx::AttributeDataType::Float2, objectUBOCount + 1, idObjectLifeInstanceAttribute},
 };
-const std::array<TextureInfo, 2> ObjectShaderSource::textures = {
+const std::array<TextureInfo, 3> ObjectShaderSource::textures = {
     TextureInfo{0, idObjectRampsTexture},
     TextureInfo{1, idObjectSunShadowTexture},
+    TextureInfo{2, idObjectLightsTexture},
 };
 
 using ObjectCastShaderSource = ShaderSource<BuiltIn::ObjectCastShader, gfx::Backend::Type::Metal>;

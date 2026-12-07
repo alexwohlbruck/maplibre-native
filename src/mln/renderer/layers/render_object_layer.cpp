@@ -14,6 +14,7 @@
 #include <mln/renderer/buckets/fill_extrusion_bucket.hpp>
 #include <mln/renderer/buckets/object_bucket.hpp>
 #include <mln/renderer/layer_group.hpp>
+#include <mln/renderer/light_pools.hpp>
 #include <mln/renderer/paint_parameters.hpp>
 #include <mln/renderer/render_terrain.hpp>
 #include <mln/renderer/render_tile.hpp>
@@ -45,6 +46,20 @@ constexpr double farBelowZoom = 17;
 constexpr float longAgo = -1e6f;
 constexpr float never = 1e6f;
 constexpr float ambient = 0.58f;
+
+/// Models that are lamps at night (the web's `LAMPS`): metres their pool reaches, its linear colour, the share of the
+/// model's height the head hangs at and the metres its glow reaches; and the glow's strength against the pool.
+struct Lamp {
+    double reach;
+    std::array<double, 3> color;
+    double head;
+    double glow;
+};
+const Lamp* lampOf(std::string_view model) {
+    static const Lamp streetLamp{.reach = 12, .color = {0.5, 0.36, 0.19}, .head = 0.93, .glow = 0.9};
+    return model == "street-lamp" ? &streetLamp : nullptr;
+}
+constexpr double lampGlow = 0.6;
 
 struct ObjectVertex {
     std::array<float, 3> position;
@@ -135,6 +150,8 @@ std::size_t RenderObjectLayer::removeAllDrawables() {
         if (castGroups[pass]) castGroups[pass]->clearDrawables();
         castHeights[pass].clear();
     }
+    if (lightsGroup) lightsGroup->clearDrawables();
+    pools = glows = nullptr;
     return RenderLayer::removeAllDrawables();
 }
 
@@ -296,6 +313,9 @@ void RenderObjectLayer::publish() {
 void RenderObjectLayer::arrange(gfx::Context& context, const TransformState& state) {
     RenderLayer::removeAllDrawables();
     batches.clear();
+    pools = glows = nullptr;
+    if (!lightsGroup) lightsGroup = context.createLayerGroup(layerIndex, /*initialCapacity=*/1, getID() + "/lights", false);
+    if (lightsGroup) lightsGroup->clearDrawables();
     castVersion++;
     for (std::size_t pass = 0; pass < 2; pass++) {
         if (!castGroups[pass]) {
@@ -373,6 +393,7 @@ void RenderObjectLayer::arrange(gfx::Context& context, const TransformState& sta
     const bool ghost = options.opacity < 1;
     const auto flavor = options.dark ? objects::ObjectFlavor::Dark : objects::ObjectFlavor::Light;
     auto& group = static_cast<LayerGroup&>(*layerGroup);
+    std::vector<float> lampPools, lampGlows;
     for (const auto& [name, list] : groups) {
         const auto* model = library->find(name);
         if (!model) continue;
@@ -401,6 +422,24 @@ void RenderObjectLayer::arrange(gfx::Context& context, const TransformState& sta
             });
         }
         batches.push_back({.model = name, .count = list.size()});
+        if (const auto* lamp = lampOf(objects::nearOf(name))) {
+            const double perMetre = placed.front().perMetre;
+            for (const auto* p : list) {
+                const float x = static_cast<float>(p->x - origin[0]), y = static_cast<float>(p->y - origin[1]);
+                const double share = light_pools::groundShare(p->raised);
+                if (share > 0) {
+                    lampPools.insert(lampPools.end(),
+                                     {x, y, 0, static_cast<float>(lamp->reach * perMetre),
+                                      static_cast<float>(lamp->color[0] * share), static_cast<float>(lamp->color[1] * share),
+                                      static_cast<float>(lamp->color[2] * share)});
+                }
+                const double head = p->z + model->height * lamp->head * p->placement->instance.height * p->perMetre;
+                lampGlows.insert(lampGlows.end(),
+                                 {x, y, static_cast<float>(head), static_cast<float>(lamp->glow * perMetre),
+                                  static_cast<float>(lamp->color[0] * lampGlow), static_cast<float>(lamp->color[1] * lampGlow),
+                                  static_cast<float>(lamp->color[2] * lampGlow)});
+            }
+        }
         if (castShader) {
             double scale = 0;
             bool stretched = false;
@@ -473,7 +512,7 @@ void RenderObjectLayer::arrange(gfx::Context& context, const TransformState& sta
             const ObjectDrawableUBO ubo{
                 .color = {color[0], color[1], color[2], static_cast<float>(seasons.rowOf(role))},
                 .color_alt = {alt[0], alt[1], alt[2], objects::isSheer(role) ? 1.0f : 0.0f},
-                .crown = {extra.occlusion[0], extra.occlusion[1], extra.occlusion[2], 0.0f},
+                .crown = {extra.occlusion[0], extra.occlusion[1], extra.occlusion[2], role == "lamp" ? 1.0f : 0.0f},
                 .flutter = {0.0f, extra.flutter[1], extra.flutter[2], 0.0f},
             };
             for (auto& drawable : builder->clearDrawables()) {
@@ -482,6 +521,18 @@ void RenderObjectLayer::arrange(gfx::Context& context, const TransformState& sta
                 ++stats.drawablesAdded;
             }
         }
+    }
+    if (lightsGroup) {
+        if (auto drawable = light_pools::build(context, poolShader, getID() + "/pools", light_pools::instances(lampPools), false)) {
+            pools = drawable.get();
+            static_cast<LayerGroup&>(*lightsGroup).addDrawable(std::move(drawable));
+        }
+    }
+    if (auto drawable = light_pools::build(context, poolShader, getID() + "/glows", light_pools::instances(lampGlows), true)) {
+        drawable->setDrawPriority(std::numeric_limits<int32_t>::max() / 2);
+        drawable->setEnabled(false);
+        glows = drawable.get();
+        group.addDrawable(std::move(drawable));
     }
 }
 
@@ -577,6 +628,24 @@ void RenderObjectLayer::uploadCasts(gfx::UploadPass& uploadPass) {
     for (auto& group : castGroups) {
         if (group) group->upload(uploadPass);
     }
+    if (lightsGroup) lightsGroup->upload(uploadPass);
+}
+
+void RenderObjectLayer::drawLights(RenderOrchestrator& orchestrator, PaintParameters& parameters, const shading::Mat4& toClip) {
+    if (!pools || !lightsGroup) return;
+    mat4 about;
+    matrix::identity(about);
+    matrix::translate(about, about, origin[0], origin[1], 0);
+    mat4 clip;
+    std::copy(toClip.begin(), toClip.end(), clip.begin());
+    matrix::multiply(clip, clip, about);
+    auto m = util::cast<float>(clip);
+#if !MLN_RENDER_BACKEND_OPENGL
+    for (int c = 0; c < 4; c++) m[c * 4 + 2] = (m[c * 4 + 2] + m[c * 4 + 3]) * 0.5f;
+#endif
+    const auto ubo = light_pools::uniforms(m, light_pools::identityLocal, 1);
+    pools->mutableUniformBuffers().createOrUpdate(idLightPoolUBO, &ubo, parameters.context);
+    lightsGroup->render(orchestrator, parameters);
 }
 
 void RenderObjectLayer::receive(gfx::Context& context, const RenderShading& shading) {
@@ -594,11 +663,30 @@ void RenderObjectLayer::receive(gfx::Context& context, const RenderShading& shad
         matrix::identity(identity);
         props.sun_light = util::cast<float>(identity);
     }
+    if (const auto* uv = shading.getLightsUV()) {
+        mat4 about;
+        matrix::identity(about);
+        matrix::translate(about, about, origin[0], origin[1], 0);
+        mat4 lights;
+        std::copy(uv->begin(), uv->end(), lights.begin());
+        matrix::multiply(lights, lights, about);
+        props.light_uv = util::cast<float>(lights);
+    }
     layerGroup->mutableUniformBuffers().createOrUpdate(idObjectPropsUBO, &props, context);
     layerGroup->mutableUniformBuffers().set(idObjectShadingUBO, shading.getUniformBuffer(true));
     const auto& sunTexture = shading.getSunTexture();
-    static_cast<LayerGroup&>(*layerGroup).visitDrawables(
-        [&](gfx::Drawable& drawable) { drawable.setTexture(sunTexture, idObjectSunShadowTexture); });
+    const auto& lightsTexture = shading.getLightsTexture();
+    static_cast<LayerGroup&>(*layerGroup).visitDrawables([&](gfx::Drawable& drawable) {
+        if (&drawable == glows) return;
+        drawable.setTexture(sunTexture, idObjectSunShadowTexture);
+        drawable.setTexture(lightsTexture, idObjectLightsTexture);
+    });
+    // The glow round each lamp's head, at night and only over solid objects
+    if (glows) {
+        glows->setEnabled(shading.getLightStrength() > 0 && impl().opacity >= 1);
+        const auto ubo = light_pools::uniforms(props.matrix, light_pools::identityLocal, 1, billboard);
+        glows->mutableUniformBuffers().createOrUpdate(idLightPoolUBO, &ubo, context);
+    }
 }
 
 void RenderObjectLayer::update(gfx::ShaderRegistry& shaders,
@@ -610,6 +698,7 @@ void RenderObjectLayer::update(gfx::ShaderRegistry& shaders,
                                UniqueChangeRequestVec& changes) {
     if (!shader) shader = context.getGenericShader(shaders, "ObjectShader", gfx::ProjectionVariant::Mercator);
     if (!castShader) castShader = context.getGenericShader(shaders, "ObjectCastShader", gfx::ProjectionVariant::Mercator);
+    if (!poolShader) poolShader = context.getGenericShader(shaders, "LightPoolShader", gfx::ProjectionVariant::Mercator);
     if (!shader) return;
     if (!layerGroup) {
         auto group = context.createLayerGroup(layerIndex, /*initialCapacity=*/64, getID(), /*renderToTerrain=*/false);
@@ -747,6 +836,8 @@ void RenderObjectLayer::update(gfx::ShaderRegistry& shaders,
                    static_cast<float>(placed.empty() ? 1.0 : placed.front().perMetre)};
     props.shadow = {0, 0, 0, 0};
     props.flags = {std::clamp(options.opacity, 0.0f, 1.0f), 0, 0, 0};
+    billboard = light_pools::billboardScale(state.getZoom(), state.getFieldOfView(), state.getSize().width, state.getSize().height);
+    if (glows) glows->setEnabled(false);
     layerGroup->mutableUniformBuffers().createOrUpdate(idObjectPropsUBO, &props, context);
 }
 
