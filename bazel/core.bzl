@@ -180,6 +180,8 @@ MLN_CORE_SOURCE = [
     "src/mln/objects/object_specs.hpp",
     "src/mln/objects/palette.cpp",
     "src/mln/objects/palette.hpp",
+    "src/mln/objects/births.cpp",
+    "src/mln/objects/births.hpp",
     "src/mln/objects/vary.cpp",
     "src/mln/objects/vary.hpp",
     "src/mln/landmarks/landmarks.cpp",

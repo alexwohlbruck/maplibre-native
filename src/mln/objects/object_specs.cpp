@@ -445,8 +445,8 @@ std::optional<ObjectInstance> fixtureInstance(const TileFeature& f, double lng, 
 
 const std::vector<ObjectSpec>& objectSpecs() {
     static const std::vector<ObjectSpec> specs{
-        {"trees", ObjectSource::Detail, "street_trees", 14.5, std::nullopt, placeTrees},
-        {"tree-rows", ObjectSource::Detail, "tree_rows", 14.5, std::nullopt, placeTreeRows},
+        {"trees", ObjectSource::Detail, "street_trees", 14.5, std::nullopt, placeTrees, true, true},
+        {"tree-rows", ObjectSource::Detail, "tree_rows", 14.5, std::nullopt, placeTreeRows, true, true},
         {"furniture",
          ObjectSource::Furniture,
          "street_furniture",
@@ -460,9 +460,9 @@ const std::vector<ObjectSpec>& objectSpecs() {
          std::nullopt,
          [](const TileFeature& f, std::vector<ObjectInstance>& out) { placePoint(f, out, sportPropInstance); }},
         {"golf", ObjectSource::Detail, "golf_features", 17, std::nullopt, nullptr},
-        {"forest", ObjectSource::Basemap, "landcover", 14, std::nullopt, nullptr, false},
+        {"forest", ObjectSource::Basemap, "landcover", 14, std::nullopt, nullptr, false, true},
         {"lines", ObjectSource::Detail, "object_lines", 16, 8000, nullptr, false},
-        {"areas", ObjectSource::Detail, "object_areas", 16, std::nullopt, nullptr, false},
+        {"areas", ObjectSource::Detail, "object_areas", 16, std::nullopt, nullptr, false, true},
         {"solar", ObjectSource::Detail, "object_areas", 17, 5000, nullptr, false},
         {"fixtures",
          ObjectSource::Detail,

@@ -92,6 +92,7 @@ void ObjectsController::sync(style::Style& style) {
             impl.seasons = options->seasons;
             impl.year = options->year;
             impl.opacity = options->opacity;
+            impl.reducedMotion = options->reducedMotion;
             impl.scene = scene;
             impl.draws = id == wanted.back();
         });

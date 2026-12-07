@@ -38,7 +38,8 @@ public:
 
     bool operator==(const Impl& other) const {
         return role == other.role && models == other.models && dark == other.dark && seasons == other.seasons &&
-               year == other.year && opacity == other.opacity && visibility == other.visibility &&
+               year == other.year && opacity == other.opacity && reducedMotion == other.reducedMotion &&
+               visibility == other.visibility &&
                scene == other.scene && draws == other.draws;
     }
 
@@ -48,6 +49,7 @@ public:
     bool seasons = false;
     double year = objects::midsummer;
     float opacity = 1;
+    bool reducedMotion = false;
     /// Shared by the map's object layers; the one that `draws` gathers every source's tiles from it.
     std::shared_ptr<objects::ObjectScene> scene;
     bool draws = false;

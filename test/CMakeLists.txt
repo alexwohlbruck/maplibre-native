@@ -19,6 +19,7 @@ add_library(
     ${PROJECT_SOURCE_DIR}/test/decks/mesh_file.test.cpp
     ${PROJECT_SOURCE_DIR}/test/objects/objects.test.cpp
     ${PROJECT_SOURCE_DIR}/test/landmarks/landmarks.test.cpp
+    ${PROJECT_SOURCE_DIR}/test/objects/births.test.cpp
     ${PROJECT_SOURCE_DIR}/test/objects/planting.test.cpp
     ${PROJECT_SOURCE_DIR}/test/geometry/dem_data.test.cpp
     ${PROJECT_SOURCE_DIR}/test/geometry/line_atlas.test.cpp
