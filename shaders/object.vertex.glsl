@@ -2,7 +2,7 @@ layout (std140) uniform ObjectPropsUBO {
     highp mat4 u_matrix;
     highp mat4 u_sun_light;
     highp mat4 u_light_uv;
-    highp vec4 u_light;
+    highp vec4 u_lighting;
     highp vec4 u_clock;
     highp vec4 u_shadow;
     highp vec4 u_flags;
@@ -11,7 +11,7 @@ layout (std140) uniform ObjectPropsUBO {
 layout (std140) uniform ObjectDrawableUBO {
     highp vec4 u_color;
     highp vec4 u_color_alt;
-    highp vec4 u_occlusion;
+    highp vec4 u_crown;
     highp vec4 u_flutter;
 };
 
@@ -68,7 +68,7 @@ void main() {
         int i = int(floor(at)) % RAMP;
         day = mix(rampStep(i, row, tint), rampStep((i + 1) % RAMP, row, tint), fract(at));
         // A crown filling out or thinning draws in toward its middle as well as opening up.
-        if (u_occlusion.z > 0.0) m = mix(vec3(0.0, (u_occlusion.x + u_occlusion.y) * 0.5, 0.0), m, mix(0.6, 1.0, day.a));
+        if (u_crown.z > 0.0) m = mix(vec3(0.0, (u_crown.x + u_crown.y) * 0.5, 0.0), m, mix(0.6, 1.0, day.a));
     }
     if (u_flutter.x > 0.0) {
         float along = clamp((m.x - u_flutter.y) / u_flutter.z, 0.0, 1.0);
@@ -86,18 +86,18 @@ void main() {
 
     vec3 unit = normalize(n);
     // Half-lambert sun, weighted toward sky light, so up is bright and down dark whatever the sun does.
-    float sun = dot(unit, u_light.xyz) * 0.5 + 0.5;
+    float sun = dot(unit, u_lighting.xyz) * 0.5 + 0.5;
     float sky = unit.z * 0.5 + 0.5;
-    float lit = mix(sun, sky, u_occlusion.z > 0.0 ? 0.85 : 0.65);
-    float rise = clamp((a_position.y - u_occlusion.x) / max(u_occlusion.y - u_occlusion.x, 1e-4), 0.0, 1.0);
-    float occlusion = mix(1.0 - u_occlusion.z, 1.0, smoothstep(0.0, 1.0, rise));
+    float lit = mix(sun, sky, u_crown.z > 0.0 ? 0.85 : 0.65);
+    float rise = clamp((a_position.y - u_crown.x) / max(u_crown.y - u_crown.x, 1e-4), 0.0, 1.0);
+    float occlusion = mix(1.0 - u_crown.z, 1.0, smoothstep(0.0, 1.0, rise));
     vec3 base = mix(u_color.rgb, u_color_alt.rgb, tint);
     v_leaf = day.a * smoothstep(0.0, 0.5, grown);
     if (seasonal) base = day.rgb;
     v_grain = a_position * 8.0 + a_shape.z * 17.0;
-    v_color = base * shade * occlusion * mix(u_light.w, 1.0, lit);
-    v_color = mix(v_color, base, u_occlusion.w);
-    v_facing = dot(unit, u_light.xyz);
+    v_color = base * shade * occlusion * mix(u_lighting.w, 1.0, lit);
+    v_color = mix(v_color, base, u_crown.w);
+    v_facing = dot(unit, u_lighting.xyz);
     v_sun = u_sun_light * vec4(world, 1.0);
 
     gl_Position = u_matrix * vec4(world, 1.0);
