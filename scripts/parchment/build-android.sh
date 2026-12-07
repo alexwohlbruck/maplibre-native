@@ -5,6 +5,7 @@
 #   build-android.sh --abis "arm64-v8a x86_64"
 #   build-android.sh --renderer vulkan  vulkan | opengl | multiBackend
 #   build-android.sh --debug            Debug build type (unoptimized native code)
+#   build-android.sh --out DIR          write somewhere other than dist-parchment/android (work in progress)
 # Env: VERSION_NAME overrides the published version (default <platform/android/VERSION>-parchment.dev).
 set -euo pipefail
 
@@ -23,8 +24,9 @@ while [[ $# -gt 0 ]]; do
     --renderer) renderer="$2"; shift 2 ;;
     --release) abis=all; lto=true; shift ;;
     --abis) abis="$2"; shift 2 ;;
+    --out) out="$(cd "$(dirname "$2")" && pwd)/$(basename "$2")"; shift 2 ;;
     --debug) buildtype=Debug; shift ;;
-    *) echo "usage: $0 [--release] [--renderer opengl|vulkan|multiBackend] [--abis arm64-v8a|all|...] [--debug]" >&2; exit 1 ;;
+    *) echo "usage: $0 [--release] [--renderer opengl|vulkan|multiBackend] [--abis arm64-v8a|all|...] [--debug] [--out DIR]" >&2; exit 1 ;;
   esac
 done
 
