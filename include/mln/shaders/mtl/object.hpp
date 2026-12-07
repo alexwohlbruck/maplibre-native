@@ -31,7 +31,7 @@ struct alignas(16) ObjectPropsUBO {
     /*   0 */ float4x4 matrix;
     /*  64 */ float4x4 sun_light;
     /* 128 */ float4x4 light_uv;
-    /* 192 */ float4 light;
+    /* 192 */ float4 lighting;
     /* 208 */ float4 clock;
     /* 224 */ float4 shadow;
     /* 240 */ float4 flags;
@@ -42,7 +42,7 @@ static_assert(sizeof(ObjectPropsUBO) == 16 * 16, "wrong size");
 struct alignas(16) ObjectDrawableUBO {
     /*  0 */ float4 color;
     /* 16 */ float4 color_alt;
-    /* 32 */ float4 occlusion;
+    /* 32 */ float4 crown;
     /* 48 */ float4 flutter;
     /* 64 */
 };
@@ -107,8 +107,8 @@ FragmentStage vertex vertexMain(thread const VertexStage vertx [[stage_in]],
         const float at = fract(props.clock.z + (phase - 0.5) * 2.0 * PHASE_SPREAD) * float(RAMP);
         const int i = int(floor(at)) % RAMP;
         day = mix(rampStep(ramps, i, row, tint), rampStep(ramps, (i + 1) % RAMP, row, tint), fract(at));
-        if (drawable.occlusion.z > 0.0) {
-            m = mix(float3(0.0, (drawable.occlusion.x + drawable.occlusion.y) * 0.5, 0.0), m, mix(0.6, 1.0, day.a));
+        if (drawable.crown.z > 0.0) {
+            m = mix(float3(0.0, (drawable.crown.x + drawable.crown.y) * 0.5, 0.0), m, mix(0.6, 1.0, day.a));
         }
     }
     if (drawable.flutter.x > 0.0) {
@@ -125,17 +125,17 @@ FragmentStage vertex vertexMain(thread const VertexStage vertx [[stage_in]],
     const float3 world = vertx.offset + float3(across, p.z * vertx.shape.x * grown + dot(vertx.slope, across));
 
     const float3 unit = normalize(n);
-    const float sun = dot(unit, props.light.xyz) * 0.5 + 0.5;
+    const float sun = dot(unit, props.lighting.xyz) * 0.5 + 0.5;
     const float sky = unit.z * 0.5 + 0.5;
-    const float lit = mix(sun, sky, drawable.occlusion.z > 0.0 ? 0.85 : 0.65);
-    const float rise = clamp((vertx.position.y - drawable.occlusion.x) /
-                                 max(drawable.occlusion.y - drawable.occlusion.x, 1e-4), 0.0, 1.0);
-    const float occlusion = mix(1.0 - drawable.occlusion.z, 1.0, smoothstep(0.0, 1.0, rise));
+    const float lit = mix(sun, sky, drawable.crown.z > 0.0 ? 0.85 : 0.65);
+    const float rise = clamp((vertx.position.y - drawable.crown.x) /
+                                 max(drawable.crown.y - drawable.crown.x, 1e-4), 0.0, 1.0);
+    const float occlusion = mix(1.0 - drawable.crown.z, 1.0, smoothstep(0.0, 1.0, rise));
     float3 base = mix(drawable.color.rgb, drawable.color_alt.rgb, tint);
     const float leaf = day.a * smoothstep(0.0, 0.5, grown);
     if (seasonal) base = day.rgb;
-    float3 color = base * shade * occlusion * mix(props.light.w, 1.0, lit);
-    color = mix(color, base, drawable.occlusion.w);
+    float3 color = base * shade * occlusion * mix(props.lighting.w, 1.0, lit);
+    color = mix(color, base, drawable.crown.w);
 
     return {
         .position = props.matrix * float4(world, 1.0),
@@ -143,7 +143,7 @@ FragmentStage vertex vertexMain(thread const VertexStage vertx [[stage_in]],
         .leaf = leaf,
         .grain = vertx.position * 8.0 + vertx.shape.z * 17.0,
         .sun = props.sun_light * float4(world, 1.0),
-        .facing = dot(unit, props.light.xyz),
+        .facing = dot(unit, props.lighting.xyz),
     };
 }
 

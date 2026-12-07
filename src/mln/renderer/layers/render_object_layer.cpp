@@ -473,7 +473,7 @@ void RenderObjectLayer::arrange(gfx::Context& context, const TransformState& sta
             const ObjectDrawableUBO ubo{
                 .color = {color[0], color[1], color[2], static_cast<float>(seasons.rowOf(role))},
                 .color_alt = {alt[0], alt[1], alt[2], objects::isSheer(role) ? 1.0f : 0.0f},
-                .occlusion = {extra.occlusion[0], extra.occlusion[1], extra.occlusion[2], 0.0f},
+                .crown = {extra.occlusion[0], extra.occlusion[1], extra.occlusion[2], 0.0f},
                 .flutter = {0.0f, extra.flutter[1], extra.flutter[2], 0.0f},
             };
             for (auto& drawable : builder->clearDrawables()) {
@@ -739,7 +739,7 @@ void RenderObjectLayer::update(gfx::ShaderRegistry& shaders,
     props.matrix = util::cast<float>(matrix);
     props.sun_light = util::cast<float>(identity);
     props.light_uv = util::cast<float>(identity);
-    props.light = {static_cast<float>(-position[0] / scale),
+    props.lighting = {static_cast<float>(-position[0] / scale),
                    static_cast<float>(-position[1] / scale),
                    static_cast<float>(position[2] / scale),
                    ambient};
