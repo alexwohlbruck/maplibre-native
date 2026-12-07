@@ -554,9 +554,18 @@ std::unique_ptr<RenderTree> RenderOrchestrator::createRenderTree(
     // and placed, but its layer groups are taken out of the orchestrator: nothing draws it, offscreen or draped.
     std::vector<bool> updateList(orderedLayers.size());
 
+    // Whether a vector or GeoJSON source draws symbols (the annotations' point layer is always there, so it does not
+    // count): only then does the terrain's DEM load tiles for the far, shallow tiles of those sources.
     const bool drawsSymbols = std::ranges::any_of(orderedLayers, [&](const RenderLayer& layer) {
-        return layer.baseImpl->getTypeInfo() == style::SymbolLayer::Impl::staticTypeInfo() &&
-               layer.baseImpl->visibility != style::VisibilityType::None;
+        if (layer.baseImpl->getTypeInfo() != style::SymbolLayer::Impl::staticTypeInfo() ||
+            layer.baseImpl->visibility == style::VisibilityType::None) {
+            return false;
+        }
+        return std::ranges::any_of(*sourceImpls, [&](const auto& sourceImpl) {
+            return sourceImpl->id == layer.baseImpl->source &&
+                   (sourceImpl->type == style::SourceType::Vector || sourceImpl->type == style::SourceType::GeoJSON ||
+                    sourceImpl->type == style::SourceType::CustomVector);
+        });
     });
 
     // Update all sources and initialize renderItems.

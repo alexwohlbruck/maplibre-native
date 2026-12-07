@@ -660,8 +660,8 @@ collisions between neighbours (below).
   covering its tile or an ancestor (`RenderTerrain::getTerrainData`), and the DEM's cover is finer than the far
   vector tiles, which nothing had loaded: Seven Devils and Matney sank to sea level, under the ground. The DEM source
   now also requests, without drawing them, the tiles of the per-tile cover shallower than its nominal zoom and their
-  parents (a DEM tile size under the vector sources'), a handful of tiles, while the style has a visible symbol layer
-  (`TileParameters::loadShallowTiles`) and on Mercator; GL JS's DEM follows the per-tile cover itself. Test: `label-placement/terrain-tile-zoom` (the Dead Sea DEM at pitch 70: red labels filtered to zoom 12 stop
+  parents (a DEM tile size under the vector sources'), a handful of tiles, while a vector or GeoJSON source draws a visible
+  symbol layer (`TileParameters::loadShallowTiles`; not the annotations' point layer, always present) and on Mercator; GL JS's DEM follows the per-tile cover itself. Test: `label-placement/terrain-tile-zoom` (the Dead Sea DEM at pitch 70: red labels filtered to zoom 12 stop
   where the far tiles turn coarse, and the black ones stand on the ground out to the horizon).
 
 **Not ported, and why.**
