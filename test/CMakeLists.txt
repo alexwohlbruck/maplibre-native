@@ -50,6 +50,7 @@ add_library(
     ${PROJECT_SOURCE_DIR}/test/renderer/fill_extrusion_bucket.test.cpp
     ${PROJECT_SOURCE_DIR}/test/renderer/line_bucket.test.cpp
     ${PROJECT_SOURCE_DIR}/test/renderer/tile_fades.test.cpp
+    ${PROJECT_SOURCE_DIR}/test/renderer/idle_frames.test.cpp
     ${PROJECT_SOURCE_DIR}/test/renderer/feature_tracking.test.cpp
     ${PROJECT_SOURCE_DIR}/test/renderer/group_by_layout.test.cpp
     ${PROJECT_SOURCE_DIR}/test/renderer/hillshade_layer.test.cpp
