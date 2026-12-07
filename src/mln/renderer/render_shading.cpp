@@ -1,5 +1,7 @@
 #include <mln/renderer/render_shading.hpp>
 #include <mln/renderer/layers/render_deck_layer.hpp>
+#include <mln/renderer/layers/render_tunnel_layer.hpp>
+#include <mln/style/layers/tunnel_layer_impl.hpp>
 #include <mln/style/layers/deck_layer_impl.hpp>
 
 #include <mln/renderer/layers/render_object_layer.hpp>
@@ -87,8 +89,10 @@ void RenderShading::ensureResources(gfx::Context& context, gfx::ShaderRegistry& 
         emptyColor.texture = context.createOffscreenTexture(
             {1, 1}, gfx::TextureChannelDataType::UnsignedByte, /*depth=*/false, /*stencil=*/false);
     }
-    if (!blurShader) blurShader = context.getGenericShader(shaders, "ShadingBlurShader", gfx::ProjectionVariant::Mercator);
-    if (!groundShader) groundShader = context.getGenericShader(shaders, "ShadingGroundShader", gfx::ProjectionVariant::Mercator);
+    if (!blurShader)
+        blurShader = context.getGenericShader(shaders, "ShadingBlurShader", gfx::ProjectionVariant::Mercator);
+    if (!groundShader)
+        groundShader = context.getGenericShader(shaders, "ShadingGroundShader", gfx::ProjectionVariant::Mercator);
     if (quadGroup || !blurShader || !groundShader) return;
 
     quadGroup = context.createLayerGroup(0, /*initialCapacity=*/5, "shading", false);
@@ -151,6 +155,7 @@ void RenderShading::prepare(gfx::Context& context,
     std::vector<std::reference_wrapper<RenderObjectLayer>> objectLayers;
     std::vector<std::reference_wrapper<RenderLandmarkLayer>> landmarkLayers;
     std::vector<std::reference_wrapper<RenderDeckLayer>> deckLayers;
+    std::vector<std::reference_wrapper<RenderTunnelLayer>> tunnelLayers;
     for (const LayerRenderItem& item : renderTree.getLayerRenderItemMap()) {
         auto& layer = item.layer.get();
         if (layer.baseImpl->getTypeInfo() == style::ObjectLayer::Impl::staticTypeInfo()) {
@@ -158,6 +163,9 @@ void RenderShading::prepare(gfx::Context& context,
         }
         if (layer.baseImpl->getTypeInfo() == style::DeckLayer::Impl::staticTypeInfo()) {
             deckLayers.emplace_back(static_cast<RenderDeckLayer&>(layer));
+        }
+        if (layer.baseImpl->getTypeInfo() == style::TunnelLayerImpl::staticTypeInfo()) {
+            tunnelLayers.emplace_back(static_cast<RenderTunnelLayer&>(layer));
         }
         if (layer.baseImpl->getTypeInfo() == style::LandmarkLayer::Impl::staticTypeInfo() &&
             static_cast<RenderLandmarkLayer&>(layer).draws()) {
@@ -172,8 +180,7 @@ void RenderShading::prepare(gfx::Context& context,
     if (active) {
         for (const LayerRenderItem& item : renderTree.getLayerRenderItemMap()) {
             auto& layer = item.layer.get();
-            if (layer.baseImpl->getTypeInfo() != style::FillExtrusionLayer::Impl::staticTypeInfo() ||
-                layer.isMuted()) {
+            if (layer.baseImpl->getTypeInfo() != style::FillExtrusionLayer::Impl::staticTypeInfo() || layer.isMuted()) {
                 continue;
             }
             auto& extrusions = static_cast<RenderFillExtrusionLayer&>(layer);
@@ -188,12 +195,15 @@ void RenderShading::prepare(gfx::Context& context,
         for (RenderDeckLayer& layer : deckLayers) {
             if (!layer.isMuted()) casters.emplace_back(layer);
         }
+        for (RenderTunnelLayer& layer : tunnelLayers) {
+            if (!layer.isMuted()) casters.emplace_back(layer);
+        }
         // Flat ground is shaded only under a casting building layer, as on the web
         if (!castLayers.empty()) groundLayer = castLayers.front().get().getID();
         fade = shading::visibility(*options, pitch);
-        const bool casting =
-            std::ranges::any_of(castLayers, [](const RenderFillExtrusionLayer& l) { return l.hasCasts(); }) ||
-            std::ranges::any_of(casters, [](const ShadingCaster& c) { return c.hasCasts(); });
+        const bool casting = std::ranges::any_of(castLayers,
+                                                 [](const RenderFillExtrusionLayer& l) { return l.hasCasts(); }) ||
+                             std::ranges::any_of(casters, [](const ShadingCaster& c) { return c.hasCasts(); });
         if (fade > 0 && casting) {
             const auto [cx, cy] = mercator(state.getLatLng(LatLng::Unwrapped));
             const auto& o = *options;
@@ -218,15 +228,14 @@ void RenderShading::prepare(gfx::Context& context,
 
             if (o.sunShadows && o.shadowAlpha > 0.001) {
                 std::array<std::array<double, 2>, 4> corners{};
-                const std::array<ScreenCoordinate, 4> screen{{{0, 0},
-                                                               {static_cast<double>(size.width), 0},
-                                                               {static_cast<double>(size.width),
-                                                                static_cast<double>(size.height)},
-                                                               {0, static_cast<double>(size.height)}}};
+                const std::array<ScreenCoordinate, 4> screen{
+                    {{0, 0},
+                     {static_cast<double>(size.width), 0},
+                     {static_cast<double>(size.width), static_cast<double>(size.height)},
+                     {0, static_cast<double>(size.height)}}};
                 // The ground in sight: the view's corners on the ground at the centre's height
-                const double groundHeight = parameters.terrain
-                                          ? parameters.terrain->getElevationForLatLng(state.getLatLng()).value_or(0)
-                                          : 0;
+                const double groundHeight =
+                    parameters.terrain ? parameters.terrain->getElevationForLatLng(state.getLatLng()).value_or(0) : 0;
                 for (std::size_t i = 0; i < 4; i++) {
                     corners[i] = mercator(state.screenCoordinateToLatLng(screen[i], groundHeight, LatLng::Unwrapped));
                 }
@@ -382,9 +391,8 @@ void RenderShading::updateUniforms(gfx::Context& context, const PaintParameters&
 }
 
 bool RenderShading::shades(const std::string& layerID) const {
-    return active && std::ranges::any_of(castLayers, [&](const RenderFillExtrusionLayer& layer) {
-               return layer.getID() == layerID;
-           });
+    return active && std::ranges::any_of(
+                         castLayers, [&](const RenderFillExtrusionLayer& layer) { return layer.getID() == layerID; });
 }
 
 bool RenderShading::shadesGround() const {
@@ -456,8 +464,8 @@ void RenderShading::drawCasts(int pass,
                               PaintParameters& parameters,
                               const std::function<Mat4(const OverscaledTileID&)>& tileMatrix) {
     for (RenderFillExtrusionLayer& layer : castLayers) {
-        layer.drawCast(static_cast<RenderFillExtrusionLayer::CastPass>(pass), orchestrator, parameters, tileMatrix,
-                       shadedUBO);
+        layer.drawCast(
+            static_cast<RenderFillExtrusionLayer::CastPass>(pass), orchestrator, parameters, tileMatrix, shadedUBO);
     }
     const auto cast = static_cast<RenderFillExtrusionLayer::CastPass>(pass);
     if (cast == RenderFillExtrusionLayer::CastPass::Lit) return;
@@ -543,10 +551,11 @@ void RenderShading::renderMaps(RenderOrchestrator& orchestrator, PaintParameters
         const auto overhead = lights->overhead;
         inPass(context, parameters, *lamps.texture, "shading lights", Color{0, 0, 0, 0}, std::nullopt, [&] {
             if (options && options->facades) {
-                drawCasts(static_cast<int>(RenderFillExtrusionLayer::CastPass::Lit),
-                          orchestrator,
-                          parameters,
-                          [&](const OverscaledTileID& id) { return shading::multiply(overhead, tileToMercator(id, 0)); });
+                drawCasts(
+                    static_cast<int>(RenderFillExtrusionLayer::CastPass::Lit),
+                    orchestrator,
+                    parameters,
+                    [&](const OverscaledTileID& id) { return shading::multiply(overhead, tileToMercator(id, 0)); });
             }
             for (ShadingCaster& caster : casters) caster.drawLights(orchestrator, parameters, overhead);
         });

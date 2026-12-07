@@ -4,6 +4,7 @@
 #include <mln/gfx/stencil_mode.hpp>
 #include <mln/gfx/vertex_vector.hpp>
 #include <mln/renderer/render_layer.hpp>
+#include <mln/renderer/render_shading.hpp>
 #include <mln/style/layers/tunnel_layer_impl.hpp>
 #include <mln/tunnels/tunnel_build.hpp>
 
@@ -31,7 +32,7 @@ class TunnelLayerTweaker;
 /// 3. the depth there reset to the far plane, and the floor set back into it, colour off;
 /// 4. the walls again over the floor, inside the marks, and the bore inside the mouths;
 /// 5. the floors over terrain too coarse to carve, under the same stencil test as the bore.
-class RenderTunnelLayer final : public RenderLayer {
+class RenderTunnelLayer final : public RenderLayer, public ShadingCaster {
 public:
     explicit RenderTunnelLayer(Immutable<style::TunnelLayerImpl>);
     ~RenderTunnelLayer() override;
@@ -51,6 +52,13 @@ public:
     /// Stop carving the terrain and draw nothing: for a layer out of its zoom range or hidden, which is not updated,
     /// so the ground goes back as it does when the web's layer builds nothing
     void release();
+
+    // ShadingCaster: the walls standing out of the ground cast into the sun's map, as the web's do
+    bool hasCasts() const override;
+    void castKey(std::vector<double>&) const override;
+    void drawCast(bool sun, RenderOrchestrator&, PaintParameters&, const shading::Mat4& toClip, double least) override;
+    void uploadCasts(gfx::UploadPass&) override;
+    void receive(gfx::Context&, const RenderShading&) override {}
 
     /// One draw of the stencil sequence
     struct Step {
@@ -81,6 +89,7 @@ private:
     };
     MeshBuffers buffersOf(const tunnels::Mesh&) const;
     void buildDrawables(gfx::ShaderRegistry&, gfx::Context&);
+    void buildCast(gfx::ShaderRegistry&, gfx::Context&);
     void buildExposedFloors(gfx::Context&, const std::vector<tunnels::FloorRange>&);
     void addDrawables(
         gfx::Context&, const MeshBuffers&, const std::vector<SegmentBase>&, const Step&, gfx::DrawPriority);
@@ -96,6 +105,11 @@ private:
     tunnels::BuiltTunnels built;
     MeshBuffers walls, mouth, lid, floor, bore;
     std::optional<std::string> exposedKey;
+
+    /// The walls into the sun's depth (the web's `MeshShadow`), and a count bumped with every set of walls built
+    gfx::ShaderProgramBasePtr castShader;
+    LayerGroupBasePtr castGroup;
+    uint64_t castVersion = 0;
 };
 
 } // namespace mln
