@@ -6,7 +6,8 @@
         "test": {
             "centerClampedToGround": true,
             "allowed": 0.085,
-            "description": "The allowance covers only the draped raster: on this tilted view native drapes white-with-x tiles of other zooms than gl-js (the tile zoom rule that keeps terrain/symbol ignored), 0.083 of the pixels; the symbols match gl-js pixel for pixel, and one displaced label adds at least 0.005.",
+            "nativeAllowedReason": "The image is the web fork's (v6.20.0-transit.1-terrain.7, scripts/parchment/render-web-reference.mjs, with GL JS's white-with-x.png fixture): its committed one is upstream GL JS's, whose building stands at its centroid where the fork stands it on its ground anchor (B4).",
+      "description": "The allowance covers only the draped raster: on this tilted view native drapes white-with-x tiles of other zooms than gl-js (the tile zoom rule that keeps terrain/symbol ignored), 0.083 of the pixels; the symbols match gl-js pixel for pixel, and one displaced label adds at least 0.005.",
             "height": 512,
             "width": 512,
             "timeout": 60000

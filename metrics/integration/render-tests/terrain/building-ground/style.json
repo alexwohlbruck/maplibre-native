@@ -1,0 +1,311 @@
+{
+  "version": 8,
+  "metadata": {
+    "test": {
+      "description": "Buildings on a hillside under 3D terrain (web fork FORK.md, building ground elevation and fill-extrusion-ground): each stands on the lowest ground under its footprint with a grounded roof clear of the highest, a raised part (base 15 m) is not lifted, one building straddles a z14 tile edge and both its pieces stand at one height, and a slab with fill-extrusion-ground: center stands at its anchor's ground alone. Sun shadows and ground occlusion fall from the buildings as they stand.",
+      "width": 512,
+      "height": 512,
+      "operations": [
+        [
+          "setShading",
+          {
+            "shadowAlpha": 0.45,
+            "shadowOffset": [
+              0.6,
+              -0.6
+            ],
+            "heightScale": 1,
+            "aoIntensity": 0.8
+          }
+        ],
+        [
+          "wait"
+        ]
+      ],
+      "centerClampedToGround": true,
+      "allowed": 0.0005,
+      "nativeAllowedReason": "The image is the web fork's (v6.20.0-transit.1-terrain.7, scripts/parchment/render-web-reference.mjs with reference/shading.ts). 0.02% of the pixels differ, where the terrain mesh cuts the walls and on a few shadow edges."
+    }
+  },
+  "center": [
+    11.5331,
+    47.3905
+  ],
+  "zoom": 16.0,
+  "pitch": 55,
+  "bearing": 60,
+  "light": {
+    "anchor": "map",
+    "position": [
+      1.2,
+      135,
+      40
+    ],
+    "intensity": 0.4
+  },
+  "sources": {
+    "terrain": {
+      "type": "raster-dem",
+      "tiles": [
+        "local://tiles/terrain-shading/{z}-{x}-{y}.terrain.png"
+      ],
+      "maxzoom": 12,
+      "tileSize": 256
+    },
+    "buildings": {
+      "type": "geojson",
+      "maxzoom": 14,
+      "data": {
+        "type": "FeatureCollection",
+        "features": [
+          {
+            "type": "Feature",
+            "properties": {
+              "height": 25,
+              "base": 0,
+              "style": 1,
+              "seed": 11
+            },
+            "geometry": {
+              "type": "Polygon",
+              "coordinates": [
+                [
+                  [
+                    11.530715,
+                    47.3911144
+                  ],
+                  [
+                    11.5323064,
+                    47.3911144
+                  ],
+                  [
+                    11.5323064,
+                    47.3915636
+                  ],
+                  [
+                    11.530715,
+                    47.3915636
+                  ],
+                  [
+                    11.530715,
+                    47.3911144
+                  ]
+                ]
+              ]
+            }
+          },
+          {
+            "type": "Feature",
+            "properties": {
+              "height": 4,
+              "base": 0,
+              "style": 1,
+              "seed": 12
+            },
+            "geometry": {
+              "type": "Polygon",
+              "coordinates": [
+                [
+                  [
+                    11.5329695,
+                    47.3903059
+                  ],
+                  [
+                    11.5335,
+                    47.3903059
+                  ],
+                  [
+                    11.5335,
+                    47.3905754
+                  ],
+                  [
+                    11.5329695,
+                    47.3905754
+                  ],
+                  [
+                    11.5329695,
+                    47.3903059
+                  ]
+                ]
+              ]
+            }
+          },
+          {
+            "type": "Feature",
+            "properties": {
+              "height": 35,
+              "base": 15,
+              "style": 1,
+              "seed": 13
+            },
+            "geometry": {
+              "type": "Polygon",
+              "coordinates": [
+                [
+                  [
+                    11.5340968,
+                    47.3912042
+                  ],
+                  [
+                    11.5344947,
+                    47.3912042
+                  ],
+                  [
+                    11.5344947,
+                    47.3914737
+                  ],
+                  [
+                    11.5340968,
+                    47.3914737
+                  ],
+                  [
+                    11.5340968,
+                    47.3912042
+                  ]
+                ]
+              ]
+            }
+          },
+          {
+            "type": "Feature",
+            "properties": {
+              "height": 18,
+              "base": 0,
+              "style": 1,
+              "seed": 14
+            },
+            "geometry": {
+              "type": "Polygon",
+              "coordinates": [
+                [
+                  [
+                    11.535114,
+                    47.3904407
+                  ],
+                  [
+                    11.536175,
+                    47.3904407
+                  ],
+                  [
+                    11.536175,
+                    47.3908
+                  ],
+                  [
+                    11.535114,
+                    47.3908
+                  ],
+                  [
+                    11.535114,
+                    47.3904407
+                  ]
+                ]
+              ]
+            }
+          }
+        ]
+      }
+    },
+    "slab": {
+      "type": "geojson",
+      "maxzoom": 14,
+      "data": {
+        "type": "FeatureCollection",
+        "features": [
+          {
+            "type": "Feature",
+            "properties": {
+              "height": 3,
+              "base": 0
+            },
+            "geometry": {
+              "type": "Polygon",
+              "coordinates": [
+                [
+                  [
+                    11.5320412,
+                    47.3893627
+                  ],
+                  [
+                    11.5333674,
+                    47.3893627
+                  ],
+                  [
+                    11.5333674,
+                    47.3899017
+                  ],
+                  [
+                    11.5320412,
+                    47.3899017
+                  ],
+                  [
+                    11.5320412,
+                    47.3893627
+                  ]
+                ]
+              ]
+            }
+          }
+        ]
+      }
+    }
+  },
+  "layers": [
+    {
+      "id": "background",
+      "type": "background",
+      "paint": {
+        "background-color": "#efe9dc"
+      }
+    },
+    {
+      "id": "buildings",
+      "type": "fill-extrusion",
+      "source": "buildings",
+      "paint": {
+        "fill-extrusion-color": "#d9d2c4",
+        "fill-extrusion-height": [
+          "get",
+          "height"
+        ],
+        "fill-extrusion-base": [
+          "get",
+          "base"
+        ],
+        "fill-extrusion-cast-shadows": true,
+        "fill-extrusion-opacity": 1,
+        "fill-extrusion-facade-style": [
+          "get",
+          "style"
+        ],
+        "fill-extrusion-facade-seed": [
+          "get",
+          "seed"
+        ]
+      }
+    },
+    {
+      "id": "slab",
+      "type": "fill-extrusion",
+      "source": "slab",
+      "layout": {
+        "fill-extrusion-ground": "center"
+      },
+      "paint": {
+        "fill-extrusion-color": "#8fa9c4",
+        "fill-extrusion-height": [
+          "get",
+          "height"
+        ],
+        "fill-extrusion-base": [
+          "get",
+          "base"
+        ],
+        "fill-extrusion-opacity": 1
+      }
+    }
+  ],
+  "terrain": {
+    "source": "terrain",
+    "exaggeration": 1
+  }
+}
