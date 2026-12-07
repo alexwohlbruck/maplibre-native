@@ -1675,10 +1675,13 @@ past 48 (the web's eviction). A model that will not load leaves its building sta
 
 **Replacing** (`findContained`, `report`): the web's footprint test (`insideFootprint` against the coverage grid,
 judged per id across every loaded piece, kept between gathers by tile), then the report: OSM refs of every placement
-whose model has parsed plus the refs and basemap ids found inside, held up to 1.5 s while the view's models load.
+whose model has parsed plus the refs and basemap ids found inside, held up to 1.5 s while the view's models load. The
+hold runs on the frames' clock: while it lasts each frame asks for the next, as no `util::Timer` can run on Android's
+render thread, whose scheduler is the `MapRenderer` rather than a `RunLoop`.
 The difference from the last report becomes feature-state changes (`replaced` set or removed) in every replaceable
 source-layer the style draws (refs; basemap `building` takes only the ids found by footprint), which the orchestrator
-applies at the start of the next frame, before the sources update, so their tiles draw it that frame. A model
+applies at the start of the next frame, before the sources update, so their tiles draw it that frame. A landmark layer
+removed (the landmarks turned off) gives back every building it replaced (`releaseStates`) before it goes. A model
 arriving between frames settles its replacement in its reply, so a still image waits for the buildings to go
 (`RenderOrchestrator::isLoaded` asks the layer: no model loading, no change waiting; the renderer asks again after
 the layers update, `landmarksLoaded`, since a newly arrived tile's placements only ask for their models there).
@@ -1740,7 +1743,9 @@ Only for inline tilesets; a TileJSON-URL source ignores it, and GeoJSON sources 
 - Credits are listed in the SDKs' attribution sheet and dialog, not in the source's attribution (see Credits).
 
 **Tests.** Unit `Landmark.*` (`test/landmarks/`): placements as Barrelman writes them, roles and emissions, the credit
-list, the credits a still map reports for placements in a tile built in the test (and none once landmarks are off), and every
+list, the credits a still map reports for placements in a tile built in the test (and none once landmarks are off), the
+hold while a model loads on a render thread whose scheduler is not a `RunLoop`, the replaced buildings given back once
+landmarks are off, and every
 render-test model against the web's values (`bun scripts/parchment/landmark-web-values.ts` writes
 `test/fixtures/landmarks/web-values.json`: bounds, nodes, animation pose, coverage grid and lookups, ground contacts,
 batches, standing surface heights, packed halos, footprint tests, ground grid, placement key, and the web's

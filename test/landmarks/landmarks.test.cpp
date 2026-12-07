@@ -10,6 +10,9 @@
 #include <mln/util/io.hpp>
 #include <mln/util/rapidjson.hpp>
 #include <mln/util/run_loop.hpp>
+#include <mln/util/monotonic_timer.hpp>
+#include <mln/test/stub_map_observer.hpp>
+#include <mln/renderer/renderer.hpp>
 
 #include <protozero/pbf_writer.hpp>
 
@@ -61,6 +64,7 @@ struct TilePlacement {
     std::optional<std::string> attribution;
     double lng;
     double lat;
+    std::optional<std::string> replaces = std::nullopt;
 };
 
 std::array<double, 2> worldTile(double lng, double lat, int z) {
@@ -78,7 +82,7 @@ std::string landmarkTile(const std::vector<TilePlacement>& placements, int z, in
         values.push_back(v);
         return static_cast<uint32_t>(values.size() - 1);
     };
-    const std::vector<std::string> keys{"id", "model", "attribution"};
+    const std::vector<std::string> keys{"id", "model", "attribution", "replaces"};
     std::string data;
     protozero::pbf_writer tile(data);
     protozero::pbf_writer layer(tile, 3);
@@ -91,6 +95,7 @@ std::string landmarkTile(const std::vector<TilePlacement>& placements, int z, in
         feature.add_uint64(1, fid++);
         std::vector<uint32_t> tags{0, valueIndex(p.id), 1, valueIndex(p.model)};
         if (p.attribution) tags.insert(tags.end(), {2, valueIndex(*p.attribution)});
+        if (p.replaces) tags.insert(tags.end(), {3, valueIndex(*p.replaces)});
         feature.add_packed_uint32(2, tags.begin(), tags.end());
         feature.add_enum(3, 1);
         const auto px = static_cast<int32_t>(std::lround((at[0] - x) * 4096));
@@ -111,6 +116,85 @@ class CreditObserver : public MapObserver {
 public:
     void onLandmarkCreditsChanged(const std::vector<std::string>& credits) override { reported.push_back(credits); }
     std::vector<std::vector<std::string>> reported;
+};
+
+/// A thread's scheduler that is not a RunLoop, as the render thread's is on Android (the MapRenderer): it hands its
+/// tasks to the loop, but anything that takes it for a RunLoop breaks.
+class ForwardingScheduler final : public Scheduler {
+public:
+    explicit ForwardingScheduler(util::RunLoop& loop_)
+        : loop(loop_) {}
+    void schedule(std::function<void()>&& fn) override { loop.schedule(std::move(fn)); }
+    void schedule(const util::SimpleIdentity tag, std::function<void()>&& fn) override {
+        loop.schedule(tag, std::move(fn));
+    }
+    mapbox::base::WeakPtr<Scheduler> makeWeakPtr() override { return weakFactory.makeWeakPtr(); }
+    void waitForEmpty(const util::SimpleIdentity tag) override { loop.waitForEmpty(tag); }
+
+private:
+    util::RunLoop& loop;
+    mapbox::base::WeakPtrFactory<Scheduler> weakFactory{this};
+};
+
+/// A map over one landmark placement, its model served from the render tests' models once `serve` is set.
+struct OnePlacement {
+    static constexpr double lng = -73.9755;
+    static constexpr double lat = 40.7516;
+    static constexpr const char* model = "chrysler-building-low.e68a3b5bf6c1.glb";
+
+    util::RunLoop loop;
+    std::shared_ptr<StubFileSource> fileSource = std::make_shared<StubFileSource>();
+    StubMapObserver observer;
+    HeadlessFrontend frontend{1};
+    MapAdapter map{frontend,
+                   observer,
+                   fileSource,
+                   MapOptions().withMapMode(MapMode::Static).withSize(frontend.getSize()).withPixelRatio(1)};
+    bool serve = true;
+    int modelRequests = 0;
+
+    OnePlacement() {
+        const auto home = worldTile(lng, lat, 14);
+        fileSource->response = [this, home](const Resource& resource) -> std::optional<Response> {
+            Response response;
+            if (resource.kind != Resource::Kind::Unknown) {
+                const auto& t = *resource.tileData;
+                if (t.z == 14 && t.x == static_cast<int>(home[0]) && t.y == static_cast<int>(home[1])) {
+                    response.data = std::make_shared<std::string>(
+                        landmarkTile({{"one", model, std::nullopt, lng, lat, "way/123"}}, t.z, t.x, t.y));
+                } else {
+                    response.noContent = true;
+                }
+                return response;
+            }
+            modelRequests++;
+            if (!serve) return std::nullopt;
+            response.data = std::make_shared<std::string>(
+                util::read_file(std::string("metrics/integration/models/landmarks/") + model));
+            return response;
+        };
+        map.getStyle().loadJSON(R"({
+          "version": 8,
+          "sources": {"landmarks": {"type": "vector", "tiles": ["http://tiles/landmarks/{z}/{x}/{y}.mvt"], "maxzoom": 14}},
+          "layers": [
+            {"id": "background", "type": "background", "paint": {"background-color": "#ffffff"}},
+            {"id": "buildings", "type": "fill-extrusion", "source": "landmarks", "source-layer": "buildings_3d"}
+          ]
+        })");
+        map.jumpTo(CameraOptions().withCenter(LatLng{lat, lng}).withZoom(16.5));
+    }
+
+    void showLandmarks() {
+        LandmarkOptions options;
+        options.modelURL = "http://models/{file}";
+        options.reducedMotion = true;
+        map.setLandmarks(options);
+    }
+
+    bool replaced() {
+        const auto state = frontend.getRenderer()->getFeatureState("landmarks", "buildings_3d", "way/123");
+        return state.find("replaced") != state.end();
+    }
 };
 
 } // namespace
@@ -374,4 +458,43 @@ TEST(Landmark, PrincipalAxesOfAStretchedRotatedCovariance) {
     std::vector<double> along;
     for (const auto& a : axes) along.push_back(std::abs(a[0] + a[1]) / std::sqrt(2.0));
     EXPECT_TRUE(std::ranges::any_of(along, [](double v) { return std::abs(v - 1) < 1e-9; }));
+}
+
+// The replacements wait for the models loading (1.5 s at most) on the frames' clock. A timer cannot keep it on Android,
+// whose render thread schedules through the MapRenderer, not a RunLoop.
+TEST(Landmark, HoldsWhileModelsLoadWithoutARunLoop) {
+    OnePlacement scene;
+    scene.serve = false;
+    scene.showLandmarks();
+    bool done = false;
+    std::exception_ptr error;
+    scene.map.renderStill([&](const std::exception_ptr& e) {
+        error = e;
+        done = true;
+    });
+    ForwardingScheduler renderThread(scene.loop);
+    Scheduler::SetCurrent(&renderThread);
+    const auto start = util::MonotonicTimer::now();
+    while (!done && util::MonotonicTimer::now() - start < std::chrono::seconds(10)) {
+        if (scene.modelRequests > 0 && util::MonotonicTimer::now() - start > std::chrono::milliseconds(300)) {
+            scene.serve = true;
+        }
+        scene.loop.runOnce();
+    }
+    Scheduler::SetCurrent(&scene.loop);
+    ASSERT_TRUE(done);
+    EXPECT_FALSE(error);
+    EXPECT_TRUE(scene.replaced());
+}
+
+// Turning the landmarks off gives back the buildings they replaced.
+TEST(Landmark, RemovingTheLayerGivesTheBuildingsBack) {
+    OnePlacement scene;
+    scene.showLandmarks();
+    scene.frontend.render(scene.map);
+    ASSERT_TRUE(scene.replaced());
+
+    scene.map.setLandmarks(std::nullopt);
+    scene.frontend.render(scene.map);
+    EXPECT_FALSE(scene.replaced());
 }
