@@ -687,6 +687,8 @@ const std::string addLayerOp("addLayer");
 const std::string removeLayerOp("removeLayer");
 const std::string addSourceOp("addSource");
 const std::string removeSourceOp("removeSource");
+const std::string addLayerFromJSONOp("addLayerFromJSON");
+const std::string addSourceFromJSONOp("addSourceFromJSON");
 const std::string setPaintPropertyOp("setPaintProperty");
 const std::string setLayoutPropertyOp("setLayoutProperty");
 const std::string setGlobalStatePropertyOp("setGlobalStateProperty");
@@ -1316,6 +1318,28 @@ TestOperations parseTestOperations(TestMetadata& metadata) {
                 }
                 ctx.getMap().getStyle().addSource(std::move(*converted));
                 return true;
+            });
+        } else if (operationArray[0].GetString() == addLayerFromJSONOp) {
+            // addLayerFromJSON, through Style::addLayerFromJSON: [op, layer, beforeLayerID?]
+            assert(operationArray.Size() >= 2u);
+            assert(operationArray[1].IsObject());
+            std::optional<std::string> before;
+            if (operationArray.Size() >= 3u && operationArray[2].IsString()) before = operationArray[2].GetString();
+            result.emplace_back([json = serializeJsonValue(operationArray[1]), before](TestContext& ctx) {
+                auto added = ctx.getMap().getStyle().addLayerFromJSON(json, before);
+                if (!added) ctx.getMetadata().errorMessage = "Unable to add layer: " + added.error();
+                return bool(added);
+            });
+        } else if (operationArray[0].GetString() == addSourceFromJSONOp) {
+            // addSourceFromJSON, through Style::addSourceFromJSON: [op, sourceID, source]
+            assert(operationArray.Size() >= 3u);
+            assert(operationArray[1].IsString());
+            assert(operationArray[2].IsObject());
+            result.emplace_back([id = std::string(operationArray[1].GetString()),
+                                 json = serializeJsonValue(operationArray[2])](TestContext& ctx) {
+                auto added = ctx.getMap().getStyle().addSourceFromJSON(id, json);
+                if (!added) ctx.getMetadata().errorMessage = "Unable to add source: " + added.error();
+                return bool(added);
             });
         } else if (operationArray[0].GetString() == removeSourceOp) {
             // removeSource

@@ -1,0 +1,282 @@
+{
+  "version": 8,
+  "metadata": {
+    "test": {
+      "width": 256,
+      "height": 256,
+      "operations": [
+        [
+          "addSourceFromJSON",
+          "plan",
+          {
+            "type": "image",
+            "url": "local://image/0.png",
+            "coordinates": [
+              [
+                -0.0009,
+                0.0006
+              ],
+              [
+                0.0009,
+                0.0006
+              ],
+              [
+                0.0009,
+                -0.0006
+              ],
+              [
+                -0.0009,
+                -0.0006
+              ]
+            ]
+          }
+        ],
+        [
+          "addSourceFromJSON",
+          "shapes",
+          {
+            "type": "geojson",
+            "data": {
+              "type": "FeatureCollection",
+              "features": [
+                {
+                  "type": "Feature",
+                  "properties": {},
+                  "geometry": {
+                    "type": "Polygon",
+                    "coordinates": [
+                      [
+                        [
+                          -0.0006,
+                          -0.0004
+                        ],
+                        [
+                          -0.0006,
+                          0.0004
+                        ],
+                        [
+                          0.0002,
+                          0.0004
+                        ],
+                        [
+                          0.0002,
+                          0.0
+                        ],
+                        [
+                          -0.0002,
+                          -0.0004
+                        ],
+                        [
+                          -0.0006,
+                          -0.0004
+                        ]
+                      ]
+                    ]
+                  }
+                },
+                {
+                  "type": "Feature",
+                  "properties": {},
+                  "geometry": {
+                    "type": "LineString",
+                    "coordinates": [
+                      [
+                        0.0004,
+                        -0.0005
+                      ],
+                      [
+                        0.0004,
+                        0.0005
+                      ],
+                      [
+                        0.0007,
+                        0.0005
+                      ]
+                    ]
+                  }
+                }
+              ]
+            }
+          }
+        ],
+        [
+          "addLayerFromJSON",
+          {
+            "id": "plan",
+            "type": "raster",
+            "source": "plan",
+            "paint": {
+              "raster-fade-duration": 0,
+              "raster-opacity": 0.5
+            }
+          },
+          "top"
+        ],
+        [
+          "addLayerFromJSON",
+          {
+            "id": "outline",
+            "type": "line",
+            "source": "shapes",
+            "metadata": {
+              "parchment:horizon-fade": false
+            },
+            "layout": {
+              "line-rounded-corner-distance": 8
+            },
+            "paint": {
+              "line-width": 3,
+              "line-color": "#04c"
+            }
+          },
+          "top"
+        ],
+        [
+          "addLayerFromJSON",
+          {
+            "id": "anchors",
+            "type": "circle",
+            "source": "points",
+            "paint": {
+              "circle-radius": 4,
+              "circle-color": "#e33"
+            }
+          },
+          "top"
+        ],
+        [
+          "addLayerFromJSON",
+          {
+            "id": "symbols",
+            "type": "symbol",
+            "source": "points",
+            "metadata": {
+              "parchment:decal": true
+            },
+            "layout": {
+              "icon-image": "rocket-12",
+              "text-field": [
+                "get",
+                "label"
+              ],
+              "text-font": [
+                "Open Sans Semibold",
+                "Arial Unicode MS Bold"
+              ],
+              "text-size": 14,
+              "text-offset": [
+                0,
+                1
+              ],
+              "text-allow-overlap": true,
+              "icon-allow-overlap": true,
+              "text-ignore-placement": true,
+              "icon-ignore-placement": true,
+              "symbol-anchor-offset": [
+                "get",
+                "offset"
+              ],
+              "symbol-anchor-offset-alignment": "map"
+            }
+          },
+          "top"
+        ],
+        [
+          "wait"
+        ]
+      ],
+      "description": "Builds runtime-json/static with Style::addSourceFromJSON and addLayerFromJSON on a loaded map (each layer below the 'top' layer) and must match its image."
+    }
+  },
+  "center": [
+    0,
+    0
+  ],
+  "zoom": 16.5,
+  "bearing": 30,
+  "pitch": 45,
+  "transition": {
+    "duration": 0
+  },
+  "sprite": "local://sprites/sprite",
+  "glyphs": "local://glyphs/{fontstack}/{range}.pbf",
+  "sources": {
+    "points": {
+      "type": "geojson",
+      "data": {
+        "type": "FeatureCollection",
+        "features": [
+          {
+            "type": "Feature",
+            "properties": {
+              "label": "E",
+              "offset": [
+                24,
+                0
+              ]
+            },
+            "geometry": {
+              "type": "Point",
+              "coordinates": [
+                -0.0004,
+                0.0002
+              ]
+            }
+          },
+          {
+            "type": "Feature",
+            "properties": {
+              "label": "S",
+              "offset": [
+                0,
+                24
+              ]
+            },
+            "geometry": {
+              "type": "Point",
+              "coordinates": [
+                0.0003,
+                0.0002
+              ]
+            }
+          },
+          {
+            "type": "Feature",
+            "properties": {
+              "label": "0",
+              "offset": [
+                0,
+                0
+              ]
+            },
+            "geometry": {
+              "type": "Point",
+              "coordinates": [
+                0.0,
+                -0.0003
+              ]
+            }
+          }
+        ]
+      }
+    }
+  },
+  "layers": [
+    {
+      "id": "background",
+      "type": "background",
+      "paint": {
+        "background-color": "white"
+      }
+    },
+    {
+      "id": "top",
+      "type": "circle",
+      "source": "points",
+      "paint": {
+        "circle-radius": 2,
+        "circle-color": "#222"
+      }
+    }
+  ]
+}
