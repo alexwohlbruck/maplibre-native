@@ -331,6 +331,16 @@ interface NativeMap {
 
   void setDecks(@Nullable DeckOptions decks);
 
+  void setDeckRoute(@NonNull String id, @Nullable DeckRoute route);
+
+  void setDeckRouteTravelled(double metres);
+
+  void setDeckRouteColors(boolean enabled, int route, int casing);
+
+  double deckSurfaceAt(double latitude, double longitude);
+
+  double deckStandOn(double latitude, double longitude, double direction);
+
   void setObjects(@Nullable ObjectOptions objects);
 
   void setLandmarks(@Nullable LandmarkOptions landmarks);
