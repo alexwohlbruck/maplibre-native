@@ -1,9 +1,17 @@
 #include <mln/test/util.hpp>
+#include <mln/test/map_adapter.hpp>
+#include <mln/test/stub_file_source.hpp>
 #include <mln/test/stub_geometry_tile_feature.hpp>
 
+#include <mln/gfx/headless_frontend.hpp>
 #include <mln/landmarks/landmarks.hpp>
+#include <mln/map/map_options.hpp>
+#include <mln/style/style.hpp>
 #include <mln/util/io.hpp>
 #include <mln/util/rapidjson.hpp>
+#include <mln/util/run_loop.hpp>
+
+#include <protozero/pbf_writer.hpp>
 
 #include <cmath>
 #include <filesystem>
@@ -47,7 +55,145 @@ std::vector<Ring> square(double half) {
     return {ring};
 }
 
+struct TilePlacement {
+    std::string id;
+    std::string model;
+    std::optional<std::string> attribution;
+    double lng;
+    double lat;
+};
+
+std::array<double, 2> worldTile(double lng, double lat, int z) {
+    const double n = std::pow(2, z);
+    const double y = std::log(std::tan(M_PI / 4 + lat * M_PI / 360));
+    return {(lng + 180) / 360 * n, (1 - y / M_PI) / 2 * n};
+}
+
+/// A `landmarks` tile as Barrelman writes it: a point per placement, string properties.
+std::string landmarkTile(const std::vector<TilePlacement>& placements, int z, int x, int y) {
+    std::vector<std::string> values;
+    const auto valueIndex = [&](const std::string& v) -> uint32_t {
+        const auto it = std::ranges::find(values, v);
+        if (it != values.end()) return static_cast<uint32_t>(it - values.begin());
+        values.push_back(v);
+        return static_cast<uint32_t>(values.size() - 1);
+    };
+    const std::vector<std::string> keys{"id", "model", "attribution"};
+    std::string data;
+    protozero::pbf_writer tile(data);
+    protozero::pbf_writer layer(tile, 3);
+    layer.add_uint32(15, 2);
+    layer.add_string(1, "landmarks");
+    uint64_t fid = 1;
+    for (const auto& p : placements) {
+        const auto at = worldTile(p.lng, p.lat, z);
+        protozero::pbf_writer feature(layer, 2);
+        feature.add_uint64(1, fid++);
+        std::vector<uint32_t> tags{0, valueIndex(p.id), 1, valueIndex(p.model)};
+        if (p.attribution) tags.insert(tags.end(), {2, valueIndex(*p.attribution)});
+        feature.add_packed_uint32(2, tags.begin(), tags.end());
+        feature.add_enum(3, 1);
+        const auto px = static_cast<int32_t>(std::lround((at[0] - x) * 4096));
+        const auto py = static_cast<int32_t>(std::lround((at[1] - y) * 4096));
+        const std::vector<uint32_t> geometry{9, protozero::encode_zigzag32(px), protozero::encode_zigzag32(py)};
+        feature.add_packed_uint32(4, geometry.begin(), geometry.end());
+    }
+    for (const auto& key : keys) layer.add_string(3, key);
+    for (const auto& value : values) {
+        protozero::pbf_writer v(layer, 4);
+        v.add_string(1, value);
+    }
+    layer.add_uint32(5, 4096);
+    return data;
+}
+
+class CreditObserver : public MapObserver {
+public:
+    void onLandmarkCreditsChanged(const std::vector<std::string>& credits) override { reported.push_back(credits); }
+    std::vector<std::vector<std::string>> reported;
+};
+
 } // namespace
+
+TEST(Landmark, CreditList) {
+    const auto credited = [](std::string id, std::optional<std::string> attribution) {
+        Landmark l;
+        l.id = std::move(id);
+        l.attribution = std::move(attribution);
+        return l;
+    };
+    const auto a = credited("a", "Open Landmarks; © OpenStreetMap contributors, ODbL-1.0");
+    const auto b = credited("b", "\"Lady Liberty\" by Anna M, CC-BY-4.0");
+    const auto c = credited("c", std::nullopt);
+    const auto d = credited("d", "Open Landmarks; © OpenStreetMap contributors, ODbL-1.0");
+    const std::vector<std::string> expected{"\"Lady Liberty\" by Anna M, CC-BY-4.0",
+                                            "Open Landmarks; © OpenStreetMap contributors, ODbL-1.0"};
+    EXPECT_EQ(expected, creditList({&a, &b, &c, &d}));
+    EXPECT_EQ(expected, creditList({&d, &c, &b, &a}));
+    EXPECT_TRUE(creditList({&c}).empty());
+    EXPECT_TRUE(creditList({}).empty());
+}
+
+TEST(Landmark, CreditsTheModelsDrawn) {
+    util::RunLoop loop;
+    auto fileSource = std::make_shared<StubFileSource>();
+    CreditObserver observer;
+    HeadlessFrontend frontend{1};
+    MapAdapter map(frontend,
+                   observer,
+                   fileSource,
+                   MapOptions().withMapMode(MapMode::Static).withSize(frontend.getSize()).withPixelRatio(1));
+
+    const double lng = -73.9755, lat = 40.7516;
+    const std::string chrysler = "chrysler-building-low.e68a3b5bf6c1.glb";
+    const std::string empireFile = "empire-state-building-low.a9d1376ae056.glb";
+    const std::vector<TilePlacement> placements{
+        {"one", chrysler, "Zed, CC-BY-4.0", lng - 0.0004, lat},
+        {"two", empireFile, "Ann, CC-BY-4.0", lng + 0.0004, lat},
+        {"three", chrysler, "Zed, CC-BY-4.0", lng, lat + 0.0004},
+        {"four", empireFile, std::nullopt, lng, lat - 0.0004},
+    };
+    const auto home = worldTile(lng, lat, 14);
+    fileSource->tileResponse = [&](const Resource& resource) {
+        Response response;
+        const auto& t = *resource.tileData;
+        if (t.z == 14 && t.x == static_cast<int>(home[0]) && t.y == static_cast<int>(home[1])) {
+            response.data = std::make_shared<std::string>(landmarkTile(placements, t.z, t.x, t.y));
+        } else {
+            response.noContent = true;
+        }
+        return response;
+    };
+    fileSource->response = [&](const Resource& resource) -> std::optional<Response> {
+        if (resource.kind != Resource::Kind::Unknown) return fileSource->tileResponse(resource);
+        Response response;
+        const auto file = resource.url.substr(resource.url.rfind('/') + 1);
+        response.data = std::make_shared<std::string>(util::read_file("metrics/integration/models/landmarks/" + file));
+        return response;
+    };
+
+    map.getStyle().loadJSON(R"({
+      "version": 8,
+      "sources": {"landmarks": {"type": "vector", "tiles": ["http://tiles/landmarks/{z}/{x}/{y}.mvt"], "maxzoom": 14}},
+      "layers": [{"id": "background", "type": "background", "paint": {"background-color": "#ffffff"}}]
+    })");
+    map.jumpTo(CameraOptions().withCenter(LatLng{lat, lng}).withZoom(16.5));
+    LandmarkOptions options;
+    options.modelURL = "http://models/{file}";
+    options.reducedMotion = true;
+    map.setLandmarks(options);
+    frontend.render(map);
+
+    const std::vector<std::string> expected{"Ann, CC-BY-4.0", "Zed, CC-BY-4.0"};
+    EXPECT_EQ(expected, map.getLandmarkCredits());
+    ASSERT_FALSE(observer.reported.empty());
+    EXPECT_EQ(expected, observer.reported.back());
+
+    map.setLandmarks(std::nullopt);
+    frontend.render(map);
+    EXPECT_TRUE(map.getLandmarkCredits().empty());
+    EXPECT_TRUE(observer.reported.back().empty());
+}
 
 TEST(Landmark, ParsesAPlacementAsBarrelmanWritesIt) {
     const StubGeometryTileFeature feature{PropertyMap{

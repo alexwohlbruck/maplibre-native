@@ -1182,14 +1182,15 @@ bool RenderOrchestrator::isLoaded() const {
         }
     }
 
-    for (const auto& [id, layer] : renderLayers) {
-        if (layer->baseImpl->getTypeInfo() == style::LandmarkLayer::Impl::staticTypeInfo() &&
-            !static_cast<const RenderLandmarkLayer&>(*layer).isLoaded()) {
-            return false;
-        }
-    }
+    return landmarksLoaded();
+}
 
-    return true;
+bool RenderOrchestrator::landmarksLoaded() const {
+    return std::ranges::none_of(renderLayers, [](const auto& entry) {
+        const auto& layer = *entry.second;
+        return layer.baseImpl->getTypeInfo() == style::LandmarkLayer::Impl::staticTypeInfo() &&
+               !static_cast<const RenderLandmarkLayer&>(layer).isLoaded();
+    });
 }
 
 void RenderOrchestrator::clearData() {
@@ -1364,6 +1365,18 @@ void RenderOrchestrator::updateLayers(gfx::ShaderRegistry& shaders,
         auto& decks = static_cast<RenderDeckLayer&>(renderLayer);
         if (const auto change = decks.takeChange()) observer->onDecksChanged(change->version, change->covered);
         if (decks.hasPendingWork()) observer->onInvalidate();
+    }
+
+    std::vector<std::string> credits;
+    for (const auto& item : items) {
+        const auto& renderLayer = item.layer.get();
+        if (renderLayer.baseImpl->getTypeInfo() != style::LandmarkLayer::Impl::staticTypeInfo()) continue;
+        const auto& drawn = static_cast<const RenderLandmarkLayer&>(renderLayer).getCredits();
+        credits.insert(credits.end(), drawn.begin(), drawn.end());
+    }
+    if (credits != landmarkCredits) {
+        landmarkCredits = std::move(credits);
+        observer->onLandmarkCreditsChanged(landmarkCredits);
     }
 
     // Update terrain if enabled

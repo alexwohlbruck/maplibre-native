@@ -714,13 +714,13 @@ void RenderLandmarkLayer::report() {
     }
     holding.reset();
     std::set<std::string> refs(containedRefs.begin(), containedRefs.end());
-    std::set<std::string> credited;
+    std::vector<const landmarks::Landmark*> drawn;
     for (const auto& p : placements) {
         if (!ready(p.landmark.model)) continue;
         refs.insert(p.landmark.replaces.begin(), p.landmark.replaces.end());
-        if (p.landmark.attribution) credited.insert(*p.landmark.attribution);
+        drawn.push_back(&p.landmark);
     }
-    credits.assign(credited.begin(), credited.end());
+    credits = landmarks::creditList(drawn);
     std::set<uint64_t> ids(containedIds.begin(), containedIds.end());
     std::string key;
     for (const auto& r : refs) key += r + " ";

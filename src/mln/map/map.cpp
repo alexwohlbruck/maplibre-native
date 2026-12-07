@@ -1038,6 +1038,10 @@ const std::optional<LandmarkOptions>& Map::getLandmarks() const {
     return impl->landmarks.getOptions();
 }
 
+const std::vector<std::string>& Map::getLandmarkCredits() const {
+    return impl->landmarks.getCredits();
+}
+
 void Map::setShading(std::optional<ShadingOptions> options) {
     if (options == impl->shading) return;
     impl->shading = std::move(options);

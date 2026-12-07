@@ -702,6 +702,10 @@ void Map::Impl::onDecksChanged(uint64_t version, bool covered) {
     observer.onDecksChanged(version, decks.isCovered());
 }
 
+void Map::Impl::onLandmarkCreditsChanged(const std::vector<std::string>& credits) {
+    if (landmarks.setCredits(credits)) observer.onLandmarkCreditsChanged(credits);
+}
+
 void Map::Impl::onTerrainEyeElevationChanged(double elevationMeters) {
     terrainEyeElevation = elevationMeters;
     if (!std::isnan(elevationMeters)) {

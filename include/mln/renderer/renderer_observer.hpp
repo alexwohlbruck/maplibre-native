@@ -10,6 +10,7 @@
 #include <mln/util/symbol_error_observer.hpp>
 
 #include <cstdint>
+#include <vector>
 #include <exception>
 #include <functional>
 #include <memory>
@@ -98,6 +99,10 @@ public:
     /// The bridge decks drawn changed (a new `version`), or whether they cover the flat bridges did. Observers that
     /// forward to another thread must forward this too, or the map never mutes the flat bridges.
     virtual void onDecksChanged(uint64_t /*version*/, bool /*covered*/) {}
+
+    /// The credits of the landmark models drawn changed (see Map::getLandmarkCredits). Observers that forward to
+    /// another thread must forward this too, or the map never shows them.
+    virtual void onLandmarkCreditsChanged(const std::vector<std::string>& /*credits*/) {}
 
     /// Style is missing an image
     using StyleImageMissingCallback = std::function<void()>;

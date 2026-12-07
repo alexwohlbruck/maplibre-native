@@ -9,6 +9,7 @@
 #include <cstdlib>
 #include <numbers>
 #include <regex>
+#include <set>
 #include <sstream>
 
 namespace mln {
@@ -268,6 +269,14 @@ std::optional<Landmark> parseLandmark(const GeometryTileFeature& feature, double
         }
     }
     return l;
+}
+
+std::vector<std::string> creditList(const std::vector<const Landmark*>& drawn) {
+    std::set<std::string> credits;
+    for (const auto* l : drawn) {
+        if (l->attribution) credits.insert(*l->attribution);
+    }
+    return {credits.begin(), credits.end()};
 }
 
 std::string placementKey(const Landmark& l) {

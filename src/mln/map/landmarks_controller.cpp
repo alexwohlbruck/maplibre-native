@@ -51,6 +51,12 @@ void LandmarksController::setOptions(std::optional<LandmarkOptions> options_) {
     resolved.reset();
 }
 
+bool LandmarksController::setCredits(const std::vector<std::string>& credits_) {
+    if (credits_ == credits) return false;
+    credits = credits_;
+    return true;
+}
+
 void LandmarksController::sync(style::Style& style) {
     if (syncing) return;
     syncing = true;

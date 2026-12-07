@@ -117,6 +117,9 @@ struct Landmark {
 std::optional<Landmark> parseLandmark(const GeometryTileFeature&, double lng, double lat);
 bool isModelName(std::string_view);
 
+/// The credits to show for the landmarks drawn: each once, sorted, as the web's `report` lists them.
+std::vector<std::string> creditList(const std::vector<const Landmark*>& drawn);
+
 /// What a building piece's verdict depends on (the web's `placementKey`).
 std::string placementKey(const Landmark&);
 

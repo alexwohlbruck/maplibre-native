@@ -30,11 +30,16 @@ public:
     /// Adds, updates or removes the layers to match.
     void sync(style::Style&);
 
+    const std::vector<std::string>& getCredits() const { return credits; }
+    /// Returns whether they changed.
+    bool setCredits(const std::vector<std::string>&);
+
 private:
     std::optional<LandmarkOptions> options;
     std::shared_ptr<const LandmarkOptions> resolved;
     std::shared_ptr<landmarks::LandmarkScene> scene;
     std::vector<std::string> present;
+    std::vector<std::string> credits;
     bool syncing = false;
 };
 

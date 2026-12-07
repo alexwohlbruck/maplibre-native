@@ -190,6 +190,9 @@ public:
         return std::move(frameRenderedFeatures);
     }
 
+    /// The landmarks ask for their models in their update, after the render tree has judged the map loaded
+    bool landmarksLoaded() const;
+
 private:
     bool isLoaded() const;
     bool hasTransitions(TimePoint) const;
@@ -244,6 +247,7 @@ private:
     std::unordered_map<std::string, std::unique_ptr<RenderLayer>> renderLayers;
     /// Held while the orchestrator lives, so a landmark model arriving later only wakes a live renderer
     std::shared_ptr<int> wakeToken = std::make_shared<int>(0);
+    std::vector<std::string> landmarkCredits;
     RenderLight renderLight;
     std::unique_ptr<RenderTerrain> renderTerrain;
     RenderShading renderShading;

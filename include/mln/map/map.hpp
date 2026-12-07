@@ -347,6 +347,9 @@ public:
     /// hide them.
     void setLandmarks(std::optional<LandmarkOptions> options);
     const std::optional<LandmarkOptions>& getLandmarks() const;
+    /// The credits the licences of the landmark models drawn ask the map to show, each once and sorted; empty when
+    /// none is drawn. MapObserver::onLandmarkCreditsChanged tells when they change.
+    const std::vector<std::string>& getLandmarkCredits() const;
 
     /// Shades the fill-extrusion layers marked `fill-extrusion-cast-shadows`: sun shadows on each other and the ground,
     /// ground occlusion round their footprints and, at night, the light lit buildings spill (see ShadingOptions). The

@@ -45,6 +45,10 @@ public:
         delegate.invoke(&RendererObserver::onDecksChanged, version, covered);
     }
 
+    void onLandmarkCreditsChanged(const std::vector<std::string>& credits) override {
+        delegate.invoke(&RendererObserver::onLandmarkCreditsChanged, credits);
+    }
+
     void onResourceError(std::exception_ptr err) override { delegate.invoke(&RendererObserver::onResourceError, err); }
 
     void onDidFinishRenderingFrame(RenderMode mode,
@@ -91,6 +95,10 @@ public:
     }
 
     void onDecksChanged(uint64_t version, bool covered) override { rendererObserver->onDecksChanged(version, covered); }
+
+    void onLandmarkCreditsChanged(const std::vector<std::string>& credits) override {
+        rendererObserver->onLandmarkCreditsChanged(credits);
+    }
 
     void onResourceError(std::exception_ptr err) override {
         hasPendingStillImageRequest = false;
