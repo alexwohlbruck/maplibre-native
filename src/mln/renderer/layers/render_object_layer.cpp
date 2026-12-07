@@ -250,7 +250,9 @@ void RenderObjectLayer::place(const TransformState& state, const PaintParameters
         for (const auto& placement : placements) {
             const auto& instance = placement.instance;
             const auto [x, y] = mercator(instance.lng, instance.lat);
-            Placed p{.placement = &placement, .x = x, .y = y, .z = 0, .perMetre = perMetreAt(instance.lat), .gx = 0, .gy = 0};
+            Placed p{.placement = &placement, .x = x, .y = y, .z = 0, .perMetre = perMetreAt(instance.lat), .gx = 0, .gy = 0,
+                     .raised = 0, .key = std::nullopt, .born = std::nullopt, .died = std::nullopt,
+                     .missingSince = std::nullopt};
             if (terrain && instance.conform && instance.length) {
                 const auto plane = groundPlane(
                     instance.heading, *instance.length, instance.conformAcross, [&](double east, double south) {
