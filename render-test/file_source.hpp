@@ -21,6 +21,11 @@ public:
     static void setOffline(bool);
 
     /**
+     * @brief The directory a `local://` resource missing from the cache is read from (the manifest's test root).
+     */
+    static void setFixtureRoot(std::string);
+
+    /**
      * @brief Starts/stops metrics tracking.
      */
     static void setTrackingActive(bool);

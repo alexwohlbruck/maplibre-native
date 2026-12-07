@@ -68,6 +68,18 @@ used). Fork-only build changes: the `MapLibre.dynamic.arm64` target in `platform
 `-Pmaplibre.versionName` (artifact settings) and `-Pmaplibre.lto=false` (`MLN_ANDROID_LTO` in `android.cmake`), since
 full LTO relinks the whole library on every change.
 
+### Render-test fixtures
+
+Parchment's fixtures (tiles, model packs and landmark models, the globe-sky images, the GeoJSON of the terrain tests)
+live as plain files under `metrics/integration/` (`tiles/`, `models/`, `image/`, `geojson/`), not in
+`metrics/cache-style.db`. The runner's `ProxyFileSource` reads a `local://` or `mapbox://render-tests/` resource the
+cache database lacks from the manifest's test root (query string dropped), so a new fixture is a file added there, and
+the scripts in `scripts/parchment/` write only files. `cache-style.db` is upstream's (`feature/terrain-3d`'s, a blob
+already in history), so do not commit changes to it: each one adds a whole new ~50 MB copy to the history, which is
+why GitHub warned at 56.7 MB. An upstream merge that changes it takes upstream's side. Git LFS is not used, since
+upstream tracks the file directly and every upstream merge would conflict. The Android render-test app zips those
+directories too (`render-test/android/app/src/main/assets/to_zip.txt`).
+
 ## Spec additions
 
 The web fork's style properties (its `src/style-spec/fork_extensions.ts`) live in `scripts/style-spec-parchment.mjs`, with

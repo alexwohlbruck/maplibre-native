@@ -97,6 +97,7 @@ TestRunner::TestRunner(Manifest manifest_, UpdateResults updateResults_)
     : manifest(std::move(manifest_)),
       updateResults(updateResults_) {
     registerProxyFileSource();
+    ProxyFileSource::setFixtureRoot(manifest.getTestRootPath());
 }
 
 void TestRunner::registerProxyFileSource() {

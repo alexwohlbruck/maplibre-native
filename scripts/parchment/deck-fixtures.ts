@@ -1,10 +1,9 @@
-// Writes the synthetic deck render-test fixtures and puts them in metrics/cache-style.db:
+// Writes the synthetic deck render-test fixtures under metrics/integration/tiles/parchment-decks:
 //   bun scripts/parchment/deck-fixtures.ts
 // - a z16 detail tile at the web's arched-bridge.brm fixture, with a `bridge_decks` feature, a flat bridge line in
 //   `transportation`, and the mesh in field 20 (the web's own deck-tiles.ts helpers), and its empty neighbours;
 // - terrarium DEM tiles, z10 to z14, of a valley 15 m deep under the bridge.
 // Needs Parchment's web app (`PARCHMENT_WEB`, default ../parchment/web) for its helpers, geojson-vt and vt-pbf.
-import { execFileSync } from 'node:child_process'
 import fs from 'node:fs'
 import path from 'node:path'
 import zlib from 'node:zlib'
@@ -15,7 +14,6 @@ const { deckTile, vectorTile } = await import(path.join(web, 'src/lib/map-decks/
 const geojsonvt = (await import(path.join(web, 'node_modules/geojson-vt/src/index.js'))).default
 const vtpbf = (await import(path.join(web, 'node_modules/vt-pbf/index.js'))).default
 const out = path.join(root, 'metrics/integration/tiles/parchment-decks')
-const db = path.join(root, 'metrics/cache-style.db')
 
 const mesh = new Uint8Array(fs.readFileSync(path.join(web, 'src/lib/map-decks/baked/fixtures/arched-bridge.brm')))
 const file = `${'a'.repeat(64)}.brm`
@@ -77,7 +75,4 @@ for (let z = 14; z >= 10; z--) {
     rows.push(['http://tiles/parchment-decks/{z}-{x}-{y}.terrarium.png', z, x, y, data])
   }
 }
-const sql = ["delete from tiles where url_template like 'http://tiles/parchment-decks/%';"]
-for (const [template, z, x, y, data] of rows) sql.push(`insert into tiles (url_template, pixel_ratio, z, x, y, data, compressed, accessed) values ('${template}', 1, ${z}, ${x}, ${y}, x'${Buffer.from(data).toString('hex')}', 0, 1578084741);`)
-execFileSync('sqlite3', [db], { input: sql.join('\n') })
-console.log(`wrote ${rows.length} tiles to ${out} and ${db}`)
+console.log(`wrote ${rows.length} tiles to ${out}`)
