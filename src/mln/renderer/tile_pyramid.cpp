@@ -750,6 +750,7 @@ std::vector<Feature> TilePyramid::querySourceFeatures(const SourceQueryOptions& 
     std::vector<Feature> result;
 
     for (const auto& pair : tiles) {
+        if (options.bounds && !LatLngBounds(pair.first.canonical).intersects(*options.bounds)) continue;
         pair.second->querySourceFeatures(result, options, globalState);
     }
 

@@ -600,6 +600,8 @@ list(APPEND SRC_FILES
     ${PROJECT_SOURCE_DIR}/src/mln/objects/palette.hpp
     ${PROJECT_SOURCE_DIR}/src/mln/objects/births.cpp
     ${PROJECT_SOURCE_DIR}/src/mln/objects/births.hpp
+    ${PROJECT_SOURCE_DIR}/src/mln/objects/flutter.cpp
+    ${PROJECT_SOURCE_DIR}/src/mln/objects/flutter.hpp
     ${PROJECT_SOURCE_DIR}/src/mln/objects/vary.cpp
     ${PROJECT_SOURCE_DIR}/src/mln/objects/vary.hpp
     ${PROJECT_SOURCE_DIR}/src/mln/decks/mesh_segments.cpp

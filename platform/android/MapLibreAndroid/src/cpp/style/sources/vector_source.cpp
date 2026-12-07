@@ -48,6 +48,28 @@ jni::Local<jni::Array<jni::Object<geojson::Feature>>> VectorSource::querySourceF
     return Feature::convert(env, features);
 }
 
+jni::Local<jni::Array<jni::Object<geojson::Feature>>> VectorSource::querySourceFeaturesInBounds(
+    jni::JNIEnv& env,
+    const jni::Array<jni::String>& jSourceLayerIds,
+    const jni::Array<jni::Object<>>& jfilter,
+    jni::jdouble south,
+    jni::jdouble west,
+    jni::jdouble north,
+    jni::jdouble east) {
+    using namespace mln::android::conversion;
+    using namespace mln::android::geojson;
+
+    std::vector<mln::Feature> features;
+    if (rendererFrontend) {
+        features = rendererFrontend->querySourceFeatures(
+            source.getID(),
+            {toVector(env, jSourceLayerIds),
+             toFilter(env, jfilter),
+             mln::LatLngBounds::hull(mln::LatLng{south, west}, mln::LatLng{north, east})});
+    }
+    return Feature::convert(env, features);
+}
+
 jni::Local<jni::Object<Source>> VectorSource::createJavaPeer(jni::JNIEnv& env) {
     static auto& javaClass = jni::Class<VectorSource>::Singleton(env);
     static auto constructor = javaClass.GetConstructor<jni::jlong>(env);
@@ -61,14 +83,16 @@ void VectorSource::registerNative(jni::JNIEnv& env) {
 #define METHOD(MethodPtr, name) jni::MakeNativePeerMethod<decltype(MethodPtr), (MethodPtr)>(name)
 
     // Register the peer
-    jni::RegisterNativePeer<VectorSource>(env,
-                                          javaClass,
-                                          "nativePtr",
-                                          jni::MakePeer<VectorSource, const jni::String&, const jni::Object<>&>,
-                                          "initialize",
-                                          "finalize",
-                                          METHOD(&VectorSource::querySourceFeatures, "querySourceFeatures"),
-                                          METHOD(&VectorSource::getURL, "nativeGetUrl"));
+    jni::RegisterNativePeer<VectorSource>(
+        env,
+        javaClass,
+        "nativePtr",
+        jni::MakePeer<VectorSource, const jni::String&, const jni::Object<>&>,
+        "initialize",
+        "finalize",
+        METHOD(&VectorSource::querySourceFeatures, "querySourceFeatures"),
+        METHOD(&VectorSource::querySourceFeaturesInBounds, "nativeQuerySourceFeaturesInBounds"),
+        METHOD(&VectorSource::getURL, "nativeGetUrl"));
 }
 
 } // namespace android

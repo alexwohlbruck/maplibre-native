@@ -1,6 +1,7 @@
 #import "MLNVectorTileSource_Private.h"
 
 #import "MLNFeature_Private.h"
+#import "MLNGeometry_Private.h"
 #import "MLNLoggingConfiguration_Private.h"
 #import "MLNMapView_Private.h"
 #import "MLNSource_Private.h"
@@ -72,6 +73,24 @@ const MLNTileSourceOption MLNVectorTileSourceOptionEncoding = @"MLNVectorTileSou
 - (NSArray<id<MLNFeature>> *)
     featuresInSourceLayersWithIdentifiers:(NSSet<NSString *> *)sourceLayerIdentifiers
                                 predicate:(nullable NSPredicate *)predicate {
+  return [self featuresInSourceLayersWithIdentifiers:sourceLayerIdentifiers
+                                              bounds:std::nullopt
+                                           predicate:predicate];
+}
+
+- (NSArray<id<MLNFeature>> *)
+    featuresInSourceLayersWithIdentifiers:(NSSet<NSString *> *)sourceLayerIdentifiers
+                       inCoordinateBounds:(MLNCoordinateBounds)bounds
+                                predicate:(nullable NSPredicate *)predicate {
+  return [self featuresInSourceLayersWithIdentifiers:sourceLayerIdentifiers
+                                              bounds:MLNLatLngBoundsFromCoordinateBounds(bounds)
+                                           predicate:predicate];
+}
+
+- (NSArray<id<MLNFeature>> *)
+    featuresInSourceLayersWithIdentifiers:(NSSet<NSString *> *)sourceLayerIdentifiers
+                                   bounds:(std::optional<mln::LatLngBounds>)bounds
+                                predicate:(nullable NSPredicate *)predicate {
   MLNAssertStyleSourceIsValid();
   std::optional<std::vector<std::string>> optionalSourceLayerIDs;
   if (sourceLayerIdentifiers) {
@@ -93,7 +112,7 @@ const MLNTileSourceOption MLNVectorTileSourceOptionEncoding = @"MLNVectorTileSou
   if ([self.stylable isKindOfClass:[MLNMapView class]]) {
     MLNMapView *mapView = (MLNMapView *)self.stylable;
     features = mapView.renderer->querySourceFeatures(self.rawSource->getID(),
-                                                     {optionalSourceLayerIDs, optionalFilter});
+                                                     {optionalSourceLayerIDs, optionalFilter, bounds});
   }
   return MLNFeaturesFromMBGLFeatures(features);
 }

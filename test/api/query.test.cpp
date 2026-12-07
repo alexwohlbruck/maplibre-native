@@ -302,6 +302,17 @@ TEST(Query, QuerySourceFeaturesFilter) {
     EXPECT_EQ(features3.size(), 1u);
 }
 
+TEST(Query, QuerySourceFeaturesWithinBounds) {
+    QueryTest test;
+
+    const auto around = [](double lat, double lng) {
+        return LatLngBounds::hull({lat - 0.001, lng - 0.001}, {lat + 0.001, lng + 0.001});
+    };
+    EXPECT_EQ(1u, test.frontend.getRenderer()->querySourceFeatures("source4", {{}, {}, around(0, 0)}).size());
+    EXPECT_TRUE(test.frontend.getRenderer()->querySourceFeatures("source4", {{}, {}, around(0, 0.01)}).empty());
+    EXPECT_TRUE(test.frontend.getRenderer()->querySourceFeatures("source4", {{}, {}, around(40, -70)}).empty());
+}
+
 TEST(Query, QueryFeatureExtensionsInvalidExtension) {
     QueryTest test;
 

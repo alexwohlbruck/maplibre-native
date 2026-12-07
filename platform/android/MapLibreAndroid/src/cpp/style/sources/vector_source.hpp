@@ -24,6 +24,15 @@ private:
                                                                               const jni::Array<jni::String>&,
                                                                               const jni::Array<jni::Object<>>& jfilter);
 
+    jni::Local<jni::Array<jni::Object<geojson::Feature>>> querySourceFeaturesInBounds(
+        jni::JNIEnv&,
+        const jni::Array<jni::String>&,
+        const jni::Array<jni::Object<>>& jfilter,
+        jni::jdouble south,
+        jni::jdouble west,
+        jni::jdouble north,
+        jni::jdouble east);
+
     jni::Local<jni::String> getURL(jni::JNIEnv&);
 
     jni::Local<jni::Object<Source>> createJavaPeer(jni::JNIEnv&);

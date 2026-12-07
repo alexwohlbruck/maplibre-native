@@ -21,9 +21,12 @@
 #include <mln/util/error_sink.hpp>
 #include <mln/util/instrumentation.hpp>
 #include <mln/util/logging.hpp>
+#include <mln/util/projection.hpp>
 #include <mln/util/thread_pool.hpp>
 #include <mln/gfx/upload_pass.hpp>
 
+#include <cmath>
+#include <limits>
 #include <utility>
 
 namespace mln {
@@ -562,6 +565,35 @@ void GeometryTile::queryRenderedFeatures(std::unordered_map<std::string, std::ve
                                       featureState);
 }
 
+std::optional<std::array<double, 4>> GeometryTile::queryArea(const SourceQueryOptions& options) const {
+    if (!options.bounds) return std::nullopt;
+    const auto& tile = id.canonical;
+    const auto toTile = [&](const LatLng& point) {
+        const Point<double> projected = Projection::project(point, static_cast<int32_t>(tile.z));
+        return Point<double>{(projected.x - tile.x) * util::EXTENT, (projected.y - tile.y) * util::EXTENT};
+    };
+    const auto northWest = toTile(options.bounds->northwest());
+    const auto southEast = toTile(options.bounds->southeast());
+    return std::array<double, 4>{northWest.x, northWest.y, southEast.x, southEast.y};
+}
+
+bool GeometryTile::meetsQueryArea(const GeometryTileFeature& feature,
+                                  const std::optional<std::array<double, 4>>& area) {
+    if (!area) return true;
+    const auto& [areaMinX, areaMinY, areaMaxX, areaMaxY] = *area;
+    double minX = std::numeric_limits<double>::infinity(), minY = minX;
+    double maxX = -minX, maxY = -minX;
+    for (const auto& ring : feature.getGeometries()) {
+        for (const auto& point : ring) {
+            minX = std::min<double>(minX, point.x);
+            minY = std::min<double>(minY, point.y);
+            maxX = std::max<double>(maxX, point.x);
+            maxY = std::max<double>(maxY, point.y);
+        }
+    }
+    return minX <= areaMaxX && maxX >= areaMinX && minY <= areaMaxY && maxY >= areaMinY;
+}
+
 void GeometryTile::querySourceFeatures(std::vector<Feature>& result,
                                        const SourceQueryOptions& options,
                                        const GlobalStateMap* globalState) {
@@ -578,6 +610,8 @@ void GeometryTile::querySourceFeatures(std::vector<Feature>& result,
         return;
     }
 
+    const auto area = queryArea(options);
+
     for (const auto& sourceLayer : *options.sourceLayers) {
         // Go through all sourceLayers, if any
         // to gather all the features
@@ -587,6 +621,7 @@ void GeometryTile::querySourceFeatures(std::vector<Feature>& result,
             auto featureCount = layer->featureCount();
             for (std::size_t i = 0; i < featureCount; i++) {
                 auto feature = layer->getFeature(i);
+                if (!meetsQueryArea(*feature, area)) continue;
 
                 // Apply filter, if any
                 if (options.filter && !(*options.filter)(style::expression::EvaluationContext{
