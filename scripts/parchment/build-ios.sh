@@ -2,6 +2,7 @@
 # Builds MapLibre.xcframework (Metal) into dist-parchment/ios.
 #   build-ios.sh            arm64 device + arm64 simulator, optimized, no LTO (fast iteration)
 #   build-ios.sh --release  all upstream slices, thin LTO, stripped, dSYMs (what a release ships)
+# Env: BAZEL_FLAGS adds flags to the build, e.g. "--jobs=6 --local_ram_resources=6144" on a busy machine.
 set -euo pipefail
 
 root="$(cd "$(dirname "$0")/../.." && pwd)"
@@ -27,7 +28,7 @@ version="$(cat platform/ios/VERSION)"
 start=$SECONDS
 bazel build --compilation_mode=opt --//:renderer=metal \
   --disk_cache="$HOME/.cache/maplibre-native-bazel" \
-  ${flags[@]+"${flags[@]}"} "//platform/ios:$target" --embed_label="maplibre_ios_$version"
+  ${flags[@]+"${flags[@]}"} ${BAZEL_FLAGS:-} "//platform/ios:$target" --embed_label="maplibre_ios_$version"
 
 zip="$(bazel info --compilation_mode=opt bazel-bin)/platform/ios/$target.xcframework.zip"
 rm -rf "$out" && mkdir -p "$out"
