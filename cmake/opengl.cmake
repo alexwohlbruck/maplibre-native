@@ -53,6 +53,7 @@ list(APPEND
         ${PROJECT_SOURCE_DIR}/include/mln/shaders/gl/location_indicator_textured.hpp
         ${PROJECT_SOURCE_DIR}/include/mln/shaders/gl/tunnel.hpp
         ${PROJECT_SOURCE_DIR}/include/mln/shaders/gl/deck.hpp
+        ${PROJECT_SOURCE_DIR}/include/mln/shaders/gl/deck_cast.hpp
         ${PROJECT_SOURCE_DIR}/include/mln/shaders/gl/object.hpp
         ${PROJECT_SOURCE_DIR}/include/mln/shaders/gl/object_cast.hpp
         ${PROJECT_SOURCE_DIR}/include/mln/shaders/gl/landmark.hpp

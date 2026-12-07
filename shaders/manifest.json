@@ -264,6 +264,13 @@
         "uses_ubos": true
     },
     {
+        "name": "DeckCastShader",
+        "header": "deck_cast",
+        "glsl_vert": "deck_cast.vertex.glsl",
+        "glsl_frag": "deck_cast.fragment.glsl",
+        "uses_ubos": true
+    },
+    {
         "name": "ShadingCastShader",
         "header": "shading_cast",
         "glsl_vert": "shading_cast.vertex.glsl",

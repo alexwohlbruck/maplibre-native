@@ -312,12 +312,13 @@ done (iOS/Android). Done features have a section under [Ported features](#ported
 | Hiding without reload | [Symbol clip at placement](https://github.com/alexwohlbruck/maplibre-gl-js/blob/v6.20.0-transit.1-terrain.7/FORK.md#symbol-clip-at-placement) | done (iOS/Android; see [Hiding without reload](#hiding-without-reload)) |
 | Hiding without reload | [Extrusions dropped by a negative height](https://github.com/alexwohlbruck/maplibre-gl-js/blob/v6.20.0-transit.1-terrain.7/FORK.md#extrusions-dropped-by-a-negative-height) | done (iOS/Android; see [Hiding without reload](#hiding-without-reload)) |
 | Shading | [Sun shadows and ground occlusion](https://github.com/alexwohlbruck/maplibre-gl-js/blob/v6.20.0-transit.1-terrain.7/FORK.md#sun-shadows-and-ground-occlusion) | done (iOS/Android; see [Shading](#shading)); casters other than extrusions through `ShadingCaster` (the 3D objects, see [3D objects](#3d-objects)); the wall shader is the built-in facades |
-| Shading | [Ground occlusion handed to casters; shading textures on their own unit](https://github.com/alexwohlbruck/maplibre-gl-js/blob/v6.20.0-transit.1-terrain.7/FORK.md#ground-occlusion-handed-to-casters-shading-textures-on-their-own-unit) | textures bound per draw by sampler slot (done); handing the occlusion to casters waits for casters (decks P9, B9) |
+| Shading | [Ground occlusion handed to casters; shading textures on their own unit](https://github.com/alexwohlbruck/maplibre-gl-js/blob/v6.20.0-transit.1-terrain.7/FORK.md#ground-occlusion-handed-to-casters-shading-textures-on-their-own-unit) | textures bound per draw by sampler slot (done); the decks receive the occlusion and the sun's shadow (P9, see [Shadows and occlusion](#shadows-and-occlusion-p9)) |
 | Shading | [Lamplight (light map from overhead, building spill)](https://github.com/alexwohlbruck/maplibre-gl-js/blob/v6.20.0-transit.1-terrain.7/FORK.md#lamplight-light-map-from-overhead-building-spill) | done (iOS/Android; see [Shading](#shading)): lit buildings' spill, and the lamps of objects and landmarks through `ShadingCaster::drawLights` |
 | Shading | [Terrain relief shading](https://github.com/alexwohlbruck/maplibre-gl-js/blob/v6.20.0-transit.1-terrain.7/FORK.md#terrain-relief-shading) | done (iOS/Android; see [Terrain relief shading](#terrain-relief-shading)) |
 | Bridge decks and tunnels | Deck data in: `BRM1`/`BDT1` decoding, field-20 pieces, the deck bucket (B9a phase P1; not a web fork feature, the web draws decks app-side) | done (P1) |
 | Bridge decks and tunnels | The `parchment-decks` layer, deck shader, `Map::setDecks`, flat-bridge muting, palette from style metadata (B9a phase P3) | done (core, iOS/Android APIs; render-tested on Metal and on the Android emulator's OpenGL ES). See [Bridge decks](#bridge-decks) |
 | Bridge decks and tunnels | Road beds and roofed decks carved; `DeckSurfaceIndex` (`deckSurfaceAt`, `deckStandOn`), objects standing on decks, raised overlay lines, road labels on the decks; the route overlay (`setDeckRoute`, travelled, laid spans); iOS/Android calls (B9a phases P5–P8) | done (core, iOS/Android APIs; render-tested on Metal against the web). See [Road beds and roofed decks](#road-beds-and-roofed-decks-p5) |
+| Bridge decks and tunnels | Deck sun shadows cast, and the sun's shadow and ground occlusion received (B9a phase P9) | done (core; render-tested on Metal against the web). See [Shadows and occlusion](#shadows-and-occlusion-p9) |
 | Bridge decks and tunnels | Tunnel cuts: the `parchment-tunnels` layer, portal meshes, the stencil sequence, tunnel carving, flat-tunnel muting, `Map::setTunnels` (B9a phase P4; the web draws them app-side) | done (iOS/Android APIs; render-tested on Metal and on the Android emulator's OpenGL ES). See [Tunnel cuts](#tunnel-cuts) |
 | Globe | Upstream globe (`release/2026.11.2-globe`: the `projection` root property, vertical-perspective camera, subdivided tile meshes, globe placement and queries) | done (merged; iOS/Android; render-tested on Metal). See [Globe](#globe) |
 | 3D objects | The web app's object layer (`web/src/lib/map-objects`): furniture, street trees and rows, woods, shrubs, flower beds, solar arrays, fences, walls, hedges, guard rails, catenary, power lines, sport props, golf flags, road fixtures; their sun shadows and ground occlusion (B9; the web draws them app-side) | done (core, iOS/Android APIs; render-tested on Metal against the web). See [3D objects](#3d-objects) |
@@ -1040,8 +1041,7 @@ flat fixtures in `metrics/integration`, and it reproduces draw-order's committed
 Bridges are drawn as 3D decks Barrelman bakes, ported from the web app's `web/src/lib/map-decks/baked/` (not the web
 fork: the web draws them as a custom layer). The plan is the app's `docs/native/features/04b-decks-tunnels.md`; P1 (the
 data path), P3 (the layer that draws them) and P5–P8 (road beds and roofed decks, what stands on the decks, raised
-lines and labels, the route overlay, the apps' calls) are done, below. P9 (the decks' sun shadows and occlusion) is
-open.
+lines and labels, the route overlay, the apps' calls) and P9 (the decks' sun shadows and occlusion) are done, below.
 
 **Formats** (`src/mln/decks/`).
 - `mesh_file`: `BRM1` meshes. Little-endian magic `0x314d5242`, the header's byte length, the offset of the first
@@ -1349,6 +1349,33 @@ Render tests, macOS Metal, on the arch fixture, against the web's own `BakedBrid
 colours, measured, travelled to 1085 m), `decks/bridge-labels` (the bridge's name raised onto the deck, the flat one
 clipped; allows 0.3% for the flat name of the road under the bridge, which native anchors elsewhere along its line).
 The reference does not carve beds or roofs; on the arch fixture they change nothing visible.
+
+#### Shadows and occlusion (P9)
+
+The web's `mesh-shadow.ts` and the receiving half of `mesh-program.ts`, through B6's `ShadingCaster`.
+
+- **Casting.** `RenderDeckLayer` is a `ShadingCaster`, collected by `RenderShading::prepare` beside the objects and
+  landmarks. Each part gets one cast drawable in its own group (`<id>/cast`) over the deck range only (no paint, rails
+  or routes), sharing the part's vertex and index buffers: `DeckCastShader` (`shaders/deck_cast.*.glsl`,
+  `mtl/deck_cast.hpp`; `DeckCastUBO {matrix, params}` per drawable: the sun's clip about the part's origin, and the
+  exaggeration and lifted flag, the deck shader's height rule). Depth only, `Less`, the objects' depth bias. It casts
+  into the sun's map only (the web's `drawSunDepth`; decks close in no ground), and only the wanted parts while the
+  decks cover and are drawn; `castKey` is the deck version, exaggeration and whether it casts, so a still view keeps
+  its cached map.
+- **Receiving.** The deck shader now reads the shading: `DeckDrawableUBO` gains `sun_light` and `occlusion_uv` (the
+  frame's sun clip and ground-occlusion uv, about the part's origin; 224 B), the group binds `ShadingUBO`
+  (`idDeckShadingUBO`) and every drawable the sun map and the occlusion (`idDeckSunShadowTexture`,
+  `idDeckOcclusionTexture`), set in `receive` after the layers update. The fragment, as the web's: `shadow =
+  occlusion_ground.w × sun_shade(v_sun, v_slope)`, `occlusion = v_grade × ground_occlusion(v_occlusion)` with
+  `v_grade = clamp(bias / 1.5, 0, 1)` (the touchdown bias, `DeckPropsUBO.view.w`, 0 without an occlusion map), and
+  `colour × (1 − shadow)(1 − occlusion) + shadow colour × shadow`, then the opacity. With no shading the maps are the
+  stand-ins and nothing changes. Relief shading (terrain `shading`) was already in P3.
+- **Differences.** The tunnel walls still cast no shadow (the web's tunnel layer casts with the same `MeshShadow`).
+
+**Tests.** Render test `decks/shadow` (the arch with the shading of `objects/shadows-no-buildings`: the deck's shadow
+in the valley and its own shading, against the web's `BakedBridgeLayer` among `shadowCasters` with
+`createBuildingShade`; allows 0.1% for parapet edges, 0.02% differ). Every other deck, tunnel, object, landmark and
+shading test is unchanged.
 
 ### Terrain carving
 

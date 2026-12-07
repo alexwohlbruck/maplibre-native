@@ -3,6 +3,7 @@
 #include <mln/shaders/deck_layer_ubo.hpp>
 #include <mln/shaders/shader_source.hpp>
 #include <mln/shaders/mtl/shader_program.hpp>
+#include <mln/shaders/mtl/shading.hpp>
 
 namespace mln {
 namespace shaders {
@@ -15,12 +16,13 @@ struct ShaderSource<BuiltIn::DeckShader, gfx::Backend::Type::Metal> {
 
     static const std::array<AttributeInfo, 7> attributes;
     static constexpr std::array<AttributeInfo, 0> instanceAttributes{};
-    static constexpr std::array<TextureInfo, 0> textures{};
+    static const std::array<TextureInfo, 2> textures;
 
-    static constexpr auto prelude = R"(
+    static constexpr auto prelude = MLN_SHADING_MSL_PRELUDE R"(
 
 enum {
     idDeckPropsUBO = drawableReservedUBOCount,
+    idDeckShadingUBO,
     idDeckDrawableUBO,
     deckUBOCount
 };
@@ -38,9 +40,11 @@ struct alignas(16) DeckDrawableUBO {
     /*  0 */ float4x4 matrix;
     /* 64 */ float4 eye;
     /* 80 */ float4 flags;
-    /* 96 */
+    /* 96 */ float4x4 sun_light;
+    /* 160 */ float4x4 occlusion_uv;
+    /* 224 */
 };
-static_assert(sizeof(DeckDrawableUBO) == 6 * 16, "wrong size");
+static_assert(sizeof(DeckDrawableUBO) == 14 * 16, "wrong size");
 
 )";
 
@@ -59,6 +63,10 @@ struct VertexStage {
 struct FragmentStage {
     float4 position [[position, invariant]];
     float4 color;
+    float4 sun;
+    float2 occlusion;
+    float grade;
+    float slope;
 };
 
 // A route slot behind the travelled distance takes the travelled one, two slots on.
@@ -93,18 +101,37 @@ FragmentStage vertex vertexMain(thread const VertexStage vertx [[stage_in]],
         const float px = length((c1.xy / c1.w - c0.xy / c0.w) * props.view.xy * 0.5);
         p.xy += vertx.spread.xy * max(0.0, props.params.x * 0.5 / max(px, 1e-6) - vertx.spread.z);
     }
+    const float4 sunAt = drawable.sun_light * float4(p, 1.0);
+    const float2 occlusionAt = (drawable.occlusion_uv * float4(p, 1.0)).xy;
+    const float grade = props.view.w > 0.0 ? clamp(vertx.bias / props.view.w, 0.0, 1.0) : 0.0;
+    const float steepness = sqrt(max(0.0, 1.0 - n.z * n.z)) / max(abs(n.z), 0.2);
     if (vertx.bias > 0.0) p += normalize(drawable.eye.xyz - p) * vertx.bias * drawable.eye.w;
     float4 position = clip_z_bias(drawable.matrix * float4(p, 1.0), drawable.flags.z);
     if (drawable.flags.w > 0.5) position.z = position.w;
 
     return {
         .position = position,
-        .color = float4(color * props.params.w, props.params.w),
+        .color = float4(color, props.params.w),
+        .sun = sunAt,
+        .occlusion = occlusionAt,
+        .grade = grade,
+        .slope = steepness,
     };
 }
 
-half4 fragment fragmentMain(FragmentStage in [[stage_in]]) {
-    return half4(in.color);
+// In the sun's shadow a deck takes the tint the ground beside it does, and lying on the ground, its occlusion
+half4 fragment fragmentMain(FragmentStage in [[stage_in]],
+                            device const ShadingUBO& shading [[buffer(idDeckShadingUBO)]],
+                            depth2d<float, access::sample> sunMap [[texture(0)]],
+                            sampler sunSampler [[sampler(0)]],
+                            texture2d<float, access::sample> occlusionMap [[texture(1)]],
+                            sampler occlusionSampler [[sampler(1)]]) {
+    const float shadow = shading.occlusion_ground.w * sun_shade(in.sun, in.slope, shading, sunMap, sunSampler);
+    const float occlusion = in.grade > 0.0
+                                ? in.grade * ground_occlusion(in.occlusion, shading, occlusionMap, occlusionSampler)
+                                : 0.0;
+    const float3 color = in.color.rgb * (1.0 - shadow) * (1.0 - occlusion) + shading.shadow_color.rgb * shadow;
+    return half4(float4(color * in.color.a, in.color.a));
 }
 )";
 };

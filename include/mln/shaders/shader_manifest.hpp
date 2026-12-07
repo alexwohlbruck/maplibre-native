@@ -41,6 +41,7 @@
 #include <mln/shaders/gl/wide_vector.hpp>
 #include <mln/shaders/gl/tunnel.hpp>
 #include <mln/shaders/gl/deck.hpp>
+#include <mln/shaders/gl/deck_cast.hpp>
 #include <mln/shaders/gl/shading_cast.hpp>
 #include <mln/shaders/gl/shading_cast_instanced.hpp>
 #include <mln/shaders/gl/shading_blur.hpp>

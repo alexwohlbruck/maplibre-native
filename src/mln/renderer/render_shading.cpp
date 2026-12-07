@@ -1,4 +1,6 @@
 #include <mln/renderer/render_shading.hpp>
+#include <mln/renderer/layers/render_deck_layer.hpp>
+#include <mln/style/layers/deck_layer_impl.hpp>
 
 #include <mln/renderer/layers/render_object_layer.hpp>
 #include <mln/style/layers/object_layer_impl.hpp>
@@ -148,10 +150,14 @@ void RenderShading::prepare(gfx::Context& context,
     drawSun = drawOcclusion = drawLights = false;
     std::vector<std::reference_wrapper<RenderObjectLayer>> objectLayers;
     std::vector<std::reference_wrapper<RenderLandmarkLayer>> landmarkLayers;
+    std::vector<std::reference_wrapper<RenderDeckLayer>> deckLayers;
     for (const LayerRenderItem& item : renderTree.getLayerRenderItemMap()) {
         auto& layer = item.layer.get();
         if (layer.baseImpl->getTypeInfo() == style::ObjectLayer::Impl::staticTypeInfo()) {
             objectLayers.emplace_back(static_cast<RenderObjectLayer&>(layer));
+        }
+        if (layer.baseImpl->getTypeInfo() == style::DeckLayer::Impl::staticTypeInfo()) {
+            deckLayers.emplace_back(static_cast<RenderDeckLayer&>(layer));
         }
         if (layer.baseImpl->getTypeInfo() == style::LandmarkLayer::Impl::staticTypeInfo() &&
             static_cast<RenderLandmarkLayer&>(layer).draws()) {
@@ -177,6 +183,9 @@ void RenderShading::prepare(gfx::Context& context,
             if (!layer.isMuted()) casters.emplace_back(layer);
         }
         for (RenderLandmarkLayer& layer : landmarkLayers) {
+            if (!layer.isMuted()) casters.emplace_back(layer);
+        }
+        for (RenderDeckLayer& layer : deckLayers) {
             if (!layer.isMuted()) casters.emplace_back(layer);
         }
         // Flat ground is shaded only under a casting building layer, as on the web
@@ -296,6 +305,7 @@ void RenderShading::prepare(gfx::Context& context,
     updateUniforms(context, parameters);
     for (RenderObjectLayer& layer : objectLayers) layer.receive(context, *this);
     for (RenderLandmarkLayer& layer : landmarkLayers) layer.receive(context, *this);
+    for (RenderDeckLayer& layer : deckLayers) layer.receive(context, *this);
 }
 
 void RenderShading::updateUniforms(gfx::Context& context, const PaintParameters& parameters) {

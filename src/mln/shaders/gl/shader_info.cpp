@@ -691,6 +691,7 @@ using DeckShaderInfo = ShaderInfo<BuiltIn::DeckShader, gfx::Backend::Type::OpenG
 const std::vector<UniformBlockInfo> DeckShaderInfo::uniformBlocks = {
     UniformBlockInfo{"DeckPropsUBO", idDeckPropsUBO},
     UniformBlockInfo{"DeckDrawableUBO", idDeckDrawableUBO},
+    UniformBlockInfo{"ShadingUBO", idDeckShadingUBO},
 };
 const std::vector<AttributeInfo> DeckShaderInfo::attributes = {
     AttributeInfo{"a_position", idDeckPositionVertexAttribute},
@@ -701,7 +702,22 @@ const std::vector<AttributeInfo> DeckShaderInfo::attributes = {
     AttributeInfo{"a_lift", idDeckLiftVertexAttribute},
     AttributeInfo{"a_along", idDeckAlongVertexAttribute},
 };
-const std::vector<TextureInfo> DeckShaderInfo::textures = {};
+const std::vector<TextureInfo> DeckShaderInfo::textures = {
+    TextureInfo{"u_sun_shadow", idDeckSunShadowTexture},
+    TextureInfo{"u_occlusion", idDeckOcclusionTexture},
+};
+
+// Deck cast
+using DeckCastShaderInfo = ShaderInfo<BuiltIn::DeckCastShader, gfx::Backend::Type::OpenGL>;
+
+const std::vector<UniformBlockInfo> DeckCastShaderInfo::uniformBlocks = {
+    UniformBlockInfo{"DeckCastUBO", idDeckCastUBO},
+};
+const std::vector<AttributeInfo> DeckCastShaderInfo::attributes = {
+    AttributeInfo{"a_position", idDeckPositionVertexAttribute},
+    AttributeInfo{"a_lift", idDeckLiftVertexAttribute},
+};
+const std::vector<TextureInfo> DeckCastShaderInfo::textures = {};
 
 // Shading cast: extrusions into the shading's maps
 using ShadingCastShaderInfo = ShaderInfo<BuiltIn::ShadingCastShader, gfx::Backend::Type::OpenGL>;

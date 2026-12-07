@@ -6,6 +6,8 @@
 #include <mln/decks/tile_pieces.hpp>
 #include <mln/gfx/drawable.hpp>
 #include <mln/renderer/render_layer.hpp>
+#include <mln/renderer/render_shading.hpp>
+#include <mln/shaders/deck_layer_ubo.hpp>
 #include <mln/style/layers/deck_layer_impl.hpp>
 #include <mln/tile/tile_id.hpp>
 
@@ -15,6 +17,7 @@
 #include <memory>
 #include <optional>
 #include <set>
+#include <unordered_map>
 #include <string>
 #include <vector>
 
@@ -27,7 +30,7 @@ class TerrainCarver;
 /// Draws a `parchment-decks` layer: picks the detail tiles whose pieces draw, holds parents until their children's
 /// pieces stand in for them, decides whether the decks cover the flat bridges, keeps meshes within a GPU budget and
 /// uploads them a few megabytes a frame.
-class RenderDeckLayer final : public RenderLayer {
+class RenderDeckLayer final : public RenderLayer, public ShadingCaster {
 public:
     explicit RenderDeckLayer(Immutable<style::DeckLayer::Impl>);
     ~RenderDeckLayer() override;
@@ -54,6 +57,13 @@ public:
     void release();
     void setInvalidate(std::function<void()> fn) { invalidate = std::move(fn); }
 
+    // ShadingCaster: the decks drawn cast into the sun's map, and take its shadow and the ground's occlusion
+    bool hasCasts() const override;
+    void castKey(std::vector<double>&) const override;
+    void drawCast(bool sun, RenderOrchestrator&, PaintParameters&, const shading::Mat4& toClip, double least) override;
+    void uploadCasts(gfx::UploadPass&) override;
+    void receive(gfx::Context&, const RenderShading&) override;
+
 private:
     struct Part {
         uint8_t zoom = 0;
@@ -63,6 +73,7 @@ private:
         decks::Bounds extent{};
         std::size_t bytes = 0;
         std::vector<util::SimpleIdentity> drawables;
+        std::vector<util::SimpleIdentity> casts;
     };
     struct TileEntry {
         std::shared_ptr<const decks::TilePieces> pieces;
@@ -125,6 +136,18 @@ private:
     uint64_t bedRevision = 0;
     std::string carvedKey;
     std::function<void()> invalidate;
+
+    /// The sun's shadow casts, one per part, and what the last frame's receivers were handed.
+    gfx::ShaderProgramBasePtr castShader;
+    LayerGroupBasePtr castGroup;
+    bool casting = false;
+    double castExaggeration = 1;
+    struct Drawn {
+        shaders::DeckDrawableUBO ubo;
+        decks::Point origin;
+    };
+    std::unordered_map<util::SimpleIdentity, Drawn> drawnUBOs;
+    shaders::DeckPropsUBO props{};
 };
 
 } // namespace mln

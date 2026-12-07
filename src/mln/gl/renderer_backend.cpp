@@ -152,6 +152,7 @@ void RendererBackend::initShaders(gfx::ShaderRegistry& shaders, const ProgramPar
                   shaders::BuiltIn::TerrainDepthShader,
                   shaders::BuiltIn::TunnelShader,
                   shaders::BuiltIn::DeckShader,
+                  shaders::BuiltIn::DeckCastShader,
                   shaders::BuiltIn::ObjectShader,
                   shaders::BuiltIn::ObjectCastShader,
                   shaders::BuiltIn::LandmarkShader,

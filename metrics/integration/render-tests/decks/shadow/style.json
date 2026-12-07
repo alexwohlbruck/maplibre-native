@@ -1,0 +1,140 @@
+{
+  "version": 8,
+  "metadata": {
+    "test": {
+      "width": 512,
+      "height": 384,
+      "centerClampedToGround": true,
+      "description": "The arch with the map's shading on: the deck casts its sun shadow into the valley under it, and takes the shading's tint where it lies in shadow, as the web's MeshShadow and mesh program do.",
+      "operations": [
+        [
+          "setShading",
+          {
+            "shadowOffset": [
+              0.6,
+              -0.6
+            ],
+            "edgeWidth": 1.9,
+            "band": 0.51,
+            "fadeZoom": 2.4,
+            "topDownOpacity": 0.5,
+            "aoRadiusMin": 15,
+            "aoRadiusMax": 80,
+            "shadowAlpha": 0.25,
+            "aoIntensity": 0.33,
+            "strength": 0.26,
+            "edge": 0.28,
+            "sunTint": [
+              1.04,
+              1.01,
+              0.95
+            ],
+            "skyTint": [
+              0.95,
+              0.96,
+              1.01
+            ],
+            "shadowColor": [
+              0.33,
+              0.27,
+              0.25
+            ],
+            "wallRise": 0.14,
+            "roofLift": 0.07,
+            "lightIntensity": 0
+          }
+        ],
+        [
+          "setDecks",
+          {
+            "detailSourceID": "detail"
+          }
+        ],
+        [
+          "wait"
+        ],
+        [
+          "wait"
+        ]
+      ],
+      "allowed": 0.001,
+      "nativeAllowedReason": "Native rasterizes the deck's thin parapet edges a pixel differently from Chromium's ANGLE: 0.02% of pixels, along the parapets, as in decks/arch."
+    }
+  },
+  "center": [
+    -73.999,
+    40.7
+  ],
+  "zoom": 17.2,
+  "pitch": 58,
+  "bearing": -35,
+  "sources": {
+    "terrain": {
+      "type": "raster-dem",
+      "tiles": [
+        "local://tiles/parchment-decks/{z}-{x}-{y}.terrarium.png"
+      ],
+      "encoding": "terrarium",
+      "tileSize": 256,
+      "minzoom": 10,
+      "maxzoom": 14
+    },
+    "detail": {
+      "type": "vector",
+      "tiles": [
+        "local://tiles/parchment-decks/{z}-{x}-{y}.mvt?decks=1"
+      ],
+      "minzoom": 16,
+      "maxzoom": 16
+    }
+  },
+  "layers": [
+    {
+      "id": "background",
+      "type": "background",
+      "paint": {
+        "background-color": "#e9e5dc"
+      }
+    },
+    {
+      "id": "Major road",
+      "type": "line",
+      "source": "detail",
+      "source-layer": "transportation",
+      "filter": [
+        "!=",
+        [
+          "get",
+          "brunnel"
+        ],
+        "bridge"
+      ],
+      "paint": {
+        "line-color": "#ffffff",
+        "line-width": 8
+      }
+    },
+    {
+      "id": "Major road bridge",
+      "type": "line",
+      "source": "detail",
+      "source-layer": "transportation",
+      "filter": [
+        "==",
+        [
+          "get",
+          "brunnel"
+        ],
+        "bridge"
+      ],
+      "paint": {
+        "line-color": "#c8584f",
+        "line-width": 12
+      }
+    }
+  ],
+  "terrain": {
+    "source": "terrain",
+    "exaggeration": 1
+  }
+}
