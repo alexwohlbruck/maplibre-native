@@ -42,7 +42,7 @@ highp float hash3(highp vec3 p) {
     return fract(p.x * p.y * p.z * (p.x + p.y + p.z));
 }
 
-highp float noise3(highp vec3 x) {
+highp float landmark_noise3(highp vec3 x) {
     highp vec3 i = floor(x), f = fract(x);
     f = f * f * (3.0 - 2.0 * f);
     return mix(mix(mix(hash3(i), hash3(i + vec3(1, 0, 0)), f.x), mix(hash3(i + vec3(0, 1, 0)), hash3(i + vec3(1, 1, 0)), f.x), f.y),
@@ -55,11 +55,11 @@ bool is_flat_surface(highp float role) { return role >= 8.0 && role <= 10.0; }
 
 highp vec3 surface_color(highp vec3 base, highp float role, highp vec3 at) {
     if (role == 6.0) {
-        highp float patches = noise3(at * 0.35);
+        highp float patches = landmark_noise3(at * 0.35);
         base = mix(base, u_foliage_alt.rgb, smoothstep(0.25, 0.75, patches));
-        return base * mix(0.88, 1.08, noise3(at * 1.05 + 7.0));
+        return base * mix(0.88, 1.08, landmark_noise3(at * 1.05 + 7.0));
     }
-    if (role == 8.0) return base * mix(0.95, 1.04, noise3(at * 0.20));
+    if (role == 8.0) return base * mix(0.95, 1.04, landmark_noise3(at * 0.20));
     return base;
 }
 
