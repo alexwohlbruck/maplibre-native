@@ -80,7 +80,12 @@ LineElevationUBO LineLayerTweaker::elevation(gfx::Drawable& drawable,
             flatDEM->setImage(std::make_shared<PremultipliedImage>(Size{1, 1}));
         }
         drawable.setTexture(flatDEM, idLineDEMTexture);
-        return {.pass = static_cast<float>(mln::underlying_type(*pass))};
+        return {.dem_coords = {},
+                .dem_unpack = {},
+                .dem_dim = 0.0f,
+                .dem_exaggeration = 1.0f,
+                .dem_enabled = 0.0f,
+                .pass = static_cast<float>(mln::underlying_type(*pass))};
     }
     auto& terrain = *parameters.terrain;
     const auto terrainData = terrain.getTerrainData(tileID);
