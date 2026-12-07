@@ -161,7 +161,7 @@ struct OnePlacement {
                 const auto& t = *resource.tileData;
                 if (t.z == 14 && t.x == static_cast<int>(home[0]) && t.y == static_cast<int>(home[1])) {
                     response.data = std::make_shared<std::string>(
-                        landmarkTile({{"one", model, std::nullopt, lng, lat, "way/123"}}, t.z, t.x, t.y));
+                        landmarkTile({{"one", model, std::nullopt, lng, lat, "way/123 way/456"}}, t.z, t.x, t.y));
                 } else {
                     response.noContent = true;
                 }
@@ -191,8 +191,8 @@ struct OnePlacement {
         map.setLandmarks(options);
     }
 
-    bool replaced() {
-        const auto state = frontend.getRenderer()->getFeatureState("landmarks", "buildings_3d", "way/123");
+    bool replaced(const std::string& ref = "way/123") {
+        const auto state = frontend.getRenderer()->getFeatureState("landmarks", "buildings_3d", ref);
         return state.find("replaced") != state.end();
     }
 };
@@ -487,14 +487,16 @@ TEST(Landmark, HoldsWhileModelsLoadWithoutARunLoop) {
     EXPECT_TRUE(scene.replaced());
 }
 
-// Turning the landmarks off gives back the buildings they replaced.
+// Turning the landmarks off gives back every building they replaced, not only the first of a source-layer.
 TEST(Landmark, RemovingTheLayerGivesTheBuildingsBack) {
     OnePlacement scene;
     scene.showLandmarks();
     scene.frontend.render(scene.map);
-    ASSERT_TRUE(scene.replaced());
+    ASSERT_TRUE(scene.replaced("way/123"));
+    ASSERT_TRUE(scene.replaced("way/456"));
 
     scene.map.setLandmarks(std::nullopt);
     scene.frontend.render(scene.map);
-    EXPECT_FALSE(scene.replaced());
+    EXPECT_FALSE(scene.replaced("way/123"));
+    EXPECT_FALSE(scene.replaced("way/456"));
 }

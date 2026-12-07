@@ -74,3 +74,23 @@ TEST(SourceFeatureState, CoalesceChanges) {
     EXPECT_TRUE(a.applied[2]["layer"]["1"].empty());
     EXPECT_EQ(Value(true), a.applied[2]["layer"]["3"]["hover"]);
 }
+
+TEST(SourceFeatureState, RemovesAKeyFromEveryFeatureInOneFrame) {
+    SourceFeatureState state;
+    StubTile a({1, 0, 0});
+    const std::optional<std::string> layer{"layer"};
+    for (const auto* id : {"1", "2", "3"}) state.updateState(layer, id, {{"replaced", true}, {"hover", true}});
+    renderFrame(state, {&a});
+
+    for (const auto* id : {"1", "2", "3"}) state.removeState(layer, std::string(id), std::string("replaced"));
+    // A key of a feature whose whole state goes in the same frame is covered by that
+    state.removeState(layer, std::string("3"), std::nullopt);
+    state.removeState(layer, std::string("3"), std::string("hover"));
+    renderFrame(state, {&a});
+    for (const auto* id : {"1", "2", "3"}) {
+        FeatureState now;
+        state.getState(now, layer, id);
+        EXPECT_FALSE(now.contains("replaced")) << id;
+        EXPECT_EQ(std::string(id) != "3", now.contains("hover")) << id;
+    }
+}
