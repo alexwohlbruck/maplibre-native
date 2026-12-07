@@ -505,7 +505,9 @@ void Renderer::Impl::render(const RenderTree& renderTree, const std::shared_ptr<
             // camera-independent (tile-local matrix), so the recomputed per-drawable camera
             // UBOs would go unused. A real change moves the signature and re-runs the tweaker
             // the same frame the drape re-renders, keeping the two consistent.
-            const bool skipDrapedTweaker = terrainActive && !drapedContentChanged && layerGroup.shouldRenderToTerrain();
+            // A draped line's hidden parts are drawn on screen, so its tweaker runs every frame.
+            const bool skipDrapedTweaker = terrainActive && !drapedContentChanged &&
+                                           layerGroup.shouldRenderToTerrain() && !layerGroup.drawsOccluded();
             if (!skipDrapedTweaker) {
                 layerGroup.runTweakers(renderTree, parameters);
             }
@@ -761,8 +763,8 @@ void Renderer::Impl::render(const RenderTree& renderTree, const std::shared_ptr<
 
         // An elevated line is drawn over the ground once the depth buffer holds every 3D layer that may hide it:
         // after the last 3D layer, or in place when it comes after that.
-        const LayerGroupBase* last3D = nullptr;
-        if (parameters.terrain) {
+        const LayerGroupBase* lastAny3D = nullptr;
+        {
             std::unordered_set<std::string_view> layers3D;
             for (const auto& item : layerRenderItems) {
                 if (item.layer.get().is3D()) {
@@ -771,10 +773,11 @@ void Renderer::Impl::render(const RenderTree& renderTree, const std::shared_ptr<
             }
             orchestrator.visitLayerGroups([&](LayerGroupBase& layerGroup) {
                 if (layers3D.contains(layerGroup.getName())) {
-                    last3D = &layerGroup;
+                    lastAny3D = &layerGroup;
                 }
             });
         }
+        const LayerGroupBase* last3D = parameters.terrain ? lastAny3D : nullptr;
         std::vector<std::pair<LayerGroupBase*, uint32_t>> deferredOverground;
         const auto drawOverground = [&](LayerGroupBase& layerGroup, uint32_t layer) {
             const auto current = parameters.currentLayer;
@@ -783,6 +786,22 @@ void Renderer::Impl::render(const RenderTree& renderTree, const std::shared_ptr<
             layerGroup.render(orchestrator, parameters);
             parameters.pass = RenderPass::Translucent;
             parameters.currentLayer = current;
+        };
+
+        // A line's hidden parts (`line-occlusion-opacity`) are drawn once the depth buffer holds the line and every 3D
+        // layer: after the later of the two, draped lines included.
+        std::vector<std::pair<LayerGroupBase*, uint32_t>> pendingOccluded;
+        bool past3D = lastAny3D == nullptr;
+        const auto drawOccluded = [&] {
+            const auto current = parameters.currentLayer;
+            parameters.pass = RenderPass::Occluded;
+            for (const auto& [line, layer] : pendingOccluded) {
+                parameters.currentLayer = layer;
+                line->render(orchestrator, parameters);
+            }
+            parameters.pass = RenderPass::Translucent;
+            parameters.currentLayer = current;
+            pendingOccluded.clear();
         };
 
         // The planet goes into the depth buffer first, so 3D geometry behind the horizon stays hidden.
@@ -815,6 +834,13 @@ void Renderer::Impl::render(const RenderTree& renderTree, const std::shared_ptr<
                         drawOverground(*line, layer);
                     }
                 }
+            }
+            if (layerGroup.drawsOccluded()) {
+                pendingOccluded.emplace_back(&layerGroup, parameters.currentLayer);
+            }
+            past3D |= &layerGroup == lastAny3D;
+            if (past3D && !pendingOccluded.empty()) {
+                drawOccluded();
             }
             if (parameters.currentLayer > 0) {
                 parameters.currentLayer--;

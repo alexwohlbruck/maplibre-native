@@ -109,11 +109,14 @@ public:
 
     SegmentVector segments;
 
-    /// Filled only when a layer's `line-offset` reads `line-progress` or the bucket is elevated; one entry per vertex.
+    /// Filled only when a layer's `line-offset` reads `line-progress` or the bucket is elevated or occluded; one entry
+    /// per vertex.
     std::shared_ptr<gfx::VertexVector<LineExtLayoutVertex>> sharedExtVertices;
 
     /// Whether the layers draw off the ground with `line-elevation-profile`.
     bool isElevated() const { return elevated; }
+    /// Whether a layer draws the parts of the line 3D features hide, for which it carries ground heights.
+    bool isOccluded() const { return occluded; }
 
     /// Filled only when a layer draws dashes along a `line-offset` line; one entry per vertex.
     std::shared_ptr<gfx::VertexVector<LineOffsetDistanceVertex>> sharedOffsetDistances;
@@ -131,6 +134,7 @@ private:
     const float zoom;
     const uint32_t overscaling;
     bool elevated = false;
+    bool occluded = false;
 
     // One layer's `line-progress` offset, baked for every layer that shares the bucket.
     std::optional<style::PropertyExpression<float>> variableOffset;

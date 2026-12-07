@@ -120,6 +120,11 @@ public:
     bool drawsOverground() const { return overground; }
     void setDrawsOverground(bool value) { overground = value; }
 
+    /// Whether the group holds drawables of `RenderPass::Occluded`, which the translucent pass draws after the group
+    /// and the last 3D layer, draped or not
+    bool drawsOccluded() const { return occluded; }
+    void setDrawsOccluded(bool value) { occluded = value; }
+
     /// Whether the stencil buffer is cleared before and after the group draws in a pass, for drawables that mark and
     /// test it themselves (`gfx::Drawable::setStencilModeOverride`)
     bool getClearsStencil() const { return clearsStencil; }
@@ -139,6 +144,7 @@ protected:
     std::string name;
     bool renderToTerrain;
     bool overground = false;
+    bool occluded = false;
     bool clearsStencil = false;
     gfx::ContextObserver* observer;
 };

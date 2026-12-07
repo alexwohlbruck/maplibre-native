@@ -371,29 +371,43 @@ void RenderLineLayer::update(gfx::ShaderRegistry& shaders,
     const bool unoccluded = evaluatedLayer.get<LineDepthOcclusionFactor>() == 0;
     const auto mode = !elevatedNow ? ElevationMode::Flat
                                    : (unoccluded ? ElevationMode::Unoccluded : ElevationMode::Split);
-    std::vector<std::optional<LineElevationPass>> linePasses;
+    struct LinePass {
+        std::optional<LineElevationPass> elevation;
+        bool occluded = false;
+    };
+    std::vector<LinePass> linePasses;
     switch (mode) {
         case ElevationMode::Flat:
-            linePasses = {std::nullopt};
+            linePasses = {{}};
             break;
         case ElevationMode::Unoccluded:
-            linePasses = {LineElevationPass::Unoccluded};
+            linePasses = {{LineElevationPass::Unoccluded}};
             break;
         case ElevationMode::Split:
-            linePasses = {LineElevationPass::Underground, LineElevationPass::Overground};
+            linePasses = {{LineElevationPass::Underground}, {LineElevationPass::Overground}};
             break;
     }
-    const bool modeChanged = mode != elevationMode;
+    // The parts 3D features hide are found in 3D, on the ground for a draped line, and drawn where something nearer
+    // is already in the depth buffer. Off on the globe, whose own depth would count as nearer.
+    const bool occludedNow = evaluatedLayer.get<LineOcclusionOpacity>() > 0 && mode != ElevationMode::Unoccluded &&
+                             !state.isGlobeRendering();
+    if (occludedNow) {
+        linePasses.push_back({LineElevationPass::Overground, true});
+    }
+    const bool modeChanged = mode != elevationMode || occludedNow != drawsOccluded;
     elevationMode = mode;
+    drawsOccluded = occludedNow;
     tileLayerGroup->setRenderToTerrain(!elevatedNow);
     tileLayerGroup->setDrawsOverground(elevatedNow);
+    tileLayerGroup->setDrawsOccluded(occludedNow);
 
     stats.drawablesRemoved += tileLayerGroup->removeDrawablesIf([&](gfx::Drawable& drawable) {
         // If the render pass or the way the line is raised has changed, or the tile has dropped out of the cover set,
         // remove it.
         const auto& tileID = drawable.getTileID();
         const bool passChanged = passes == RenderPass::None || (drawable.getRenderPass() != passes &&
-                                                                drawable.getRenderPass() != RenderPass::Overground);
+                                                                drawable.getRenderPass() != RenderPass::Overground &&
+                                                                drawable.getRenderPass() != RenderPass::Occluded);
         return modeChanged || passChanged || (tileID && !hasRenderTile(*tileID));
     });
 
@@ -525,6 +539,7 @@ void RenderLineLayer::update(gfx::ShaderRegistry& shaders,
         }
 
         std::optional<LineElevationPass> elevationPass;
+        bool occludedPass = false;
         const auto addDrawable = [&](std::unique_ptr<gfx::Drawable>&& drawable, LineLayerTweaker::LineType type) {
             drawable->setTileID(tileID);
             drawable->setType(mln::underlying_type(type));
@@ -536,6 +551,7 @@ void RenderLineLayer::update(gfx::ShaderRegistry& shaders,
             const auto capType = roundCap ? LinePatternCap::Round : LinePatternCap::Square;
             auto data = std::make_unique<gfx::LineDrawableData>(capType);
             data->elevationPass = elevationPass;
+            data->occluded = occludedPass;
             drawable->setData(std::move(data));
 
             if (elevationPass) {
@@ -548,13 +564,24 @@ void RenderLineLayer::update(gfx::ShaderRegistry& shaders,
                 drawable->setRenderPass(*elevationPass == LineElevationPass::Underground ? RenderPass::Translucent
                                                                                          : RenderPass::Overground);
             }
+            if (occludedPass) {
+                // Only where something nearer is already in the depth buffer
+                drawable->setRenderPass(RenderPass::Occluded);
+                drawable->setDepthModeOverride(gfx::DepthMode{
+                    .func = gfx::DepthFunctionType::Greater, .mask = gfx::DepthMaskType::ReadOnly, .range = {0, 1}});
+            }
 
             tileLayerGroup->addDrawable(renderPass, tileID, std::move(drawable));
             ++stats.drawablesAdded;
         };
 
         for (const auto& pass : linePasses) {
-            elevationPass = pass;
+            elevationPass = pass.elevation;
+            occludedPass = pass.occluded;
+            // A bucket laid out before the layer drew its hidden parts has no heights to find them with
+            if (occludedPass && !bucket.sharedExtVertices) {
+                continue;
+            }
             propertiesAsUniforms.first.clear();
             propertiesAsUniforms.second.clear();
 
@@ -627,7 +654,8 @@ void RenderLineLayer::update(gfx::ShaderRegistry& shaders,
                     }
                 }
 
-                auto shader = lineSDFShaderGroup->getOrCreateShader(context, propertiesAsUniforms, projectionVariant, posNormalAttribName);
+                auto shader = lineSDFShaderGroup->getOrCreateShader(
+                    context, propertiesAsUniforms, projectionVariant, posNormalAttribName);
                 if (!shader) {
                     continue;
                 }
@@ -732,7 +760,8 @@ void RenderLineLayer::update(gfx::ShaderRegistry& shaders,
                     }
                 }
 
-                auto shader = lineShaderGroup->getOrCreateShader(context, propertiesAsUniforms, projectionVariant, posNormalAttribName);
+                auto shader = lineShaderGroup->getOrCreateShader(
+                    context, propertiesAsUniforms, projectionVariant, posNormalAttribName);
                 if (!shader) {
                     continue;
                 }

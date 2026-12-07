@@ -26,6 +26,7 @@ LineBucket::LineBucket(LineBucket::PossiblyEvaluatedLayoutProperties layout_,
                                      std::forward_as_tuple(pair.first),
                                      std::forward_as_tuple(getEvaluated<LineLayerProperties>(pair.second), zoom));
 
+        occluded |= getEvaluated<LineLayerProperties>(pair.second).get<LineOcclusionOpacity>() > 0;
         const auto& layerImpl = static_cast<const LineLayerProperties&>(*pair.second).layerImpl();
         if (const auto* offset = layerImpl.variableOffset(); offset && !variableOffset) {
             variableOffset = *offset;
@@ -38,7 +39,7 @@ LineBucket::LineBucket(LineBucket::PossiblyEvaluatedLayoutProperties layout_,
     const auto& profile = layout.get<LineElevationProfile>();
     elevated = !profile.isConstant() || !profile.constantOr(std::string{}).empty();
 
-    if (variableOffset || elevated) {
+    if (variableOffset || elevated || occluded) {
         sharedExtVertices = std::make_shared<gfx::VertexVector<LineExtLayoutVertex>>();
     }
     if (dashesOffsetLine) {
@@ -93,7 +94,8 @@ void LineBucket::addFeature(const GeometryTileFeature& feature,
 
 namespace {
 
-// Cells per tile side an elevated line is cut at, so that off the draped texture it still follows the terrain.
+// Cells per tile side an elevated line, or one whose hidden parts are drawn, is cut at, so that off the draped
+// texture it still follows the terrain.
 constexpr uint32_t elevatedGranularity = 64;
 // How far from its path a vertex takes the height of a run none of whose points the piece holds.
 constexpr double elevationReachMeters = 4;
@@ -135,15 +137,16 @@ void LineBucket::addGeometry(const GeometryCoordinates& line,
     if (line.empty()) {
         return;
     }
-    const auto elevatedLine = elevated ? std::optional<ElevatedCoordinates>(elevate(line, runs, canonical))
-                                       : std::nullopt;
+    // A line whose hidden parts are drawn is drawn in 3D for them, on the ground: cut as finely, with no runs
+    const auto elevatedLine = elevated || occluded ? std::optional<ElevatedCoordinates>(elevate(line, runs, canonical))
+                                                   : std::nullopt;
     // An elevated line is already cut finer than the globe asks, with a height per vertex.
     const uint32_t granularity = subdivisionGranularity.line.getGranularityForZoomLevel(canonical.z);
     GeometryCoordinates subdivided;
     if (!elevatedLine && util::GLOBE_ENABLED && granularity >= 2) {
         subdivided = util::subdivideVertexLine(line, granularity);
     }
-    const GeometryCoordinates& coordinates = elevatedLine ? elevatedLine->coordinates
+    const GeometryCoordinates& coordinates = elevatedLine         ? elevatedLine->coordinates
                                              : subdivided.empty() ? line
                                                                   : subdivided;
     if (coordinates.empty()) {

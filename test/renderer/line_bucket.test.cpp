@@ -165,3 +165,25 @@ TEST(LineBucket, FlatLineHasNoExtBuffer) {
     EXPECT_FALSE(bucket->isElevated());
     EXPECT_FALSE(bucket->sharedExtVertices);
 }
+
+TEST(LineBucket, OccludedLineIsCutFinelyOnTheGround) {
+    LineLayer layer("line", "source");
+    layer.setLineOcclusionOpacity(0.5f);
+    const auto impl = staticImmutableCast<LineLayer::Impl>(layer.baseImpl);
+    auto properties = makeMutable<LineLayerProperties>(impl);
+    properties->evaluated = impl->paint.untransitioned().evaluate(PropertyEvaluationParameters(10));
+    LineBucket bucket(
+        impl->layout.evaluate(PropertyEvaluationParameters(10)), {{"line", std::move(properties)}}, 10, 1);
+    EXPECT_FALSE(bucket.isElevated());
+    ASSERT_TRUE(bucket.isOccluded());
+    ASSERT_TRUE(bucket.sharedExtVertices);
+
+    addLine(bucket, {{0, 4096}, {8192, 4096}}, {});
+    ASSERT_EQ(bucket.sharedExtVertices->elements(), bucket.vertices.elements());
+    EXPECT_GE(bucket.vertices.elements(), 2u * 64);
+    for (std::size_t i = 0; i < bucket.sharedExtVertices->elements(); ++i) {
+        const auto& elevation = bucket.sharedExtVertices->at(i).a2;
+        EXPECT_EQ(elevation[0], 0.0f);
+        EXPECT_EQ(elevation[1], 1.0f);
+    }
+}
