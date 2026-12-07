@@ -2065,7 +2065,7 @@ gfx::RenderingStats loadBudgetStats(const LoadBudgetScene& scene) {
     }
     map.setTerrainLoadMode(scene.mode);
     map.setBounds(BoundOptions().withMaxPitch(85.0));
-    map.jumpTo(CameraOptions().withCenter(LatLng{47.2692, 11.4041}).withZoom(5.0).withPitch(80.0));
+    map.jumpTo(CameraOptions().withCenter(LatLng{47.2692, 11.4041}).withZoom(8.0).withPitch(80.0));
 
     auto stats = frontend.render(map).stats;
     if (scene.replaceArea) {
