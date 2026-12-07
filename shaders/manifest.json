@@ -339,5 +339,12 @@
         "glsl_vert": "landmark_glow.vertex.glsl",
         "glsl_frag": "landmark_glow.fragment.glsl",
         "uses_ubos": true
+    },
+    {
+        "name": "LightPoolShader",
+        "header": "light_pool",
+        "glsl_vert": "light_pool.vertex.glsl",
+        "glsl_frag": "light_pool.fragment.glsl",
+        "uses_ubos": true
     }
 ]

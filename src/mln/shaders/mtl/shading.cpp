@@ -64,5 +64,14 @@ const std::array<TextureInfo, 3> ShadingGroundShaderSource::textures = {
     TextureInfo{2, idShadingGroundLightsTexture},
 };
 
+using LightPoolShaderSource = ShaderSource<BuiltIn::LightPoolShader, gfx::Backend::Type::Metal>;
+const std::array<AttributeInfo, 1> LightPoolShaderSource::attributes = {
+    AttributeInfo{0, gfx::AttributeDataType::Float2, lightPoolUBOCount + 0, idLightPoolCornerVertexAttribute},
+};
+const std::array<AttributeInfo, 2> LightPoolShaderSource::instanceAttributes = {
+    AttributeInfo{1, gfx::AttributeDataType::Float4, lightPoolUBOCount + 1, idLightPoolPoolInstanceAttribute},
+    AttributeInfo{2, gfx::AttributeDataType::Float3, lightPoolUBOCount + 1, idLightPoolColorInstanceAttribute},
+};
+
 } // namespace shaders
 } // namespace mln

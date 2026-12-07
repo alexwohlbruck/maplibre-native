@@ -57,7 +57,8 @@ enum class BuiltIn {
     ObjectCastShader,
     LandmarkShader,
     LandmarkCastShader,
-    LandmarkGlowShader
+    LandmarkGlowShader,
+    LightPoolShader
 };
 
 /// @brief Select shader source based on a program type and a desired

@@ -42,6 +42,9 @@ public:
     /// too); `least` is the height in mercator units below which a batch is left out
     virtual void drawCast(bool sun, RenderOrchestrator&, PaintParameters&, const shading::Mat4& toClip, double least) = 0;
     virtual void uploadCasts(gfx::UploadPass&) = 0;
+    /// Draw the light its lamps throw on the ground into the lamplight, from overhead, through the map's matrix from
+    /// mercator units: added together, in each lamp's colour
+    virtual void drawLights(RenderOrchestrator&, PaintParameters&, const shading::Mat4& /*toClip*/) {}
     /// The frame's maps are known: take the sun's matrix, the maps and the receivers' uniforms
     virtual void receive(gfx::Context&, const RenderShading&) = 0;
 };
@@ -83,6 +86,8 @@ public:
     const shading::SunLight* getSunLight() const { return frame ? &frame->light : nullptr; }
     /// From mercator units into the lamplight's texture coordinates this frame, if it is drawn
     const shading::Mat4* getLightsUV() const { return lights ? &lights->uv : nullptr; }
+    /// How strong the lamplight is this frame: 0 by day or without it
+    double getLightStrength() const { return lightStrength; }
     /// From a tile's units (z in metres) into the sun's clip space, and into the ground textures; identity with none
     std::array<float, 16> sunMatrix(const OverscaledTileID&) const;
     std::array<float, 16> occlusionMatrix(const OverscaledTileID&) const;
@@ -129,6 +134,7 @@ private:
     double zoom = 0;
     double pitch = 0;
     double fade = 0;
+    double lightStrength = 0;
     std::string groundLayer;
     std::vector<std::reference_wrapper<RenderFillExtrusionLayer>> castLayers;
     std::vector<std::reference_wrapper<ShadingCaster>> casters;

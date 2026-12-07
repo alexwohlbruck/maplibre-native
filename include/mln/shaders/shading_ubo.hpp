@@ -62,5 +62,14 @@ struct alignas(16) ShadingGroundDrawableUBO {
 };
 static_assert(sizeof(ShadingGroundDrawableUBO) == 12 * 16);
 
+/// Soft discs of light: lamps' pools drawn into the lamplight from overhead, or their glows facing the camera
+struct alignas(16) LightPoolUBO {
+    /*   0 */ std::array<float, 4 * 4> matrix; // clip from the pools' frame
+    /*  64 */ std::array<float, 12> local;     // the pools' centres into that frame, three padded columns
+    /* 112 */ std::array<float, 4> params;     // radius scale; clip units per frame unit across and up for a glow, 0
+    /* 128 */
+};
+static_assert(sizeof(LightPoolUBO) == 8 * 16);
+
 } // namespace shaders
 } // namespace mln
