@@ -45,6 +45,8 @@ private:
     /// Layers already judged, each once
     std::unordered_set<std::string> checked;
     bool applying = false;
+    /// The style's revision the last apply left it at; unset once the options change
+    std::optional<uint64_t> appliedRevision;
 };
 
 } // namespace tunnels

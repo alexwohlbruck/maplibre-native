@@ -3,6 +3,7 @@
 #include <mln/map/objects.hpp>
 
 #include <memory>
+#include <cstdint>
 #include <optional>
 #include <set>
 #include <string>
@@ -41,6 +42,8 @@ private:
     std::shared_ptr<objects::ObjectScene> scene;
     std::vector<std::string> present;
     bool syncing = false;
+    /// The style's revision the last sync left it at; unset once the options change
+    std::optional<uint64_t> syncedRevision;
 };
 
 } // namespace mln

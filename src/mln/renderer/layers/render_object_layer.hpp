@@ -156,6 +156,8 @@ private:
     /// What the specs placed at the last gather, kept for placing again when only the ground has changed
     std::vector<objects::Placement> gathered;
     std::map<std::string, ModelDraw> modelDraws;
+    /// The features read from the drawn tiles, kept until they change
+    std::shared_ptr<objects::FeatureCache> featureCache;
     /// What every drawable's look depends on: the theme, the plants' year, see-through or not, the models
     std::string drawnLook;
     /// What the plants still leaving were placed as, which outlive the gather that placed them

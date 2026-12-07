@@ -90,6 +90,9 @@ public class SurfaceViewMapRenderer extends MapRenderer {
    */
   @Override
   public void requestRender() {
+    if (holdForMaximumFps()) {
+      return;
+    }
     surfaceView.requestRender();
   }
 

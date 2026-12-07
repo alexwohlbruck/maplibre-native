@@ -395,7 +395,7 @@ void runPlanted(
         Shown shown;
     };
     std::vector<Candidate> candidates;
-    const auto features = gather.features(spec.source, spec.sourceLayer);
+    const auto& features = gather.features(spec.source, spec.sourceLayer);
     for (const auto& feature : features) {
         std::vector<Shown> shown;
         if (feature.type() == FeatureType::Point) {

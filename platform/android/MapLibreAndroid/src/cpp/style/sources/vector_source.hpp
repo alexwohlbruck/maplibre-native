@@ -33,6 +33,20 @@ private:
         jni::jdouble north,
         jni::jdouble east);
 
+    class OnFeaturesQueried {
+    public:
+        static constexpr auto Name() { return "org/maplibre/android/style/sources/VectorSource$OnFeaturesQueried"; };
+    };
+
+    void querySourceFeaturesInBoundsAsync(jni::JNIEnv&,
+                                          const jni::Array<jni::String>&,
+                                          const jni::Array<jni::Object<>>& jfilter,
+                                          jni::jdouble south,
+                                          jni::jdouble west,
+                                          jni::jdouble north,
+                                          jni::jdouble east,
+                                          const jni::Object<OnFeaturesQueried>& callback);
+
     jni::Local<jni::String> getURL(jni::JNIEnv&);
 
     jni::Local<jni::Object<Source>> createJavaPeer(jni::JNIEnv&);

@@ -3,6 +3,7 @@
 #include <mln/map/landmarks.hpp>
 
 #include <memory>
+#include <cstdint>
 #include <optional>
 #include <string>
 #include <vector>
@@ -41,6 +42,8 @@ private:
     std::vector<std::string> present;
     std::vector<std::string> credits;
     bool syncing = false;
+    /// The style's revision the last sync left it at; unset once the options change
+    std::optional<uint64_t> syncedRevision;
 };
 
 } // namespace mln

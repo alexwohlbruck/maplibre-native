@@ -130,8 +130,18 @@ public:
     bool mutated = false;
     bool loaded = false;
 
+    /// Counts the style's changes. The map's controllers keep the style in step with their options and skip a camera
+    /// update that finds it at the revision they last left it at.
+    uint64_t getRevision() const { return revision; }
+    /// How many times a layer has been looked up by id, each a scan of every layer
+    uint64_t getLayerLookups() const { return layerLookups; }
+
 private:
     void parse(const std::string&);
+    /// A change to the style: a new revision, and an update of the map
+    void changed();
+    uint64_t revision = 0;
+    mutable uint64_t layerLookups = 0;
 
     std::shared_ptr<FileSource> fileSource;
 

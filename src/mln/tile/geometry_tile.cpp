@@ -592,21 +592,37 @@ std::optional<std::array<double, 4>> GeometryTile::queryArea(const SourceQueryOp
     return std::array<double, 4>{northWest.x, northWest.y, southEast.x, southEast.y};
 }
 
-bool GeometryTile::meetsQueryArea(const GeometryTileFeature& feature,
-                                  const std::optional<std::array<double, 4>>& area) {
-    if (!area) return true;
-    const auto& [areaMinX, areaMinY, areaMaxX, areaMaxY] = *area;
-    double minX = std::numeric_limits<double>::infinity(), minY = minX;
-    double maxX = -minX, maxY = -minX;
-    for (const auto& ring : feature.getGeometries()) {
-        for (const auto& point : ring) {
-            minX = std::min<double>(minX, point.x);
-            minY = std::min<double>(minY, point.y);
-            maxX = std::max<double>(maxX, point.x);
-            maxY = std::max<double>(maxY, point.y);
+void GeometryTile::queryLayer(std::vector<Feature>& result,
+                              const std::string& sourceLayer,
+                              const SourceQueryOptions& options,
+                              const GlobalStateMap* globalState) {
+    const auto* data = getData();
+    const auto layer = data ? data->getLayer(sourceLayer) : nullptr;
+    if (!layer) return;
+
+    const auto add = [&](std::size_t i) {
+        const auto feature = layer->getFeature(i);
+        if (options.filter &&
+            !(*options.filter)(
+                style::expression::EvaluationContext{static_cast<float>(id.overscaledZ), feature.get()}.withGlobalState(
+                    globalState))) {
+            return;
         }
+        result.emplace_back(convertFeature(*feature, id.canonical));
+    };
+
+    const auto area = queryArea(options);
+    if (!area) {
+        for (std::size_t i = 0; i < layer->featureCount(); i++) add(i);
+        return;
     }
-    return minX <= areaMaxX && maxX >= areaMinX && minY <= areaMaxY && maxY >= areaMinY;
+    if (areaIndexedData != data) {
+        areaIndexes.clear();
+        areaIndexedData = data;
+    }
+    auto index = areaIndexes.find(sourceLayer);
+    if (index == areaIndexes.end()) index = areaIndexes.emplace(sourceLayer, FeatureAreaIndex(*layer)).first;
+    for (const auto i : index->second.query(*area)) add(i);
 }
 
 void GeometryTile::querySourceFeatures(std::vector<Feature>& result,
@@ -625,29 +641,8 @@ void GeometryTile::querySourceFeatures(std::vector<Feature>& result,
         return;
     }
 
-    const auto area = queryArea(options);
-
     for (const auto& sourceLayer : *options.sourceLayers) {
-        // Go through all sourceLayers, if any
-        // to gather all the features
-        auto layer = getData()->getLayer(sourceLayer);
-
-        if (layer) {
-            auto featureCount = layer->featureCount();
-            for (std::size_t i = 0; i < featureCount; i++) {
-                auto feature = layer->getFeature(i);
-                if (!meetsQueryArea(*feature, area)) continue;
-
-                // Apply filter, if any
-                if (options.filter && !(*options.filter)(style::expression::EvaluationContext{
-                                          static_cast<float>(this->id.overscaledZ), feature.get()}
-                                                             .withGlobalState(globalState))) {
-                    continue;
-                }
-
-                result.emplace_back(convertFeature(*feature, id.canonical));
-            }
-        }
+        queryLayer(result, sourceLayer, options, globalState);
     }
 }
 

@@ -253,8 +253,12 @@ std::vector<SourceFeature::Piece> SourceFeature::pieces() const {
     return out;
 }
 
-std::vector<SourceFeature> Gather::features(ObjectSource source, const std::string& sourceLayer) const {
-    std::vector<SourceFeature> out;
+const std::vector<SourceFeature>& Gather::features(ObjectSource source, const std::string& sourceLayer) const {
+    if (!cache && !read) read = std::make_shared<FeatureCache>();
+    auto& layers = (cache ? cache : read)->layers;
+    const auto [found, added] = layers.try_emplace({source, sourceLayer});
+    auto& out = found->second;
+    if (!added) return out;
     const auto it = tiles.find(source);
     if (it == tiles.end()) return out;
     for (const auto& tile : it->second) {

@@ -8,6 +8,8 @@
 #include <mln/test/util.hpp>
 #include <mln/text/cross_tile_symbol_index.hpp>
 
+#include <deque>
+
 using namespace mln;
 
 namespace {
@@ -240,6 +242,54 @@ TEST(CrossTileSymbolLayerIndex, tileMovedToAnotherWrapKeepsItsSymbols) {
     EXPECT_EQ(1u, bucket.symbolInstances.at(0).getCrossTileID());
     EXPECT_EQ(2u, bucket.symbolInstances.at(1).getCrossTileID());
     EXPECT_FALSE(index.removeStaleBuckets({1}));
+}
+
+TEST(CrossTileSymbolLayerIndex, anOverscaledBucketIsIndexedAgainOnlyWhenWhatIsInViewChanges) {
+    // A pan over an overscaled tile shows only part of it: the bucket keeps its IDs, unindexed again, until a symbol
+    // comes into view or leaves it.
+    uint32_t maxCrossTileID = 0;
+    CrossTileSymbolLayerIndex index(maxCrossTileID);
+
+    Immutable<style::SymbolLayoutProperties::PossiblyEvaluated> layout =
+        makeMutable<style::SymbolLayoutProperties::PossiblyEvaluated>();
+    std::vector<SymbolInstance> instances;
+    std::vector<SortKeyRange> ranges;
+    instances.push_back(makeSymbolInstance(1000, 1000, u"Near"));
+    instances.push_back(makeSymbolInstance(7000, 7000, u"Far"));
+    SymbolBucket bucket{layout,
+                        {},
+                        16.0f,
+                        1.0f,
+                        0,
+                        false,
+                        false,
+                        "test",
+                        std::move(instances),
+                        std::move(ranges),
+                        1.0f,
+                        false,
+                        {},
+                        false /*iconsInText*/};
+    bucket.bucketInstanceId = 1;
+
+    // z14 tile 8192/8192 starts at 0, 0; a z16 view over it shows about a quarter of its width
+    const OverscaledTileID id(16, 0, 14, 8192, 8192);
+    const double degreesPerUnit = 360.0 / 16384 / 8192;
+    std::deque<TransformState> cameras; // the projectors keep a reference
+    const auto over = [&](double x, double y) {
+        return TileProjector(cameras.emplace_back(cameraAt(-y * degreesPerUnit, x * degreesPerUnit, 16)),
+                             id.toUnwrapped());
+    };
+    EXPECT_TRUE(index.addBucket(id, over(1000, 1000), bucket));
+    const auto nearID = bucket.symbolInstances.at(0).getCrossTileID();
+    EXPECT_NE(SymbolInstance::invalidCrossTileID, nearID);
+    EXPECT_EQ(SymbolInstance::invalidCrossTileID, bucket.symbolInstances.at(1).getCrossTileID());
+
+    EXPECT_FALSE(index.addBucket(id, over(1010, 1005), bucket)) << "panned, with the same symbols in view";
+    EXPECT_EQ(nearID, bucket.symbolInstances.at(0).getCrossTileID());
+
+    EXPECT_TRUE(index.addBucket(id, over(7000, 7000), bucket)) << "the far symbol came into view";
+    EXPECT_NE(SymbolInstance::invalidCrossTileID, bucket.symbolInstances.at(1).getCrossTileID());
 }
 
 TEST(CrossTileSymbolLayerIndex, resetIDs) {

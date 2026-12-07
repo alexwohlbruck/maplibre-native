@@ -445,6 +445,8 @@ public:
     /// it was read in (`RenderTerrain::elevationKey`): an overscaled tile is tested every frame.
     std::vector<float> anchorElevations;
     uint64_t anchorElevationKey = 0;
+    /// An overscaled bucket's symbols in view when it was last indexed (CrossTileSymbolLayerIndex::addBucket)
+    std::vector<bool> indexedInView;
 
     struct PaintProperties {
         SymbolIconBinders iconBinders;

@@ -1014,6 +1014,34 @@ seams). With it, every fork feature (shading and `fill-extrusion-roof-color`, ob
 terrain, line elevation) matches Metal's images on GL ES. `scripts/parchment/frame-path.mjs` writes a render test that
 flies a camera path over an app scene (style, controls, shading and model pack) for profiling either backend.
 
+**A pan over overscaled tiles** (`terrain.33`). Past a source's last zoom (z15 and up on the basemap) every symbol
+bucket is overscaled, and `CrossTileSymbolLayerIndex::addBucket` leaves its off-screen symbols out
+(`hasUninitializedSymbols`). Upstream then indexed such a bucket afresh on every frame: freed its IDs, matched every
+symbol against the parent and child tiles and built a new `TileLayerIndex`, for every symbol layer and tile, which on the
+Pixel was most of the render thread at z15 to z19. The bucket now keeps the symbols it had in view when it was indexed
+(`SymbolBucket::indexedInView`) and is indexed again only when that set changes; the IDs are those a fresh index would
+give it. Test: `CrossTileSymbolLayerIndex.anOverscaledBucketIsIndexedAgainOnlyWhenWhatIsInViewChanges`.
+
+**The camera update on the UI thread** (`terrain.33`). `Map::Impl::onUpdate` runs on every camera change, and the
+decks, tunnels, objects and landmarks controllers each scanned the style there (`Style::getLayer` is a linear search,
+which also copied each id it compared). `Style::Impl` now counts its changes (`getRevision`, bumped with every update it
+sends) and each controller skips a sync that finds the style at the revision it last left it at, or until its own
+options change. The collection compares ids without copying them. Test: `Map.CameraUpdatesLookUpNoLayers` (twenty
+`moveBy`s look up no layer, using `Style::Impl::getLayerLookups`, and a layer added afterwards is still muted under the
+tunnels).
+
+**The objects' gather while panning** (`terrain.33`). The gather runs again whenever the view moves a tenth of its span.
+It read every feature of the drawn tiles again each time and built the ways, buildings and water to keep clear of
+(`buildExclusions`) anew. The features read are now kept per set of drawn tiles (`objects::FeatureCache`, held by the
+layer and handed to the gather in `Gather::cache`) and the exclusions with them (`GatherMemory::open`/`built`, keyed by
+the same tiles), so a gather over the same tiles plants without reading or indexing anything again.
+
+**Frame cap on Android** (`terrain.33`). `MapView.setMaximumFps(fps)` slept the render thread for the rest of the frame
+interval after each frame. A frame asked for inside the interval is now held and asked for again when it ends
+(`MapRenderer.holdForMaximumFps`), so the render thread never sleeps; `0` or less removes the cap, and it may be changed
+at any time (60 at rest, the display's rate during a gesture, lower in battery saver). iOS has
+`MLNMapView.preferredFramesPerSecond`, which sets the display link's rate and may also be changed at any time.
+
 **Idle frames.** `IdleFrames.AStillMapDrawsNoFrames` (`test/renderer/idle_frames.test.cpp`) loads the
 `objects/terrain`, `objects/lamplight-terrain`, `landmarks/lawn-objects` and `decks/shadow` scenes in a continuous
 map with every entrance animated (`reducedMotion` off), lets them settle for 6 s and counts frames over the next 2 s:
@@ -1124,6 +1152,17 @@ Features in a tile and its retained parent come once per tile, as without bounds
   `features(sourceLayerIdentifiers:in:predicate:)`.
 - Android: `VectorSource.querySourceFeatures(sourceLayerIds, bounds: LatLngBounds, filter)` (JNI
   `nativeQuerySourceFeaturesInBounds`).
+
+A tile keeps the bounding boxes of the features of each source-layer read with bounds, in a 16 × 16 grid
+(`FeatureAreaIndex`, built on the first bounded read of its data), so a later read decodes and tests only the features in
+the cells the bounds cover (`terrain.33`; test `FeatureAreaIndex.FindsWhatMeetsTheAreaInLayerOrder`).
+
+On Android the synchronous read waits for the render thread to finish the frame it is drawing, which is most of what the
+lane arrows' reads cost on a busy phone (0.2 to 4.5 s on the emulator, against 0.1 to 7 ms on iOS, whose renderer runs
+on the main thread). `VectorSource.querySourceFeaturesAsync(sourceLayerIds, bounds, filter, callback)` asks the render
+thread to read between frames and calls `callback.onFeatures(Array<Feature>)` back on the calling thread
+(`VectorSource.OnFeaturesQueried`; JNI `nativeQuerySourceFeaturesInBoundsAsync`, `Renderer::querySourceFeaturesThen`,
+`AndroidRendererFrontend::querySourceFeatures` with a reply). iOS has no asynchronous form: its read never waits.
 
 Test: `Query.QuerySourceFeaturesWithinBounds`.
 

@@ -36,6 +36,16 @@ target_link_libraries(
     PRIVATE mbgl-vendor-args mbgl-compiler-options mbgl-core
 )
 
+add_executable(
+    mbgl-pan
+    ${PROJECT_SOURCE_DIR}/bin/pan.cpp
+)
+
+target_link_libraries(
+    mbgl-pan
+    PRIVATE mbgl-vendor-args mbgl-compiler-options mbgl-core
+)
+
 if(WIN32)
     find_package(libuv REQUIRED)
 

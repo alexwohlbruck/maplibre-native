@@ -1126,6 +1126,8 @@ list(APPEND SRC_FILES
     ${PROJECT_SOURCE_DIR}/src/mln/tile/custom_geometry_tile.hpp
     ${PROJECT_SOURCE_DIR}/src/mln/tile/custom_vector_tile.cpp
     ${PROJECT_SOURCE_DIR}/src/mln/tile/custom_vector_tile.hpp
+    ${PROJECT_SOURCE_DIR}/src/mln/tile/feature_area_index.cpp
+    ${PROJECT_SOURCE_DIR}/src/mln/tile/feature_area_index.hpp
     ${PROJECT_SOURCE_DIR}/src/mln/tile/geojson_tile.cpp
     ${PROJECT_SOURCE_DIR}/src/mln/tile/geojson_tile.hpp
     ${PROJECT_SOURCE_DIR}/src/mln/tile/geojson_tile_data.hpp

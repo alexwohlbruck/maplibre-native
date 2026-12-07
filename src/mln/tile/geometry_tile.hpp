@@ -5,6 +5,7 @@
 #include <mln/gfx/dynamic_texture_atlas.hpp>
 #include <mln/renderer/image_manager.hpp>
 #include <mln/text/glyph_manager.hpp>
+#include <mln/tile/feature_area_index.hpp>
 #include <mln/tile/tile.hpp>
 #include <mln/tile/geometry_tile_worker.hpp>
 #include <mln/tile/layout_resource_manager.hpp>
@@ -117,8 +118,12 @@ public:
 protected:
     /// `SourceQueryOptions::bounds` in this tile's coordinates (min x, min y, max x, max y), unset without bounds.
     std::optional<std::array<double, 4>> queryArea(const SourceQueryOptions&) const;
-    /// Whether a feature's bounding box meets the query's area.
-    static bool meetsQueryArea(const GeometryTileFeature&, const std::optional<std::array<double, 4>>& area);
+    /// Adds a source layer's features that pass the query's filter and meet its bounds, read through a
+    /// FeatureAreaIndex kept for the tile's data.
+    void queryLayer(std::vector<Feature>& result,
+                    const std::string& sourceLayer,
+                    const SourceQueryOptions&,
+                    const GlobalStateMap* globalState);
 
     const GeometryTileData* getData() const;
     LayerRenderData* getLayerRenderData(const style::Layer::Impl&);
@@ -157,6 +162,9 @@ private:
     };
 
     FadeState fadeState = FadeState::Loaded;
+
+    const GeometryTileData* areaIndexedData = nullptr;
+    std::unordered_map<std::string, FeatureAreaIndex> areaIndexes;
 };
 
 } // namespace mln

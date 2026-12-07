@@ -86,6 +86,9 @@ public class TextureViewMapRenderer extends MapRenderer {
    */
   @Override
   public void requestRender() {
+    if (holdForMaximumFps()) {
+      return;
+    }
     renderThread.requestRender();
   }
 

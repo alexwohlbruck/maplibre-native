@@ -454,7 +454,8 @@ public class MapView extends FrameLayout implements NativeMapView.ViewCallback {
    * The maximum frame rate at which the map view is rendered,
    * but it can't excess the ability of device hardware.
    *
-   * @param maximumFps Can be set to arbitrary integer values.
+   * @param maximumFps Can be set to arbitrary integer values; 0 or less draws as often as the map asks, up to the
+   *                   display's rate. It may be changed at any time, for example raised during a gesture.
    */
   public void setMaximumFps(int maximumFps) {
     if (mapRenderer != null) {

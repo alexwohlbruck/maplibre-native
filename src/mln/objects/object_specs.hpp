@@ -79,6 +79,9 @@ const std::vector<ObjectSpec>& objectSpecs();
 struct GatherMemory {
     PlantingMemory forest;
     PlantingMemory areas;
+    /// The ground kept clear of, built from the tiles `exclusionsTiles` names (Gather::cache)
+    std::string exclusionsTiles;
+    std::optional<Exclusions> open, built;
 };
 
 /// Everything the specs without a tile placement place over the drawn tiles of every source: woods, planted areas,

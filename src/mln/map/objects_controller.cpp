@@ -40,6 +40,7 @@ std::optional<std::string> anchorOf(style::Style& style, const std::string& befo
 } // namespace
 
 void ObjectsController::setOptions(std::optional<ObjectOptions> options_) {
+    syncedRevision.reset();
     if (options_ && options_->models && (!library || library->getPack() != options_->models)) {
         library = std::make_shared<const objects::ModelLibrary>(options_->models);
     }
@@ -48,7 +49,8 @@ void ObjectsController::setOptions(std::optional<ObjectOptions> options_) {
 }
 
 void ObjectsController::sync(style::Style& style) {
-    if (syncing) return;
+    // A camera update leaves the style as the last sync did
+    if (syncing || syncedRevision == style.impl->getRevision()) return;
     syncing = true;
     // Fed in this order, so the detail layer, which draws, is updated last and gathers what the others fed this frame.
     const std::array<std::tuple<const char*, objects::ObjectSource, std::string>, 3> roles{{
@@ -112,6 +114,7 @@ void ObjectsController::sync(style::Style& style) {
         }
     }
     syncing = false;
+    syncedRevision = style.impl->getRevision();
 }
 
 } // namespace mln

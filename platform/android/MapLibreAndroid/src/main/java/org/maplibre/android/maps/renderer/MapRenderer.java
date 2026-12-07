@@ -1,6 +1,9 @@
 package org.maplibre.android.maps.renderer;
 
 import android.content.Context;
+import android.os.Handler;
+import android.os.Looper;
+import android.os.SystemClock;
 import android.view.Surface;
 import android.view.TextureView;
 import android.view.View;
@@ -49,7 +52,10 @@ public abstract class MapRenderer implements MapRendererScheduler {
 
   // Holds the pointer to the native peer after initialization
   private long nativePtr = 0;
-  private double expectedRenderTime = 0;
+  private volatile long frameIntervalNanos = 0;
+  private long lastFrameNanos = 0;
+  private boolean frameDeferred = false;
+  private final Handler pacer = new Handler(Looper.getMainLooper());
   private MapLibreMap.OnFpsChangedListener onFpsChangedListener;
 
   public static MapRenderer create(MapLibreMapOptions options, @NonNull Context context, Runnable initCallback) {
@@ -125,19 +131,13 @@ public abstract class MapRenderer implements MapRendererScheduler {
 
   @CallSuper
   protected void onDrawFrame() {
-    long startTime = System.nanoTime();
+    synchronized (pacer) {
+      lastFrameNanos = SystemClock.elapsedRealtimeNanos();
+    }
     try {
       nativeRender();
     } catch (java.lang.Error error) {
       Logger.e(TAG, error.getMessage());
-    }
-    long renderTime = System.nanoTime() - startTime;
-    if (renderTime < expectedRenderTime) {
-      try {
-        Thread.sleep((long) ((expectedRenderTime - renderTime) / 1E6));
-      } catch (InterruptedException ex) {
-        Logger.e(TAG, ex.getMessage());
-      }
     }
     if (onFpsChangedListener != null) {
       updateFps();
@@ -197,13 +197,42 @@ public abstract class MapRenderer implements MapRendererScheduler {
    * The max frame rate at which this render is rendered,
    * but it can't excess the ability of device hardware.
    *
-   * @param maximumFps Can be set to arbitrary integer values.
+   * @param maximumFps Can be set to arbitrary integer values; 0 or less draws as often as the map asks, up to the
+   *                   display's rate. It may be changed at any time.
    */
   public void setMaximumFps(int maximumFps) {
-    if (maximumFps <= 0) {
-      // Not valid, just return
-      return;
+    frameIntervalNanos = maximumFps > 0 ? (long) (1E9 / maximumFps) : 0;
+  }
+
+  /**
+   * Holds a frame asked for sooner than the maximum frame rate allows, asking for it again once the interval since
+   * the last frame has passed, rather than drawing it and sleeping the render thread through the rest. Requests in
+   * the meantime join the one held. May be called from any thread.
+   *
+   * @return true when the frame was held, and the caller should not ask for it now
+   */
+  protected final boolean holdForMaximumFps() {
+    final long interval = frameIntervalNanos;
+    if (interval <= 0) {
+      return false;
     }
-    expectedRenderTime = 1E9 / maximumFps;
+    final long wait;
+    synchronized (pacer) {
+      if (frameDeferred) {
+        return true;
+      }
+      wait = lastFrameNanos + interval - SystemClock.elapsedRealtimeNanos();
+      if (wait <= 0) {
+        return false;
+      }
+      frameDeferred = true;
+    }
+    pacer.postDelayed(() -> {
+      synchronized (pacer) {
+        frameDeferred = false;
+      }
+      requestRender();
+    }, Math.max(1, wait / 1_000_000));
+    return true;
   }
 }
