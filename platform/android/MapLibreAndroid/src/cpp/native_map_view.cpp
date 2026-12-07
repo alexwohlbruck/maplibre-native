@@ -1523,11 +1523,12 @@ void NativeMapView::setVehiclePuck(JNIEnv&,
         map->setVehiclePuck(std::nullopt);
         return;
     }
-    VehiclePuck puck;
-    puck.model = model >= 0 && model <= static_cast<jni::jint>(VehicleModel::Bike) ? static_cast<VehicleModel>(model)
-                                                                                    : VehicleModel::Hatchback;
-    puck.color = Color(red, green, blue, 1);
-    puck.position = LatLng(latitude, longitude);
+    mln::VehiclePuck puck;
+    puck.model = model >= 0 && model <= static_cast<jni::jint>(mln::VehicleModel::Bike)
+                     ? static_cast<mln::VehicleModel>(model)
+                     : mln::VehicleModel::Hatchback;
+    puck.color = mln::Color(red, green, blue, 1);
+    puck.position = mln::LatLng(latitude, longitude);
     puck.bearing = bearing;
     if (!std::isnan(elevation)) puck.elevation = elevation;
     puck.lift = lift;
