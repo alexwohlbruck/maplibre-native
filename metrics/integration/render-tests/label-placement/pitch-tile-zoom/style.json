@@ -1,0 +1,38 @@
+{
+    "version": 8,
+    "metadata": {
+        "test": {
+            "maxPitch": 85,
+            "description": "Without terrain, past 60 degrees of pitch GL JS gives every tile its own zoom, so the far field takes coarser tiles: the tile numbers fall from 18 at the bottom to 15 near the top, as on the web.",
+            "allowed": 0.001,
+            "nativeAllowedReason": "Antialiasing along the tile outlines (0.04% of pixels); every tile and its zoom match the web."
+        }
+    },
+    "center": [
+        13.418056,
+        52.499167
+    ],
+    "bearing": 30,
+    "pitch": 66,
+    "zoom": 16,
+    "sources": {
+        "satellite": {
+            "type": "raster",
+            "tiles": [
+                "https://demotiles.maplibre.org/debug-tiles/number/{z}.png"
+            ],
+            "maxzoom": 22,
+            "tileSize": 256
+        }
+    },
+    "layers": [
+        {
+            "id": "raster",
+            "type": "raster",
+            "source": "satellite",
+            "paint": {
+                "raster-fade-duration": 0
+            }
+        }
+    ]
+}

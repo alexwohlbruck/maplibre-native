@@ -178,8 +178,13 @@ public:
                                            bool overTerrain = true) const {
         const auto coverZoom = static_cast<uint8_t>(std::clamp(static_cast<int>(zoom), 13, 14));
         FlatTerrain terrain;
-        const util::TileCoverParameters params{.transformState = map.getTransformState(),
-                                               .elevationProvider = overTerrain ? &terrain : nullptr};
+        // Without terrain, past 60 degrees of pitch, the source takes GL JS's per-tile zoom.
+        const util::TileCoverParameters params{
+            .transformState = map.getTransformState(),
+            .tileLodMode = overTerrain || map.getTransformState().getPitch() <= util::deg2rad(60.0)
+                               ? TileLodMode::Default
+                               : TileLodMode::Adaptive,
+            .elevationProvider = overTerrain ? &terrain : nullptr};
         std::vector<std::pair<double, CanonicalTileID>> ranked;
         for (const OverscaledTileID& id : util::tileCover(params, coverZoom, Range<uint8_t>{13, 14}, coverZoom)) {
             const double scale = static_cast<double>(1u << id.canonical.z);

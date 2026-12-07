@@ -4,7 +4,7 @@
     "test": {
       "height": 256,
       "maxPitch": 85,
-      "description": "A line that turns by 30 degrees, seen along the bend at pitch 80, turns by more than twice text-max-angle on the screen: its viewport-pitched label is left out. The label on the straight line is drawn. Both lines lie inside one tile."
+      "description": "A line that turns by 30 degrees, seen along the bend at pitch 80, turns by more than twice text-max-angle on the screen: its viewport-pitched label is left out. The straight line's label is drawn in each of the two tiles the line crosses, as past 60 degrees of pitch every tile takes its own zoom."
     }
   },
   "center": [
