@@ -1,7 +1,7 @@
 #include <mln/objects/vary.hpp>
 
-#include <charconv>
 #include <cmath>
+#include <cstdio>
 #include <cstdlib>
 #include <limits>
 
@@ -80,9 +80,13 @@ std::string jsString(double value) {
     const bool negative = value < 0;
     const double magnitude = std::fabs(value);
     // The shortest digits that round-trip, and their decimal exponent (ECMAScript Number::toString's k and n).
+    // (`std::to_chars` for doubles needs iOS 16.3; the fewest `%e` digits that read back the same are the same digits.)
     char buffer[64];
-    const auto result = std::to_chars(buffer, buffer + sizeof(buffer), magnitude, std::chars_format::scientific);
-    const std::string scientific(buffer, result.ptr);
+    for (int precision = 0; precision <= 17; precision++) {
+        std::snprintf(buffer, sizeof(buffer), "%.*e", precision, magnitude);
+        if (std::strtod(buffer, nullptr) == magnitude) break;
+    }
+    const std::string scientific(buffer);
     const auto e = scientific.find('e');
     std::string digits;
     for (std::size_t i = 0; i < e; i++) {
