@@ -324,6 +324,7 @@ VertexArray Context::createVertexArray() {
 
     VertexArrayID id = 0;
     MBGL_CHECK_ERROR(glGenVertexArrays(1, &id));
+    stats.numVertexArraysCreated++;
     // NOLINTNEXTLINE(performance-move-const-arg)
     UniqueVertexArray vao(std::move(id), {this});
     return {UniqueVertexArrayState(new VertexArrayState(std::move(vao)), VertexArrayStateDeleter{true})};
