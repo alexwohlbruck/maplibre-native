@@ -34,6 +34,7 @@
 #include <mln/util/mat4.hpp>
 #include <mln/util/math.hpp>
 
+#include <algorithm>
 #include <cmath>
 #include <set>
 
@@ -197,6 +198,20 @@ bool RenderSymbolLayer::hasCrossfade() const {
     return false;
 }
 
+namespace {
+// GL JS places a source's tiles finest first, then by wrap, x and y (`Style._updatePlacement`); the draw order differs.
+std::vector<std::reference_wrapper<const RenderTile>> tilesInPlacementOrder(
+    const std::vector<std::reference_wrapper<const RenderTile>>& tiles) {
+    std::vector<std::reference_wrapper<const RenderTile>> sorted(tiles.begin(), tiles.end());
+    std::ranges::sort(sorted, [](const RenderTile& a, const RenderTile& b) {
+        const auto& ida = a.getOverscaledTileID();
+        const auto& idb = b.getOverscaledTileID();
+        return ida.overscaledZ != idb.overscaledZ ? ida.overscaledZ > idb.overscaledZ : ida < idb;
+    });
+    return sorted;
+}
+} // namespace
+
 void RenderSymbolLayer::prepare(const LayerPrepareParameters& params) {
     renderTiles = params.source->getRenderTilesSortedByYPosition();
     dropTilesBelowMinZoom(params);
@@ -213,7 +228,7 @@ void RenderSymbolLayer::prepare(const LayerPrepareParameters& params) {
     const SymbolTranslate iconTranslate{.offset = evaluated.get<style::IconTranslate>(),
                                         .anchor = evaluated.get<style::IconTranslateAnchor>()};
 
-    for (const RenderTile& renderTile : *renderTiles) {
+    for (const RenderTile& renderTile : tilesInPlacementOrder(*renderTiles)) {
         auto* bucket = static_cast<SymbolBucket*>(renderTile.getBucket(*baseImpl));
         if (bucket && bucket->bucketLeaderID == getID() && static_cast<Bucket*>(bucket)->check(SYM_GUARD_LOC)) {
             // Only place this layer if it's the "group leader" for the bucket
@@ -816,9 +831,9 @@ void RenderSymbolLayer::captureRenderedFeatures(const RenderTile& tile,
 }
 
 void RenderSymbolLayer::captureRenderedFeaturesGlobe(const RenderTile& tile,
-                                                const SymbolBucket& bucket,
-                                                const style::SymbolPaintProperties::PossiblyEvaluated& evaluated,
-                                                const TransformState& state,
+                                                     const SymbolBucket& bucket,
+                                                     const style::SymbolPaintProperties::PossiblyEvaluated& evaluated,
+                                                     const TransformState& state,
                                                      const TransformParameters& transformParams) {
     if (!bucket.hasData()) {
         return;

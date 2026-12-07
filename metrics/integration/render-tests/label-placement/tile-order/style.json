@@ -1,0 +1,85 @@
+{
+    "version": 8,
+    "metadata": {
+        "test": {
+            "width": 256,
+            "height": 256,
+            "description": "Two labels that collide at the corner shared by four tiles: the red one in the south-west tile and the blue one in the north-east tile. GL JS places a source's tiles finest first and then by x before y, so the south-west tile goes first and its red label wins."
+        }
+    },
+    "center": [
+        0,
+        0
+    ],
+    "zoom": 14,
+    "glyphs": "local://glyphs/{fontstack}/{range}.pbf",
+    "sources": {
+        "points": {
+            "type": "geojson",
+            "data": {
+                "type": "FeatureCollection",
+                "features": [
+                    {
+                        "type": "Feature",
+                        "properties": {
+                            "n": "SOUTHWEST",
+                            "c": "#d0021b"
+                        },
+                        "geometry": {
+                            "type": "Point",
+                            "coordinates": [
+                                -0.0012,
+                                -0.0004
+                            ]
+                        }
+                    },
+                    {
+                        "type": "Feature",
+                        "properties": {
+                            "n": "NORTHEAST",
+                            "c": "#0050c8"
+                        },
+                        "geometry": {
+                            "type": "Point",
+                            "coordinates": [
+                                0.0012,
+                                0.0004
+                            ]
+                        }
+                    }
+                ]
+            }
+        }
+    },
+    "layers": [
+        {
+            "id": "background",
+            "type": "background",
+            "paint": {
+                "background-color": "white"
+            }
+        },
+        {
+            "id": "text",
+            "type": "symbol",
+            "source": "points",
+            "layout": {
+                "text-field": [
+                    "get",
+                    "n"
+                ],
+                "text-font": [
+                    "Open Sans Semibold",
+                    "Arial Unicode MS Bold"
+                ],
+                "text-size": 20
+            },
+            "paint": {
+                "text-color": [
+                    "get",
+                    "c"
+                ]
+            }
+        }
+    ]
+}
