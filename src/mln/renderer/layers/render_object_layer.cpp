@@ -235,7 +235,13 @@ void RenderObjectLayer::place(const TransformState& state, const PaintParameters
         return 0;
     };
     const auto& scene = *impl().scene;
-    objects::Gather gather{.tiles = scene.tiles, .view = viewOf(state)};
+    std::string drawnTiles;
+    for (const auto& [source, sourceKey] : scene.keys) drawnTiles += "#" + sourceKey;
+    if (!featureCache || featureCache->tiles != drawnTiles) {
+        featureCache = std::make_shared<objects::FeatureCache>();
+        featureCache->tiles = std::move(drawnTiles);
+    }
+    objects::Gather gather{.tiles = scene.tiles, .view = viewOf(state), .cache = featureCache, .read = nullptr};
     for (const auto& [source, tiles] : scene.tiles) {
         std::unordered_map<std::string_view, CanonicalTileID> readFrom;
         const auto& sourceBuckets = scene.buckets.at(source);

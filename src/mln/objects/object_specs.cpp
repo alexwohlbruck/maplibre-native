@@ -545,17 +545,21 @@ std::vector<Placement> gatherSpecs(const Gather& gather,
 
     // The ways, buildings, water and open ground a planting keeps clear of (the web's `exclusionsFor` and
     // `builtExclusionsFor`), built when first wanted.
-    std::optional<std::vector<SourceFeature>> ways;
-    std::optional<Exclusions> open, built;
-    std::vector<std::vector<SourceFeature>> areaSources;
+    // They depend on the tiles alone, so gathers over the same tiles share them.
+    const std::string tilesKey = gather.cache ? gather.cache->tiles : std::string();
+    if (tilesKey.empty() || tilesKey != memory.exclusionsTiles) {
+        memory.open.reset();
+        memory.built.reset();
+        memory.exclusionsTiles = tilesKey;
+    }
+    auto& open = memory.open;
+    auto& built = memory.built;
     const auto waysOf = [&]() -> const std::vector<SourceFeature>& {
-        if (!ways) ways = gather.features(ObjectSource::Basemap, "transportation");
-        return *ways;
+        return gather.features(ObjectSource::Basemap, "transportation");
     };
     const auto collect = [&](ObjectSource source, const char* layer, const std::function<bool(const SourceFeature&)>& keep) {
         std::vector<const SourceFeature*> kept;
-        areaSources.push_back(gather.features(source, layer));
-        for (const auto& f : areaSources.back()) {
+        for (const auto& f : gather.features(source, layer)) {
             if (keep(f)) kept.push_back(&f);
         }
         return kept;
@@ -605,7 +609,7 @@ std::vector<Placement> gatherSpecs(const Gather& gather,
 
     // Golf flags (the web's `golf.ts`): on each pin, or in the middle of a green without one.
     if (zoom >= 17) {
-        const auto features = gather.features(ObjectSource::Detail, "golf_features");
+        const auto& features = gather.features(ObjectSource::Detail, "golf_features");
         const auto siteKey = [](const SourceFeature& f) {
             return f.string("kind").value_or("undefined") + ":" + f.id().value_or("undefined");
         };
@@ -739,7 +743,7 @@ std::vector<Placement> gatherSpecs(const Gather& gather,
 
     // Lines (the web's `lines.ts`), and the power network rejoined over every tile.
     if (zoom >= 16) {
-        const auto features = gather.features(ObjectSource::Detail, "object_lines");
+        const auto& features = gather.features(ObjectSource::Detail, "object_lines");
         std::vector<ObjectInstance> instances;
         std::vector<const SourceFeature*> power;
         for (const auto& f : features) {

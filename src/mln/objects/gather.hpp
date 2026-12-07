@@ -109,13 +109,25 @@ struct GatherTile {
     std::shared_ptr<const GeometryTileData> data;
 };
 
+/// The features read from a set of drawn tiles, kept for the gathers over the same tiles.
+struct FeatureCache {
+    /// Names the drawn tiles the features were read from.
+    std::string tiles;
+    std::map<std::pair<ObjectSource, std::string>, std::vector<SourceFeature>> layers;
+};
+
 /// Everything one gather reads: each source's drawn tiles in the web's tile order, and the view.
 struct Gather {
     std::map<ObjectSource, std::vector<GatherTile>> tiles;
     View view;
+    /// Where the features read are kept, its `tiles` naming these tiles; null to read them for this gather only.
+    std::shared_ptr<FeatureCache> cache;
 
-    /// Every feature of a source-layer over the drawn tiles (the web's `sourceFeatures`).
-    std::vector<SourceFeature> features(ObjectSource, const std::string& sourceLayer) const;
+    /// Every feature of a source-layer over the drawn tiles (the web's `sourceFeatures`), read once per cache.
+    const std::vector<SourceFeature>& features(ObjectSource, const std::string& sourceLayer) const;
+
+    /// The features read without a cache, for this gather only
+    mutable std::shared_ptr<FeatureCache> read;
 };
 
 } // namespace objects
