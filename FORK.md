@@ -1027,6 +1027,22 @@ fixtures; all pass on the macOS Metal runner:
   roof edge and pattern texels, each explained in the test);
 - `isolated-collision-layers/{basic, default}`.
 
+### Source features in an area
+
+`SourceQueryOptions::bounds` limits `Renderer::querySourceFeatures` to an area: only the source's tiles over it are
+read (`TilePyramid::querySourceFeatures`), and of their features only those whose geometry's bounding box meets it,
+in the tile's coordinates, are filtered and converted (`GeometryTile::queryArea`, `meetsQueryArea`; GeoJSON tiles
+too). A whole-source read converts every loaded feature, and on Android hands each to Java, which took 0.3–1.3 s on
+the main thread for the painted lane arrows (`road_glyphs`) near a route; a box round a point reads a handful.
+Features in a tile and its retained parent come once per tile, as without bounds.
+
+- iOS: `-[MLNVectorTileSource featuresInSourceLayersWithIdentifiers:inCoordinateBounds:predicate:]`, Swift
+  `features(sourceLayerIdentifiers:in:predicate:)`.
+- Android: `VectorSource.querySourceFeatures(sourceLayerIds, bounds: LatLngBounds, filter)` (JNI
+  `nativeQuerySourceFeaturesInBounds`).
+
+Test: `Query.QuerySourceFeaturesWithinBounds`.
+
 ### Renderer prerequisites for decks and tunnels
 
 Step P0 of the 3D bridge decks and tunnel cuts (Parchment `docs/native/features/04b-decks-tunnels.md`). It adds the
@@ -1967,6 +1983,18 @@ dropped. The instance's `a_life` holds birth and death, which the shader's `grow
 grows or shrinks, or a lost one waits, the layer asks for every frame (`setInvalidate`, from the orchestrator, as the
 landmarks); the wait ends with a fresh gather. With `reducedMotion`, and in still images and snapshots
 (`MapMode::Static`/`Tile`), every plant is born long ago and leaves at once.
+
+**Flag flutter** (the web's `startFlutter`, `flutterGain`, `FLUTTER`). A part whose role flutters (`pennant`, amplitude
+0.035 of the model's height; none on `-far` models) carries its amplitude, held x and run in `ObjectDrawableUBO.flutter`
+(`flutterOf`); the shader's wave is unchanged: `m.z += amplitude × along × sin(6 × clock.x − 5 × along + 7 × heading)`
+with `along = clamp((x − held) / run, 0, 1)`. `objects::Flutter` (`src/mln/objects/flutter.cpp`) runs it: a camera
+move stops it and arms the next settle; the first still frame with the pitch at 30° or more (the web's
+`GOLF_FLAG_MIN_PITCH`) and a fluttering object's anchor on screen starts 3 s of waving, its gain eased in over 0.6 s and
+out over the last 1 s (`t² (3 − 2t)`), and it does not start again until the camera moves. The web starts on `idle`; a
+moving frame with a flag on screen asks for one more frame so the layer sees the map has settled. Frames are asked
+for only while it waves (`clock.x` is the layer's clock wrapped at 1200π s, a whole number of `sin(6t)` periods), and
+the drawables' uniforms are rewritten only when the gain changes. `reducedMotion`, still images and snapshots stop it,
+so the apps' existing reduce-motion setting already holds the flags still. Tests: `Flutter.*` (`test/objects/`).
 
 **Lawns** (the web's `landmarkAt` → `LandmarkLayer.standOn`). An object without a length that stands where a drawn
 landmark lays down a lawn or walkway stands on the highest of them (`landmarks::GroundSurfaces::standOn`, which the
