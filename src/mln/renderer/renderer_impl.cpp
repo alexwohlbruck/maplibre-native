@@ -535,6 +535,7 @@ void Renderer::Impl::render(const RenderTree& renderTree, const std::shared_ptr<
             globeDepth->upload(*uploadPass);
         }
         orchestrator.getGlobeSkyPass().upload(*uploadPass);
+        orchestrator.getVehiclePuckPass().upload(*uploadPass);
 
         // The terrain depth layer group is deliberately not registered with the
         // orchestrator (it renders only in RenderTerrain::renderDepth), so the
@@ -835,6 +836,11 @@ void Renderer::Impl::render(const RenderTree& renderTree, const std::shared_ptr<
         // The globe sky goes over every layer, as the web adds its custom layer on top.
         if (auto* sky = orchestrator.getGlobeSkyPass().getLayerGroup()) {
             sky->render(orchestrator, parameters);
+        }
+
+        // The navigation puck goes over everything, as the web's guidance layer is added on top.
+        if (auto* puck = orchestrator.getVehiclePuckPass().getLayerGroup()) {
+            puck->render(orchestrator, parameters);
         }
     };
 

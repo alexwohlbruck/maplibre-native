@@ -1,0 +1,121 @@
+{
+  "version": 8,
+  "metadata": {
+    "test": {
+      "width": 512,
+      "height": 384,
+      "centerClampedToGround": true,
+      "description": "A tall building between the camera and the puck: the puck draws over it, as navigation pucks do, while hiding its own far side.",
+      "allowed": 0.002,
+      "nativeAllowedReason": "The image is the web app's own guidance VehicleLayer (scripts/parchment/reference/vehicle.ts) on the web fork in headless Chromium.",
+      "operations": [
+        [
+          "setVehiclePuck",
+          {
+            "position": [
+              -73.9897,
+              40.73005
+            ],
+            "model": "suv",
+            "color": "#f28c28",
+            "bearing": 10
+          }
+        ],
+        [
+          "wait"
+        ]
+      ]
+    }
+  },
+  "center": [
+    -73.9897,
+    40.73005
+  ],
+  "zoom": 18,
+  "pitch": 60,
+  "bearing": 0,
+  "sources": {
+    "road": {
+      "type": "geojson",
+      "data": {
+        "type": "Feature",
+        "properties": {},
+        "geometry": {
+          "type": "LineString",
+          "coordinates": [
+            [
+              -73.9927,
+              40.728249999999996
+            ],
+            [
+              -73.9867,
+              40.73185
+            ]
+          ]
+        }
+      }
+    },
+    "building": {
+      "type": "geojson",
+      "maxzoom": 14,
+      "data": {
+        "type": "Feature",
+        "properties": {},
+        "geometry": {
+          "type": "Polygon",
+          "coordinates": [
+            [
+              [
+                -73.98982,
+                40.72972
+              ],
+              [
+                -73.98958,
+                40.72972
+              ],
+              [
+                -73.98958,
+                40.729879999999994
+              ],
+              [
+                -73.98982,
+                40.729879999999994
+              ],
+              [
+                -73.98982,
+                40.72972
+              ]
+            ]
+          ]
+        }
+      }
+    }
+  },
+  "layers": [
+    {
+      "id": "background",
+      "type": "background",
+      "paint": {
+        "background-color": "#efece6"
+      }
+    },
+    {
+      "id": "road",
+      "type": "line",
+      "source": "road",
+      "paint": {
+        "line-color": "#ffffff",
+        "line-width": 24
+      }
+    },
+    {
+      "id": "building",
+      "type": "fill-extrusion",
+      "source": "building",
+      "paint": {
+        "fill-extrusion-color": "#9aa3ad",
+        "fill-extrusion-height": 60
+      }
+    }
+  ]
+}

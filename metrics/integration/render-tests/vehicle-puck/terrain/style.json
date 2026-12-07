@@ -1,0 +1,91 @@
+{
+  "version": 8,
+  "metadata": {
+    "test": {
+      "width": 512,
+      "height": 384,
+      "centerClampedToGround": true,
+      "description": "On terrain rising 30 m, exaggerated 1.2 times: the puck stands on the drawn ground at its position.",
+      "allowed": 0.002,
+      "nativeAllowedReason": "The image is the web app's own guidance VehicleLayer (scripts/parchment/reference/vehicle.ts) on the web fork in headless Chromium.",
+      "operations": [
+        [
+          "setVehiclePuck",
+          {
+            "position": [
+              -73.9897,
+              40.7303
+            ],
+            "model": "hatchback",
+            "color": "#f2c230",
+            "bearing": -10
+          }
+        ],
+        [
+          "wait"
+        ]
+      ]
+    }
+  },
+  "center": [
+    -73.9897,
+    40.7303
+  ],
+  "zoom": 17.6,
+  "pitch": 60,
+  "bearing": -10,
+  "sources": {
+    "road": {
+      "type": "geojson",
+      "data": {
+        "type": "Feature",
+        "properties": {},
+        "geometry": {
+          "type": "LineString",
+          "coordinates": [
+            [
+              -73.9927,
+              40.728249999999996
+            ],
+            [
+              -73.9867,
+              40.73185
+            ]
+          ]
+        }
+      }
+    },
+    "terrain": {
+      "type": "raster-dem",
+      "tiles": [
+        "local://tiles/parchment-objects/{z}-{x}-{y}.terrarium.png"
+      ],
+      "encoding": "terrarium",
+      "tileSize": 256,
+      "minzoom": 10,
+      "maxzoom": 14
+    }
+  },
+  "layers": [
+    {
+      "id": "background",
+      "type": "background",
+      "paint": {
+        "background-color": "#efece6"
+      }
+    },
+    {
+      "id": "road",
+      "type": "line",
+      "source": "road",
+      "paint": {
+        "line-color": "#ffffff",
+        "line-width": 24
+      }
+    }
+  ],
+  "terrain": {
+    "source": "terrain",
+    "exaggeration": 1.2
+  }
+}

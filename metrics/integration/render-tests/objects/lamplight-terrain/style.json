@@ -1,0 +1,194 @@
+{
+  "version": 8,
+  "metadata": {
+    "test": {
+      "width": 512,
+      "height": 384,
+      "centerClampedToGround": true,
+      "description": "The night street of dark-lamplight on terrain, under a map light of intensity 0.1: the lamps' pools are laid on the terrain as brightly as on the web.",
+      "allowed": 0.0006,
+      "nativeAllowedReason": "The image is the web app's own ObjectLayer and the dark flavor's shading (createBuildingShade) on the web fork in headless Chromium. Metal matches it but for single pixels along the models' silhouettes (0.03%).",
+      "operations": [
+        [
+          "setShading",
+          {
+            "flavor": "dark",
+            "shadowOffset": [
+              0.6,
+              -0.6
+            ],
+            "edgeWidth": 2.55,
+            "band": 0.51,
+            "fadeZoom": 2.4,
+            "topDownOpacity": 0.5,
+            "aoRadiusMin": 26,
+            "aoRadiusMax": 58,
+            "shadowAlpha": 0.25,
+            "aoIntensity": 0.57,
+            "strength": 0.39,
+            "edge": 0.44,
+            "lightIntensity": 0.6,
+            "spillColor": [
+              0.5,
+              0.36,
+              0.2
+            ],
+            "lightBlur": 3,
+            "facades": {
+              "glass": [
+                0.14,
+                0.18,
+                0.27
+              ],
+              "glassMix": 0.3,
+              "night": 1,
+              "windowLight": [
+                0.95,
+                0.76,
+                0.5
+              ],
+              "windowGlow": 0.65,
+              "litScale": 1
+            }
+          }
+        ],
+        [
+          "setObjects",
+          {
+            "models": "local://models/objects.pack",
+            "dark": true
+          }
+        ],
+        [
+          "wait"
+        ],
+        [
+          "wait"
+        ]
+      ]
+    }
+  },
+  "center": [
+    -73.9897,
+    40.73005
+  ],
+  "zoom": 18.4,
+  "pitch": 60,
+  "bearing": -25,
+  "sources": {
+    "detail": {
+      "type": "vector",
+      "tiles": [
+        "local://tiles/parchment-objects/detail-{z}-{x}-{y}.mvt"
+      ],
+      "minzoom": 16,
+      "maxzoom": 16
+    },
+    "furniture": {
+      "type": "vector",
+      "tiles": [
+        "local://tiles/parchment-objects/furniture-{z}-{x}-{y}.mvt"
+      ],
+      "minzoom": 17,
+      "maxzoom": 17
+    },
+    "openmaptiles": {
+      "type": "vector",
+      "tiles": [
+        "local://tiles/parchment-objects/basemap-{z}-{x}-{y}.mvt"
+      ],
+      "minzoom": 14,
+      "maxzoom": 14
+    },
+    "terrain": {
+      "type": "raster-dem",
+      "tiles": [
+        "local://tiles/parchment-objects/{z}-{x}-{y}.terrarium.png"
+      ],
+      "encoding": "terrarium",
+      "tileSize": 256,
+      "minzoom": 10,
+      "maxzoom": 14
+    }
+  },
+  "layers": [
+    {
+      "id": "background",
+      "type": "background",
+      "paint": {
+        "background-color": "#ebe7df"
+      }
+    },
+    {
+      "id": "Park",
+      "type": "fill",
+      "source": "detail",
+      "source-layer": "park",
+      "paint": {
+        "fill-color": "#cfe3b6"
+      }
+    },
+    {
+      "id": "Sidewalk",
+      "type": "fill",
+      "source": "detail",
+      "source-layer": "sidewalk",
+      "paint": {
+        "fill-color": "#f6f4ef"
+      }
+    },
+    {
+      "id": "Street",
+      "type": "fill",
+      "source": "detail",
+      "source-layer": "street",
+      "paint": {
+        "fill-color": "#c9c7c4"
+      }
+    },
+    {
+      "id": "Trees",
+      "type": "circle",
+      "source": "detail",
+      "source-layer": "street_trees",
+      "paint": {
+        "circle-color": "#5f9e4a",
+        "circle-radius": 6
+      }
+    },
+    {
+      "id": "Street furniture",
+      "type": "circle",
+      "source": "furniture",
+      "source-layer": "street_furniture",
+      "paint": {
+        "circle-color": "#4f5d6c",
+        "circle-radius": 3
+      }
+    },
+    {
+      "id": "Buildings 3D",
+      "type": "fill-extrusion",
+      "source": "openmaptiles",
+      "source-layer": "building",
+      "paint": {
+        "fill-extrusion-color": "#e4ddd2",
+        "fill-extrusion-height": 8,
+        "fill-extrusion-cast-shadows": true
+      }
+    }
+  ],
+  "light": {
+    "anchor": "map",
+    "position": [
+      1.2,
+      315,
+      30
+    ],
+    "intensity": 0.1
+  },
+  "terrain": {
+    "source": "terrain",
+    "exaggeration": 1.2
+  }
+}

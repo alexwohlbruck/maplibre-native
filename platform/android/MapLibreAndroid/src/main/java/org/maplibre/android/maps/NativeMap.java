@@ -342,6 +342,8 @@ interface NativeMap {
 
   void setGlobeSkyImage(@GlobeSkyOptions.Image int kind, @NonNull Bitmap image);
 
+  void setVehiclePuck(@Nullable VehiclePuck puck);
+
   @NonNull
   String[] getIsolatedCollisionLayers();
 

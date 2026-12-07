@@ -38,6 +38,7 @@
 
 #import "MLNDeckOptions_Private.h"
 #import "MLNGlobeSkyOptions_Private.h"
+#import "MLNVehiclePuck_Private.h"
 #import "MLNObjectOptions_Private.h"
 #import "MLNLandmarkOptions_Private.h"
 #import "MLNFeature_Private.h"
@@ -4241,6 +4242,16 @@ static void *windowScreenContext = &windowScreenContext;
 - (void)setGlobeSky:(nullable MLNGlobeSkyOptions *)globeSky {
   self.mbglMap.setGlobeSky(globeSky ? std::optional<mln::GlobeSkyOptions>(globeSky.mbglOptions)
                                     : std::nullopt);
+}
+
+- (nullable MLNVehiclePuck *)vehiclePuck {
+  const auto &puck = self.mbglMap.getVehiclePuck();
+  return puck ? [[MLNVehiclePuck alloc] initWithMBGLPuck:*puck] : nil;
+}
+
+- (void)setVehiclePuck:(nullable MLNVehiclePuck *)vehiclePuck {
+  self.mbglMap.setVehiclePuck(vehiclePuck ? std::optional<mln::VehiclePuck>(vehiclePuck.mbglPuck)
+                                          : std::nullopt);
 }
 
 - (void)setGlobeSkyImage:(UIImage *)image forKind:(MLNGlobeSkyImage)kind {

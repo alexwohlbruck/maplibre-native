@@ -337,6 +337,13 @@ struct ShaderInfo<BuiltIn::LightPoolShader, gfx::Backend::Type::OpenGL> {
 };
 
 template <>
+struct ShaderInfo<BuiltIn::VehiclePuckShader, gfx::Backend::Type::OpenGL> {
+    static const std::vector<AttributeInfo> attributes;
+    static const std::vector<UniformBlockInfo> uniformBlocks;
+    static const std::vector<TextureInfo> textures;
+};
+
+template <>
 struct ShaderInfo<BuiltIn::ObjectShader, gfx::Backend::Type::OpenGL> {
     static const std::vector<AttributeInfo> attributes;
     /// Attributes that advance once per instance rather than per vertex

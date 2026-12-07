@@ -395,6 +395,18 @@ public:
 
     void setGlobeSkyImage(JNIEnv&, jni::jint kind, const jni::Object<Bitmap>& image);
 
+    void setVehiclePuck(JNIEnv&,
+                        jni::jboolean enabled,
+                        jni::jint model,
+                        jni::jfloat red,
+                        jni::jfloat green,
+                        jni::jfloat blue,
+                        jni::jdouble latitude,
+                        jni::jdouble longitude,
+                        jni::jdouble bearing,
+                        jni::jdouble elevation,
+                        jni::jdouble lift);
+
     void setLandmarks(JNIEnv&,
                       jni::jboolean enabled,
                       const jni::String& sourceID,

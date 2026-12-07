@@ -309,6 +309,20 @@ class MapLibreMapTest : BaseTest() {
     }
 
     @Test
+    fun testSetVehiclePuckForwardsEachPose() {
+        val puck = VehiclePuck(VehiclePuck.MODEL_SUV, 0xff007aff.toInt(), 40.73, -73.99, 30.0).withLift(4.0)
+        maplibreMap.setVehiclePuck(puck)
+        verify { nativeMapView.setVehiclePuck(puck) }
+        puck.withPose(40.7301, -73.9901, 31.0)
+        maplibreMap.setVehiclePuck(puck)
+        verify(exactly = 2) { nativeMapView.setVehiclePuck(puck) }
+        assertEquals(31.0, puck.bearing, 0.0)
+        assertNull(puck.elevation)
+        maplibreMap.setVehiclePuck(null)
+        verify { nativeMapView.setVehiclePuck(null) }
+    }
+
+    @Test
     fun testSetShadingForwardsAndReadsBack() {
         val shading = ShadingOptions().apply {
             shadowOffset = floatArrayOf(0.6f, -0.6f)

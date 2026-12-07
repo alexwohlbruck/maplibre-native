@@ -311,6 +311,7 @@ done (iOS/Android). Done features have a section under [Ported features](#ported
 | 3D objects | Landmarks (`landmarks/landmark-layer.ts`): models from Barrelman's placements replacing their buildings, textures and alpha masks, glass, windows, neon, lamps, floodlights, door glows and sign halos, rigid animation, shadows and ground occlusion (B9) | done (core, iOS/Android APIs; render-tested on Metal against the web), with the terrain filled under flat models, lamp pools and bulb glows, objects on their lawns and landmarks lingering as they leave. See [3D landmarks](#3d-landmarks) |
 | 3D objects | Objects' lamplight, lamp pools and glows, plant growth and leaving, flag flutter | done but flutter (iOS/Android; see [3D objects](#3d-objects)) |
 | Sources | `promoteId` on vector sources (a feature's id read from a property, by source-layer) | done for inline tilesets (iOS/Android). See [3D landmarks](#3d-landmarks) |
+| 3D objects | Vehicle puck (the web app's guidance `VehicleLayer`, `web/src/services/guidance/vehicle-layer.ts`): the hatchback, SUV, pickup and bike models, their on-screen scale, shadow and lighting, drawn over every layer (B9) | done (core, iOS/Android APIs; render-tested on Metal against the web). See [Vehicle puck](#vehicle-puck) |
 | Globe | Parchment globe sky (the web app's `GlobeSky`: space, sun, stars, Milky Way, atmosphere, night side and city lights, moon, ocean glint, clouds) | done (core, iOS/Android APIs; render-tested on Metal against the web). See [Globe sky](#globe-sky) |
 
 ## Ported features
@@ -1494,7 +1495,8 @@ in (`FacadeOptions`: `glass`, `glassMix`, `night`, `windowLight`, `windowGlow`, 
 `PaintParameters::shading`):
 - *prepare*, after the layers update and before their tweakers: active = enabled and zoom ≥ `minZoom`; cast layers
   are the fill-extrusion render items in style order that are not muted and have `fill-extrusion-cast-shadows`
-  (`castsShadows()`: drawn and casting); the ground layer is the bottom-most. Fade = visibility at the pitch. Then, as on
+  (`castsShadows()`: drawn and casting); the ground layer is the bottom-most, and with none the flat ground is not
+  shaded even when objects or landmarks cast (the web's `groundLayer`). Fade = visibility at the pitch. Then, as on
   the web, the occlusion (`overhead()` region per half zoom, radius, sigma), the sun (`sunRegion` of the view's
   corners, unprojected onto the plane at the centre's ground height, clamped to 2,500 m × 2^(16 − zoom); floor = the
   ground there rounded to 25 m; `sunLightMatrix`) and the lights (same region as the occlusion), each with the web's
@@ -1705,7 +1707,7 @@ sun map, the shading UBO) before the tweakers run. The casts use `ObjectCastShad
 `SUN_VS`: no light, flutter or growth) with `ObjectCastUBO` (the map's matrix about the origin; z halved and lifted
 off GL), the far variant unless the batch is stretched, sheer parts left out, and only batches whose tallest object
 reaches two sun texels (sun) or 2.5 m (occlusion); the sun pass takes the extrusions' depth bias. With objects but no
-casting extrusions the ground shading goes under the bottom object layer.
+casting extrusions the flat ground is not shaded, as on the web; the objects still shade each other.
 
 **Differences from the web.**
 - Above the source's maxzoom GL JS picks the overzoomed tiles' zoom from its pitched cover (19 near the camera at z18
@@ -1719,10 +1721,13 @@ casting extrusions the ground shading goes under the bottom object layer.
 - Decks: objects neither stand on decks (`standOn`) nor keep clear of them.
 - Placement runs on the render thread when the inputs change, not sliced between frames.
 
-**Render tests** `render-tests/objects/*` (18, Metal): street, park, park in autumn, dark, terrain, below min zoom,
+**Render tests** `render-tests/objects/*` (20, Metal): street, park, park in autumn, dark, terrain, below min zoom,
 sports, golf, woods, woods from z15.2, garden, solar, lines, power, street and woods with the light flavour's
 shading, `dark-lamplight` (the street at night with the dark flavour's shading: lamps lit, their pools and glows, the
-objects lit by them; 0.03%) and `street-motion` (motion allowed, a still image still whole). `landmarks/lawn-objects`
+objects lit by them; 0.03%), `street-motion` (motion allowed, a still image still whole), and `shadows-no-buildings`
+and `lamplight-no-buildings` (the shading set with no building layer: as on the web, nothing is laid on the flat
+ground, since flat ground is shaded only under a casting fill-extrusion layer; the objects still shade and light each
+other, and terrain is shaded as it is drawn). `landmarks/lawn-objects`
 covers the lawns. Fixtures: `bun scripts/parchment/object-fixtures.ts` writes the tiles, the pack and `cache-style.db`; the
 references: `node scripts/parchment/render-web-reference.mjs --bundle scripts/parchment/reference/objects.ts <tests>`.
 Unit tests `Object*` (`test/objects/`), `ObjectBirths.*` (the web's `births.test.ts`). Android rendering is unverified
@@ -1898,6 +1903,85 @@ references: `node scripts/parchment/render-web-reference.mjs --bundle scripts/pa
 Each allows 0.03–0.34% for single pixels along silhouettes and fine parts; `night-lamplight` 0.22% for the roofline
 edge of a near-clipped neighbour.
 Android rendering is unverified on a device.
+
+### Vehicle puck
+
+Step B9 of Parchment's `docs/native/features/04-basemap-engine.md`. During guidance the web draws the navigation puck
+as a 3D vehicle, one custom layer added on top of the style (`web/src/services/guidance/vehicle-layer.ts`, posed each
+frame by `composables/guidance/useGuidanceVehicle.ts`). Native draws it from the renderer, outside the style, so a
+pose costs a repaint and never a restyle, and a style change does not drop it.
+
+**API.**
+
+| Core | iOS | Android |
+|---|---|---|
+| `Map::setVehiclePuck(std::optional<VehiclePuck>)`, `getVehiclePuck()` | `MLNMapView.vehiclePuck` (`MLNVehiclePuck`, `nil` = none) | `MapLibreMap.setVehiclePuck(@Nullable VehiclePuck)` |
+
+`VehiclePuck` (`include/mln/map/vehicle_puck.hpp`): `model` (`Hatchback`, `Suv`, `Pickup`, `Bike`), `color` (sRGB,
+the web's vehicle colour), `position`, `bearing` (degrees clockwise from north), `elevation` (metres on the terrain's
+datum; unset stands it on the drawn ground) and `lift` (metres over the ground when `elevation` is unset). An equal
+puck is ignored; a changed one calls `onUpdate` once. iOS: `-initWithModel:color:coordinate:direction:`, `elevation`
+(`NSNumber`, `nil` = on the ground), `lift`. Android: `new VehiclePuck(model, @ColorInt color, lat, lng, bearing)`,
+`withPose(lat, lng, bearing)`, `withModel`, `withElevation(Double)`, `withLift`; the values are read when it is set,
+so one instance can be reused (JNI `nativeSetVehiclePuck`, elevation NaN = on the ground). The render tests take
+`["setVehiclePuck", {"model", "color", "position": [lng, lat], "bearing", "elevation", "lift"} | null]`.
+
+**What the apps must call** (the web's `useGuidanceVehicle`):
+- While guidance shows a vehicle (the mode's indicator is not `arrow`: `vehicleChoice` and `drawnVehicle` in
+  `lib/guidance/vehicle-indicator.ts`, the arrow when 3D models are not allowed), set the puck on each frame the
+  guidance engine has a new sample: `model` and `color` from the choice, `position` = the puck's position, `bearing`
+  = `sampleFacing()?.bearing ?? puck.bearing`, and `lift` = `deckLiftAt(puck.s)`. Leave `elevation` unset: the engine
+  stands it on the terrain at the position, as the web's `groundHeight` does. Set it from the guidance frame clock,
+  and skip frames where the pose is unchanged (the engine ignores an equal puck, so no frame is drawn either way).
+- Set it to nil/null when guidance ends or the indicator is the arrow.
+- Nothing after a style change: the puck is not a style layer.
+
+**Behaviour** (the web's, constant for constant):
+- *Models* (`src/mln/vehicle/vehicle_models.cpp`, the web's `vehicle-models.ts`): generated, not shipped. Metres, x
+  right, y forward, z up; convex parts with faces turned away from each part's centre; 10 floats a vertex (position,
+  normal, colour, paint flag). Lengths and widths: hatchback 4.0 × 1.76, SUV 4.6 × 1.9, pickup 5.3 × 2.0, bike 1.72
+  × 0.6. Built once per model.
+- *Scale* (`vehicleScale`): the model aims at 64, 68, 72 or 56 CSS px long (hatchback, SUV, pickup, bike), from
+  metres per pixel `40075016.686 × cos(lat) / (512 × 2^zoom)`, clamped to 1–10 times life size. The frame's mercator
+  units per model metre are `scale / (2π × 6371008.8 × cos(lat))` (the web's mean-radius circumference).
+- *Pose*: turned by the bearing, `(x cos + y sin, x sin − y cos)` in mercator (y south), and the normal the same way
+  in east/north. With terrain it stands at `getElevationForLatLng(position)` (exaggerated, as drawn) plus `lift`.
+  No pitch or roll on slopes, as on the web.
+- *Look*: one fixed light, `normalize(−0.35, 0.45, 0.82)`; `colour = base × mix(0.5, 1, mix(sun, sky, 0.45))` with
+  `sun = n·light × 0.5 + 0.5`, `sky = n.z × 0.5 + 0.5`, `base = mix(part colour, linear paint, paint flag)`; written
+  as `pow(colour, 1/2.2)`, opaque. No day or night variant: the web has none.
+- *Shadow*: a quad `1.25 ×` the half width and half length about the puck on its ground plane, alpha `0.34 × (1 −
+  smoothstep(0.45, 1, |uv|))`, black.
+
+**Renderer** (`VehiclePuckPass`, `src/mln/renderer/vehicle_puck_pass.{hpp,cpp}`, owned by the orchestrator, updated
+after the globe sky, uploaded with it, drawn last in the translucent pass after the globe sky; not on the globe). One
+layer group of three drawables of `VehiclePuckShader` (`shaders/vehicle_puck.*.glsl`, MSL in
+`include/mln/shaders/mtl/vehicle_puck.hpp`), each with a `VehiclePuckDrawableUBO` (128 B: matrix; frame = cos, sin,
+units per metre, shadow flag; linear paint; light; shadow half size), in draw-priority order:
+1. *shadow*: the quad, no depth, premultiplied alpha blending;
+2. *punch*: the model, colour off, depth `Always` and written, depth range `[1, 1]` of the 3D range. The web clears
+   the depth buffer before its model; here the model's silhouette is pushed back to the far end of the 3D range;
+3. *model*: depth `LessEqual` and written, unblended, so it shows through bridges and buildings and still hides its
+   own far side.
+
+The matrix is the objects': the extrusions' projection (near-clipped off terrain; on terrain the full one, with the
+clip z remapped to [0, 1] off GL), scaled by the world size and the centre's metres per unit, translated to the puck
+in doubles. The vertices are the mesh, unindexed (16-bit indices 0…n).
+
+**Differences from the web.**
+- The web's shadow writes its alpha into the canvas (`blendFunc(SRC_ALPHA, ONE_MINUS_SRC_ALPHA)` applies to alpha
+  too), so in a browser the page behind the map shows through the shadow (alpha 0.78 there), and it looks lighter
+  over a light page. Native draws the web's premultiplied colour, opaque.
+- Heights use Native's metres per pixel (6,378,137 m radius) where GL JS uses the mean radius: 0.1%.
+
+**Tests.** Unit: `VehiclePuck.MeshesMatchTheWeb` and `.HoldsASteadySizeOnScreenBetweenLifeSizeAndTenTimes` (against
+`test/fixtures/vehicle/web.json`, written by the web's own code: `bun ../../maplibre-native/scripts/parchment/vehicle-fixtures.ts`
+from `../parchment/web`), `.PublishesEachNewPoseWithoutRestyling` (new update parameters per pose with the same
+layers, none for an equal one), `.DrawsOverTheMapAndClears`; iOS `MLNMapViewVehiclePuckTests`; Android
+`MapLibreMapTest.testSetVehiclePuckForwardsEachPose`. Render tests `render-tests/vehicle-puck/{hatchback, suv,
+pickup-far, bike, plan, through-building, terrain}`, their `expected.png` the web's `VehicleLayer`
+(`node scripts/parchment/render-web-reference.mjs --bundle scripts/parchment/reference/vehicle.ts <tests>`), allowed
+0.2% for silhouette pixels. GL ES compiled and validated, not yet run on Android.
 
 ### Globe
 

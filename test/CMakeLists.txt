@@ -175,6 +175,7 @@ add_library(
     ${PROJECT_SOURCE_DIR}/test/util/elevation_profile.test.cpp
     ${PROJECT_SOURCE_DIR}/test/util/geo.test.cpp
     ${PROJECT_SOURCE_DIR}/test/util/globe_sky_math.test.cpp
+    ${PROJECT_SOURCE_DIR}/test/vehicle/vehicle_puck.test.cpp
     ${PROJECT_SOURCE_DIR}/test/util/grid_index.test.cpp
     ${PROJECT_SOURCE_DIR}/test/util/hash.test.cpp
     ${PROJECT_SOURCE_DIR}/test/util/http_timeout.test.cpp

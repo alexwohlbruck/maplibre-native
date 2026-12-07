@@ -307,6 +307,7 @@ list(APPEND INCLUDE_FILES
     ${PROJECT_SOURCE_DIR}/include/mln/map/camera.hpp
     ${PROJECT_SOURCE_DIR}/include/mln/map/decks.hpp
     ${PROJECT_SOURCE_DIR}/include/mln/map/globe_sky.hpp
+    ${PROJECT_SOURCE_DIR}/include/mln/map/vehicle_puck.hpp
     ${PROJECT_SOURCE_DIR}/include/mln/map/change.hpp
     ${PROJECT_SOURCE_DIR}/include/mln/map/map_observer.hpp
     ${PROJECT_SOURCE_DIR}/include/mln/map/map_options.hpp
@@ -726,6 +727,8 @@ list(APPEND SRC_FILES
     ${PROJECT_SOURCE_DIR}/src/mln/renderer/globe_depth_pass.hpp
     ${PROJECT_SOURCE_DIR}/src/mln/renderer/globe_sky_pass.cpp
     ${PROJECT_SOURCE_DIR}/src/mln/renderer/globe_sky_pass.hpp
+    ${PROJECT_SOURCE_DIR}/src/mln/renderer/vehicle_puck_pass.cpp
+    ${PROJECT_SOURCE_DIR}/src/mln/renderer/vehicle_puck_pass.hpp
     ${PROJECT_SOURCE_DIR}/src/mln/renderer/globe_tile_mesh.hpp
     ${PROJECT_SOURCE_DIR}/src/mln/renderer/group_by_layout.cpp
     ${PROJECT_SOURCE_DIR}/src/mln/renderer/group_by_layout.hpp
@@ -1147,6 +1150,8 @@ list(APPEND SRC_FILES
     ${PROJECT_SOURCE_DIR}/src/mln/util/elevation_profile.hpp
     ${PROJECT_SOURCE_DIR}/src/mln/globe/globe_sky_math.cpp
     ${PROJECT_SOURCE_DIR}/src/mln/globe/globe_sky_math.hpp
+    ${PROJECT_SOURCE_DIR}/src/mln/vehicle/vehicle_models.cpp
+    ${PROJECT_SOURCE_DIR}/src/mln/vehicle/vehicle_models.hpp
     ${PROJECT_SOURCE_DIR}/src/mln/util/error_sink.cpp
     ${PROJECT_SOURCE_DIR}/src/mln/util/error_sink.hpp
     ${PROJECT_SOURCE_DIR}/src/mln/util/event.cpp
