@@ -1508,6 +1508,32 @@ void NativeMapView::setGlobeSky(JNIEnv&,
                                      .time = time});
 }
 
+void NativeMapView::setVehiclePuck(JNIEnv&,
+                                   jni::jboolean enabled,
+                                   jni::jint model,
+                                   jni::jfloat red,
+                                   jni::jfloat green,
+                                   jni::jfloat blue,
+                                   jni::jdouble latitude,
+                                   jni::jdouble longitude,
+                                   jni::jdouble bearing,
+                                   jni::jdouble elevation,
+                                   jni::jdouble lift) {
+    if (!enabled) {
+        map->setVehiclePuck(std::nullopt);
+        return;
+    }
+    VehiclePuck puck;
+    puck.model = model >= 0 && model <= static_cast<jni::jint>(VehicleModel::Bike) ? static_cast<VehicleModel>(model)
+                                                                                    : VehicleModel::Hatchback;
+    puck.color = Color(red, green, blue, 1);
+    puck.position = LatLng(latitude, longitude);
+    puck.bearing = bearing;
+    if (!std::isnan(elevation)) puck.elevation = elevation;
+    puck.lift = lift;
+    map->setVehiclePuck(puck);
+}
+
 void NativeMapView::setGlobeSkyImage(JNIEnv& env, jni::jint kind, const jni::Object<Bitmap>& image) {
     jni::NullCheck(env, &image);
     if (kind < 0 || kind >= static_cast<jni::jint>(globeSkyImageCount)) {
@@ -2030,6 +2056,7 @@ void NativeMapView::registerNative(jni::JNIEnv& env) {
         METHOD(&NativeMapView::setObjects, "nativeSetObjects"),
         METHOD(&NativeMapView::setLandmarks, "nativeSetLandmarks"),
         METHOD(&NativeMapView::setGlobeSky, "nativeSetGlobeSky"),
+        METHOD(&NativeMapView::setVehiclePuck, "nativeSetVehiclePuck"),
         METHOD(&NativeMapView::setGlobeSkyImage, "nativeSetGlobeSkyImage"),
         METHOD(&NativeMapView::getIsolatedCollisionLayers, "nativeGetIsolatedCollisionLayers"),
         METHOD(&NativeMapView::getLandmarkCredits, "nativeGetLandmarkCredits"),

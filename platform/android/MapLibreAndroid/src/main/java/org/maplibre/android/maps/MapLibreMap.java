@@ -765,6 +765,17 @@ public final class MapLibreMap {
   }
 
   /**
+   * Draws the navigation puck as a 3D vehicle over every layer, or none with null, the default.
+   * Call it each frame the puck moves: a changed pose redraws the map once without restyling, and
+   * an unchanged one does nothing. The values are read now, so the same instance may be reused.
+   *
+   * @param puck the puck's model, colour and pose, or null to draw none
+   */
+  public void setVehiclePuck(@Nullable VehiclePuck puck) {
+    nativeMapView.setVehiclePuck(puck);
+  }
+
+  /**
    * @return the ids set with {@link #setIsolatedCollisionLayers(List)}
    */
   @NonNull

@@ -1088,6 +1088,22 @@ final class NativeMapView implements NativeMap {
   }
 
   @Override
+  public void setVehiclePuck(@Nullable VehiclePuck puck) {
+    if (checkState("setVehiclePuck")) {
+      return;
+    }
+    if (puck == null) {
+      nativeSetVehiclePuck(false, 0, 0, 0, 0, 0, 0, 0, Double.NaN, 0);
+      return;
+    }
+    int color = puck.getColor();
+    Double elevation = puck.getElevation();
+    nativeSetVehiclePuck(true, puck.getModel(), ((color >> 16) & 0xff) / 255f, ((color >> 8) & 0xff) / 255f,
+      (color & 0xff) / 255f, puck.getLatitude(), puck.getLongitude(), puck.getBearing(),
+      elevation != null ? elevation : Double.NaN, puck.getLift());
+  }
+
+  @Override
   public void setGlobeSkyImage(@GlobeSkyOptions.Image int kind, @NonNull Bitmap image) {
     if (checkState("setGlobeSkyImage")) {
       return;
@@ -2307,6 +2323,11 @@ final class NativeMapView implements NativeMap {
 
   @Keep
   private native void nativeSetGlobeSkyImage(int kind, Bitmap image);
+
+  @Keep
+  private native void nativeSetVehiclePuck(boolean enabled, int model, float red, float green, float blue,
+                                           double latitude, double longitude, double bearing, double elevation,
+                                           double lift);
 
   @Override
   public void setLandmarks(@Nullable LandmarkOptions landmarks) {
