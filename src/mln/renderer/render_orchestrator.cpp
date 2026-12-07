@@ -1200,11 +1200,11 @@ bool RenderOrchestrator::isLoaded() const {
     return landmarksLoaded();
 }
 
-bool RenderOrchestrator::landmarksLoaded() const {
-    return std::ranges::none_of(renderLayers, [](const auto& entry) {
+bool RenderOrchestrator::landmarksLoaded(bool updated) const {
+    return std::ranges::none_of(renderLayers, [updated](const auto& entry) {
         const auto& layer = *entry.second;
         return layer.baseImpl->getTypeInfo() == style::LandmarkLayer::Impl::staticTypeInfo() &&
-               !static_cast<const RenderLandmarkLayer&>(layer).isLoaded();
+               !static_cast<const RenderLandmarkLayer&>(layer).isLoaded(updated);
     });
 }
 

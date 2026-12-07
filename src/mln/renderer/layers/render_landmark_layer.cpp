@@ -369,9 +369,9 @@ std::vector<RenderLandmarkLayer::StateChange> RenderLandmarkLayer::releaseStates
     return released;
 }
 
-bool RenderLandmarkLayer::isLoaded() const {
+bool RenderLandmarkLayer::isLoaded(bool updated) const {
     if (!draws()) return true;
-    if (!changes.empty() || fillsPending) return false;
+    if (!changes.empty() || (updated && fillsPending)) return false;
     for (const auto& p : placements) {
         for (const auto* file : {&p.landmark.model, p.detailed ? &p.landmark.detail->model : nullptr}) {
             if (!file) continue;
@@ -586,15 +586,14 @@ void RenderLandmarkLayer::updateBare(const UpdateParameters& parameters, const P
     carver = paint.terrainCarver;
     bareTemplate = tileset->tiles.front();
     const auto zoom = static_cast<uint8_t>(std::min<int>(tileset->zoomRange.max, 15));
-    auto wake = invalidate;
     bare = std::make_unique<terrain::GroundSampler>(
         terrain::fileSourceHeights(parameters.fileSource, *tileset),
         terrain::GroundSampler::Options{.zoom = zoom,
                                         .minZoom = static_cast<uint8_t>(std::max(0, zoom - 5)),
                                         .capacity = 24,
-                                        .onLoad = [this, wake] {
+                                        .onLoad = [this] {
                                             bareRevision++;
-                                            if (wake) wake();
+                                            if (invalidate) invalidate();
                                         }});
 }
 

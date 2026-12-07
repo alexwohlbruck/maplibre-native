@@ -347,7 +347,7 @@ void Renderer::Impl::render(const RenderTree& renderTree, const std::shared_ptr<
                                   texturePool);
     }
 
-    const bool loaded = renderTreeParameters.loaded && orchestrator.landmarksLoaded();
+    const bool loaded = renderTreeParameters.loaded && orchestrator.landmarksLoaded(/*updated=*/true);
     orchestrator.processChanges();
     orchestrator.addRenderTargets(texturePool);
 

@@ -191,7 +191,7 @@ public:
     }
 
     /// The landmarks ask for their models in their update, after the render tree has judged the map loaded
-    bool landmarksLoaded() const;
+    bool landmarksLoaded(bool updated = false) const;
 
 private:
     bool isLoaded() const;

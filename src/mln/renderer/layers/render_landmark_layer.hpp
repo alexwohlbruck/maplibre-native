@@ -69,8 +69,9 @@ public:
     std::vector<StateChange> takeStateChanges();
     /// Every building the layer still replaces given back, after the changes not yet taken: for a layer going away
     std::vector<StateChange> releaseStates();
-    /// Nothing is loading and every change has been handed over
-    bool isLoaded() const;
+    /// Nothing is loading and every change has been handed over; `updated`, asked after the layers update, also waits
+    /// on the ground fills, which only an update can make
+    bool isLoaded(bool updated = false) const;
     /// How to ask for another frame when a model arrives between frames
     void setInvalidate(std::function<void()> fn) { invalidate = std::move(fn); }
     /// Whether this is the layer that draws (the others only read building tiles)
