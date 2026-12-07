@@ -1,4 +1,5 @@
-// Writes the 3D landmark render-test fixtures and puts them in metrics/cache-style.db:
+// Writes the 3D landmark render-test fixtures under metrics/integration, where the render test runner reads `local://`
+// resources the cache database lacks:
 //   bun scripts/parchment/landmark-fixtures.ts
 // - `landmarks` placement tiles, z12 to z16, encoded as Barrelman's `landmarkTile` encodes them: a point per landmark
 //   with its feature id, `real` columns as MVT floats, nulls left out, sent to every tile its reach overlaps;
@@ -12,7 +13,6 @@
 // Needs Parchment's web app (`PARCHMENT_WEB`) for pbf, geojson-vt, vt-pbf and its GLB reader, and the landmarks
 // repo (`LANDMARKS`, default ../landmarks) for the catalog, the models and the release's baking.
 import { createHash } from 'node:crypto'
-import { execFileSync } from 'node:child_process'
 import fs from 'node:fs'
 import path from 'node:path'
 
@@ -27,7 +27,6 @@ const { planCoverage, coveredNear } = await import(path.join(web, 'src/lib/map-o
 const { bakePlacement, glbBounds } = await import(path.join(repo, 'src/glb.ts'))
 const out = path.join(root, 'metrics/integration/tiles/parchment-landmarks')
 const models = path.join(root, 'metrics/integration/models/landmarks')
-const db = path.join(root, 'metrics/cache-style.db')
 fs.rmSync(out, { recursive: true, force: true })
 fs.rmSync(models, { recursive: true, force: true })
 fs.mkdirSync(out, { recursive: true })
@@ -306,12 +305,5 @@ for (let z = MIN_ZOOM; z <= MAX_ZOOM; z++) for (const [x, y] of tilesAt(z)) writ
 for (let z = 14; z <= 16; z++) for (const [x, y] of tilesAt(z)) write('buildings', z, x, y, vectorTile({ buildings_3d: buildings3d }, z, x, y))
 for (const [x, y] of tilesAt(14)) write('basemap', 14, x, y, vectorTile({ building: basemapBuildings }, 14, x, y))
 
-const sql = [
-  "delete from tiles where url_template like 'http://tiles/parchment-landmarks/%';",
-  "delete from resources where url like 'http://models/landmarks/%';",
-]
-for (const [file, bytes] of modelRows) sql.push(`insert into resources (url, kind, data, compressed, accessed) values ('http://models/landmarks/${file}', 0, x'${Buffer.from(bytes).toString('hex')}', 0, 1578084741);`)
-for (const [template, z, x, y, data] of rows) sql.push(`insert into tiles (url_template, pixel_ratio, z, x, y, data, compressed, accessed) values ('${template}', 1, ${z}, ${x}, ${y}, x'${Buffer.from(data).toString('hex')}', 0, 1578084741);`)
-execFileSync('sqlite3', [db], { input: sql.join('\n'), maxBuffer: 1 << 28 })
 for (const p of placements) console.log(`${p.id}: ${p.model}${p.detail ? ` + ${p.detail} from z${p.detailzoom}` : ''}, [${p.lng}, ${p.lat}], bearing ${p.bearing}, reach ${p.radius.toFixed(0)} m, height ${p.height} m, plan x ${p.box.minX.toFixed(0)}..${p.box.maxX.toFixed(0)} z ${p.box.minZ.toFixed(0)}..${p.box.maxZ.toFixed(0)}`)
-console.log(`wrote ${rows.length} tiles to ${out}, ${modelRows.length} models to ${models}, and ${db}`)
+console.log(`wrote ${rows.length} tiles to ${out}, ${modelRows.length} models to ${models}`)

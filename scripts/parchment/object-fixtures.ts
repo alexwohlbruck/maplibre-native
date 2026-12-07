@@ -1,4 +1,5 @@
-// Writes the synthetic 3D object render-test fixtures and puts them in metrics/cache-style.db:
+// Writes the synthetic 3D object render-test fixtures under metrics/integration, where the render test runner reads
+// `local://` resources the cache database lacks:
 //   bun scripts/parchment/object-fixtures.ts
 // - z16 `detail` tiles of a street and a park: street trees of every family, a tree row, sport props, a signal and a
 //   level crossing, and the street and park outlines to stand them on;
@@ -7,7 +8,6 @@
 // - the web app's model pack, as `http://models/objects.pack` and as metrics/integration/models/objects.pack for the
 //   web reference renderer.
 // Needs Parchment's web app (`PARCHMENT_WEB`, default ../parchment/web) for geojson-vt, vt-pbf and the pack.
-import { execFileSync } from 'node:child_process'
 import fs from 'node:fs'
 import path from 'node:path'
 import zlib from 'node:zlib'
@@ -17,7 +17,6 @@ const web = path.resolve(process.env.PARCHMENT_WEB ?? path.join(root, '../parchm
 const geojsonvt = (await import(path.join(web, 'node_modules/geojson-vt/src/index.js'))).default
 const vtpbf = (await import(path.join(web, 'node_modules/vt-pbf/index.js'))).default
 const out = path.join(root, 'metrics/integration/tiles/parchment-objects')
-const db = path.join(root, 'metrics/cache-style.db')
 fs.mkdirSync(out, { recursive: true })
 
 type Feature = { type: 'Feature'; id?: number; properties: Record<string, any>; geometry: any }
@@ -234,11 +233,4 @@ const pack = fs.readFileSync(path.join(web, 'public/models', packName))
 fs.mkdirSync(path.join(root, 'metrics/integration/models'), { recursive: true })
 fs.writeFileSync(path.join(root, 'metrics/integration/models/objects.pack'), pack)
 
-const sql = [
-  "delete from tiles where url_template like 'http://tiles/parchment-objects/%';",
-  "delete from resources where url = 'http://models/objects.pack';",
-  `insert into resources (url, kind, data, compressed, accessed) values ('http://models/objects.pack', 0, x'${pack.toString('hex')}', 0, 1578084741);`,
-]
-for (const [template, z, x, y, data] of rows_) sql.push(`insert into tiles (url_template, pixel_ratio, z, x, y, data, compressed, accessed) values ('${template}', 1, ${z}, ${x}, ${y}, x'${Buffer.from(data).toString('hex')}', 0, 1578084741);`)
-execFileSync('sqlite3', [db], { input: sql.join('\n'), maxBuffer: 1 << 28 })
-console.log(`wrote ${rows_.length} tiles to ${out}, the model pack, and ${db}`)
+console.log(`wrote ${rows_.length} tiles to ${out} and the model pack`)

@@ -4,7 +4,7 @@
 //   cuts/14-x-y.mvt     Barrelman's `tunnel_cuts` tiles over the Holland Tunnel's Jersey City portals
 //   dem/z-x-y.png       Mapterhorn's terrarium DEM tiles under them (512 px webp, stored as png)
 //
-// and puts them in metrics/cache-style.db too, where the render test runner reads `local://` tiles. The tiles are the
+// where the render test runner reads `local://` tiles the cache database lacks. The tiles are the
 // ones the runner asks for at the test's camera; a tile listed that the server lacks is left out, which both engines
 // read as empty.
 //
@@ -57,7 +57,4 @@ for (const [kind, list, url, extension] of [
   }
 }
 
-const rows = written.map(([template, [z, x, y], file]) =>
-  `insert or replace into tiles (url_template, pixel_ratio, z, x, y, data, compressed, accessed) values ('${template}', 1, ${z}, ${x}, ${y}, x'${fs.readFileSync(file).toString('hex')}', 0, 1768091742);`)
-execFileSync('sqlite3', [path.join(root, 'metrics/cache-style.db')], { input: `begin;\n${rows.join('\n')}\ncommit;\n` })
 console.log(`wrote ${written.length} tiles`)

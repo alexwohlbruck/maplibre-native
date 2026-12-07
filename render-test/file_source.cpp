@@ -5,7 +5,11 @@
 #include <mln/util/client_options.hpp>
 #include <mln/util/logging.hpp>
 
+#include <mln/util/io.hpp>
+
 #include <atomic>
+#include <filesystem>
+#include <mutex>
 
 #include "file_source.hpp"
 
@@ -15,6 +19,29 @@ std::atomic_size_t requestCount{0};
 std::atomic_size_t transferredSize{0};
 std::atomic_bool active{false};
 std::atomic_bool offline{true};
+
+namespace {
+std::mutex fixtureRootMutex;
+std::string fixtureRoot;
+
+// A local:// resource missing from the cache, read from the fixtures on disk instead: new fixtures live there only,
+// so the shared cache database stops growing with each of them.
+std::optional<std::string> readFixture(const std::string& url) {
+    std::string root;
+    {
+        std::scoped_lock lock(fixtureRootMutex);
+        root = fixtureRoot;
+    }
+    if (root.empty() || url.compare(0, 7, "http://") != 0) return std::nullopt;
+    auto relative = url.substr(7);
+    relative = relative.substr(0, relative.find('?'));
+    if (relative.empty() || relative.find("..") != std::string::npos) return std::nullopt;
+    const auto path = std::filesystem::path(root) / relative;
+    std::error_code error;
+    if (!std::filesystem::is_regular_file(path, error)) return std::nullopt;
+    return util::read_file(path.string());
+}
+} // namespace
 
 ProxyFileSource::ProxyFileSource(std::shared_ptr<FileSource> defaultResourceLoader_,
                                  const ResourceOptions& resourceOptions_,
@@ -60,7 +87,18 @@ std::unique_ptr<AsyncRequest> ProxyFileSource::request(const Resource& resource,
         }
     }
 
+    const bool local = resource.url.compare(0, 8, "local://") == 0 ||
+                       resource.url.compare(0, 22, "mapbox://render-tests/") == 0;
     return defaultResourceLoader->request(transformed, [=](Response response) {
+        if (local && (response.noContent || response.error)) {
+            const auto url = transformed.url.compare(0, 22, "mapbox://render-tests/") == 0
+                                 ? "http://" + transformed.url.substr(22)
+                                 : transformed.url;
+            if (auto data = readFixture(url)) {
+                response = Response();
+                response.data = std::make_shared<const std::string>(std::move(*data));
+            }
+        }
         if (transformed.loadingMethod == Resource::LoadingMethod::CacheOnly && response.noContent) {
             if (transformed.kind == Resource::Kind::Tile && transformed.tileData) {
                 mln::Log::Info(
@@ -94,6 +132,12 @@ void ProxyFileSource::setClientOptions(ClientOptions options) {
 
 ClientOptions ProxyFileSource::getClientOptions() {
     return clientOptions.clone();
+}
+
+// static
+void ProxyFileSource::setFixtureRoot(std::string root) {
+    std::scoped_lock lock(fixtureRootMutex);
+    fixtureRoot = std::move(root);
 }
 
 // static
