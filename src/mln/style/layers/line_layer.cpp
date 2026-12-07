@@ -340,6 +340,34 @@ TransitionOptions LineLayer::getLineGradientTransition() const {
     return impl().paint.template get<LineGradient>().options;
 }
 
+PropertyValue<float> LineLayer::getDefaultLineOcclusionOpacity() {
+    return {0.f};
+}
+
+const PropertyValue<float>& LineLayer::getLineOcclusionOpacity() const {
+    return impl().paint.template get<LineOcclusionOpacity>().value;
+}
+
+void LineLayer::setLineOcclusionOpacity(const PropertyValue<float>& value) {
+    if (value == getLineOcclusionOpacity())
+        return;
+    auto impl_ = mutableImpl();
+    impl_->paint.template get<LineOcclusionOpacity>().value = value;
+    baseImpl = std::move(impl_);
+    observer->onLayerChanged(*this);
+}
+
+void LineLayer::setLineOcclusionOpacityTransition(const TransitionOptions& options) {
+    auto impl_ = mutableImpl();
+    impl_->paint.template get<LineOcclusionOpacity>().options = options;
+    baseImpl = std::move(impl_);
+    observer->onLayerChanged(*this);
+}
+
+TransitionOptions LineLayer::getLineOcclusionOpacityTransition() const {
+    return impl().paint.template get<LineOcclusionOpacity>().options;
+}
+
 PropertyValue<float> LineLayer::getDefaultLineOffset() {
     return {0.f};
 }
@@ -541,7 +569,7 @@ using namespace conversion;
 
 namespace {
 
-constexpr uint8_t kPaintPropertyCount = 26u;
+constexpr uint8_t kPaintPropertyCount = 28u;
 
 enum class Property : uint8_t {
     LineBlur,
@@ -550,6 +578,7 @@ enum class Property : uint8_t {
     LineDepthOcclusionFactor,
     LineGapWidth,
     LineGradient,
+    LineOcclusionOpacity,
     LineOffset,
     LineOpacity,
     LinePattern,
@@ -563,6 +592,7 @@ enum class Property : uint8_t {
     LineDepthOcclusionFactorTransition,
     LineGapWidthTransition,
     LineGradientTransition,
+    LineOcclusionOpacityTransition,
     LineOffsetTransition,
     LineOpacityTransition,
     LinePatternTransition,
@@ -591,6 +621,7 @@ constexpr const auto layerProperties = mapbox::eternal::hash_map<mapbox::eternal
      {"line-depth-occlusion-factor", toUint8(Property::LineDepthOcclusionFactor)},
      {"line-gap-width", toUint8(Property::LineGapWidth)},
      {"line-gradient", toUint8(Property::LineGradient)},
+     {"line-occlusion-opacity", toUint8(Property::LineOcclusionOpacity)},
      {"line-offset", toUint8(Property::LineOffset)},
      {"line-opacity", toUint8(Property::LineOpacity)},
      {"line-pattern", toUint8(Property::LinePattern)},
@@ -604,6 +635,7 @@ constexpr const auto layerProperties = mapbox::eternal::hash_map<mapbox::eternal
      {"line-depth-occlusion-factor-transition", toUint8(Property::LineDepthOcclusionFactorTransition)},
      {"line-gap-width-transition", toUint8(Property::LineGapWidthTransition)},
      {"line-gradient-transition", toUint8(Property::LineGradientTransition)},
+     {"line-occlusion-opacity-transition", toUint8(Property::LineOcclusionOpacityTransition)},
      {"line-offset-transition", toUint8(Property::LineOffsetTransition)},
      {"line-opacity-transition", toUint8(Property::LineOpacityTransition)},
      {"line-pattern-transition", toUint8(Property::LinePatternTransition)},
@@ -633,6 +665,8 @@ StyleProperty getLayerProperty(const LineLayer& layer, Property property) {
             return makeStyleProperty(layer.getLineGapWidth());
         case Property::LineGradient:
             return makeStyleProperty(layer.getLineGradient());
+        case Property::LineOcclusionOpacity:
+            return makeStyleProperty(layer.getLineOcclusionOpacity());
         case Property::LineOffset:
             return makeStyleProperty(layer.getLineOffset());
         case Property::LineOpacity:
@@ -659,6 +693,8 @@ StyleProperty getLayerProperty(const LineLayer& layer, Property property) {
             return makeStyleProperty(layer.getLineGapWidthTransition());
         case Property::LineGradientTransition:
             return makeStyleProperty(layer.getLineGradientTransition());
+        case Property::LineOcclusionOpacityTransition:
+            return makeStyleProperty(layer.getLineOcclusionOpacityTransition());
         case Property::LineOffsetTransition:
             return makeStyleProperty(layer.getLineOffsetTransition());
         case Property::LineOpacityTransition:
@@ -776,8 +812,9 @@ std::optional<Error> LineLayer::setPropertyInternal(const std::string& name, con
         setLineDasharray(*typedValue);
         return std::nullopt;
     }
-    if (property == Property::LineDepthOcclusionFactor || property == Property::LineMiterLimit ||
-        property == Property::LineRoundLimit || property == Property::LineRoundedCornerDistance) {
+    if (property == Property::LineDepthOcclusionFactor || property == Property::LineOcclusionOpacity ||
+        property == Property::LineMiterLimit || property == Property::LineRoundLimit ||
+        property == Property::LineRoundedCornerDistance) {
         Error error;
         const auto& typedValue = convert<PropertyValue<float>>(value, error, false, false);
         if (!typedValue) {
@@ -786,6 +823,11 @@ std::optional<Error> LineLayer::setPropertyInternal(const std::string& name, con
 
         if (property == Property::LineDepthOcclusionFactor) {
             setLineDepthOcclusionFactor(*typedValue);
+            return std::nullopt;
+        }
+
+        if (property == Property::LineOcclusionOpacity) {
+            setLineOcclusionOpacity(*typedValue);
             return std::nullopt;
         }
 
@@ -918,6 +960,11 @@ std::optional<Error> LineLayer::setPropertyInternal(const std::string& name, con
 
     if (property == Property::LineGradientTransition) {
         setLineGradientTransition(*transition);
+        return std::nullopt;
+    }
+
+    if (property == Property::LineOcclusionOpacityTransition) {
+        setLineOcclusionOpacityTransition(*transition);
         return std::nullopt;
     }
 

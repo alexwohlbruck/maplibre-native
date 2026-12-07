@@ -90,6 +90,12 @@ public:
     void setLineGradientTransition(const TransitionOptions&);
     TransitionOptions getLineGradientTransition() const;
 
+    static PropertyValue<float> getDefaultLineOcclusionOpacity();
+    const PropertyValue<float>& getLineOcclusionOpacity() const;
+    void setLineOcclusionOpacity(const PropertyValue<float>&);
+    void setLineOcclusionOpacityTransition(const TransitionOptions&);
+    TransitionOptions getLineOcclusionOpacityTransition() const;
+
     static PropertyValue<float> getDefaultLineOffset();
     const PropertyValue<float>& getLineOffset() const;
     void setLineOffset(const PropertyValue<float>&);

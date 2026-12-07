@@ -13,6 +13,8 @@
 #include <mln/renderer/layers/tunnel_layer_tweaker.hpp>
 #include <mln/renderer/paint_parameters.hpp>
 #include <mln/renderer/render_terrain.hpp>
+#include <mln/shaders/deck_layer_ubo.hpp>
+#include <mln/util/mat4.hpp>
 #include <mln/renderer/render_tile.hpp>
 #include <mln/shaders/segment.hpp>
 #include <mln/shaders/shader_defines.hpp>
@@ -112,6 +114,8 @@ void RenderTunnelLayer::layerRemoved(UniqueChangeRequestVec& changes) {
 void RenderTunnelLayer::release() {
     if (carver) carver->clear(tunnels::carverOwner);
     removeAllDrawables();
+    if (castGroup) castGroup->clearDrawables();
+    castVersion++;
     builtKey.clear();
     built = {};
     exposedKey.reset();
@@ -230,6 +234,7 @@ void RenderTunnelLayer::update(gfx::ShaderRegistry& shaders,
         floor = buffersOf(built.mesh.floor);
         bore = buffersOf(built.mesh.bore);
         buildDrawables(shaders, context);
+        buildCast(shaders, context);
         exposedKey.reset();
     } else if (layerGroup->empty() && walls.count) {
         // Drawables taken away from outside (the Android emulator's mitigation clears them every frame)
@@ -276,6 +281,87 @@ void RenderTunnelLayer::buildDrawables(gfx::ShaderRegistry& shaders, gfx::Contex
         if (!mesh->count) continue;
         addDrawables(context, *mesh, segments(0, mesh->count, mesh->count), step, drawPriority);
     }
+}
+
+void RenderTunnelLayer::buildCast(gfx::ShaderRegistry& shaders, gfx::Context& context) {
+    castVersion++;
+    if (!castShader) castShader = context.getGenericShader(shaders, "DeckCastShader", gfx::ProjectionVariant::Mercator);
+    if (!castGroup) castGroup = context.createLayerGroup(layerIndex, /*initialCapacity=*/4, getID() + "/cast", false);
+    if (!castGroup) return;
+    castGroup->clearDrawables();
+    if (!castShader || !walls.count) return;
+    auto attributes = context.createVertexAttributeArray();
+    if (const auto& attribute = attributes->set(shaders::idDeckPositionVertexAttribute)) {
+        attribute->setSharedRawData(walls.vertices,
+                                    static_cast<uint32_t>(offsetof(TunnelVertex, position)),
+                                    /*vertexOffset=*/0,
+                                    sizeof(TunnelVertex),
+                                    gfx::AttributeDataType::Float3);
+    }
+    // The cast shader's lift, unread for walls that are not lifted
+    if (const auto& attribute = attributes->set(shaders::idDeckLiftVertexAttribute)) {
+        attribute->setSharedRawData(walls.vertices,
+                                    static_cast<uint32_t>(offsetof(TunnelVertex, position) + 2 * sizeof(float)),
+                                    /*vertexOffset=*/0,
+                                    sizeof(TunnelVertex),
+                                    gfx::AttributeDataType::Float);
+    }
+    auto builder = context.createDrawableBuilder(getID() + "/cast");
+    builder->setShader(castShader);
+    builder->setIs3D(true);
+    builder->setRenderPass(RenderPass::Translucent);
+    builder->setEnableStencil(false);
+    builder->setCullFaceMode(gfx::CullFaceMode::disabled());
+    builder->setEnableColor(false);
+    builder->setEnableDepth(true);
+    builder->setDepthType(gfx::DepthMaskType::ReadWrite);
+    builder->setColorMode(gfx::ColorMode::unblended());
+    builder->setVertexAttributes(std::move(attributes));
+    builder->setRawVertices({}, walls.count, gfx::AttributeDataType::Float3);
+    const auto drawn = segments(0, walls.count, walls.count);
+    builder->setSegments(gfx::Triangles(), walls.indices, drawn.data(), drawn.size());
+    builder->flush(context);
+    for (auto& drawable : builder->clearDrawables()) {
+        // As the decks cast
+        drawable->setDepthBias(gfx::Drawable::DepthBias{.slope = 1.5f, .constant = 2.0f});
+        drawable->setDepthModeOverride(gfx::DepthMode{
+            .func = gfx::DepthFunctionType::Less, .mask = gfx::DepthMaskType::ReadWrite, .range = {0, 1}});
+        static_cast<LayerGroup&>(*castGroup).addDrawable(std::move(drawable));
+    }
+}
+
+bool RenderTunnelLayer::hasCasts() const {
+    return castGroup && !castGroup->empty();
+}
+
+void RenderTunnelLayer::castKey(std::vector<double>& key) const {
+    key.insert(key.end(), {static_cast<double>(castVersion), origin[0], origin[1]});
+}
+
+void RenderTunnelLayer::drawCast(
+    bool sun, RenderOrchestrator& orchestrator, PaintParameters& parameters, const shading::Mat4& toClip, double) {
+    if (!sun || !hasCasts()) return;
+    mat4 about;
+    matrix::identity(about);
+    matrix::translate(about, about, origin[0], origin[1], 0);
+    mat4 clip;
+    std::copy(toClip.begin(), toClip.end(), clip.begin());
+    matrix::multiply(clip, clip, about);
+    auto m = util::cast<float>(clip);
+#if !MLN_RENDER_BACKEND_OPENGL
+    // Metal clips z to [0, 1]: the depth the receivers compare is the GL clip z, halved and lifted
+    for (int c = 0; c < 4; c++) m[c * 4 + 2] = (m[c * 4 + 2] + m[c * 4 + 3]) * 0.5f;
+#endif
+    // Already built at the terrain's exaggeration, and never lifted
+    const shaders::DeckCastUBO ubo{.matrix = m, .params = {1, 0, 0, 0}};
+    static_cast<LayerGroup&>(*castGroup).visitDrawables([&](gfx::Drawable& drawable) {
+        drawable.mutableUniformBuffers().createOrUpdate(shaders::idDeckCastUBO, &ubo, parameters.context);
+    });
+    castGroup->render(orchestrator, parameters);
+}
+
+void RenderTunnelLayer::uploadCasts(gfx::UploadPass& uploadPass) {
+    if (castGroup) castGroup->upload(uploadPass);
 }
 
 void RenderTunnelLayer::buildExposedFloors(gfx::Context& context, const std::vector<tunnels::FloorRange>& ranges) {

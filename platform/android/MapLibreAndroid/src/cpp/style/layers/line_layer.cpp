@@ -400,6 +400,36 @@ jni::Local<jni::Object<>> LineLayer::getLinePitchAlignment(jni::JNIEnv& env) {
     return std::move(*convert<jni::Local<jni::Object<>>>(env, toLineLayer(*layer).getLinePitchAlignment()));
 }
 
+jni::Local<jni::Object<>> LineLayer::getLineOcclusionOpacity(jni::JNIEnv& env) {
+    using namespace mln::android::conversion;
+    auto layer = layerPtr.get();
+    if (!layer) {
+        return std::move(*convert<jni::Local<jni::Object<>>>(env, style::LineLayer::getDefaultLineOcclusionOpacity()));
+    }
+    return std::move(*convert<jni::Local<jni::Object<>>>(env, toLineLayer(*layer).getLineOcclusionOpacity()));
+}
+
+jni::Local<jni::Object<TransitionOptions>> LineLayer::getLineOcclusionOpacityTransition(jni::JNIEnv& env) {
+    using namespace mln::android::conversion;
+    auto layer = layerPtr.get();
+    if (!layer) {
+        return std::move(*convert<jni::Local<jni::Object<TransitionOptions>>>(env, mln::style::TransitionOptions()));
+    }
+    mln::style::TransitionOptions options = toLineLayer(*layer).getLineOcclusionOpacityTransition();
+    return std::move(*convert<jni::Local<jni::Object<TransitionOptions>>>(env, options));
+}
+
+void LineLayer::setLineOcclusionOpacityTransition(jni::JNIEnv&, jlong duration, jlong delay) {
+    auto layer = layerPtr.get();
+    if (!layer) {
+        return;
+    }
+    mln::style::TransitionOptions options;
+    options.duration.emplace(mln::Milliseconds(duration));
+    options.delay.emplace(mln::Milliseconds(delay));
+    toLineLayer(*layer).setLineOcclusionOpacityTransition(options);
+}
+
 jni::Local<jni::Object<>> LineLayer::getLineDepthOcclusionFactor(jni::JNIEnv& env) {
     using namespace mln::android::conversion;
     auto layer = layerPtr.get();
@@ -487,6 +517,9 @@ void LineJavaLayerPeerFactory::registerNative(jni::JNIEnv& env) {
         METHOD(&LineLayer::getLinePattern, "nativeGetLinePattern"),
         METHOD(&LineLayer::getLineGradient, "nativeGetLineGradient"),
         METHOD(&LineLayer::getLinePitchAlignment, "nativeGetLinePitchAlignment"),
+        METHOD(&LineLayer::getLineOcclusionOpacityTransition, "nativeGetLineOcclusionOpacityTransition"),
+        METHOD(&LineLayer::setLineOcclusionOpacityTransition, "nativeSetLineOcclusionOpacityTransition"),
+        METHOD(&LineLayer::getLineOcclusionOpacity, "nativeGetLineOcclusionOpacity"),
         METHOD(&LineLayer::getLineDepthOcclusionFactor, "nativeGetLineDepthOcclusionFactor"));
 }
 

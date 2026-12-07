@@ -89,6 +89,8 @@ private:
         Unoccluded
     };
     ElevationMode elevationMode = ElevationMode::Flat;
+    /// Whether a drawable per tile draws the parts 3D features hide (`line-occlusion-opacity`)
+    bool drawsOccluded = false;
 };
 
 } // namespace mln

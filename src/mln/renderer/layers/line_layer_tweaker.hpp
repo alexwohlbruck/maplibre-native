@@ -6,6 +6,7 @@
 
 #include <mln/shaders/line_layer_ubo.hpp>
 
+#include <memory>
 #include <optional>
 #include <string>
 
@@ -14,6 +15,7 @@ namespace mln {
 namespace gfx {
 class Drawable;
 class UniformBuffer;
+class Texture2D;
 using UniformBufferPtr = std::shared_ptr<UniformBuffer>;
 } // namespace gfx
 
@@ -57,11 +59,14 @@ private:
 
     std::shared_ptr<const TileFades> tileFades;
 
+    /// Bound in place of a DEM to a line drawn in 3D with terrain off, which samples none
+    std::shared_ptr<gfx::Texture2D> flatDEM;
+
     /// The terrain an elevated line's drawable samples, bound to it, and its pass; zero for a line on the ground
-    static shaders::LineElevationUBO elevation(gfx::Drawable&,
-                                               const UnwrappedTileID&,
-                                               std::optional<shaders::LineElevationPass>,
-                                               const PaintParameters&);
+    shaders::LineElevationUBO elevation(gfx::Drawable&,
+                                        const UnwrappedTileID&,
+                                        std::optional<shaders::LineElevationPass>,
+                                        const PaintParameters&);
 
 #if MLN_RENDER_BACKEND_METAL
     template <typename Result>

@@ -5,6 +5,7 @@ import { TerrainCarver } from '../../../../parchment/web/src/lib/map-terrain/ter
 import { FineTerrain } from '../../../../parchment/web/src/lib/map-style/fine-terrain'
 import { DECK_PALETTE } from '../../../../parchment/web/src/lib/map-decks/deck-palette'
 import { FINE_TERRAIN_PROTOCOL, FINE_TERRAIN_TILES, TERRAIN_TILES } from '../../../../parchment/web/src/lib/map-style/terrain'
+import { createBuildingShade, removeBuildingShade, shadowCasters } from '../../../../parchment/web/src/lib/map/lighting/building-shade'
 
 const fineTerrain = new FineTerrain()
 let carver: TerrainCarver | null = null
@@ -36,7 +37,17 @@ export function attach(map: any, maplibregl: any) {
 }
 
 export function operation(map: any, [name, options]: [string, any]) {
+  // `setShading` as the app turns it on (`createBuildingShade`, the light flavor), the walls among its casters
+  if (name === 'setShading') {
+    if (!options) removeBuildingShade(map)
+    else {
+      const { flavor = 'light', facades: _facades, ...fields } = options
+      Object.assign(createBuildingShade(map, flavor), fields)
+    }
+    return true
+  }
   if (name !== 'setTunnels') return false
+  if (tunnels) shadowCasters.delete(tunnels)
   if (tunnels && map.getLayer(tunnels.id)) map.removeLayer(tunnels.id)
   tunnels = null
   if (!options) return true
@@ -49,6 +60,7 @@ export function operation(map: any, [name, options]: [string, any]) {
   const anchor = metadata['parchment:object-anchor']
   const before = [options.beforeLayerID, anchor].find(id => id && map.getLayer(id))
   map.addLayer(tunnels as any, before)
+  shadowCasters.add(tunnels)
   return true
 }
 

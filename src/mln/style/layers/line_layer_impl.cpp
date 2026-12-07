@@ -12,8 +12,14 @@ bool LineLayer::Impl::hasLayoutDifference(const Layer::Impl& other) const {
     const auto& impl = static_cast<const style::LineLayer::Impl&>(other);
     const bool variableOffsetChanged = (variableOffset() || impl.variableOffset()) &&
                                        paint.get<LineOffset>().value != impl.paint.get<LineOffset>().value;
+    // A line whose hidden parts are drawn is cut finer, with heights, so turning them on or off lays it out again
+    const auto drawsOccluded = [](const LineLayer::Impl& layer) {
+        const auto& value = layer.paint.get<LineOcclusionOpacity>().value;
+        return !value.isUndefined() && !(value.isConstant() && value.asConstant() == 0);
+    };
     return filter != impl.filter || visibility != impl.visibility || layout != impl.layout ||
-           paint.hasDataDrivenPropertyDifference(impl.paint) || variableOffsetChanged;
+           paint.hasDataDrivenPropertyDifference(impl.paint) || variableOffsetChanged ||
+           drawsOccluded(*this) != drawsOccluded(impl);
 }
 
 const PropertyExpression<float>* LineLayer::Impl::variableOffset() const {

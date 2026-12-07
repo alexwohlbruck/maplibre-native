@@ -3,6 +3,7 @@
 #include <mln/gfx/context.hpp>
 #include <mln/gfx/drawable.hpp>
 #include <mln/gfx/line_drawable_data.hpp>
+#include <mln/gfx/texture2d.hpp>
 #include <mln/geometry/line_atlas.hpp>
 #include <mln/renderer/buckets/line_bucket.hpp>
 #include <mln/renderer/layer_group.hpp>
@@ -12,6 +13,7 @@
 #include <mln/shaders/line_layer_ubo.hpp>
 #include <mln/shaders/shader_program_base.hpp>
 #include <mln/style/layers/line_layer_properties.hpp>
+#include <mln/util/image.hpp>
 #include <mln/util/logging.hpp>
 #include <mln/util/math.hpp>
 
@@ -69,8 +71,16 @@ LineElevationUBO LineLayerTweaker::elevation(gfx::Drawable& drawable,
                                              const UnwrappedTileID& tileID,
                                              std::optional<LineElevationPass> pass,
                                              const PaintParameters& parameters) {
-    if (!pass || !parameters.terrain) {
+    if (!pass) {
         return {};
+    }
+    if (!parameters.terrain) {
+        if (!flatDEM) {
+            flatDEM = parameters.context.createTexture2D();
+            flatDEM->setImage(std::make_shared<PremultipliedImage>(Size{1, 1}));
+        }
+        drawable.setTexture(flatDEM, idLineDEMTexture);
+        return {.pass = static_cast<float>(mln::underlying_type(*pass))};
     }
     auto& terrain = *parameters.terrain;
     const auto terrainData = terrain.getTerrainData(tileID);
@@ -215,9 +225,9 @@ void LineLayerTweaker::execute(LayerGroupBase& layerGroup, const PaintParameters
                                              .expressionMask = LineExpressionMask::None,
                                              .viewport_aligned = viewportAligned,
                                              .horizon_fade = horizonFade,
-            .pad1 = 0.0f,
-            .pad2 = 0.0f,
-            .pad3 = 0.0f};
+                                             .pad1 = 0.0f,
+                                             .pad2 = 0.0f,
+                                             .pad3 = 0.0f};
 #endif // MLN_RENDER_BACKEND_METAL
 
         context.emplaceOrUpdateUniformBuffer(evaluatedPropsUniformBuffer, &propsUBO);
@@ -245,7 +255,11 @@ void LineLayerTweaker::execute(LayerGroupBase& layerGroup, const PaintParameters
         }
 
         const UnwrappedTileID tileID = drawable.getTileID()->toUnwrapped();
-        const float tileFadeRemaining = tileFades ? 1.0f - tileFades->lastFactor(*drawable.getTileID()) : 0.0f;
+        const auto* drawableData = static_cast<const gfx::LineDrawableData*>(drawable.getData().get());
+        // The hidden parts are drawn at `line-occlusion-opacity`, through the tile's fade-in
+        const float tileFade = (tileFades ? tileFades->lastFactor(*drawable.getTileID()) : 1.0f) *
+                               (drawableData && drawableData->occluded ? evaluated.get<LineOcclusionOpacity>() : 1.0f);
+        const float tileFadeRemaining = 1.0f - tileFade;
 
         auto* binders = static_cast<LineBinders*>(drawable.getBinders());
         const auto* tile = drawable.getRenderTile();
@@ -263,7 +277,6 @@ void LineLayerTweaker::execute(LayerGroupBase& layerGroup, const PaintParameters
         constexpr bool nearClipped = false;
         constexpr bool inViewportPixelUnits = false; // from RenderTile::translatedMatrix
         bool renderingToTerrain = false;
-        const auto* drawableData = static_cast<const gfx::LineDrawableData*>(drawable.getData().get());
         const auto elevationPass = drawableData ? drawableData->elevationPass : std::nullopt;
         auto matrix = getTileMatrix(tileID,
                                     parameters,
@@ -282,7 +295,8 @@ void LineLayerTweaker::execute(LayerGroupBase& layerGroup, const PaintParameters
             matrix::remapClipZToUnitRange(matrix);
         }
 #endif
-        const auto projection = getProjectionData(tileID, parameters, matrix, translation, anchor, inViewportPixelUnits);
+        const auto projection = getProjectionData(
+            tileID, parameters, matrix, translation, anchor, inViewportPixelUnits);
 #if MLN_UBO_CONSOLIDATION
         projectionUBOVector[i] = toProjectionUBO(projection);
 #else

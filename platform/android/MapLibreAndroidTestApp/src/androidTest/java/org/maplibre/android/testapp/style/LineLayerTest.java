@@ -647,6 +647,31 @@ public class LineLayerTest extends BaseLayerTest {
 
   @Test
   @UiThreadTest
+  public void testLineOcclusionOpacityTransition() {
+    Timber.i("line-occlusion-opacityTransitionOptions");
+    assertNotNull(layer);
+
+    // Set and Get
+    TransitionOptions options = new TransitionOptions(300, 100);
+    layer.setLineOcclusionOpacityTransition(options);
+    assertEquals(layer.getLineOcclusionOpacityTransition(), options);
+  }
+
+  @Test
+  @UiThreadTest
+  public void testLineOcclusionOpacityAsConstant() {
+    Timber.i("line-occlusion-opacity");
+    assertNotNull(layer);
+    assertNull(layer.getLineOcclusionOpacity().getValue());
+
+    // Set and Get
+    Float propertyValue = 0.3f;
+    layer.setProperties(lineOcclusionOpacity(propertyValue));
+    assertEquals(layer.getLineOcclusionOpacity().getValue(), propertyValue);
+  }
+
+  @Test
+  @UiThreadTest
   public void testLineDepthOcclusionFactorAsConstant() {
     Timber.i("line-depth-occlusion-factor");
     assertNotNull(layer);

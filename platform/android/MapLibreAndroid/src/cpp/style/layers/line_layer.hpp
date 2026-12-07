@@ -82,6 +82,10 @@ public:
 
     jni::Local<jni::Object<jni::ObjectTag>> getLinePitchAlignment(jni::JNIEnv&);
 
+    jni::Local<jni::Object<jni::ObjectTag>> getLineOcclusionOpacity(jni::JNIEnv&);
+    void setLineOcclusionOpacityTransition(jni::JNIEnv&, jlong duration, jlong delay);
+    jni::Local<jni::Object<TransitionOptions>> getLineOcclusionOpacityTransition(jni::JNIEnv&);
+
     jni::Local<jni::Object<jni::ObjectTag>> getLineDepthOcclusionFactor(jni::JNIEnv&);
 
 }; // class LineLayer

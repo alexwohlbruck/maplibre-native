@@ -19,6 +19,8 @@ public:
     LinePatternCap linePatternCap;
     /// Set for a line drawn off the terrain: which of its passes this drawable is
     std::optional<shaders::LineElevationPass> elevationPass;
+    /// The pass drawing the parts 3D features hide, at `line-occlusion-opacity`
+    bool occluded = false;
 };
 
 using UniqueLineDrawableData = std::unique_ptr<LineDrawableData>;
