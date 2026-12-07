@@ -304,5 +304,12 @@
         "glsl_vert": "globe_sky.vertex.glsl",
         "glsl_frag": "globe_sky.fragment.glsl",
         "uses_ubos": true
+    },
+    {
+        "name": "ObjectShader",
+        "header": "object",
+        "glsl_vert": "object.vertex.glsl",
+        "glsl_frag": "object.fragment.glsl",
+        "uses_ubos": true
     }
 ]

@@ -47,4 +47,5 @@
 #include <mln/shaders/gl/shading_ground.hpp>
 #include <mln/shaders/gl/globe_depth.hpp>
 #include <mln/shaders/gl/globe_sky.hpp>
+#include <mln/shaders/gl/object.hpp>
 #endif

@@ -1,0 +1,175 @@
+#pragma once
+
+#include <mln/shaders/object_layer_ubo.hpp>
+#include <mln/shaders/shader_source.hpp>
+#include <mln/shaders/mtl/shader_program.hpp>
+
+namespace mln {
+namespace shaders {
+
+template <>
+struct ShaderSource<BuiltIn::ObjectShader, gfx::Backend::Type::Metal> {
+    static constexpr auto name = "ObjectShader";
+    static constexpr auto vertexMainFunction = "vertexMain";
+    static constexpr auto fragmentMainFunction = "fragmentMain";
+
+    static const std::array<AttributeInfo, 2> attributes;
+    static const std::array<AttributeInfo, 5> instanceAttributes;
+    static const std::array<TextureInfo, 1> textures;
+
+    static constexpr auto prelude = R"(
+
+enum {
+    idObjectPropsUBO = drawableReservedUBOCount,
+    idObjectDrawableUBO,
+    objectUBOCount
+};
+
+struct alignas(16) ObjectPropsUBO {
+    /*   0 */ float4x4 matrix;
+    /*  64 */ float4x4 sun_light;
+    /* 128 */ float4x4 light_uv;
+    /* 192 */ float4 light;
+    /* 208 */ float4 clock;
+    /* 224 */ float4 shadow;
+    /* 240 */ float4 flags;
+    /* 256 */
+};
+static_assert(sizeof(ObjectPropsUBO) == 16 * 16, "wrong size");
+
+struct alignas(16) ObjectDrawableUBO {
+    /*  0 */ float4 color;
+    /* 16 */ float4 color_alt;
+    /* 32 */ float4 occlusion;
+    /* 48 */ float4 flutter;
+    /* 64 */
+};
+static_assert(sizeof(ObjectDrawableUBO) == 4 * 16, "wrong size");
+
+)";
+
+    static constexpr auto source = R"(
+
+struct VertexStage {
+    float3 position [[attribute(0)]];
+    float3 normal [[attribute(1)]];
+    float3 offset [[attribute(2)]];
+    float4 shape [[attribute(3)]];
+    float2 look [[attribute(4)]];
+    float2 slope [[attribute(5)]];
+    float2 life [[attribute(6)]];
+};
+
+struct FragmentStage {
+    float4 position [[position, invariant]];
+    float3 color;
+    float leaf;
+    float3 grain;
+    float4 sun;
+    float facing;
+};
+
+constant float GROW_SECONDS = 0.45;
+constant int RAMP = 48;
+constant int STOPS = 6;
+constant float PHASE_SPREAD = 13.0 / 365.0;
+
+float growth(float2 life, float now) {
+    const float t = clamp((now - life.x) / GROW_SECONDS, 0.0, 1.0);
+    const float gone = clamp((now - life.y) / GROW_SECONDS, 0.0, 1.0);
+    return (1.0 - (1.0 - t) * (1.0 - t) * (1.0 - t)) * (1.0 - gone * gone);
+}
+
+float4 rampStep(texture2d<float, access::sample> ramps, int step, int row, float tint) {
+    const float x = tint * float(STOPS - 1);
+    const int k = min(int(floor(x)), STOPS - 2);
+    const float4 from = ramps.read(uint2(step, row + k));
+    return mix(from, ramps.read(uint2(step, row + k + 1)), x - float(k));
+}
+
+FragmentStage vertex vertexMain(thread const VertexStage vertx [[stage_in]],
+                                device const ObjectPropsUBO& props [[buffer(idObjectPropsUBO)]],
+                                device const ObjectDrawableUBO& drawable [[buffer(idObjectDrawableUBO)]],
+                                texture2d<float, access::sample> ramps [[texture(0)]]) {
+    const float shade = vertx.look.x;
+    const float tint = vertx.look.y;
+    const float c = cos(vertx.shape.z);
+    const float s = sin(vertx.shape.z);
+    const int row = int(drawable.color.w);
+
+    float3 m = vertx.position;
+    float4 day = float4(0.0, 0.0, 0.0, 1.0);
+    const bool seasonal = row >= 0;
+    if (seasonal) {
+        const float phase = fract(tint * 7.13 + shade * 13.7);
+        const float at = fract(props.clock.z + (phase - 0.5) * 2.0 * PHASE_SPREAD) * float(RAMP);
+        const int i = int(floor(at)) % RAMP;
+        day = mix(rampStep(ramps, i, row, tint), rampStep(ramps, (i + 1) % RAMP, row, tint), fract(at));
+        if (drawable.occlusion.z > 0.0) {
+            m = mix(float3(0.0, (drawable.occlusion.x + drawable.occlusion.y) * 0.5, 0.0), m, mix(0.6, 1.0, day.a));
+        }
+    }
+    if (drawable.flutter.x > 0.0) {
+        const float along = clamp((m.x - drawable.flutter.y) / drawable.flutter.z, 0.0, 1.0);
+        m.z += drawable.flutter.x * along * sin(props.clock.x * 6.0 - along * 5.0 + vertx.shape.z * 7.0);
+    }
+    float3 p = float3(m.x * vertx.shape.w, -m.z, m.y);
+    float3 n = float3(vertx.normal.x, -vertx.normal.z, vertx.normal.y);
+    p = float3(p.x * c - p.y * s, p.x * s + p.y * c, p.z);
+    n = float3(n.x * c - n.y * s, n.x * s + n.y * c, n.z);
+
+    const float grown = growth(vertx.life, props.clock.y);
+    const float2 across = p.xy * vertx.shape.y * mix(0.4, 1.0, grown);
+    const float3 world = vertx.offset + float3(across, p.z * vertx.shape.x * grown + dot(vertx.slope, across));
+
+    const float3 unit = normalize(n);
+    const float sun = dot(unit, props.light.xyz) * 0.5 + 0.5;
+    const float sky = unit.z * 0.5 + 0.5;
+    const float lit = mix(sun, sky, drawable.occlusion.z > 0.0 ? 0.85 : 0.65);
+    const float rise = clamp((vertx.position.y - drawable.occlusion.x) /
+                                 max(drawable.occlusion.y - drawable.occlusion.x, 1e-4), 0.0, 1.0);
+    const float occlusion = mix(1.0 - drawable.occlusion.z, 1.0, smoothstep(0.0, 1.0, rise));
+    float3 base = mix(drawable.color.rgb, drawable.color_alt.rgb, tint);
+    const float leaf = day.a * smoothstep(0.0, 0.5, grown);
+    if (seasonal) base = day.rgb;
+    float3 color = base * shade * occlusion * mix(props.light.w, 1.0, lit);
+    color = mix(color, base, drawable.occlusion.w);
+
+    return {
+        .position = props.matrix * float4(world, 1.0),
+        .color = color,
+        .leaf = leaf,
+        .grain = vertx.position * 8.0 + vertx.shape.z * 17.0,
+        .sun = props.sun_light * float4(world, 1.0),
+        .facing = dot(unit, props.light.xyz),
+    };
+}
+
+float hash3(float3 p) {
+    return fract(sin(dot(p, float3(127.1, 311.7, 74.7))) * 43758.5453);
+}
+
+float clumps(float3 p) {
+    const float3 i = floor(p);
+    float3 f = fract(p);
+    f = f * f * (3.0 - 2.0 * f);
+    const float a = mix(mix(hash3(i), hash3(i + float3(1, 0, 0)), f.x),
+                        mix(hash3(i + float3(0, 1, 0)), hash3(i + float3(1, 1, 0)), f.x), f.y);
+    const float b = mix(mix(hash3(i + float3(0, 0, 1)), hash3(i + float3(1, 0, 1)), f.x),
+                        mix(hash3(i + float3(0, 1, 1)), hash3(i + float3(1, 1, 1)), f.x), f.y);
+    return mix(a, b, f.z);
+}
+
+fragment float4 fragmentMain(FragmentStage in [[stage_in]],
+                             device const ObjectPropsUBO& props [[buffer(idObjectPropsUBO)]],
+                             device const ObjectDrawableUBO& drawable [[buffer(idObjectDrawableUBO)]]) {
+    const float cover = drawable.color_alt.w > 0.0 ? hash3(float3(floor(in.position.xy), 0.0)) : clumps(in.grain);
+    if (in.leaf < 0.999 && cover > in.leaf) discard_fragment();
+    const float3 color = in.color;
+    return float4(color * props.flags.x, props.flags.x);
+}
+)";
+};
+
+} // namespace shaders
+} // namespace mln

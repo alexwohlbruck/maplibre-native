@@ -5,6 +5,7 @@
 #include <mln/renderer/bucket_parameters.hpp>
 #include <mln/renderer/buckets/deck_bucket.hpp>
 #include <mln/renderer/buckets/symbol_bucket.hpp>
+#include <mln/renderer/buckets/object_bucket.hpp>
 #include <mln/renderer/buckets/tunnel_bucket.hpp>
 #include <mln/renderer/group_by_layout.hpp>
 #include <mln/renderer/layers/render_fill_extrusion_layer.hpp>
@@ -13,6 +14,7 @@
 #include <mln/renderer/layers/render_symbol_layer.hpp>
 #include <mln/style/filter.hpp>
 #include <mln/style/layers/deck_layer_impl.hpp>
+#include <mln/style/layers/object_layer_impl.hpp>
 #include <mln/style/layers/symbol_layer_impl.hpp>
 #include <mln/style/layers/tunnel_layer_impl.hpp>
 #include <mln/tile/geometry_tile_data.hpp>
@@ -507,6 +509,18 @@ void GeometryTileWorker::parse() {
         // Deck pieces travel outside the tile's layers, so a tile listing no decks may still carry some.
         if (leaderImpl.getTypeInfo() == style::DeckLayer::Impl::staticTypeInfo()) {
             if (auto bucket = DeckBucket::create(**data, geometryLayer.get(), leaderImpl.filter, parameters)) {
+                for (const auto& layer : group) {
+                    renderData.emplace(layer->baseImpl->id,
+                                       LayerRenderData{.bucket = bucket, .layerProperties = layer});
+                }
+            }
+            continue;
+        }
+
+        // Objects read several source-layers of the tile, whatever the layer's own.
+        if (leaderImpl.getTypeInfo() == style::ObjectLayer::Impl::staticTypeInfo()) {
+            const auto& objectsImpl = static_cast<const style::ObjectLayer::Impl&>(leaderImpl);
+            if (auto bucket = ObjectBucket::create(objectsImpl.role, **data, id.canonical)) {
                 for (const auto& layer : group) {
                     renderData.emplace(layer->baseImpl->id,
                                        LayerRenderData{.bucket = bucket, .layerProperties = layer});

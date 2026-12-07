@@ -5,6 +5,7 @@
 #include <mln/map/camera.hpp>
 #include <mln/map/decks.hpp>
 #include <mln/map/globe_sky.hpp>
+#include <mln/map/objects.hpp>
 #include <mln/map/map_observer.hpp>
 #include <mln/map/map_options.hpp>
 #include <mln/map/mode.hpp>
@@ -330,6 +331,13 @@ public:
     std::optional<DeckOptions> getDecks() const;
     /// Whether the decks stand in for the flat bridges now.
     bool getDecksCovered() const;
+
+    /// Draws 3D objects (street furniture, trees, sport props, signals) from the sources `options` names, as the web app
+    /// does, or stops (empty, the default). The map adds a `parchment-objects-*` layer for each of those sources the
+    /// style has and mutes the flat trees and furniture under them. Throws `std::runtime_error` when the model pack
+    /// cannot be read; the objects stay as they were.
+    void setObjects(std::optional<ObjectOptions> options);
+    const std::optional<ObjectOptions>& getObjects() const;
 
     /// Shades the fill-extrusion layers marked `fill-extrusion-cast-shadows`: sun shadows on each other and the ground,
     /// ground occlusion round their footprints and, at night, the light lit buildings spill (see ShadingOptions). The

@@ -15,6 +15,7 @@
 #include <mln/layermanager/tunnel_layer_factory.hpp>
 
 #include <mln/layermanager/deck_layer_factory.hpp>
+#include <mln/layermanager/object_layer_factory.hpp>
 #include <string_view>
 #include <vector>
 
@@ -78,6 +79,7 @@ LayerManagerDarwin::LayerManagerDarwin() {
 #endif
   addLayerTypeCoreOnly(std::make_unique<TunnelLayerFactory>());
   addLayerTypeCoreOnly(std::make_unique<DeckLayerFactory>());
+  addLayerTypeCoreOnly(std::make_unique<ObjectLayerFactory>());
 }
 
 LayerManagerDarwin::~LayerManagerDarwin() = default;

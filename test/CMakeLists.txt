@@ -17,6 +17,7 @@ add_library(
     ${PROJECT_SOURCE_DIR}/test/decks/deck_cover.test.cpp
     ${PROJECT_SOURCE_DIR}/test/decks/deck_tile.test.cpp
     ${PROJECT_SOURCE_DIR}/test/decks/mesh_file.test.cpp
+    ${PROJECT_SOURCE_DIR}/test/objects/objects.test.cpp
     ${PROJECT_SOURCE_DIR}/test/geometry/dem_data.test.cpp
     ${PROJECT_SOURCE_DIR}/test/geometry/line_atlas.test.cpp
     ${PROJECT_SOURCE_DIR}/test/gfx/fill_generator.test.cpp

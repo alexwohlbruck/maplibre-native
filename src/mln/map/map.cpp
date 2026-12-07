@@ -1018,6 +1018,16 @@ bool Map::getDecksCovered() const {
     return impl->decks.isCovered();
 }
 
+void Map::setObjects(std::optional<ObjectOptions> options) {
+    if (options == impl->objects.getOptions()) return;
+    impl->objects.setOptions(std::move(options));
+    impl->onUpdate();
+}
+
+const std::optional<ObjectOptions>& Map::getObjects() const {
+    return impl->objects.getOptions();
+}
+
 void Map::setShading(std::optional<ShadingOptions> options) {
     if (options == impl->shading) return;
     impl->shading = std::move(options);

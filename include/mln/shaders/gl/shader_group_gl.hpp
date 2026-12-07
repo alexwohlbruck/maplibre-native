@@ -58,6 +58,12 @@ public:
             additionalDefines += "\n";
         }
 
+        using Info = shaders::ShaderInfo<ShaderID, gfx::Backend::Type::OpenGL>;
+        std::vector<shaders::AttributeInfo> instanceAttributes;
+        if constexpr (requires { Info::instanceAttributes; }) {
+            instanceAttributes = Info::instanceAttributes;
+        }
+
         auto& glContext = static_cast<gl::Context&>(context);
         shader = ShaderProgramGL::create(glContext,
                                          programParameters,
@@ -67,7 +73,8 @@ public:
                                          shaders::ShaderInfo<ShaderID, gfx::Backend::Type::OpenGL>::attributes,
                                          vert,
                                          frag,
-                                         additionalDefines);
+                                         additionalDefines,
+                                         instanceAttributes);
         if (!shader || !registerShader(shader, shaderName)) {
             throw std::runtime_error("Failed to register " + shaderName + " with shader group!");
         }

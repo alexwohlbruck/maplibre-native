@@ -1,0 +1,109 @@
+{
+  "version": 8,
+  "metadata": {
+    "test": {
+      "width": 512,
+      "height": 384,
+      "centerClampedToGround": true,
+      "description": "The street in the night map's colours.",
+      "allowed": 0.0005,
+      "nativeAllowedReason": "The image is the web app's own ObjectLayer (scripts/parchment/reference/objects.ts) on the web fork in headless Chromium. Metal matches it but for single pixels along the models' silhouettes (up to 0.02%), where the two rasterise an edge a pixel apart.",
+      "operations": [
+        [
+          "setObjects",
+          {
+            "models": "local://models/objects.pack",
+            "dark": true
+          }
+        ],
+        [
+          "wait"
+        ],
+        [
+          "wait"
+        ]
+      ]
+    }
+  },
+  "center": [
+    -73.9897,
+    40.73005
+  ],
+  "zoom": 18.4,
+  "pitch": 60,
+  "bearing": -25,
+  "sources": {
+    "detail": {
+      "type": "vector",
+      "tiles": [
+        "local://tiles/parchment-objects/detail-{z}-{x}-{y}.mvt"
+      ],
+      "minzoom": 16,
+      "maxzoom": 16
+    },
+    "furniture": {
+      "type": "vector",
+      "tiles": [
+        "local://tiles/parchment-objects/furniture-{z}-{x}-{y}.mvt"
+      ],
+      "minzoom": 17,
+      "maxzoom": 17
+    }
+  },
+  "layers": [
+    {
+      "id": "background",
+      "type": "background",
+      "paint": {
+        "background-color": "#ebe7df"
+      }
+    },
+    {
+      "id": "Park",
+      "type": "fill",
+      "source": "detail",
+      "source-layer": "park",
+      "paint": {
+        "fill-color": "#cfe3b6"
+      }
+    },
+    {
+      "id": "Sidewalk",
+      "type": "fill",
+      "source": "detail",
+      "source-layer": "sidewalk",
+      "paint": {
+        "fill-color": "#f6f4ef"
+      }
+    },
+    {
+      "id": "Street",
+      "type": "fill",
+      "source": "detail",
+      "source-layer": "street",
+      "paint": {
+        "fill-color": "#c9c7c4"
+      }
+    },
+    {
+      "id": "Trees",
+      "type": "circle",
+      "source": "detail",
+      "source-layer": "street_trees",
+      "paint": {
+        "circle-color": "#5f9e4a",
+        "circle-radius": 6
+      }
+    },
+    {
+      "id": "Street furniture",
+      "type": "circle",
+      "source": "furniture",
+      "source-layer": "street_furniture",
+      "paint": {
+        "circle-color": "#4f5d6c",
+        "circle-radius": 3
+      }
+    }
+  ]
+}

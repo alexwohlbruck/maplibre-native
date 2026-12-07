@@ -669,6 +669,7 @@ const std::string setVerticalFieldOfViewOp("setVerticalFieldOfView");
 const std::string setNearFarZOp("setNearFarZ");
 const std::string setLayerMutedOp("setLayerMuted");
 const std::string setDecksOp("setDecks");
+const std::string setObjectsOp("setObjects");
 const std::string setShadingOp("setShading");
 const std::string setGlobeSkyOp("setGlobeSky");
 const std::string setSymbolClipOp("setSymbolClip");
@@ -1032,6 +1033,45 @@ TestOperations parseTestOperations(TestMetadata& metadata) {
                     ctx.getMap().setGlobeSkyImage(kind, mln::decodeImage(*data));
                 }
                 ctx.getMap().setGlobeSky(options);
+                return true;
+            });
+        } else if (operationArray[0].GetString() == setObjectsOp) {
+            // setObjects, with {"models" (a local:// URL of the model pack), "detailSourceID", "furnitureSourceID",
+            // "beforeLayerID", "dark", "seasons", "year", "opacity"} or null
+            assert(operationArray.Size() >= 2u);
+            std::optional<mln::ObjectOptions> options;
+            std::string modelsURL;
+            if (operationArray[1].IsObject()) {
+                const auto& spec = operationArray[1];
+                options.emplace();
+                modelsURL = spec["models"].GetString();
+                if (spec.HasMember("detailSourceID")) options->detailSourceID = spec["detailSourceID"].GetString();
+                if (spec.HasMember("furnitureSourceID")) {
+                    options->furnitureSourceID = spec["furnitureSourceID"].GetString();
+                }
+                if (spec.HasMember("beforeLayerID")) options->beforeLayerID = spec["beforeLayerID"].GetString();
+                if (spec.HasMember("dark")) options->dark = spec["dark"].GetBool();
+                if (spec.HasMember("seasons")) options->seasons = spec["seasons"].GetBool();
+                if (spec.HasMember("year")) options->year = spec["year"].GetDouble();
+                if (spec.HasMember("opacity")) options->opacity = spec["opacity"].GetFloat();
+            }
+            result.emplace_back([options, modelsURL](TestContext& ctx) mutable {
+                if (options) {
+                    bool requestCompleted = false;
+                    auto req = ctx.getFileSource().request(mln::Resource(mln::Resource::Kind::Unknown, modelsURL),
+                                                           [&](mln::Response response) {
+                                                               options->models = response.data;
+                                                               requestCompleted = true;
+                                                           });
+                    while (!requestCompleted) {
+                        mln::util::RunLoop::Get()->runOnce();
+                    }
+                    if (!options->models) {
+                        ctx.getMetadata().errorMessage += "Failed to load the model pack " + modelsURL;
+                        return false;
+                    }
+                }
+                ctx.getMap().setObjects(options);
                 return true;
             });
         } else if (operationArray[0].GetString() == setShadingOp) {

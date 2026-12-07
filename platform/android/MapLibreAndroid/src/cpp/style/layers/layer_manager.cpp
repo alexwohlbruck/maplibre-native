@@ -1,6 +1,7 @@
 #include "layer_manager.hpp"
 
 #include <mln/layermanager/deck_layer_factory.hpp>
+#include <mln/layermanager/object_layer_factory.hpp>
 #include <mln/style/layer_impl.hpp>
 
 #include <mln/style/conversion/constant.hpp>
@@ -89,6 +90,7 @@ LayerManagerAndroid::LayerManagerAndroid() {
 #endif
     addLayerTypeCoreOnly(std::make_unique<TunnelLayerFactory>());
     addLayerTypeCoreOnly(std::make_unique<DeckLayerFactory>());
+    addLayerTypeCoreOnly(std::make_unique<ObjectLayerFactory>());
 }
 
 LayerManagerAndroid::~LayerManagerAndroid() = default;

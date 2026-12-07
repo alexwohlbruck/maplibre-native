@@ -5,6 +5,7 @@
 #include <mln/layermanager/color_relief_layer_factory.hpp>
 #include <mln/layermanager/custom_layer_factory.hpp>
 #include <mln/layermanager/deck_layer_factory.hpp>
+#include <mln/layermanager/object_layer_factory.hpp>
 #include <mln/layermanager/fill_extrusion_layer_factory.hpp>
 #include <mln/layermanager/fill_layer_factory.hpp>
 #include <mln/layermanager/heatmap_layer_factory.hpp>
@@ -90,6 +91,7 @@ LayerManagerDefault::LayerManagerDefault() {
 #endif
     addLayerType(std::make_unique<TunnelLayerFactory>());
     addLayerType(std::make_unique<DeckLayerFactory>());
+    addLayerType(std::make_unique<ObjectLayerFactory>());
 }
 
 void LayerManagerDefault::addLayerType(std::unique_ptr<LayerFactory> factory) {

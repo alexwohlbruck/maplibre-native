@@ -52,7 +52,8 @@ enum class BuiltIn {
     ShadingBlurShader,
     ShadingGroundShader,
     GlobeDepthShader,
-    GlobeSkyShader
+    GlobeSkyShader,
+    ObjectShader
 };
 
 /// @brief Select shader source based on a program type and a desired

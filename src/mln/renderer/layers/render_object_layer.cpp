@@ -1,0 +1,527 @@
+#include <mln/renderer/layers/render_object_layer.hpp>
+
+#include <mln/decks/deck_tile_cover.hpp>
+#include <mln/gfx/context.hpp>
+#include <mln/gfx/cull_face_mode.hpp>
+#include <mln/gfx/drawable_builder.hpp>
+#include <mln/gfx/index_vector.hpp>
+#include <mln/gfx/shader_registry.hpp>
+#include <mln/gfx/texture2d.hpp>
+#include <mln/gfx/vertex_attribute.hpp>
+#include <mln/gfx/vertex_vector.hpp>
+#include <mln/map/transform_state.hpp>
+#include <mln/objects/palette.hpp>
+#include <mln/renderer/buckets/fill_extrusion_bucket.hpp>
+#include <mln/renderer/buckets/object_bucket.hpp>
+#include <mln/renderer/layer_group.hpp>
+#include <mln/renderer/paint_parameters.hpp>
+#include <mln/renderer/render_terrain.hpp>
+#include <mln/renderer/render_tile.hpp>
+#include <mln/renderer/terrain_elevation_index.hpp>
+#include <mln/shaders/object_layer_ubo.hpp>
+#include <mln/shaders/segment.hpp>
+#include <mln/util/constants.hpp>
+#include <mln/util/convert.hpp>
+#include <mln/util/mat4.hpp>
+#include <mln/util/projection.hpp>
+
+#include <algorithm>
+#include <cmath>
+#include <numbers>
+#include <set>
+#include <unordered_map>
+
+namespace mln {
+
+using namespace shaders;
+
+namespace {
+
+constexpr double pi = std::numbers::pi;
+/// Ground pixels from the centre past which an object takes its far model, and the zoom below which all do.
+constexpr double nearPixels = 850;
+constexpr double farBelowZoom = 17;
+/// A birth for anything already whole, and a death for anything staying: finite, since GPUs disagree on infinities.
+constexpr float longAgo = -1e6f;
+constexpr float never = 1e6f;
+constexpr float ambient = 0.58f;
+
+struct ObjectVertex {
+    std::array<float, 3> position;
+    std::array<float, 3> normal;
+};
+
+struct ObjectInstanceVertex {
+    std::array<float, 3> offset;
+    std::array<float, 4> shape;
+    std::array<float, 2> look;
+    std::array<float, 2> slope;
+    std::array<float, 2> life;
+};
+static_assert(sizeof(ObjectInstanceVertex) == 13 * 4);
+
+/// Mercator units per CSS pixel at a zoom: MapLibre's 512 px tile grid.
+double mercatorPerPixel(double zoom) {
+    return 1 / (512 * std::pow(2.0, zoom));
+}
+
+/// Mercator units a metre at a latitude, on the sphere the renderer projects heights onto.
+double perMetreAt(double latitude) {
+    return 1 / (util::M2PI * util::EARTH_RADIUS_M * std::cos(latitude * pi / 180));
+}
+
+std::array<double, 2> mercator(double lng, double lat) {
+    return {(180 + lng) / 360, (180 - (180 / pi) * std::log(std::tan(pi / 4 + (lat * pi) / 360))) / 360};
+}
+
+std::array<double, 2> unproject(double x, double y) {
+    return {x * 360 - 180, (360 / pi) * std::atan(std::exp((1 - 2 * y) * pi)) - 90};
+}
+
+struct Plane {
+    double elevation, gx, gy;
+};
+
+/// The ground under a long object as a plane through its ends (the web's `groundPlane`).
+template <typename Sample>
+Plane groundPlane(double heading, double along, double across, const Sample& sample) {
+    const double c = std::cos(heading), s = std::sin(heading);
+    const double a = along / 2;
+    const double start = sample(-c * a, -s * a);
+    const double end = sample(c * a, s * a);
+    const double rise = along > 0 ? (end - start) / along : 0;
+    if (!(across > 0)) return {(start + end) / 2, rise * c, rise * s};
+    const double b = across / 2;
+    const double left = sample(s * b, -c * b);
+    const double right = sample(-s * b, c * b);
+    const double tilt = (right - left) / across;
+    return {(start + end + left + right) / 4, rise * c - tilt * s, rise * s + tilt * c};
+}
+
+const style::ObjectLayer::Impl& objectImpl(const Immutable<style::Layer::Impl>& impl) {
+    return static_cast<const style::ObjectLayer::Impl&>(*impl);
+}
+
+} // namespace
+
+RenderObjectLayer::RenderObjectLayer(Immutable<style::ObjectLayer::Impl> impl_)
+    : RenderLayer(makeMutable<style::ObjectLayerProperties>(std::move(impl_))) {}
+
+RenderObjectLayer::~RenderObjectLayer() = default;
+
+const style::ObjectLayer::Impl& RenderObjectLayer::impl() const {
+    return objectImpl(baseImpl);
+}
+
+void RenderObjectLayer::evaluate(const PropertyEvaluationParameters&) {
+    passes = RenderPass::Translucent;
+    auto properties = makeMutable<style::ObjectLayerProperties>(
+        staticImmutableCast<style::ObjectLayer::Impl>(baseImpl));
+    properties->renderPasses = mln::underlying_type(passes);
+    evaluatedProperties = std::move(properties);
+}
+
+void RenderObjectLayer::layerChanged(const TransitionParameters& parameters,
+                                     const Immutable<style::Layer::Impl>& newLayer,
+                                     UniqueChangeRequestVec& changes) {
+    RenderLayer::layerChanged(parameters, newLayer, changes);
+    stale = true;
+}
+
+std::size_t RenderObjectLayer::removeAllDrawables() {
+    batches.clear();
+    arrangedZoom = -1;
+    return RenderLayer::removeAllDrawables();
+}
+
+std::map<std::string, std::size_t> RenderObjectLayer::drawnCounts() const {
+    std::map<std::string, std::size_t> out;
+    for (const auto& batch : batches) out[batch.model] += batch.count;
+    return out;
+}
+
+const std::vector<RenderObjectLayer::Primitive>& RenderObjectLayer::primitivesOf(gfx::Context&,
+                                                                                const std::string& name) {
+    if (const auto it = primitives.find(name); it != primitives.end()) return it->second;
+    std::vector<Primitive> out;
+    if (const auto* model = library->find(name)) {
+        for (const auto& p : model->glb.primitives) {
+            const std::size_t count = p.position.size() / 3;
+            if (count == 0 || count > 65536 || p.index.empty()) {
+                out.emplace_back();
+                continue;
+            }
+            auto vertices = std::make_shared<gfx::VertexVector<ObjectVertex>>();
+            vertices->reserve(count);
+            for (std::size_t i = 0; i < count; i++) {
+                vertices->emplace_back(ObjectVertex{{p.position[i * 3], p.position[i * 3 + 1], p.position[i * 3 + 2]},
+                                                    {p.normal[i * 3], p.normal[i * 3 + 1], p.normal[i * 3 + 2]}});
+            }
+            std::vector<uint16_t> indices;
+            indices.reserve(p.index.size());
+            for (const auto i : p.index) indices.push_back(static_cast<uint16_t>(i));
+            out.push_back({.vertices = std::move(vertices),
+                           .indices = std::make_shared<gfx::IndexVectorBase>(std::move(indices)),
+                           .vertexCount = count,
+                           .indexCount = p.index.size()});
+        }
+    }
+    return primitives.emplace(name, std::move(out)).first->second;
+}
+
+void RenderObjectLayer::place(const TransformState&, const PaintParameters& paint) {
+    placed.clear();
+    const auto* terrain = paint.terrain;
+    const auto index = terrain ? terrain->getElevationIndex() : nullptr;
+    const auto heightAt = [&](double lng, double lat) -> double {
+        const LatLng at{lat, lng};
+        if (index) {
+            if (const auto h = index->getElevation(at)) return *h;
+        }
+        if (terrain) {
+            if (const auto h = terrain->getElevationForLatLng(at)) return *h;
+        }
+        return 0;
+    };
+    std::vector<std::pair<CanonicalTileID, const ObjectBucket*>> ordered;
+    ordered.reserve(buckets.size());
+    for (const auto& [id, bucket] : buckets) ordered.emplace_back(id, bucket.get());
+    const auto zoomOf = [&](const CanonicalTileID& id) {
+        const auto it = readZoom.find(id);
+        return it == readZoom.end() ? id.z : it->second;
+    };
+    std::ranges::sort(ordered, [&](const auto& a, const auto& b) {
+        return objects::webTileOrder(zoomOf(a.first), a.first, zoomOf(b.first), b.first);
+    });
+    std::unordered_map<std::string_view, CanonicalTileID> readFrom;
+    for (const auto& [id, bucket] : ordered) {
+        for (const auto& placement : bucket->placements) {
+            if (!placement.key.empty()) {
+                const auto [it, first] = readFrom.try_emplace(placement.key, id);
+                if (!first && it->second != id) continue;
+            }
+            const auto& instance = placement.instance;
+            const auto [x, y] = mercator(instance.lng, instance.lat);
+            Placed p{.placement = &placement, .x = x, .y = y, .z = 0, .perMetre = perMetreAt(instance.lat), .gx = 0, .gy = 0};
+            if (terrain && instance.conform && instance.length) {
+                const auto plane = groundPlane(
+                    instance.heading, *instance.length, instance.conformAcross, [&](double east, double south) {
+                        const auto [lng, lat] = unproject(x + east * p.perMetre, y + south * p.perMetre);
+                        return heightAt(lng, lat);
+                    });
+                p.z = plane.elevation * p.perMetre;
+                p.gx = plane.gx;
+                p.gy = plane.gy;
+            } else if (terrain) {
+                p.z = heightAt(instance.lng, instance.lat) * p.perMetre;
+            }
+            if (instance.rise != 0 && instance.length) {
+                const double run = instance.rise / *instance.length;
+                p.gx += run * std::cos(instance.heading);
+                p.gy += run * std::sin(instance.heading);
+            }
+            placed.push_back(p);
+        }
+    }
+}
+
+void RenderObjectLayer::arrange(gfx::Context& context, const TransformState& state) {
+    RenderLayer::removeAllDrawables();
+    batches.clear();
+    const auto& options = impl();
+    const double zoom = state.getZoom();
+    arrangedZoom = zoom;
+    const auto centre = state.getLatLng();
+    origin = mercator(centre.longitude(), centre.latitude());
+    const double nearLimit = nearPixels * mercatorPerPixel(zoom);
+    const double nearSquared = zoom < farBelowZoom ? 0 : nearLimit * nearLimit;
+    const auto& specs = objects::objectSpecs();
+    const auto& seasons = objects::seasonRamps(options.dark ? objects::ObjectFlavor::Dark : objects::ObjectFlavor::Light,
+                                               options.seasons);
+    const double year = options.seasons ? options.year : objects::midsummer;
+
+    // In range, and within each spec's budget of the centre.
+    std::vector<std::vector<const Placed*>> bySpec(specs.size());
+    for (const auto& p : placed) {
+        const auto& spec = specs[p.placement->spec];
+        if (zoom < spec.minzoom) continue;
+        bySpec[p.placement->spec].push_back(&p);
+    }
+    const double lngScale = std::cos(centre.latitude() * pi / 180);
+    std::map<std::string, std::vector<const Placed*>> groups;
+    const auto add = [&](const std::string& model, const Placed* p, bool near) {
+        const std::string far = model + std::string(objects::farSuffix);
+        groups[!near && library->has(far) ? far : model].push_back(p);
+    };
+    for (std::size_t s = 0; s < specs.size(); s++) {
+        auto& list = bySpec[s];
+        if (const auto budget = specs[s].budget; budget && list.size() > *budget) {
+            const auto away = [&](const Placed* p) {
+                const auto& i = p->placement->instance;
+                return std::pow((i.lng - centre.longitude()) * lngScale, 2) + std::pow(i.lat - centre.latitude(), 2);
+            };
+            std::ranges::stable_sort(list, [&](const Placed* a, const Placed* b) { return away(a) < away(b); });
+            list.resize(*budget);
+        }
+        for (const auto* p : list) {
+            const auto& instance = p->placement->instance;
+            const double dx = p->x - origin[0], dy = p->y - origin[1];
+            const bool near = dx * dx + dy * dy <= nearSquared;
+            const auto* deciduous = objects::deciduousOf(instance.model);
+            if (!deciduous || seasons.rowOf(deciduous->role) < 0) {
+                add(instance.model, p, near);
+                continue;
+            }
+            // Branches show under any crown not in full leaf; a crown with none left is not drawn at all.
+            const double leaf = seasons
+                                    .at(deciduous->role,
+                                        objects::plantYear(year, objects::phaseOf(instance.tint, instance.shade)))
+                                    .second;
+            if (leaf < 0.98) add(deciduous->bare, p, near);
+            if (leaf > 0.02) add(instance.model, p, near);
+        }
+    }
+
+    if (uploadedRamps != &seasons || !ramps) {
+        if (!ramps) ramps = context.createTexture2D();
+        ramps->setFormat(gfx::TexturePixelType::RGBA, gfx::TextureChannelDataType::Float);
+        ramps->upload(seasons.texels.data(),
+                      Size{static_cast<uint32_t>(objects::rampSteps),
+                           static_cast<uint32_t>(seasons.roles.size() * objects::rampStops)});
+        ramps->setSamplerConfiguration({.filter = gfx::TextureFilterType::Nearest,
+                                        .wrapU = gfx::TextureWrapType::Clamp,
+                                        .wrapV = gfx::TextureWrapType::Clamp});
+        uploadedRamps = &seasons;
+    }
+
+    const bool ghost = options.opacity < 1;
+    const auto flavor = options.dark ? objects::ObjectFlavor::Dark : objects::ObjectFlavor::Light;
+    auto& group = static_cast<LayerGroup&>(*layerGroup);
+    for (const auto& [name, list] : groups) {
+        const auto* model = library->find(name);
+        if (!model) continue;
+        const auto& parts = primitivesOf(context, name);
+        // A measured crown is sized against the near model's width even when the far one is drawn.
+        const auto* nearModel = library->find(objects::nearOf(name));
+        const double nearWidth = nearModel && nearModel->width > 0 ? nearModel->width : 1;
+        const double length = model->length > 0 ? model->length : 1;
+
+        auto instances = std::make_shared<gfx::VertexVector<ObjectInstanceVertex>>();
+        instances->reserve(list.size());
+        for (const auto* p : list) {
+            const auto& instance = p->placement->instance;
+            const double across = instance.width ? *instance.width / nearWidth : instance.spread;
+            instances->emplace_back(ObjectInstanceVertex{
+                .offset = {static_cast<float>(p->x - origin[0]),
+                           static_cast<float>(p->y - origin[1]),
+                           static_cast<float>(p->z)},
+                .shape = {static_cast<float>(instance.height * p->perMetre),
+                          static_cast<float>(across * p->perMetre),
+                          static_cast<float>(instance.heading),
+                          static_cast<float>(instance.length ? *instance.length / (length * across) : 1.0)},
+                .look = {static_cast<float>(instance.shade), static_cast<float>(instance.tint)},
+                .slope = {static_cast<float>(p->gx), static_cast<float>(p->gy)},
+                .life = {longAgo, never},
+            });
+        }
+        batches.push_back({.model = name, .count = list.size()});
+
+        for (std::size_t k = 0; k < parts.size() && k < model->glb.primitives.size(); k++) {
+            const auto& part = parts[k];
+            if (!part.vertices) continue;
+            const auto& source = model->glb.primitives[k];
+            const auto& role = source.material;
+
+            auto attributes = context.createVertexAttributeArray();
+            if (const auto& attr = attributes->set(idObjectPositionVertexAttribute)) {
+                attr->setSharedRawData(part.vertices,
+                                       offsetof(ObjectVertex, position),
+                                       0,
+                                       sizeof(ObjectVertex),
+                                       gfx::AttributeDataType::Float3);
+            }
+            if (const auto& attr = attributes->set(idObjectNormalVertexAttribute)) {
+                attr->setSharedRawData(
+                    part.vertices, offsetof(ObjectVertex, normal), 0, sizeof(ObjectVertex), gfx::AttributeDataType::Float3);
+            }
+            auto instanceAttributes = context.createVertexAttributeArray();
+            const auto share = [&](std::size_t id, std::size_t offset, gfx::AttributeDataType type) {
+                if (const auto& attr = instanceAttributes->set(id)) {
+                    attr->setSharedRawData(
+                        instances, static_cast<uint32_t>(offset), 0, sizeof(ObjectInstanceVertex), type);
+                }
+            };
+            share(idObjectOffsetInstanceAttribute, offsetof(ObjectInstanceVertex, offset), gfx::AttributeDataType::Float3);
+            share(idObjectShapeInstanceAttribute, offsetof(ObjectInstanceVertex, shape), gfx::AttributeDataType::Float4);
+            share(idObjectLookInstanceAttribute, offsetof(ObjectInstanceVertex, look), gfx::AttributeDataType::Float2);
+            share(idObjectSlopeInstanceAttribute, offsetof(ObjectInstanceVertex, slope), gfx::AttributeDataType::Float2);
+            share(idObjectLifeInstanceAttribute, offsetof(ObjectInstanceVertex, life), gfx::AttributeDataType::Float2);
+
+            auto builder = context.createDrawableBuilder(getID());
+            if (!builder) return;
+            builder->setShader(shader);
+            builder->setIs3D(true);
+            builder->setRenderPass(RenderPass::Translucent);
+            builder->setEnableColor(true);
+            builder->setColorMode(ghost ? gfx::ColorMode::alphaBlended() : gfx::ColorMode::unblended());
+            // Only a solid may be culled. The map's frame is mirrored against the screen's, so outward faces land
+            // clockwise (the web's `FRONT_FACE`).
+            builder->setCullFaceMode(model->cullable ? gfx::CullFaceMode{.enabled = true,
+                                                                          .side = gfx::CullFaceSideType::Back,
+                                                                          .winding = gfx::CullFaceWindingType::Clockwise}
+                                                     : gfx::CullFaceMode::disabled());
+            builder->setEnableStencil(false);
+            builder->setEnableDepth(true);
+            builder->setDepthType(ghost ? gfx::DepthMaskType::ReadOnly : gfx::DepthMaskType::ReadWrite);
+            builder->setVertexAttributes(std::move(attributes));
+            builder->setInstanceAttributes(std::move(instanceAttributes));
+            builder->setRawVertices({}, part.vertexCount, gfx::AttributeDataType::Float3);
+            const SegmentBase segment{0, 0, part.vertexCount, part.indexCount, 0, list.size()};
+            builder->setSegments(gfx::Triangles(), part.indices, &segment, 1);
+            builder->setTexture(ramps, idObjectRampsTexture);
+            builder->flush(context);
+
+            const auto color = objects::paletteColor(flavor, role)
+                                   .value_or(objects::RGB{source.color[0], source.color[1], source.color[2]});
+            const auto alt = objects::paletteColor(flavor, role + "-alt").value_or(color);
+            const auto& extra = model->parts[k];
+            const ObjectDrawableUBO ubo{
+                .color = {color[0], color[1], color[2], static_cast<float>(seasons.rowOf(role))},
+                .color_alt = {alt[0], alt[1], alt[2], objects::isSheer(role) ? 1.0f : 0.0f},
+                .occlusion = {extra.occlusion[0], extra.occlusion[1], extra.occlusion[2], 0.0f},
+                .flutter = {0.0f, extra.flutter[1], extra.flutter[2], 0.0f},
+            };
+            for (auto& drawable : builder->clearDrawables()) {
+                drawable->setDepthModeOverride(gfx::DepthMode{
+                    .func = gfx::DepthFunctionType::LessEqual,
+                    .mask = ghost ? gfx::DepthMaskType::ReadOnly : gfx::DepthMaskType::ReadWrite,
+                    .range = {0, 1}});
+                drawable->mutableUniformBuffers().createOrUpdate(idObjectDrawableUBO, &ubo, context);
+                group.addDrawable(std::move(drawable));
+                ++stats.drawablesAdded;
+            }
+        }
+    }
+}
+
+void RenderObjectLayer::update(gfx::ShaderRegistry& shaders,
+                               gfx::Context& context,
+                               const TransformState& state,
+                               const std::shared_ptr<UpdateParameters>&,
+                               const PaintParameters& paint,
+                               const RenderTree&,
+                               UniqueChangeRequestVec& changes) {
+    if (!shader) shader = context.getGenericShader(shaders, "ObjectShader", gfx::ProjectionVariant::Mercator);
+    if (!shader) return;
+    if (!layerGroup) {
+        auto group = context.createLayerGroup(layerIndex, /*initialCapacity=*/64, getID(), /*renderToTerrain=*/false);
+        if (!group) return;
+        setLayerGroup(std::move(group), changes);
+    }
+    const auto& options = impl();
+    if (options.models != library) {
+        library = options.models;
+        primitives.clear();
+        stale = true;
+    }
+    // Objects stand on the Mercator ground; the globe hands over to it well below their zooms.
+    if (!library || state.isGlobeRendering()) {
+        if (!buckets.empty() || !batches.empty()) {
+            buckets.clear();
+            placed.clear();
+            removeAllDrawables();
+        }
+        return;
+    }
+
+    // The tiles drawn: each unless all its area is drawn by its children.
+    std::map<CanonicalTileID, std::shared_ptr<const ObjectBucket>> present;
+    std::set<CanonicalTileID> held;
+    readZoom.clear();
+    if (renderTiles) {
+        for (const RenderTile& tile : *renderTiles) {
+            const auto& canonical = tile.getOverscaledTileID().canonical;
+            held.insert(canonical);
+            if (const auto* data = tile.getLayerRenderData(*baseImpl); data && data->bucket) {
+                present[canonical] = std::static_pointer_cast<const ObjectBucket>(data->bucket);
+                const auto z = tile.getOverscaledTileID().overscaledZ;
+                const auto [it, added] = readZoom.try_emplace(canonical, z);
+                if (!added) it->second = std::min(it->second, z);
+            }
+        }
+    }
+    const decks::HeldTile isHeld = [&](const CanonicalTileID& id) {
+        return held.contains(id);
+    };
+    std::map<CanonicalTileID, std::shared_ptr<const ObjectBucket>> drawn;
+    for (const auto& [id, bucket] : present) {
+        if (!decks::childrenDrawn(id, isHeld)) drawn.emplace(id, bucket);
+    }
+
+    const auto* terrain = paint.terrain;
+    std::string key = terrain ? "terrain|" + std::to_string(terrain->getExaggeration()) + "|" +
+                                    std::to_string(reinterpret_cast<uintptr_t>(terrain->getElevationIndex().get()))
+                              : "flat";
+    for (const auto& [id, bucket] : drawn) {
+        key += "|" + util::toString(readZoom[id]) + "/" + util::toString(id.z) + "/" + util::toString(id.x) + "/" +
+               util::toString(id.y) + ":" +
+               std::to_string(reinterpret_cast<uintptr_t>(bucket.get()));
+    }
+    bool rearrange = stale;
+    if (key != placedKey) {
+        placedKey = key;
+        buckets = std::move(drawn);
+        place(state, paint);
+        rearrange = true;
+    }
+
+    // Arranged again when the view has moved far enough to change a model's level of detail or a spec's range.
+    const double zoom = state.getZoom();
+    const auto centre = state.getLatLng();
+    const auto now = mercator(centre.longitude(), centre.latitude());
+    const double nearLimit = nearPixels * mercatorPerPixel(zoom);
+    const auto crossed = [&](double threshold) {
+        return (arrangedZoom < threshold) != (zoom < threshold);
+    };
+    bool crossedRange = crossed(farBelowZoom);
+    for (const auto& spec : objects::objectSpecs()) crossedRange = crossedRange || crossed(spec.minzoom);
+    if (arrangedZoom < 0 || crossedRange || std::abs(zoom - arrangedZoom) >= 0.25 ||
+        std::hypot(now[0] - origin[0], now[1] - origin[1]) > nearLimit * 0.25) {
+        rearrange = true;
+    }
+    if (rearrange || (layerGroup->empty() && !placed.empty())) {
+        stale = false;
+        arrange(context, state);
+    }
+
+    // This frame's uniforms.
+    const auto& light = paint.evaluatedLight;
+    auto position = FillExtrusionBucket::lightPosition(light, state);
+    const double lightLength = std::hypot(position[0], position[1], position[2]);
+    const double scale = lightLength > 0 ? lightLength : 1;
+    const double worldSize = Projection::worldSize(state.getScale());
+    const double metresPerUnit = util::M2PI * util::EARTH_RADIUS_M * std::cos(centre.latitude() * pi / 180);
+    mat4 matrix;
+    matrix::scale(matrix, paint.transformParams.projMatrix, worldSize, worldSize, metresPerUnit);
+    matrix::translate(matrix, matrix, origin[0], origin[1], 0);
+#if !MLN_RENDER_BACKEND_OPENGL
+    matrix::remapClipZToUnitRange(matrix);
+#endif
+    mat4 identity;
+    matrix::identity(identity);
+    ObjectPropsUBO props{};
+    props.matrix = util::cast<float>(matrix);
+    props.sun_light = util::cast<float>(identity);
+    props.light_uv = util::cast<float>(identity);
+    props.light = {static_cast<float>(-position[0] / scale),
+                   static_cast<float>(-position[1] / scale),
+                   static_cast<float>(position[2] / scale),
+                   ambient};
+    props.clock = {0.0f, 0.0f, static_cast<float>(options.seasons ? options.year : objects::midsummer),
+                   static_cast<float>(placed.empty() ? 1.0 : placed.front().perMetre)};
+    props.shadow = {0, 0, 0, 0};
+    props.flags = {std::clamp(options.opacity, 0.0f, 1.0f), 0, 0, 0};
+    layerGroup->mutableUniformBuffers().createOrUpdate(idObjectPropsUBO, &props, context);
+}
+
+} // namespace mln

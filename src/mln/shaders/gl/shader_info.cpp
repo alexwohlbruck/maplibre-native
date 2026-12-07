@@ -1,6 +1,7 @@
 #include <mln/shaders/gl/shader_info.hpp>
 #include <mln/shaders/deck_layer_ubo.hpp>
 #include <mln/shaders/globe_sky_ubo.hpp>
+#include <mln/shaders/object_layer_ubo.hpp>
 #include <mln/shaders/shader_defines.hpp>
 
 namespace mln {
@@ -764,6 +765,33 @@ const std::vector<TextureInfo> GlobeSkyShaderInfo::textures = {
     TextureInfo{"u_clouds", idGlobeSkyCloudsTexture},
     TextureInfo{"u_ocean", idGlobeSkyOceanTexture},
     TextureInfo{"u_moon_texture", idGlobeSkyMoonTexture},
+};
+
+// Object
+using ObjectShaderInfo = ShaderInfo<BuiltIn::ObjectShader, gfx::Backend::Type::OpenGL>;
+
+const std::vector<UniformBlockInfo> ObjectShaderInfo::uniformBlocks = {
+    UniformBlockInfo{"ObjectPropsUBO", idObjectPropsUBO},
+    UniformBlockInfo{"ObjectDrawableUBO", idObjectDrawableUBO},
+};
+const std::vector<AttributeInfo> ObjectShaderInfo::attributes = {
+    AttributeInfo{"a_position", idObjectPositionVertexAttribute},
+    AttributeInfo{"a_normal", idObjectNormalVertexAttribute},
+    AttributeInfo{"a_offset", idObjectOffsetInstanceAttribute},
+    AttributeInfo{"a_shape", idObjectShapeInstanceAttribute},
+    AttributeInfo{"a_look", idObjectLookInstanceAttribute},
+    AttributeInfo{"a_slope", idObjectSlopeInstanceAttribute},
+    AttributeInfo{"a_life", idObjectLifeInstanceAttribute},
+};
+const std::vector<AttributeInfo> ObjectShaderInfo::instanceAttributes = {
+    AttributeInfo{"a_offset", idObjectOffsetInstanceAttribute},
+    AttributeInfo{"a_shape", idObjectShapeInstanceAttribute},
+    AttributeInfo{"a_look", idObjectLookInstanceAttribute},
+    AttributeInfo{"a_slope", idObjectSlopeInstanceAttribute},
+    AttributeInfo{"a_life", idObjectLifeInstanceAttribute},
+};
+const std::vector<TextureInfo> ObjectShaderInfo::textures = {
+    TextureInfo{"u_ramps", idObjectRampsTexture},
 };
 
 } // namespace shaders

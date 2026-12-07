@@ -300,6 +300,7 @@ list(APPEND INCLUDE_FILES
     ${PROJECT_SOURCE_DIR}/include/mln/layermanager/location_indicator_layer_factory.hpp
     ${PROJECT_SOURCE_DIR}/include/mln/layermanager/tunnel_layer_factory.hpp
     ${PROJECT_SOURCE_DIR}/include/mln/layermanager/deck_layer_factory.hpp
+    ${PROJECT_SOURCE_DIR}/include/mln/layermanager/object_layer_factory.hpp
     ${PROJECT_SOURCE_DIR}/include/mln/layermanager/raster_layer_factory.hpp
     ${PROJECT_SOURCE_DIR}/include/mln/layermanager/symbol_layer_factory.hpp
     ${PROJECT_SOURCE_DIR}/include/mln/map/bound_options.hpp
@@ -422,6 +423,9 @@ list(APPEND INCLUDE_FILES
     ${PROJECT_SOURCE_DIR}/include/mln/style/layers/location_indicator_layer.hpp
     ${PROJECT_SOURCE_DIR}/include/mln/style/layers/deck_layer.hpp
     ${PROJECT_SOURCE_DIR}/include/mln/shaders/deck_layer_ubo.hpp
+    ${PROJECT_SOURCE_DIR}/include/mln/style/layers/object_layer.hpp
+    ${PROJECT_SOURCE_DIR}/include/mln/shaders/object_layer_ubo.hpp
+    ${PROJECT_SOURCE_DIR}/include/mln/map/objects.hpp
     ${PROJECT_SOURCE_DIR}/include/mln/style/layers/raster_layer.hpp
     ${PROJECT_SOURCE_DIR}/include/mln/style/layers/symbol_layer.hpp
     ${PROJECT_SOURCE_DIR}/include/mln/style/light.hpp
@@ -552,6 +556,17 @@ list(APPEND SRC_FILES
     ${PROJECT_SOURCE_DIR}/src/mln/decks/deck_tile_cover.hpp
     ${PROJECT_SOURCE_DIR}/src/mln/decks/flat_bridges.cpp
     ${PROJECT_SOURCE_DIR}/src/mln/decks/flat_bridges.hpp
+    ${PROJECT_SOURCE_DIR}/src/mln/objects/glb.cpp
+    ${PROJECT_SOURCE_DIR}/src/mln/objects/glb.hpp
+    ${PROJECT_SOURCE_DIR}/src/mln/objects/models.cpp
+    ${PROJECT_SOURCE_DIR}/src/mln/objects/models.hpp
+    ${PROJECT_SOURCE_DIR}/src/mln/objects/object_instance.hpp
+    ${PROJECT_SOURCE_DIR}/src/mln/objects/object_specs.cpp
+    ${PROJECT_SOURCE_DIR}/src/mln/objects/object_specs.hpp
+    ${PROJECT_SOURCE_DIR}/src/mln/objects/palette.cpp
+    ${PROJECT_SOURCE_DIR}/src/mln/objects/palette.hpp
+    ${PROJECT_SOURCE_DIR}/src/mln/objects/vary.cpp
+    ${PROJECT_SOURCE_DIR}/src/mln/objects/vary.hpp
     ${PROJECT_SOURCE_DIR}/src/mln/decks/mesh_segments.cpp
     ${PROJECT_SOURCE_DIR}/src/mln/decks/mesh_segments.hpp
     ${PROJECT_SOURCE_DIR}/src/mln/geometry/anchor.hpp
@@ -599,6 +614,11 @@ list(APPEND SRC_FILES
     ${PROJECT_SOURCE_DIR}/src/mln/renderer/layers/render_deck_layer.hpp
     ${PROJECT_SOURCE_DIR}/src/mln/map/decks_controller.cpp
     ${PROJECT_SOURCE_DIR}/src/mln/map/decks_controller.hpp
+    ${PROJECT_SOURCE_DIR}/src/mln/layermanager/object_layer_factory.cpp
+    ${PROJECT_SOURCE_DIR}/src/mln/renderer/layers/render_object_layer.cpp
+    ${PROJECT_SOURCE_DIR}/src/mln/renderer/layers/render_object_layer.hpp
+    ${PROJECT_SOURCE_DIR}/src/mln/map/objects_controller.cpp
+    ${PROJECT_SOURCE_DIR}/src/mln/map/objects_controller.hpp
     ${PROJECT_SOURCE_DIR}/src/mln/renderer/layers/render_location_indicator_layer.hpp
     ${PROJECT_SOURCE_DIR}/src/mln/renderer/layers/render_tunnel_layer.cpp
     ${PROJECT_SOURCE_DIR}/src/mln/renderer/layers/render_tunnel_layer.hpp
@@ -649,6 +669,8 @@ list(APPEND SRC_FILES
     ${PROJECT_SOURCE_DIR}/src/mln/renderer/buckets/circle_bucket.hpp
     ${PROJECT_SOURCE_DIR}/src/mln/renderer/buckets/deck_bucket.cpp
     ${PROJECT_SOURCE_DIR}/src/mln/renderer/buckets/deck_bucket.hpp
+    ${PROJECT_SOURCE_DIR}/src/mln/renderer/buckets/object_bucket.cpp
+    ${PROJECT_SOURCE_DIR}/src/mln/renderer/buckets/object_bucket.hpp
     ${PROJECT_SOURCE_DIR}/src/mln/renderer/buckets/tunnel_bucket.cpp
     ${PROJECT_SOURCE_DIR}/src/mln/renderer/buckets/tunnel_bucket.hpp
     ${PROJECT_SOURCE_DIR}/src/mln/renderer/buckets/debug_bucket.cpp
@@ -878,6 +900,9 @@ list(APPEND SRC_FILES
     ${PROJECT_SOURCE_DIR}/src/mln/style/layers/tunnel_layer_impl.cpp
     ${PROJECT_SOURCE_DIR}/src/mln/style/layers/tunnel_layer_impl.hpp
     ${PROJECT_SOURCE_DIR}/src/mln/style/layers/deck_layer.cpp
+    ${PROJECT_SOURCE_DIR}/src/mln/style/layers/object_layer_impl.cpp
+    ${PROJECT_SOURCE_DIR}/src/mln/style/layers/object_layer_impl.hpp
+    ${PROJECT_SOURCE_DIR}/src/mln/style/layers/object_layer.cpp
     ${PROJECT_SOURCE_DIR}/src/mln/style/layers/fill_extrusion_layer.cpp
     ${PROJECT_SOURCE_DIR}/src/mln/style/layers/fill_extrusion_layer_impl.cpp
     ${PROJECT_SOURCE_DIR}/src/mln/style/layers/fill_extrusion_layer_impl.hpp

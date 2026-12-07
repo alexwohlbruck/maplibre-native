@@ -1,0 +1,24 @@
+#include <mln/shaders/mtl/object.hpp>
+
+namespace mln {
+namespace shaders {
+
+using ObjectShaderSource = ShaderSource<BuiltIn::ObjectShader, gfx::Backend::Type::Metal>;
+
+const std::array<AttributeInfo, 2> ObjectShaderSource::attributes = {
+    AttributeInfo{0, gfx::AttributeDataType::Float3, objectUBOCount + 0, idObjectPositionVertexAttribute},
+    AttributeInfo{1, gfx::AttributeDataType::Float3, objectUBOCount + 0, idObjectNormalVertexAttribute},
+};
+const std::array<AttributeInfo, 5> ObjectShaderSource::instanceAttributes = {
+    AttributeInfo{2, gfx::AttributeDataType::Float3, objectUBOCount + 1, idObjectOffsetInstanceAttribute},
+    AttributeInfo{3, gfx::AttributeDataType::Float4, objectUBOCount + 1, idObjectShapeInstanceAttribute},
+    AttributeInfo{4, gfx::AttributeDataType::Float2, objectUBOCount + 1, idObjectLookInstanceAttribute},
+    AttributeInfo{5, gfx::AttributeDataType::Float2, objectUBOCount + 1, idObjectSlopeInstanceAttribute},
+    AttributeInfo{6, gfx::AttributeDataType::Float2, objectUBOCount + 1, idObjectLifeInstanceAttribute},
+};
+const std::array<TextureInfo, 1> ObjectShaderSource::textures = {
+    TextureInfo{0, idObjectRampsTexture},
+};
+
+} // namespace shaders
+} // namespace mln
