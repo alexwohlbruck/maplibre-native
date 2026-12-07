@@ -48,6 +48,10 @@ layout(std140, set = LAYER_SET_INDEX, binding = idColorReliefDrawableUBO) readon
     ColorReliefDrawableUBO drawable_ubo[];
 } drawableVector;
 
+layout(std140, set = LAYER_SET_INDEX, binding = idProjectionUBO) readonly buffer ProjectionUBOVector {
+    ProjectionUBO projection_ubo[];
+} projectionVector;
+
 layout(std140, set = LAYER_SET_INDEX, binding = idColorReliefTilePropsUBO) readonly buffer ColorReliefTilePropsUBOVector {
     ColorReliefTilePropsUBO tile_props_ubo[];
 } tilePropsVector;

@@ -5,3 +5,4 @@
 **/diff.png
 **/__pycache__/
 /android/*/build/
+**/actual.json

@@ -37,8 +37,14 @@ layout (location = 1) in vec2 a_texture_pos;
 out vec2 v_pos;
 
 void main() {
+#ifdef PROJECTION_GLOBE
+    gl_Position = projectTile(a_pos, a_pos);
+#else
     gl_Position = u_matrix * vec4(a_pos, 0, 1);
     gl_Position = apply_drape_transform(gl_Position, u_matrix, u_drape_tile);
+    gl_Position = clipGlobePole(gl_Position, a_pos);
+#endif
+
 
     highp vec2 epsilon = 2.0 / u_dimension;
     float scale = (u_dimension.x - 4.0) / u_dimension.x;

@@ -38,6 +38,7 @@ void ColorReliefLayerTweaker::execute(LayerGroupBase& layerGroup, const PaintPar
     int i = 0;
     std::vector<ColorReliefDrawableUBO> drawableUBOVector(layerGroup.getDrawableCount());
     std::vector<ColorReliefTilePropsUBO> tilePropsUBOVector(layerGroup.getDrawableCount());
+    std::vector<ProjectionUBO> projectionUBOVector(layerGroup.getDrawableCount());
 #endif
 
     visitLayerGroupDrawables(layerGroup, [&](gfx::Drawable& drawable) {
@@ -46,14 +47,16 @@ void ColorReliefLayerTweaker::execute(LayerGroupBase& layerGroup, const PaintPar
         }
 
         const UnwrappedTileID tileID = drawable.getTileID()->toUnwrapped();
-
         // aligned=false to match the projection previously used via matrixForTile(); the
         // color-relief render test expectations were generated with the unaligned matrix
         const auto matrix = getTileMatrix(
             tileID, parameters, {0.f, 0.f}, style::TranslateAnchorType::Viewport, false, false, drawable, false);
+        const auto projection = getProjectionData(
+            tileID, parameters, matrix, {0.f, 0.f}, style::TranslateAnchorType::Viewport, false);
 
 #if MLN_UBO_CONSOLIDATION
-        drawableUBOVector[i].matrix = util::cast<float>(matrix);
+        drawableUBOVector[i].matrix = util::cast<float>(projection.fallbackMatrix);
+        projectionUBOVector[i] = toProjectionUBO(projection);
 
         // Get tile props from drawable data (set during creation)
         if (const auto& drawableData = drawable.getData()) {
@@ -65,10 +68,12 @@ void ColorReliefLayerTweaker::execute(LayerGroupBase& layerGroup, const PaintPar
         drawable.setUBOIndex(i++);
 #else
         ColorReliefDrawableUBO drawableUBO;
-        drawableUBO.matrix = util::cast<float>(matrix);
+        drawableUBO.matrix = util::cast<float>(projection.fallbackMatrix);
+        const auto projectionUBO = toProjectionUBO(projection);
 
         auto& drawableUniforms = drawable.mutableUniformBuffers();
         drawableUniforms.createOrUpdate(idColorReliefDrawableUBO, &drawableUBO, context);
+        drawableUniforms.createOrUpdate(idProjectionUBO, &projectionUBO, context);
         // Tile props UBO is set during drawable creation, doesn't change per frame
 #endif
     });
@@ -92,6 +97,7 @@ void ColorReliefLayerTweaker::execute(LayerGroupBase& layerGroup, const PaintPar
 
     layerUniforms.set(idColorReliefDrawableUBO, drawableUniformBuffer);
     layerUniforms.set(idColorReliefTilePropsUBO, tilePropsUniformBuffer);
+    uploadProjectionUBOs(layerUniforms, projectionUBOVector, context);
 #endif
 }
 

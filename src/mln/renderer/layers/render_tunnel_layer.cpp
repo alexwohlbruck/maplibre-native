@@ -243,7 +243,7 @@ void RenderTunnelLayer::update(gfx::ShaderRegistry& shaders,
 void RenderTunnelLayer::buildDrawables(gfx::ShaderRegistry& shaders, gfx::Context& context) {
     removeAllDrawables();
     if (!walls.count) return;
-    if (!shader) shader = context.getGenericShader(shaders, "TunnelShader");
+    if (!shader) shader = context.getGenericShader(shaders, "TunnelShader", gfx::ProjectionVariant::Mercator);
     if (!shader) return;
 
     const std::array<std::pair<const MeshBuffers*, Step>, 8> sequence{{

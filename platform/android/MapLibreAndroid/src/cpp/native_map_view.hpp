@@ -91,7 +91,11 @@ public:
 
     void setGestureInProgress(jni::JNIEnv&, jni::jboolean);
 
+    void setGlobeFreeBearing(jni::JNIEnv&, jni::jboolean);
+
     void moveBy(jni::JNIEnv&, jni::jdouble, jni::jdouble, jni::jlong);
+
+    void moveByAround(jni::JNIEnv&, jni::jdouble, jni::jdouble, jni::jdouble, jni::jdouble);
 
     void jumpTo(jni::JNIEnv&,
                 jni::jdouble,
@@ -224,6 +228,8 @@ public:
     jni::Local<jni::Object<LatLng>> latLngForPixelAtCenterAltitude(JNIEnv&, jfloat, jfloat);
 
     void latLngsForPixels(JNIEnv&, const jni::Array<jdouble>&, jni::Array<jdouble>&, jfloat);
+
+    jboolean isLocationOccluded(JNIEnv&, jdouble, jdouble);
 
     jni::Local<jni::Array<jlong>> addPolylines(JNIEnv&, const jni::Array<jni::Object<Polyline>>&);
 
@@ -371,6 +377,17 @@ public:
     void setSymbolClip(JNIEnv&, const jni::Array<jni::String>&, const jni::Object<geojson::Geometry>&);
 
     void setIsolatedCollisionLayers(JNIEnv&, const jni::Array<jni::String>&);
+
+    void setGlobeSky(JNIEnv&,
+                     jni::jboolean enabled,
+                     jni::jboolean satellite,
+                     jni::jboolean hidden,
+                     jni::jboolean lighting,
+                     jni::jboolean clouds,
+                     jni::jboolean hasTime,
+                     jni::jlong timeMillis);
+
+    void setGlobeSkyImage(JNIEnv&, jni::jint kind, const jni::Object<Bitmap>& image);
 
     void setDecks(JNIEnv&,
                   jni::jboolean enabled,

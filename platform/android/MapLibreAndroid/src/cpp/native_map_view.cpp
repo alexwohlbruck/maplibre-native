@@ -313,6 +313,10 @@ void NativeMapView::setGestureInProgress(jni::JNIEnv&, jni::jboolean inProgress)
     map->setGestureInProgress(inProgress);
 }
 
+void NativeMapView::setGlobeFreeBearing(jni::JNIEnv&, jni::jboolean freeBearing) {
+    map->setGlobeFreeBearing(freeBearing);
+}
+
 void NativeMapView::moveBy(jni::JNIEnv&, jni::jdouble dx, jni::jdouble dy, jni::jlong duration) {
     mln::AnimationOptions animationOptions;
     if (duration > 0) {
@@ -320,6 +324,10 @@ void NativeMapView::moveBy(jni::JNIEnv&, jni::jdouble dx, jni::jdouble dy, jni::
         animationOptions.easing.emplace(mln::util::UnitBezier{0.1, 0.4, 0.35, 1.0});
     }
     map->moveBy({dx, dy}, animationOptions);
+}
+
+void NativeMapView::moveByAround(jni::JNIEnv&, jni::jdouble dx, jni::jdouble dy, jni::jdouble x, jni::jdouble y) {
+    map->moveBy({dx, dy}, mln::ScreenCoordinate{x, y});
 }
 
 void NativeMapView::jumpTo(jni::JNIEnv& env,
@@ -773,6 +781,10 @@ jni::Local<jni::Object<LatLng>> NativeMapView::latLngForPixel(JNIEnv& env, jfloa
 jni::Local<jni::Object<LatLng>> NativeMapView::latLngForPixelAtCenterAltitude(JNIEnv& env, jfloat x, jfloat y) {
     // For the SDK's camera code: a camera centre lies on the centre's own plane, not on the terrain
     return LatLng::New(env, map->latLngForPixelAtCenterAltitude(mln::ScreenCoordinate(x, y)));
+}
+
+jboolean NativeMapView::isLocationOccluded(JNIEnv&, jdouble latitude, jdouble longitude) {
+    return map->isLocationOccluded(mln::LatLng(latitude, longitude));
 }
 
 void NativeMapView::latLngsForPixels(JNIEnv& env,
@@ -1437,6 +1449,37 @@ void NativeMapView::setIsolatedCollisionLayers(JNIEnv& env, const jni::Array<jni
     map->setIsolatedCollisionLayers(android::conversion::toVector(env, layerIds));
 }
 
+void NativeMapView::setGlobeSky(JNIEnv&,
+                                jni::jboolean enabled,
+                                jni::jboolean satellite,
+                                jni::jboolean hidden,
+                                jni::jboolean lighting,
+                                jni::jboolean clouds,
+                                jni::jboolean hasTime,
+                                jni::jlong timeMillis) {
+    if (!enabled) {
+        map->setGlobeSky(std::nullopt);
+        return;
+    }
+    std::optional<std::chrono::system_clock::time_point> time;
+    if (hasTime) {
+        time = std::chrono::system_clock::time_point(std::chrono::milliseconds(timeMillis));
+    }
+    map->setGlobeSky(GlobeSkyOptions{.satellite = static_cast<bool>(satellite),
+                                     .hidden = static_cast<bool>(hidden),
+                                     .lighting = static_cast<bool>(lighting),
+                                     .clouds = static_cast<bool>(clouds),
+                                     .time = time});
+}
+
+void NativeMapView::setGlobeSkyImage(JNIEnv& env, jni::jint kind, const jni::Object<Bitmap>& image) {
+    jni::NullCheck(env, &image);
+    if (kind < 0 || kind >= static_cast<jni::jint>(globeSkyImageCount)) {
+        return;
+    }
+    map->setGlobeSkyImage(static_cast<GlobeSkyImage>(kind), Bitmap::GetImage(env, image));
+}
+
 void NativeMapView::setDecks(JNIEnv& env,
                              jni::jboolean enabled,
                              const jni::String& detailSourceID,
@@ -1739,7 +1782,9 @@ void NativeMapView::registerNative(jni::JNIEnv& env) {
         METHOD(&NativeMapView::setStyleJson, "nativeSetStyleJson"),
         METHOD(&NativeMapView::cancelTransitions, "nativeCancelTransitions"),
         METHOD(&NativeMapView::setGestureInProgress, "nativeSetGestureInProgress"),
+        METHOD(&NativeMapView::setGlobeFreeBearing, "nativeSetGlobeFreeBearing"),
         METHOD(&NativeMapView::moveBy, "nativeMoveBy"),
+        METHOD(&NativeMapView::moveByAround, "nativeMoveByAround"),
         METHOD(&NativeMapView::jumpTo, "nativeJumpTo"),
         METHOD(&NativeMapView::easeTo, "nativeEaseTo"),
         METHOD(&NativeMapView::flyTo, "nativeFlyTo"),
@@ -1787,6 +1832,7 @@ void NativeMapView::registerNative(jni::JNIEnv& env) {
         METHOD(&NativeMapView::latLngForProjectedMeters, "nativeLatLngForProjectedMeters"),
         METHOD(&NativeMapView::latLngForPixel, "nativeLatLngForPixel"),
         METHOD(&NativeMapView::latLngForPixelAtCenterAltitude, "nativeLatLngForPixelAtCenterAltitude"),
+        METHOD(&NativeMapView::isLocationOccluded, "nativeIsLocationOccluded"),
         METHOD(&NativeMapView::latLngsForPixels, "nativeLatLngsForPixels"),
         METHOD(&NativeMapView::addPolylines, "nativeAddPolylines"),
         METHOD(&NativeMapView::addPolygons, "nativeAddPolygons"),
@@ -1854,6 +1900,8 @@ void NativeMapView::registerNative(jni::JNIEnv& env) {
         METHOD(&NativeMapView::setSymbolClip, "nativeSetSymbolClip"),
         METHOD(&NativeMapView::setIsolatedCollisionLayers, "nativeSetIsolatedCollisionLayers"),
         METHOD(&NativeMapView::setDecks, "nativeSetDecks"),
+        METHOD(&NativeMapView::setGlobeSky, "nativeSetGlobeSky"),
+        METHOD(&NativeMapView::setGlobeSkyImage, "nativeSetGlobeSkyImage"),
         METHOD(&NativeMapView::getIsolatedCollisionLayers, "nativeGetIsolatedCollisionLayers"),
         METHOD(&NativeMapView::setTunnels, "nativeSetTunnels"),
         METHOD(&NativeMapView::setShading, "nativeSetShading"),

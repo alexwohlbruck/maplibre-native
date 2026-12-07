@@ -213,7 +213,7 @@ void RenderDeckLayer::update(gfx::ShaderRegistry& shaders,
                              const PaintParameters& paint,
                              const RenderTree&,
                              UniqueChangeRequestVec& changes) {
-    if (!shader) shader = context.getGenericShader(shaders, "DeckShader");
+    if (!shader) shader = context.getGenericShader(shaders, "DeckShader", gfx::ProjectionVariant::Mercator);
     if (!shader) return;
     if (!layerGroup) {
         auto group = context.createLayerGroup(layerIndex, /*initialCapacity=*/64, getID(), /*renderToTerrain=*/false);

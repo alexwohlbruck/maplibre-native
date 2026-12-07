@@ -670,6 +670,7 @@ const std::string setNearFarZOp("setNearFarZ");
 const std::string setLayerMutedOp("setLayerMuted");
 const std::string setDecksOp("setDecks");
 const std::string setShadingOp("setShading");
+const std::string setGlobeSkyOp("setGlobeSky");
 const std::string setSymbolClipOp("setSymbolClip");
 const std::string setIsolatedCollisionLayersOp("setIsolatedCollisionLayers");
 const std::string setTerrainCarvingOp("setTerrainCarving");
@@ -979,6 +980,58 @@ TestOperations parseTestOperations(TestMetadata& metadata) {
             }
             result.emplace_back([options](TestContext& ctx) {
                 ctx.getMap().setDecks(options);
+                return true;
+            });
+        } else if (operationArray[0].GetString() == setGlobeSkyOp) {
+            // setGlobeSky, with {"satellite", "hidden", "lighting", "clouds", "time" (ms since the epoch), "images":
+            // {"nightLights", "milkyWay", "transmittance", "clouds", "oceanMask", "moon": "./image/..."}} or null
+            assert(operationArray.Size() >= 2u);
+            std::optional<mln::GlobeSkyOptions> options;
+            std::vector<std::pair<mln::GlobeSkyImage, std::string>> images;
+            if (operationArray[1].IsObject()) {
+                const auto& spec = operationArray[1];
+                options.emplace();
+                if (spec.HasMember("satellite")) options->satellite = spec["satellite"].GetBool();
+                if (spec.HasMember("hidden")) options->hidden = spec["hidden"].GetBool();
+                if (spec.HasMember("lighting")) options->lighting = spec["lighting"].GetBool();
+                if (spec.HasMember("clouds")) options->clouds = spec["clouds"].GetBool();
+                if (spec.HasMember("time")) {
+                    options->time = std::chrono::system_clock::time_point(
+                        std::chrono::milliseconds(spec["time"].GetInt64()));
+                }
+                if (spec.HasMember("images")) {
+                    const std::array<std::pair<const char*, mln::GlobeSkyImage>, mln::globeSkyImageCount> kinds{{
+                        {"nightLights", mln::GlobeSkyImage::NightLights},
+                        {"milkyWay", mln::GlobeSkyImage::MilkyWay},
+                        {"transmittance", mln::GlobeSkyImage::Transmittance},
+                        {"clouds", mln::GlobeSkyImage::Clouds},
+                        {"oceanMask", mln::GlobeSkyImage::OceanMask},
+                        {"moon", mln::GlobeSkyImage::Moon},
+                    }};
+                    for (const auto& [name, kind] : kinds) {
+                        if (spec["images"].HasMember(name)) images.emplace_back(kind, spec["images"][name].GetString());
+                    }
+                }
+            }
+            result.emplace_back([options, images](TestContext& ctx) {
+                for (const auto& [kind, imagePath] : images) {
+                    std::optional<std::string> data;
+                    bool requestCompleted = false;
+                    auto req = ctx.getFileSource().request(
+                        mln::Resource::image("mapbox://render-tests/" + imagePath), [&](mln::Response response) {
+                            if (response.data) data = *response.data;
+                            requestCompleted = true;
+                        });
+                    while (!requestCompleted) {
+                        mln::util::RunLoop::Get()->runOnce();
+                    }
+                    if (!data) {
+                        ctx.getMetadata().errorMessage += "Failed to load globe sky image " + imagePath;
+                        return false;
+                    }
+                    ctx.getMap().setGlobeSkyImage(kind, mln::decodeImage(*data));
+                }
+                ctx.getMap().setGlobeSky(options);
                 return true;
             });
         } else if (operationArray[0].GetString() == setShadingOp) {

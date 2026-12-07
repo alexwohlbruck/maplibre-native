@@ -26,7 +26,7 @@ struct CircleDrawableUBO {
     stroke_color_t: f32,
     stroke_width_t: f32,
     stroke_opacity_t: f32,
-    pad1: f32,
+    globe_extrude_scale: f32,
     pad2: f32,
     pad3: f32,
     dem_coords: vec4<f32>,
@@ -152,11 +152,19 @@ fn main(in: VertexInput) -> VertexOutput {
 
     let radius_with_stroke = radius + stroke_width;
 
+    let projection = projectionVector[globalIndex.value];
     var position: vec4<f32>;
     if (pitch_with_map) {
+#ifdef PROJECTION_GLOBE
+        let center_vector = projectToSphere(circle_center + projection.translate, vec2<f32>(0.0, 0.0), projection);
+        var angle_scale = drawable.globe_extrude_scale;
+#endif
         var corner_position = circle_center;
         if (scale_with_map) {
             corner_position += scaled_extrude * radius_with_stroke;
+#ifdef PROJECTION_GLOBE
+            angle_scale *= radius_with_stroke;
+#endif
         } else {
             let projected_center = drawable.matrix * vec4<f32>(circle_center, ele, 1.0);
             corner_position += scaled_extrude * radius_with_stroke *

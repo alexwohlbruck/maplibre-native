@@ -27,7 +27,7 @@ public:
                                 float,
                                 const TransformState&,
                                 float,
-                                const mat4&,
+                                const TileProjector&,
                                 const FeatureState&) const override;
 
 private:
@@ -46,6 +46,8 @@ private:
     std::map<std::string, gfx::ShaderGroupPtr> shaderGroups;
     /// True while the layer reports an active animation.
     bool animated = false;
+    /// True when the current tiles carry read/write depth drawables.
+    bool readWriteDepth = false;
 };
 
 } // namespace mln

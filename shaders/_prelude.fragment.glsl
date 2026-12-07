@@ -31,3 +31,10 @@ void elevated_line_fragment(highp vec2 tile_pos, highp float lift, float pass) {
 float horizon_fade(highp float distance) {
     return 1.0 - smoothstep(2.5, 5.0, distance);
 }
+
+#ifdef PROJECTION_GLOBE
+// The line fragments beyond the zoom 0 tile's X extent; see antimeridianClipX in the vertex prelude.
+bool clippedAtAntimeridian(highp float tileX) {
+    return tileX < 0.0 || tileX >= 8192.0;
+}
+#endif

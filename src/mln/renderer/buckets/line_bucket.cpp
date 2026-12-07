@@ -1,4 +1,5 @@
 #include <mln/renderer/buckets/line_bucket.hpp>
+#include <mln/util/subdivision.hpp>
 #include <mln/renderer/bucket_parameters.hpp>
 #include <mln/style/layers/line_layer_impl.hpp>
 #include <mln/util/math.hpp>
@@ -136,7 +137,15 @@ void LineBucket::addGeometry(const GeometryCoordinates& line,
     }
     const auto elevatedLine = elevated ? std::optional<ElevatedCoordinates>(elevate(line, runs, canonical))
                                        : std::nullopt;
-    const GeometryCoordinates& coordinates = elevatedLine ? elevatedLine->coordinates : line;
+    // An elevated line is already cut finer than the globe asks, with a height per vertex.
+    const uint32_t granularity = subdivisionGranularity.line.getGranularityForZoomLevel(canonical.z);
+    GeometryCoordinates subdivided;
+    if (!elevatedLine && util::GLOBE_ENABLED && granularity >= 2) {
+        subdivided = util::subdivideVertexLine(line, granularity);
+    }
+    const GeometryCoordinates& coordinates = elevatedLine ? elevatedLine->coordinates
+                                             : subdivided.empty() ? line
+                                                                  : subdivided;
     if (coordinates.empty()) {
         return;
     }

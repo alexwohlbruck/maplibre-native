@@ -80,8 +80,8 @@ void RenderShading::ensureResources(gfx::Context& context, gfx::ShaderRegistry& 
         emptyColor.texture = context.createOffscreenTexture(
             {1, 1}, gfx::TextureChannelDataType::UnsignedByte, /*depth=*/false, /*stencil=*/false);
     }
-    if (!blurShader) blurShader = context.getGenericShader(shaders, "ShadingBlurShader");
-    if (!groundShader) groundShader = context.getGenericShader(shaders, "ShadingGroundShader");
+    if (!blurShader) blurShader = context.getGenericShader(shaders, "ShadingBlurShader", gfx::ProjectionVariant::Mercator);
+    if (!groundShader) groundShader = context.getGenericShader(shaders, "ShadingGroundShader", gfx::ProjectionVariant::Mercator);
     if (quadGroup || !blurShader || !groundShader) return;
 
     quadGroup = context.createLayerGroup(0, /*initialCapacity=*/5, "shading", false);

@@ -6,6 +6,7 @@
 #include <mln/style/source.hpp>
 #include <mln/style/light.hpp>
 #include <mln/style/terrain.hpp>
+#include <mln/style/projection.hpp>
 
 #include <mln/text/glyph.hpp>
 
@@ -47,6 +48,7 @@ public:
     std::optional<DeckPalette> deckPalette;
     /// The root metadata's `parchment:object-anchor`.
     std::optional<std::string> objectAnchor;
+    Projection projection;
 
     // Default values of the root "state" property, keyed by state property
     // name, used by the "global-state" expression.
@@ -67,6 +69,7 @@ private:
     void parseTransition(const JSValue&);
     void parseLight(const JSValue&);
     void parseTerrain(const JSValue&);
+    void parseProjection(const JSValue&);
     void parseState(const JSValue&);
     void parseSources(const JSValue&);
     void parseSprites(const JSValue&);

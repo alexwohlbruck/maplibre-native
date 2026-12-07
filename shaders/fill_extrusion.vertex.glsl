@@ -140,6 +140,10 @@ void main() {
     vec2 decimals = unpack_float(floor(a_decimals_ed.x / 2.0)) / 128.0;
     vec2 pos = a_pos + decimals;
 
+#ifdef PROJECTION_GLOBE
+    // The shading is Mercator only; on the globe it stands aside (RenderShading).
+    gl_Position = projectTileFor3D(pos, z);
+#else
     gl_Position = u_matrix * vec4(pos, z, 1);
 
     if (u_shade_flags.x > 0.0) {
@@ -174,6 +178,7 @@ void main() {
         v_light = (u_occlusion_matrix * vec4(pos, 0.0, 1.0)).xy;
         return;
     }
+#endif
 
     // Relative luminance (how dark/bright is the surface color?)
     float colorvalue = color.r * 0.2126 + color.g * 0.7152 + color.b * 0.0722;

@@ -88,6 +88,11 @@ private:
                                  const style::SymbolPaintProperties::PossiblyEvaluated &,
                                  const TransformState &,
                                  const TransformParameters &);
+    void captureRenderedFeaturesGlobe(const RenderTile &,
+                                      const SymbolBucket &,
+                                      const style::SymbolPaintProperties::PossiblyEvaluated &,
+                                      const TransformState &,
+                                      const TransformParameters &);
 
 private:
     // Paint properties

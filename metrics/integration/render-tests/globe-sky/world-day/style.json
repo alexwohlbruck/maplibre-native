@@ -1,0 +1,49 @@
+{
+  "version": 8,
+  "metadata": {
+    "test": {
+      "description": "The Parchment globe sky around the standard map's planet, unlit: the atmosphere's halo, the sun, stars and the Milky Way, as the web's GlobeSky draws them (web/src/lib/map-globe/globe-sky.ts). Allowed 0.002: on the limb the halo adds light, so a pixel's premultiplied colour exceeds its alpha; the native harness unpremultiplies it past 255 and wraps (util::unpremultiply) where the web's clamps, about 450 of the 262,144 pixels.",
+      "width": 512,
+      "height": 512,
+      "operations": [
+        [
+          "setGlobeSky",
+          {
+            "time": 1782043200000,
+            "images": {
+              "nightLights": "./image/globe-sky/night-lights.webp",
+              "milkyWay": "./image/globe-sky/milky-way.webp",
+              "transmittance": "./image/globe-sky/transmittance.png",
+              "clouds": "./image/globe-sky/clouds.webp",
+              "oceanMask": "./image/globe-sky/ocean-mask.webp",
+              "moon": "./image/globe-sky/moon.webp"
+            }
+          }
+        ],
+        [
+          "wait"
+        ]
+      ],
+      "allowed": 0.002
+    }
+  },
+  "zoom": 1.5,
+  "center": [
+    0,
+    20
+  ],
+  "pitch": 0,
+  "projection": {
+    "type": "globe"
+  },
+  "sources": {},
+  "layers": [
+    {
+      "id": "background",
+      "type": "background",
+      "paint": {
+        "background-color": "#f3efe4"
+      }
+    }
+  ]
+}
