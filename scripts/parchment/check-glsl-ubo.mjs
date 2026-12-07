@@ -2,7 +2,9 @@
 // - a uniform block shared by the vertex and fragment shaders with different members (the link fails);
 // - a block member named like a member of another block, or like a plain uniform or sampler, in one stage: GLSL ES puts
 //   block members in the stage's global scope, so the shader does not compile ("redefinition of an interface block
-//   member name").
+//   member name");
+// - the same across the program's two stages, blocks without instance names included: the link fails ("Ambiguous
+//   field ... in blocks ... which don't have instance names").
 //   node scripts/parchment/check-glsl-ubo.mjs [--self-test]
 import fs from 'node:fs'
 import path from 'node:path'
@@ -40,6 +42,30 @@ export function clashes(src) {
   return errors
 }
 
+/** Uniform names a stage declares: each block member with its block, each plain uniform or sampler with null. */
+function names(src) {
+  const code = stripComments(src)
+  const out = []
+  for (const [block, members] of blocks(code)) for (const member of members) out.push([declared(member), block])
+  const outside = code.replace(/layout\s*\(\s*std140\s*\)\s*uniform\s+\w+\s*\{[^}]*\}\s*\w*\s*;/g, '')
+  for (const m of outside.matchAll(/(?:^|;|\n)\s*uniform\s+(?:(?:lowp|mediump|highp)\s+)?\w+\s+(\w+)\s*(?:\[[^\]]*\])?\s*;/g)) out.push([m[1], null])
+  return out
+}
+
+/** Name clashes between the vertex and the fragment stage of one program; a block both stages declare is one block. */
+export function programClashes(vertex, fragment) {
+  const errors = []
+  const fragmentNames = new Map(names(fragment))
+  for (const [name, block] of names(vertex)) {
+    if (!fragmentNames.has(name)) continue
+    const other = fragmentNames.get(name)
+    if (block === other) continue
+    const owner = b => (b ? `a member of ${b}` : 'a plain uniform')
+    if (block || other) errors.push(`${name}: ${owner(block)} in the vertex shader and ${owner(other)} in the fragment shader`)
+  }
+  return errors
+}
+
 function selfTest() {
   const cases = [
     ['layout (std140) uniform A { highp vec4 u_light; };\nlayout (std140) uniform B { highp vec4 u_light; };', 1],
@@ -48,16 +74,23 @@ function selfTest() {
     ['layout (std140) uniform A { highp vec4 u_a; };\n// uniform sampler2D u_a;\nuniform sampler2D u_b;', 0],
     ['layout (std140) uniform A { highp mat4 u_matrix; };\nlayout (std140) uniform B { highp mat4 u_matrix_sun; };', 0],
   ]
+  const programCases = [
+    ['layout (std140) uniform DeckPropsUBO { highp vec4 u_light; };', 'layout (std140) uniform ShadingUBO { highp vec4 u_light; };', 1],
+    ['layout (std140) uniform A { highp vec4 u_light; };', 'uniform sampler2D u_light;', 1],
+    ['layout (std140) uniform A { highp vec4 u_light; };', 'layout (std140) uniform A { highp vec4 u_light; };', 0],
+    ['uniform sampler2D u_image;', 'uniform sampler2D u_image;', 0],
+    ['layout (std140) uniform A { highp vec4 u_deck_light; };', 'layout (std140) uniform B { highp vec4 u_light; };', 0],
+  ]
   let failed = 0
-  for (const [src, expected] of cases) {
-    const found = clashes(src).length
-    if (found !== expected) {
-      failed++
-      console.error(`self-test: expected ${expected} clash(es), found ${found} in:\n${src}`)
-    }
+  const check = (found, expected, src) => {
+    if (found === expected) return
+    failed++
+    console.error(`self-test: expected ${expected} clash(es), found ${found} in:\n${src}`)
   }
+  for (const [src, expected] of cases) check(clashes(src).length, expected, src)
+  for (const [vertex, fragment, expected] of programCases) check(programClashes(vertex, fragment).length, expected, `${vertex}\n--\n${fragment}`)
   if (failed) process.exit(1)
-  console.log(`check-glsl-ubo self-test: ${cases.length} cases pass`)
+  console.log(`check-glsl-ubo self-test: ${cases.length + programCases.length} cases pass`)
 }
 
 if (process.argv.includes('--self-test')) {
@@ -74,11 +107,18 @@ for (const file of fs.readdirSync(dir).filter(f => f.endsWith('.glsl') && !f.sta
     console.error(`${file}: ${error}`)
   }
 }
-for (const file of fs.readdirSync(dir).filter(f => f.endsWith('.vertex.glsl'))) {
+for (const file of fs.readdirSync(dir).filter(f => f.endsWith('.vertex.glsl') && !f.startsWith('_'))) {
   const fragFile = file.replace('.vertex.glsl', '.fragment.glsl')
   if (!fs.existsSync(path.join(dir, fragFile))) continue
-  const vert = blocks(read(file))
-  const frag = blocks(read(fragFile))
+  // Linked as the runtime links it, each stage after its prelude.
+  const vertexSource = read('_prelude.vertex.glsl') + read(file)
+  const fragmentSource = read('_prelude.fragment.glsl') + read(fragFile)
+  for (const error of programClashes(vertexSource, fragmentSource)) {
+    failures++
+    console.error(`${file} / ${fragFile}: ${error}`)
+  }
+  const vert = blocks(vertexSource)
+  const frag = blocks(fragmentSource)
   for (const [name, members] of vert) {
     const other = frag.get(name)
     if (other && other.join(';') !== members.join(';')) {
@@ -88,4 +128,4 @@ for (const file of fs.readdirSync(dir).filter(f => f.endsWith('.vertex.glsl'))) 
   }
 }
 if (failures) process.exit(1)
-console.log('Every shared uniform block matches between vertex and fragment shaders, and no stage reuses a name')
+console.log('Every shared uniform block matches between vertex and fragment shaders, and no stage or program reuses a name')
