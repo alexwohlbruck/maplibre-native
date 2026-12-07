@@ -1,4 +1,5 @@
 #include <mln/shaders/mtl/deck.hpp>
+#include <mln/shaders/mtl/deck_cast.hpp>
 
 namespace mln {
 namespace shaders {
@@ -13,6 +14,17 @@ const std::array<AttributeInfo, 7> DeckShaderSource::attributes = {
     AttributeInfo{4, gfx::AttributeDataType::Float3, deckUBOCount, idDeckSpreadVertexAttribute},
     AttributeInfo{5, gfx::AttributeDataType::Float, deckUBOCount, idDeckLiftVertexAttribute},
     AttributeInfo{6, gfx::AttributeDataType::Float, deckUBOCount, idDeckAlongVertexAttribute},
+};
+const std::array<TextureInfo, 2> DeckShaderSource::textures = {
+    TextureInfo{0, idDeckSunShadowTexture},
+    TextureInfo{1, idDeckOcclusionTexture},
+};
+
+using DeckCastShaderSource = ShaderSource<BuiltIn::DeckCastShader, gfx::Backend::Type::Metal>;
+
+const std::array<AttributeInfo, 2> DeckCastShaderSource::attributes = {
+    AttributeInfo{0, gfx::AttributeDataType::Float3, deckCastUBOCount, idDeckPositionVertexAttribute},
+    AttributeInfo{5, gfx::AttributeDataType::Float, deckCastUBOCount, idDeckLiftVertexAttribute},
 };
 
 } // namespace shaders

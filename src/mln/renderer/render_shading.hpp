@@ -86,6 +86,8 @@ public:
     const shading::SunLight* getSunLight() const { return frame ? &frame->light : nullptr; }
     /// From mercator units into the lamplight's texture coordinates this frame, if it is drawn
     const shading::Mat4* getLightsUV() const { return lights ? &lights->uv : nullptr; }
+    /// From mercator units into the ground occlusion's texture coordinates this frame, if it is drawn
+    const shading::Mat4* getOcclusionUV() const { return occlusion ? &occlusion->uv : nullptr; }
     /// How strong the lamplight is this frame: 0 by day or without it
     double getLightStrength() const { return lightStrength; }
     /// From a tile's units (z in metres) into the sun's clip space, and into the ground textures; identity with none

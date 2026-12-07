@@ -47,6 +47,7 @@ enum class BuiltIn {
     WideVectorShader,
     TunnelShader,
     DeckShader,
+    DeckCastShader,
     ShadingCastShader,
     ShadingCastInstancedShader,
     ShadingBlurShader,

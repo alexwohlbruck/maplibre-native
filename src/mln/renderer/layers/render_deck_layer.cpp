@@ -44,6 +44,12 @@ using namespace decks;
 
 namespace {
 
+std::array<float, 16> identityMatrix() {
+    mat4 m;
+    matrix::identity(m);
+    return util::cast<float>(m);
+}
+
 constexpr float minLinePx = 1;
 constexpr double railsFrom = 17.5;
 constexpr std::array<double, 2> hdFade = {16, 16.6};
@@ -143,6 +149,8 @@ std::size_t RenderDeckLayer::removeAllDrawables() {
     routeDrawables.clear();
     routesFor.reset();
     routeVersion = 0;
+    drawnUBOs.clear();
+    if (castGroup) castGroup->clearDrawables();
     return RenderLayer::removeAllDrawables();
 }
 
@@ -170,6 +178,13 @@ void RenderDeckLayer::evict(const std::string& id) {
             return std::ranges::find(ids, drawable.getID()) != ids.end();
         });
     }
+    if (castGroup) {
+        const auto& casts = it->second.casts;
+        static_cast<LayerGroup&>(*castGroup).removeDrawablesIf([&](gfx::Drawable& drawable) {
+            return std::ranges::find(casts, drawable.getID()) != casts.end();
+        });
+    }
+    for (const auto& drawableID : ids) drawnUBOs.erase(drawableID);
     residentBytes -= it->second.bytes;
     parts.erase(it);
 }
@@ -235,6 +250,45 @@ bool RenderDeckLayer::uploadPart(gfx::Context& context, Part& part) {
             }
         }
     }
+
+    // The deck itself, without its paint, rails or routes, into the sun's depth (the web's `MeshShadow`)
+    const auto& deck = segmented.ranges[static_cast<std::size_t>(MeshRange::Deck)];
+    if (castShader && castGroup && !deck.empty()) {
+        auto castAttributes = context.createVertexAttributeArray();
+        if (const auto& attr = castAttributes->set(shaders::idDeckPositionVertexAttribute)) {
+            attr->setSharedRawData(vertices, offsetof(DeckVertex, position), 0, sizeof(DeckVertex), gfx::AttributeDataType::Float3);
+        }
+        if (const auto& attr = castAttributes->set(shaders::idDeckLiftVertexAttribute)) {
+            attr->setSharedRawData(vertices, offsetof(DeckVertex, lift), 0, sizeof(DeckVertex), gfx::AttributeDataType::Float);
+        }
+        auto cast = context.createDrawableBuilder(getID() + "/cast");
+        if (cast) {
+            cast->setShader(castShader);
+            cast->setIs3D(true);
+            cast->setRenderPass(RenderPass::Translucent);
+            cast->setEnableStencil(false);
+            cast->setCullFaceMode(gfx::CullFaceMode::disabled());
+            cast->setEnableColor(false);
+            cast->setEnableDepth(true);
+            cast->setDepthType(gfx::DepthMaskType::ReadWrite);
+            cast->setColorMode(gfx::ColorMode::unblended());
+            cast->setVertexAttributes(std::move(castAttributes));
+            SegmentVector segments;
+            for (const auto& run : deck) {
+                segments.emplace_back(run.vertexOffset, run.indexOffset, run.vertexLength, run.indexLength);
+            }
+            cast->setRawVertices({}, vertexCount, gfx::AttributeDataType::Float3);
+            cast->setSegments(gfx::Triangles(), indices, segments.data(), segments.size());
+            cast->flush(context);
+            for (auto& drawable : cast->clearDrawables()) {
+                drawable->setDepthBias(gfx::Drawable::DepthBias{.slope = 1.5f, .constant = 2.0f});
+                drawable->setDepthModeOverride(gfx::DepthMode{
+                    .func = gfx::DepthFunctionType::Less, .mask = gfx::DepthMaskType::ReadWrite, .range = {0, 1}});
+                part.casts.push_back(drawable->getID());
+                static_cast<LayerGroup&>(*castGroup).addDrawable(std::move(drawable));
+            }
+        }
+    }
     return true;
 }
 
@@ -246,7 +300,9 @@ void RenderDeckLayer::update(gfx::ShaderRegistry& shaders,
                              const RenderTree&,
                              UniqueChangeRequestVec& changes) {
     if (!shader) shader = context.getGenericShader(shaders, "DeckShader", gfx::ProjectionVariant::Mercator);
+    if (!castShader) castShader = context.getGenericShader(shaders, "DeckCastShader", gfx::ProjectionVariant::Mercator);
     if (!shader) return;
+    if (!castGroup) castGroup = context.createLayerGroup(layerIndex, /*initialCapacity=*/64, getID() + "/cast", false);
     if (!layerGroup) {
         auto group = context.createLayerGroup(layerIndex, /*initialCapacity=*/64, getID(), /*renderToTerrain=*/false);
         if (!group) return;
@@ -433,7 +489,7 @@ void RenderDeckLayer::update(gfx::ShaderRegistry& shaders,
     const float length = std::hypot(light[0], light[1], light[2]);
     for (auto& v : light) v /= length > 0 ? length : 1;
     const double worldSize = Projection::worldSize(state.getScale());
-    shaders::DeckPropsUBO props{};
+    props = {};
     for (std::size_t i = 0; i < deckMaterials.size(); i++) {
         const auto& c = options.palette.colors[i];
         props.palette[i] = {c[0], c[1], c[2], 1};
@@ -453,6 +509,19 @@ void RenderDeckLayer::update(gfx::ShaderRegistry& shaders,
         for (const auto& drawable : part.drawables) owners.emplace(drawable, &part);
     }
     const auto& projection = paint.transformParams.projMatrix;
+    casting = options.drawn && covered && !parts.empty();
+    castExaggeration = exaggeration;
+    if (castGroup) {
+        std::map<util::SimpleIdentity, const Part*> casts;
+        for (const auto& [id, part] : parts) {
+            for (const auto& cast : part.casts) casts.emplace(cast, &part);
+        }
+        static_cast<LayerGroup&>(*castGroup).visitDrawables([&](gfx::Drawable& drawable) {
+            const auto owner = casts.find(drawable.getID());
+            drawable.setEnabled(casting && owner != casts.end() &&
+                                std::ranges::any_of(wanted, [&](const Wanted& w) { return w.mesh == owner->second->mesh; }));
+        });
+    }
     const auto drawRoute = [&](gfx::Drawable& drawable) {
         const auto pass = drawable.getType() / meshRangeCount;
         const bool enabled = options.drawn && drawing && covered && !(ghost && pass == 0);
@@ -478,8 +547,11 @@ void RenderDeckLayer::update(gfx::ShaderRegistry& shaders,
                     eye ? static_cast<float>((*eye)[2]) : 0.0f,
                     eye && pass == 0 ? static_cast<float>(1 / perUnit) : 0.0f},
             .flags = {static_cast<float>(options.travelled), 1.0f, decalBias, 0.0f},
+            .sun_light = identityMatrix(),
+            .occlusion_uv = identityMatrix(),
         };
         drawable.mutableUniformBuffers().createOrUpdate(shaders::idDeckDrawableUBO, &ubo, context);
+        drawnUBOs[drawable.getID()] = {.ubo = ubo, .origin = routeOrigin};
     };
     group.visitDrawables([&](gfx::Drawable& drawable) {
         if (std::ranges::find(routeDrawables, drawable.getID()) != routeDrawables.end()) return drawRoute(drawable);
@@ -522,7 +594,83 @@ void RenderDeckLayer::update(gfx::ShaderRegistry& shaders,
                     eye ? static_cast<float>((*eye)[2]) : 0.0f,
                     perMetre},
             .flags = {-1.0f, part->mesh->lifted ? 1.0f : 0.0f, range == MeshRange::Deck ? 0.0f : decalBias, 0.0f},
+            .sun_light = identityMatrix(),
+            .occlusion_uv = identityMatrix(),
         };
+        drawable.mutableUniformBuffers().createOrUpdate(shaders::idDeckDrawableUBO, &ubo, context);
+        drawnUBOs[drawable.getID()] = {.ubo = ubo, .origin = origin};
+    });
+}
+
+bool RenderDeckLayer::hasCasts() const {
+    return casting;
+}
+
+void RenderDeckLayer::castKey(std::vector<double>& key) const {
+    key.insert(key.end(), {static_cast<double>(version), castExaggeration, casting ? 1.0 : 0.0});
+}
+
+void RenderDeckLayer::drawCast(
+    bool sun, RenderOrchestrator& orchestrator, PaintParameters& parameters, const shading::Mat4& toClip, double) {
+    if (!sun || !casting || !castGroup || castGroup->empty()) return;
+    std::map<util::SimpleIdentity, const Part*> owners;
+    for (const auto& [id, part] : parts) {
+        for (const auto& cast : part.casts) owners.emplace(cast, &part);
+    }
+    static_cast<LayerGroup&>(*castGroup).visitDrawables([&](gfx::Drawable& drawable) {
+        const auto owner = owners.find(drawable.getID());
+        if (owner == owners.end() || !drawable.getEnabled()) return;
+        const auto& origin = owner->second->mesh->origin;
+        mat4 about;
+        matrix::identity(about);
+        matrix::translate(about, about, origin[0], origin[1], 0);
+        mat4 clip;
+        std::copy(toClip.begin(), toClip.end(), clip.begin());
+        matrix::multiply(clip, clip, about);
+        auto m = util::cast<float>(clip);
+#if !MLN_RENDER_BACKEND_OPENGL
+        // Metal clips z to [0, 1]: the depth the receivers compare is the GL clip z, halved and lifted
+        for (int c = 0; c < 4; c++) m[c * 4 + 2] = (m[c * 4 + 2] + m[c * 4 + 3]) * 0.5f;
+#endif
+        const shaders::DeckCastUBO ubo{
+            .matrix = m,
+            .params = {static_cast<float>(castExaggeration), owner->second->mesh->lifted ? 1.0f : 0.0f, 0, 0}};
+        drawable.mutableUniformBuffers().createOrUpdate(shaders::idDeckCastUBO, &ubo, parameters.context);
+    });
+    castGroup->render(orchestrator, parameters);
+}
+
+void RenderDeckLayer::uploadCasts(gfx::UploadPass& uploadPass) {
+    if (castGroup) castGroup->upload(uploadPass);
+}
+
+void RenderDeckLayer::receive(gfx::Context& context, const RenderShading& shading) {
+    if (!layerGroup) return;
+    const auto about = [](const shading::Mat4& map, const decks::Point& origin) {
+        mat4 translated;
+        matrix::identity(translated);
+        matrix::translate(translated, translated, origin[0], origin[1], 0);
+        mat4 out;
+        std::copy(map.begin(), map.end(), out.begin());
+        matrix::multiply(out, out, translated);
+        return util::cast<float>(out);
+    };
+    const auto* sun = shading.getSunLight();
+    const auto* occlusion = shading.getOcclusionUV();
+    // A vertex lying on the ground darkens with the ground's occlusion by the touchdown bias it has
+    props.view[3] = occlusion ? static_cast<float>(touchdown.bias) : 0.0f;
+    layerGroup->mutableUniformBuffers().createOrUpdate(shaders::idDeckPropsUBO, &props, context);
+    layerGroup->mutableUniformBuffers().set(shaders::idDeckShadingUBO, shading.getUniformBuffer(true));
+    const auto& sunTexture = shading.getSunTexture();
+    const auto& occlusionTexture = shading.getOcclusionTexture();
+    static_cast<LayerGroup&>(*layerGroup).visitDrawables([&](gfx::Drawable& drawable) {
+        drawable.setTexture(sunTexture, shaders::idDeckSunShadowTexture);
+        drawable.setTexture(occlusionTexture, shaders::idDeckOcclusionTexture);
+        const auto it = drawnUBOs.find(drawable.getID());
+        if (it == drawnUBOs.end() || (!sun && !occlusion)) return;
+        auto ubo = it->second.ubo;
+        if (sun) ubo.sun_light = about(sun->light, it->second.origin);
+        if (occlusion) ubo.occlusion_uv = about(*occlusion, it->second.origin);
         drawable.mutableUniformBuffers().createOrUpdate(shaders::idDeckDrawableUBO, &ubo, context);
     });
 }

@@ -4,6 +4,7 @@ import { BakedBridgeLayer } from '../../../../parchment/web/src/lib/map-decks/ba
 import { DECK_PALETTE, hsl, withRouteColors } from '../../../../parchment/web/src/lib/map-decks/deck-palette'
 import { distanceAlong } from '../../../../parchment/web/src/lib/guidance/nav-route'
 import { isFlatBridge } from '../../../../parchment/web/src/lib/map-decks/flat-bridges'
+import { createBuildingShade, removeBuildingShade, shadowCasters } from '../../../../parchment/web/src/lib/map/lighting/building-shade'
 import { attachBridgeLabels } from '../../../../parchment/web/src/services/map/bridge-labels.service'
 import { raisedSource } from '../../../../parchment/web/src/lib/map-decks/bridge-labels'
 
@@ -51,6 +52,15 @@ function muteFlatBridges(map: any) {
 }
 
 export function operation(map: any, [name, options, route]: [string, any, any]) {
+  // `setShading` as the app turns it on (`createBuildingShade`, the light flavor), the decks among its casters
+  if (name === 'setShading') {
+    if (!options) removeBuildingShade(map)
+    else {
+      const { flavor = 'light', facades: _facades, ...fields } = options
+      Object.assign(createBuildingShade(map, flavor), fields)
+    }
+    return true
+  }
   if (name === 'setDeckRoute') {
     if (route) routes.set(route.source, track(route))
     else routes.clear()
@@ -67,6 +77,7 @@ export function operation(map: any, [name, options, route]: [string, any, any]) 
     return true
   }
   if (name !== 'setDecks') return false
+  if (decks) shadowCasters.delete(decks)
   if (decks && map.getLayer(decks.id)) map.removeLayer(decks.id)
   decks = null
   if (!options) return true
@@ -78,6 +89,7 @@ export function operation(map: any, [name, options, route]: [string, any, any]) 
   }, routeColors ? withRouteColors(palette(map), routeColors.route, routeColors.casing) : palette(map))
   decks.setOpacity(options.opacity ?? 1)
   decks.setDrawn(options.drawn ?? true)
+  shadowCasters.add(decks)
   decks.onBuilt = () => muteFlatBridges(map)
   labels ??= attachBridgeLabels(map, () => decks && { surfaceAt: (lng, lat) => decks!.surfaceAt(lng, lat), footprints: () => decks!.footprints(), version: decks.version })
   const before = options.beforeLayerID && map.getLayer(options.beforeLayerID) ? options.beforeLayerID : firstSymbolLayer(map)
