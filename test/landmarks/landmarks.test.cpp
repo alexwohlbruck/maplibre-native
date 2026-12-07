@@ -409,6 +409,12 @@ TEST(Landmark, MatchesTheWebOnTheRenderTestModels) {
         const auto halos = packHalos(neonHalos(glb.primitives));
         ASSERT_EQ(web["halos"].Size(), halos.size());
         for (std::size_t i = 0; i < halos.size(); i++) EXPECT_NEAR(web["halos"][i].GetDouble(), halos[i], 1e-3);
+        const auto pools = landmarkPools(glb.primitives, neonHalos(glb.primitives));
+        ASSERT_EQ(web["pools"].Size(), pools.size());
+        for (std::size_t i = 0; i < pools.size(); i++) EXPECT_NEAR(web["pools"][i].GetDouble(), pools[i], 1e-3);
+        const auto glows = landmarkGlows(glb.primitives);
+        ASSERT_EQ(web["glows"].Size(), glows.size());
+        for (std::size_t i = 0; i < glows.size(); i++) EXPECT_NEAR(web["glows"][i].GetDouble(), glows[i], 1e-3);
 
         const auto l = placed(file);
         EXPECT_EQ(web["inside"]["small"].GetBool(), insideFootprint(l, coverage, square(2)));

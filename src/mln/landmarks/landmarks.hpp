@@ -217,6 +217,11 @@ std::vector<Halo> neonHalos(const std::vector<objects::GlbPrimitive>&);
 std::vector<float> packHalos(const std::vector<Halo>&);
 std::array<std::array<double, 3>, 3> principalAxes(std::array<std::array<double, 3>, 3> matrix);
 
+/// The light a landmark throws at night (the web's `landmark-lights.ts`), as `light_pools::poolFloats` per pool in
+/// model space: a pool on the ground under each lamp on a post and each lit sign, and a glow round each bulb.
+std::vector<float> landmarkPools(const std::vector<objects::GlbPrimitive>&, const std::vector<Halo>&);
+std::vector<float> landmarkGlows(const std::vector<objects::GlbPrimitive>&);
+
 /// Landmarks taller than this are floodlit at their crown at night, over this share of their height.
 inline constexpr double crownMinHeight = 120;
 inline constexpr double crownShare = 0.08;

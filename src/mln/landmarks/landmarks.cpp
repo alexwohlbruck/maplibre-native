@@ -7,6 +7,7 @@
 #include <algorithm>
 #include <cmath>
 #include <cstdlib>
+#include <map>
 #include <numbers>
 #include <regex>
 #include <set>
@@ -339,6 +340,89 @@ std::vector<std::array<double, 2>> groundGrid(const Landmark& l, const Footprint
         }
     }
     return points;
+}
+
+namespace {
+
+/// The web's `LANDMARK_LIGHT`
+constexpr double lampReach = 10;
+constexpr std::array<double, 3> lampColor{0.5, 0.36, 0.19};
+constexpr double lampGrid = 2;
+constexpr double lampPost = 10, lampAloft = 18;
+constexpr double glowReach = 1.6;
+constexpr std::array<double, 3> glowColor{0.16, 0.115, 0.06};
+constexpr std::size_t maxGlows = 4096;
+constexpr double signReach = 4, signRise = 0.6, minReach = 6, maxReach = 45;
+constexpr double signLight = 0.5, signFull = 3, signHalf = 12, signLeast = 0.03;
+constexpr std::size_t maxPools = 512;
+constexpr std::size_t lightFloats = 7;
+
+/// Where each lamp's bulb is, in model space: a lamp's vertices averaged per cell of `lampGrid`, in the order the
+/// cells are first met (a moving part's vertices are in its node's frame, which a light does not follow)
+std::vector<std::array<double, 3>> bulbs(const std::vector<objects::GlbPrimitive>& primitives) {
+    std::vector<std::array<double, 3>> found;
+    for (const auto& p : primitives) {
+        if (!isLamp(p.material) || p.node >= 0) continue;
+        std::map<std::array<int64_t, 3>, std::size_t> index;
+        std::vector<std::array<double, 4>> cells;
+        for (std::size_t i = 0; i + 2 < p.position.size(); i += 3) {
+            const std::array<int64_t, 3> key{static_cast<int64_t>(std::floor(p.position[i] / lampGrid)),
+                                             static_cast<int64_t>(std::floor(p.position[i + 1] / lampGrid)),
+                                             static_cast<int64_t>(std::floor(p.position[i + 2] / lampGrid))};
+            const auto [it, fresh] = index.try_emplace(key, cells.size());
+            if (fresh) cells.push_back({0, 0, 0, 0});
+            auto& cell = cells[it->second];
+            cell[0] += p.position[i];
+            cell[1] += p.position[i + 1];
+            cell[2] += p.position[i + 2];
+            cell[3]++;
+        }
+        for (const auto& [x, y, z, n] : cells) found.push_back({x / n, y / n, z / n});
+    }
+    return found;
+}
+
+} // namespace
+
+std::vector<float> landmarkGlows(const std::vector<objects::GlbPrimitive>& primitives) {
+    std::vector<float> out;
+    const auto found = bulbs(primitives);
+    for (std::size_t i = 0; i < found.size() && i < maxGlows; i++) {
+        const auto& b = found[i];
+        for (const double v : {b[0], b[1], b[2], glowReach, glowColor[0], glowColor[1], glowColor[2]}) {
+            out.push_back(static_cast<float>(v));
+        }
+    }
+    return out;
+}
+
+std::vector<float> landmarkPools(const std::vector<objects::GlbPrimitive>& primitives, const std::vector<Halo>& halos) {
+    std::vector<double> pools;
+    for (const auto& [x, y, z] : bulbs(primitives)) {
+        const double share = std::min(1.0, (lampAloft - y) / (lampAloft - lampPost));
+        if (share > 0) {
+            pools.insert(pools.end(),
+                         {x, y, z, lampReach, lampColor[0] * share, lampColor[1] * share, lampColor[2] * share});
+        }
+    }
+    for (const auto& h : halos) {
+        const double half = std::hypot(h.u[0], h.u[1], h.u[2]);
+        const double height = std::max(h.centre[1], 0.0);
+        const double reach = std::min(maxReach, std::max(minReach, half + signReach + height * signRise));
+        const double reaching = 1 / (1 + std::pow(height / signHalf, 2));
+        if (reaching < signLeast) continue;
+        const double light = signLight * h.strength * std::min(1.0, (half * 2) / signFull) * reaching;
+        pools.insert(pools.end(),
+                     {h.centre[0],
+                      h.centre[1],
+                      h.centre[2],
+                      reach,
+                      std::pow(h.color[0], 2.2) * light,
+                      std::pow(h.color[1], 2.2) * light,
+                      std::pow(h.color[2], 2.2) * light});
+    }
+    pools.resize(std::min(pools.size(), maxPools * lightFloats));
+    return {pools.begin(), pools.end()};
 }
 
 } // namespace landmarks

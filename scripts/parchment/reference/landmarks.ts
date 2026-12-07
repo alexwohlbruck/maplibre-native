@@ -23,11 +23,13 @@ function firstSymbolLayer(map: any) {
   return map.getStyle().layers.find((l: any) => l.type === 'symbol')?.id
 }
 
-// `setShading` as the app turns it on (`createBuildingShade`, light flavor, the landmarks among its casters), then
+// `setShading` as the app turns it on (`createBuildingShade`, the light flavor unless `flavor` says, the landmarks among its casters), then
 // with the test's fields assigned over it.
 function setShading(map: any, options: any) {
   if (!options) return removeBuildingShade(map)
-  Object.assign(createBuildingShade(map, 'light'), options)
+  // `flavor` picks the app's tuning and facades; `facades` is native's spelling of that wall shader, already set.
+  const { flavor = 'light', facades: _facades, ...fields } = options
+  Object.assign(createBuildingShade(map, flavor), fields)
 }
 
 /** The strategy's `markFeatures`: set a feature state on the ids each replaceable source-layer carries, clear the rest. */
