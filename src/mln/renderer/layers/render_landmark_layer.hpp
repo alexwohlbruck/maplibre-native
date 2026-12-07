@@ -8,7 +8,6 @@
 #include <mln/style/layers/landmark_layer_impl.hpp>
 #include <mln/util/chrono.hpp>
 #include <mln/util/feature.hpp>
-#include <mln/util/timer.hpp>
 
 #include <functional>
 #include <map>
@@ -60,6 +59,8 @@ public:
     };
     /// What changed in the buildings replaced since the last call
     std::vector<StateChange> takeStateChanges();
+    /// Every building the layer still replaces given back, after the changes not yet taken: for a layer going away
+    std::vector<StateChange> releaseStates();
     /// Nothing is loading and every change has been handed over
     bool isLoaded() const;
     /// How to ask for another frame when a model arrives between frames
@@ -152,7 +153,6 @@ private:
     std::map<landmarks::SourceLayer, std::set<std::string>> marked;
     std::vector<StateChange> changes;
     std::optional<TimePoint> holding;
-    util::Timer holdTimer;
     std::vector<std::string> credits;
     TimePoint evicted{};
 

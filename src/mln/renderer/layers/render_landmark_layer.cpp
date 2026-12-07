@@ -337,6 +337,16 @@ std::vector<RenderLandmarkLayer::StateChange> RenderLandmarkLayer::takeStateChan
     return std::exchange(changes, {});
 }
 
+std::vector<RenderLandmarkLayer::StateChange> RenderLandmarkLayer::releaseStates() {
+    auto released = std::exchange(changes, {});
+    for (const auto& [target, ids] : marked) {
+        for (const auto& id : ids) released.push_back({target.first, target.second, id, false});
+    }
+    marked.clear();
+    replaced.clear();
+    return released;
+}
+
 bool RenderLandmarkLayer::isLoaded() const {
     if (!draws()) return true;
     if (!changes.empty()) return false;
@@ -703,14 +713,12 @@ void RenderLandmarkLayer::report() {
     });
     const auto now = Clock::now();
     if (loading) {
-        if (!holding) {
-            holding = now;
-            auto wake = invalidate;
-            holdTimer.start(reportHold, Duration::zero(), [wake] {
-                if (wake) wake();
-            });
+        if (!holding) holding = now;
+        // Held on the frames' clock, not a timer: Android's render thread is not a RunLoop
+        if (now - *holding < reportHold) {
+            if (invalidate) invalidate();
+            return;
         }
-        if (now - *holding < reportHold) return;
     }
     holding.reset();
     std::set<std::string> refs(containedRefs.begin(), containedRefs.end());
