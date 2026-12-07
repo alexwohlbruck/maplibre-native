@@ -46,6 +46,9 @@ FOUNDATION_EXTERN MLN_EXPORT MLNExceptionName const _Nonnull MLNUnderlyingMapUna
 - (void)mapViewWillStartRenderingMap;
 - (void)mapViewDidFinishRenderingMapFullyRendered:(BOOL)fullyRendered;
 - (void)mapViewDidBecomeIdle;
+- (void)mapViewDidChangeDecks;
+- (void)mapViewDidLayDeckRoute:(nonnull NSString *)identifier
+                         spans:(nonnull NSArray<MLNDeckRouteSpan *> *)spans;
 - (void)mapViewDidFinishLoadingStyle;
 - (void)sourceDidChange:(nonnull MLNSource *)source;
 - (void)didFailToLoadImage:(nonnull NSString *)imageName;

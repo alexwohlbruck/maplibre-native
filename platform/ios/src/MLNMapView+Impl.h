@@ -70,6 +70,9 @@ public:
   void onDidFinishLoadingStyle() override;
   void onSourceChanged(mln::style::Source& source) override;
   void onDidBecomeIdle() override;
+  void onDecksChanged(uint64_t version, bool covered) override;
+  void onDeckRouteLaid(const std::string& id,
+                       const std::vector<mln::DeckRouteSpan>& spans) override;
   void onStyleImageMissing(const std::string& imageIdentifier) override;
   bool onCanRemoveUnusedStyleImage(const std::string& imageIdentifier) override;
   void onRegisterShaders(mln::gfx::ShaderRegistry&) override;

@@ -37,6 +37,7 @@
 #include <mln/util/string.hpp>
 
 #import "MLNDeckOptions_Private.h"
+#import "MLNDeckRoute_Private.h"
 #import "MLNGlobeSkyOptions_Private.h"
 #import "MLNVehiclePuck_Private.h"
 #import "MLNObjectOptions_Private.h"
@@ -703,6 +704,7 @@ public:
   }
 
   _opaque = NO;
+  _deckRouteTravelledDistance = -1;
 
   // setup accessibility
   //  self.isAccessibilityElement = YES;
@@ -4201,6 +4203,40 @@ static void *windowScreenContext = &windowScreenContext;
   self.mbglMap.setDecks(decks ? std::optional<mln::DeckOptions>(decks.mbglOptions) : std::nullopt);
 }
 
+- (void)setDeckRoute:(nullable MLNDeckRoute *)route forIdentifier:(NSString *)identifier {
+  self.mbglMap.setDeckRoute(identifier.UTF8String,
+                            route ? std::optional<mln::DeckRoute>(route.mbglRoute) : std::nullopt);
+}
+
+- (void)setDeckRouteTravelledDistance:(CLLocationDistance)distance {
+  _deckRouteTravelledDistance = distance;
+  self.mbglMap.setDeckRouteTravelled(distance);
+}
+
+- (void)setDeckRouteColor:(nullable UIColor *)color casingColor:(nullable UIColor *)casingColor {
+  if (!color || !casingColor) {
+    self.mbglMap.setDeckRouteColors(std::nullopt);
+    return;
+  }
+  self.mbglMap.setDeckRouteColors(mln::DeckRouteColors{color.mgl_color, casingColor.mgl_color});
+}
+
+- (nullable NSNumber *)deckSurfaceElevationAtCoordinate:(CLLocationCoordinate2D)coordinate {
+  const auto height = self.mbglMap.deckSurfaceAt(MLNLatLngFromLocationCoordinate2D(coordinate));
+  return height ? @(*height) : nil;
+}
+
+- (nullable NSNumber *)deckStandOnElevationAtCoordinate:(CLLocationCoordinate2D)coordinate
+                                              direction:(CLLocationDirection)direction {
+  std::optional<std::array<double, 2>> along;
+  if (direction >= 0) {
+    const double radians = direction * M_PI / 180;
+    along = std::array<double, 2>{std::sin(radians), -std::cos(radians)};
+  }
+  const auto height = self.mbglMap.deckStandOn(MLNLatLngFromLocationCoordinate2D(coordinate), along);
+  return height ? @(*height) : nil;
+}
+
 - (nullable MLNObjectOptions *)objects {
   const auto &options = self.mbglMap.getObjects();
   return options ? [[MLNObjectOptions alloc] initWithMBGLOptions:*options] : nil;
@@ -7449,6 +7485,24 @@ static void *windowScreenContext = &windowScreenContext;
 
   if ([self.delegate respondsToSelector:@selector(mapViewDidBecomeIdle:)]) {
     [self.delegate mapViewDidBecomeIdle:self];
+  }
+}
+
+- (void)mapViewDidChangeDecks {
+  if (!_mbglMap) {
+    return;
+  }
+  if ([self.delegate respondsToSelector:@selector(mapViewDidChangeDecks:)]) {
+    [self.delegate mapViewDidChangeDecks:self];
+  }
+}
+
+- (void)mapViewDidLayDeckRoute:(NSString *)identifier spans:(NSArray<MLNDeckRouteSpan *> *)spans {
+  if (!_mbglMap) {
+    return;
+  }
+  if ([self.delegate respondsToSelector:@selector(mapView:didLayDeckRoute:spans:)]) {
+    [self.delegate mapView:self didLayDeckRoute:identifier spans:spans];
   }
 }
 

@@ -112,6 +112,17 @@ void MLNMapViewImpl::onSourceChanged(mln::style::Source& source) {
 
 void MLNMapViewImpl::onDidBecomeIdle() { [mapView mapViewDidBecomeIdle]; }
 
+void MLNMapViewImpl::onDecksChanged(uint64_t, bool) { [mapView mapViewDidChangeDecks]; }
+
+void MLNMapViewImpl::onDeckRouteLaid(const std::string& id,
+                                     const std::vector<mln::DeckRouteSpan>& spans) {
+  NSMutableArray<MLNDeckRouteSpan*>* array = [NSMutableArray arrayWithCapacity:spans.size()];
+  for (const auto& span : spans) {
+    [array addObject:[[MLNDeckRouteSpan alloc] initWithStart:span[0] end:span[1]]];
+  }
+  [mapView mapViewDidLayDeckRoute:@(id.c_str()) spans:array];
+}
+
 void MLNMapViewImpl::onStyleImageMissing(const std::string& imageIdentifier) {
   NSString* imageName = [NSString stringWithUTF8String:imageIdentifier.c_str()];
   [mapView didFailToLoadImage:imageName];

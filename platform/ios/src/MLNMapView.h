@@ -2,6 +2,7 @@
 
 #import "MLNBackendResource.h"
 #import "MLNCompassButton.h"
+#import "MLNDeckRoute.h"
 #import "MLNFoundation.h"
 #import "MLNGeometry.h"
 #import "MLNMapCamera.h"
@@ -27,6 +28,7 @@ NS_ASSUME_NONNULL_BEGIN
 @class MLNShape;
 @class MLNPluginLayer;
 @class MLNDeckOptions;
+@class MLNDeckRoute;
 
 @protocol MLNMapViewDelegate;
 @protocol MLNAnnotation;
@@ -1371,6 +1373,42 @@ of north, the map will automatically snap to exact north.
  longer cover. The detail source's tiles must be requested with `decks=1`.
  */
 @property (nonatomic, copy, nullable) MLNDeckOptions *decks;
+
+/**
+ Lays a route over the 3D decks it rides, or takes it off (`nil`). Each time a
+ measured route is laid again, the delegate hears the stretches laid in
+ ``MLNMapViewDelegate/mapView:didLayDeckRoute:spans:``; hide the flat route
+ line along them so it isn't drawn twice.
+ */
+- (void)setDeckRoute:(nullable MLNDeckRoute *)route forIdentifier:(NSString *)identifier;
+
+/**
+ Metres of the measured deck routes already travelled, drawn in the deck
+ palette's travelled colours. Negative, the default, for none.
+ */
+@property (nonatomic) CLLocationDistance deckRouteTravelledDistance;
+
+/**
+ The colours deck routes are laid in, or `nil` for the deck palette's. Set them
+ with the route segment's own colours as guidance moves along.
+ */
+- (void)setDeckRouteColor:(nullable UIColor *)color casingColor:(nullable UIColor *)casingColor;
+
+/**
+ Metres up the highest deck surface drawn over a coordinate, in the terrain's
+ metres as drawn, or `nil` off every deck and while the decks don't cover.
+ */
+- (nullable NSNumber *)deckSurfaceElevationAtCoordinate:(CLLocationCoordinate2D)coordinate;
+
+/**
+ Metres up the deck something at a coordinate stands on, as
+ ``deckSurfaceElevationAtCoordinate:``. A vehicle passes its `direction`
+ (degrees clockwise from north) and stands only on a deck running that way;
+ pass a negative direction for a point object. Read it again after
+ ``MLNMapViewDelegate/mapViewDidChangeDecks:``.
+ */
+- (nullable NSNumber *)deckStandOnElevationAtCoordinate:(CLLocationCoordinate2D)coordinate
+                                              direction:(CLLocationDirection)direction;
 
 /**
  The globe sky drawn over every layer while the map is a globe below zoom level 6, or `nil`, the
