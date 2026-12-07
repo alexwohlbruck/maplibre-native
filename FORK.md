@@ -317,6 +317,7 @@ done (iOS/Android). Done features have a section under [Ported features](#ported
 | Shading | [Terrain relief shading](https://github.com/alexwohlbruck/maplibre-gl-js/blob/v6.20.0-transit.1-terrain.7/FORK.md#terrain-relief-shading) | done (iOS/Android; see [Terrain relief shading](#terrain-relief-shading)) |
 | Bridge decks and tunnels | Deck data in: `BRM1`/`BDT1` decoding, field-20 pieces, the deck bucket (B9a phase P1; not a web fork feature, the web draws decks app-side) | done (P1) |
 | Bridge decks and tunnels | The `parchment-decks` layer, deck shader, `Map::setDecks`, flat-bridge muting, palette from style metadata (B9a phase P3) | done (core, iOS/Android APIs; render-tested on Metal and on the Android emulator's OpenGL ES). See [Bridge decks](#bridge-decks) |
+| Bridge decks and tunnels | Road beds and roofed decks carved; `DeckSurfaceIndex` (`deckSurfaceAt`, `deckStandOn`), objects standing on decks, raised overlay lines, road labels on the decks; the route overlay (`setDeckRoute`, travelled, laid spans); iOS/Android calls (B9a phases P5–P8) | done (core, iOS/Android APIs; render-tested on Metal against the web). See [Road beds and roofed decks](#road-beds-and-roofed-decks-p5) |
 | Bridge decks and tunnels | Tunnel cuts: the `parchment-tunnels` layer, portal meshes, the stencil sequence, tunnel carving, flat-tunnel muting, `Map::setTunnels` (B9a phase P4; the web draws them app-side) | done (iOS/Android APIs; render-tested on Metal and on the Android emulator's OpenGL ES). See [Tunnel cuts](#tunnel-cuts) |
 | Globe | Upstream globe (`release/2026.11.2-globe`: the `projection` root property, vertical-perspective camera, subdivided tile meshes, globe placement and queries) | done (merged; iOS/Android; render-tested on Metal). See [Globe](#globe) |
 | 3D objects | The web app's object layer (`web/src/lib/map-objects`): furniture, street trees and rows, woods, shrubs, flower beds, solar arrays, fences, walls, hedges, guard rails, catenary, power lines, sport props, golf flags, road fixtures; their sun shadows and ground occlusion (B9; the web draws them app-side) | done (core, iOS/Android APIs; render-tested on Metal against the web). See [3D objects](#3d-objects) |
@@ -1038,7 +1039,9 @@ flat fixtures in `metrics/integration`, and it reproduces draw-order's committed
 
 Bridges are drawn as 3D decks Barrelman bakes, ported from the web app's `web/src/lib/map-decks/baked/` (not the web
 fork: the web draws them as a custom layer). The plan is the app's `docs/native/features/04b-decks-tunnels.md`; P1 (the
-data path) and P3 (the layer that draws them, below) are done.
+data path), P3 (the layer that draws them) and P5–P8 (road beds and roofed decks, what stands on the decks, raised
+lines and labels, the route overlay, the apps' calls) are done, below. P9 (the decks' sun shadows and occlusion) is
+open.
 
 **Formats** (`src/mln/decks/`).
 - `mesh_file`: `BRM1` meshes. Little-endian magic `0x314d5242`, the header's byte length, the offset of the first
@@ -1201,13 +1204,160 @@ reproduces `arch`'s image exactly (the script bundles the web's module workers, 
 sources when the page asks for them). `arch` and `far-paint` allow 0.1% for parapet edge pixels. `far-paint` pitches
 the arch to 75° at zoom 16.6, where its far half lies past the web's tile-zoom line: it keeps its street colour.
 
+#### Road beds and roofed decks (P5)
+
+The web's `roofs.ts`, `beds.ts` and `map-terrain/road-beds.ts`, carved through P2's `TerrainCarver`.
+
+- **Roofed decks** (`decks/roofs`, `roofCuts`): a deck whose surface is `roofed` (a level of a stacked bridge under
+  the one above) has the terrain carved down to its own ground under its width: `footprint(points, ground, [ground,
+  ground], edges + 0.5, edges + 0.5, edges + 4.5)`, keyed `x,y` of its first point (`jsNumber`, JavaScript's
+  `String(number)`). Owner `roofed-decks`, rank 2, focus.
+- **Deck beds** (`decks/beds`, `bedsOf`, `bedTile`, `bedCarving`): past each grounded end of a road deck (`chain.kind
+  == Road`, `grounded[end]`, the end within 1.5 m of its baked ground), the road is levelled from the deck's height,
+  easing to the natural ground at no more than 6% over at most 150 m, banking 0.2 m/m to the ground beside it and
+  0.5 m/m back under the deck (`BED = {reach 150, grade 0.06, shoulder 3, bankOut 15, bank 0.2, under 0.5}`). Where
+  beds overlap, a pixel takes the bed whose line is nearest. Owner `deck-beds`, rank 3, focus. The natural ground is a
+  `GroundSampler` over the terrain's DEM at `min(maxzoom, 15)` (capacity 24), uncarved, as the landmarks read it; a bed
+  whose ground has not loaded is left out and the carvings are set again as tiles arrive (`onLoad` asks for a frame).
+- **Road beds served by Barrelman** (`terrain/road_beds`, `parseBed`, `readBeds`, `bedCarving`): `tunnel_cuts`
+  features of kind `bed`, filled up to the centreline's floor across the carriageway (`left_edge` metres) and
+  coming down 0.5 m past it. The tunnel bucket reads them beside the cuts (`TunnelBucket::beds`), and the tunnel layer
+  carves them first under its own owner, so a cut opening off a bed is carved into it, as the web's `TunnelLayer`
+  does; the beds' keys join the cuts' in the build key. The property readers both share are `tunnels/served_properties`.
+
+`RenderDeckLayer::carve` sets both deck owners whenever the decks drawn (the surface index's version) or the sampler's
+tiles change, and only while the decks are `drawn` (the web passes no stands for undrawn decks); it clears them when
+the layer goes, when terrain goes, or when the decks stop covering.
+
+#### What stands on the decks, raised lines and road labels (P6)
+
+**`DeckSurfaceIndex`** (`decks/deck_surface_index`): an immutable copy of the decks drawn, built on the render thread
+whenever the deck layer's version changes while it covers (null otherwise), holding its tile pieces alive. It answers
+the web's `surfaceAt` (the highest surface over a point), `standOn` (the deck an object stands on: one a linear object
+runs with, `along` mercator east/south within 25°; a low deck's way under it keeps what stands beside the way on the
+ground; a track the deck carries counts as the deck's) and `standing` (every stand). Heights are as drawn: `z +
+(exaggeration − 1) × lift` (the web's `drawnAt`). Parts are looked up in a 2⁻¹⁷ mercator-unit grid of their stands'
+bounds (`PART_CELL`); the point and segment logic is `decks/deck_surface` (`standing`, `runsWith`, `underWay`,
+`onOwnDeck`, `topZ`), line for line the web's `deck-surface.ts` and `deck-mesh.ts`.
+
+It goes three ways: `RendererObserver::onDeckSurfacesChanged` hands it to the map thread just before
+`onDecksChanged` (`Map::deckSurfaceAt`, `Map::deckStandOn`, `Map::getDeckSurfaces`), `PaintParameters::deckSurfaces`
+hands it to the object layers, and the deck layer reads it for beds, roofs and routes.
+
+**Objects stand on decks** (the web's `ObjectLayer` with `standOn`/`surfaceAt`): `ObjectSpec::deck` says how a spec's
+instances meet a deck (`DeckMeeting`): furniture stands at a `Point` on one; catenary masts and wires, guard rails,
+fence spans and posts run `Along` one; walls and hedges keep `Clear` (an instance whose middle or either end lies
+under a deck less than 3 m above the ground is dropped). A conformed span samples its ground plane on the deck where
+it stands on one, but on the ground where it is half on a deck high over the ground (a span running in under it); a
+point object stands at the deck's height, and its `raised` (metres over the ground, for its lamp pool) is the deck's
+height over the ground. Objects are placed again when the index's version changes.
+
+**Raised lines** (`decks/elevated_lines`, the web's `elevated-lines.ts` and `elevateLines`): while the deck layer is in
+the style, the cycling ways (`bicycle_ways`), the transit ribbons (`ribbons`) and a trip's own line (layer metadata
+`parchment:band: "route"`, read into `LayerMetadata::routeBand`) take `line-elevation-profile: ["coalesce", ["get",
+"elevation"], ""]`; ribbon ghosts (id ending `-ghost`) `line-depth-occlusion-factor: 0`; ribbons `line-pitch-alignment:
+viewport`; and the `portolan-stations` symbols the station height and anchor expressions. They are put back when the
+decks go. Only layers the controller changed are put back.
+
+**Road labels on the decks** (`decks/bridge_labels`, `decks/deck_labels`, the web's `bridge-labels.ts` and
+`bridge-labels.service.ts`). Render thread: `RenderOrchestrator::raiseDeckLabels` reads each loaded tile of
+`DeckOptions::labelSourceID` (default `openmaptiles`) once per deck version: its `transportation` bridges and
+`transportation_name` lines near a deck (deck boxes in tile units first, so most features are never converted),
+copied out over the deck at 5 m steps with the deck's height (`symbol-elevation-profile` format; a name only where it
+rides one of its tile's bridges, within 6 m and cos 0.9). When the set of tiles with raised labels changes it reports
+`RendererObserver::onDeckLabelsChanged` with both feature lists and the clip: the decks' footprints (the web's
+`deckFootprints`, 2 m past the widest edge and the ends) and 8 m either side of each raised stretch. Map thread: the
+decks controller adds GeoJSON sources `bridge-labels:transportation` / `bridge-labels:transportation_name`, a copy
+`<id>:raised` of every symbol layer of the label source on those source layers right above it (`Layer::cloneOntoSource`:
+layout and paint kept, the source swapped, `symbol-elevation-profile: ["get", "elevation"]`), keeps the copies'
+visibility with their originals, and clips every symbol layer on those source layers out of the clip with the map's
+symbol clip (B5). It removes them, and the clip, when the decks stop covering. The engine owns the symbol clip while
+decks cover: an app's own `setSymbolClip` is replaced.
+
+#### Routes over the decks (P7)
+
+The web's `route-overlay.ts` and the route half of `BakedBridgeLayer`.
+
+**APIs.** Core `Map::setDeckRoute(id, std::optional<DeckRoute>)`, `setDeckRouteTravelled(metres)`,
+`setDeckRouteColors(std::optional<DeckRouteColors>)`, `MapObserver::onDeckRouteLaid(id, spans)`. `DeckRoute`
+(`include/mln/map/decks.hpp`): `line` (the line as drawn), `distances` (metres along the route at each point; empty for
+no measure), `offset` (metres right of the line), `rides` (the measured stretches that may ride a deck; empty:
+anywhere). The measure is the web's `distanceAlong` over those distances (`decks/deck_routes`, equirectangular, searched
+on from the segment under `from`). Route colours replace the palette's `route` and `routeCasing`; travelled ones are
+the palette's. The render tests take `["setDeckRoute", id, {"line": [[lng, lat]], "distances", "offset", "rides"} |
+null]`, `["setDeckRouteTravelled", metres]` and `["setDeckRouteColors", {"route", "casing"} | null]`.
+
+**Laying.** The routes and travelled distance ride the deck layer's `Impl` (`DeckLayer::setRoutes`, `setTravelled`;
+no relayout). The route mesh is rebuilt when the routes or the deck version change: each line clipped to the drawn
+surfaces' bounds, densified to 3 m, moved by its offset, laid on its own deck (`onOwnDeck`, centred), kept only where it
+runs with the deck within 30° and may ride; casing 4.4 m wide 6 cm up (slot 16), route 3 m wide 8 cm up (slot 15),
+about the first part's origin. The stretches laid go to `RendererObserver::onDeckRoutesLaid` (every route id, empty
+while the decks don't cover) and on to `MapObserver::onDeckRouteLaid` per id.
+
+**Drawing.** `RouteVertex` is `DeckVertex` plus `along` (44 bytes): the deck shader has a seventh attribute,
+`a_along` (location 6, `float`); a vertex takes the travelled slot (two on) where `0 ≤ along < travelled`
+(`u_flags.x`). Baked parts bind `a_along` to their `bias` field and draw with travelled −1, so they never shift. The
+route draws after every part (draw priority `0xFF << 48`), lifted, in both passes as a part's `routes` range: biased
+colour without depth, then true depth written, with the 2⁻¹⁷ clip-z bias, only while the decks cover and are drawn.
+
+**Differences from the web.** Routes are handed over as lines rather than read from route sources
+(`querySourceFeatures`), and laid as soon as they or the decks change rather than 250 ms after a source settles. A
+measured route laid against its measure's direction reports only its first segment's span, as the web's does.
+
+#### What the apps must call (P8)
+
+- **Decks, as before:** `decks=1` on the detail source and `setDecks` (see [the deck layer](#the-deck-layer-p3)).
+  Leave `labelSourceID` at its default for Parchment's style: the engine raises the road labels and clips the flat
+  ones; don't call `setSymbolClip` for bridges.
+- **Deck lift for the vehicle puck** (the web's `deckHeight` and `deck-lift.ts`): when guidance starts on a route, and
+  again 400 ms after each decks-changed callback, sample the route every 5 m on the stretches that may ride a bridge
+  (`bridgeSpans`): `lift = max(0, deckStandOn(point, direction) − terrainElevation(point))`, with the route's bearing
+  at that point as the direction; read `liftAt(s)` each frame into the puck's `lift` and the camera's lift.
+  iOS `-[MLNMapView deckStandOnElevationAtCoordinate:direction:]` (`NSNumber`, nil off decks; direction negative for
+  none) and `-terrainElevationForCoordinate:`, delegate `-mapViewDidChangeDecks:`. Android
+  `MapLibreMap.deckStandOn(LatLng, double direction)` (`Double`, null off decks) and `getTerrainElevation(LatLng)`,
+  `MapView.addOnDecksChangedListener`. Core `Map::deckStandOn(latLng, {{sin θ, −cos θ}})`, `MapObserver::onDecksChanged`.
+  `deckSurfaceAt` answers the highest surface without a direction.
+- **Guidance route overlay** (the web's `useGuidanceRouteLine`): while decks are set and guidance draws its route, set
+  `setDeckRoute("guidance", route)` with the drawn line (the lane line where there is one), each point's route distance
+  as `distances`, the drawn offset (`drawnOffsetMeters`) and `rides` = `bridgeSpans(route)`; set the segment's colours
+  on each focus change (`setDeckRouteColor:casingColor:` / `setDeckRouteColors(route, casing)`) and the travelled
+  metres (`deckRouteTravelledDistance` / `setDeckRouteTravelled`). Hide the flat route line along the spans the
+  laid callback reports (`-mapView:didLayDeckRoute:spans:` / `MapView.addOnDeckRouteLaidListener`, spans as
+  start/end pairs) with transparent `step` stops, as the web's `GuidanceRouteLayer.setHidden` does. Clear it
+  (`nil`/`null`, colours reset with `nil`/`resetDeckRouteColors()`) when guidance ends. Trip previews may lay their
+  routes the same way, unmeasured.
+- iOS: `MLNDeckRoute` (`-initWithCoordinates:count:`, `distances`, `offset`, `ridingSpans` of `MLNDeckRouteSpan`),
+  `-setDeckRoute:forIdentifier:`. Android: `DeckRoute(List<LatLng>)`, `withDistances(double[])`, `withOffset`,
+  `withRidingSpans(double[])` (start/end pairs), `MapLibreMap.setDeckRoute(String, DeckRoute)` (JNI
+  `nativeSetDeckRoute`, `nativeSetDeckRouteTravelled`, `nativeSetDeckRouteColors`, `nativeDeckSurfaceAt`,
+  `nativeDeckStandOn`).
+
+**Battery.** Nothing here redraws on its own: the route, labels and index change only with the routes, the decks
+drawn or newly loaded tiles; the bed ground asks for a frame only as its DEM tiles arrive.
+
+**Tests (P5–P8).** Unit: `DeckSurface.*` and `RouteOverlay.*` (the web's `deck-surface` and `route-overlay` suites,
+plus goldens dumped by `scripts/parchment/{deck-surface,route-overlay}-goldens.ts` into
+`test/fixtures/parchment/decks/`), `DeckBeds.*`, `DeckRoofs.*`, `DeckFootprints.*`, `BridgeLabels.*` and `RoadBeds.*`
+(the `beds`, `roofs`, `footprints`, `bridge-labels` and `road-beds` suites, goldens from
+`scripts/parchment/deck-ground-goldens.ts`), `DeckRoutes.*` and `DeckSurfaceIndex.*` (measure, rides, drawn heights,
+stacked decks), `ElevatedLines.*` (the `elevated-lines` suite, and raising and restoring on a style),
+`TunnelBuild.FillsTheRoadBedsBeforeCarvingTheCuts`, `Map.DecksAnswerWhatStandsOnThemAndLayRoutes` (the arch fixture:
+`deckStandOn` over the valley and not across the deck, laid spans, `rides`), `Map.DecksRaiseTheRoadLabelsOverThem`.
+Render tests, macOS Metal, on the arch fixture, against the web's own `BakedBridgeLayer` and `attachBridgeLabels`
+(`scripts/parchment/reference/decks.ts`): `decks/route` (an unmeasured trip route), `decks/route-travelled` (route
+colours, measured, travelled to 1085 m), `decks/bridge-labels` (the bridge's name raised onto the deck, the flat one
+clipped; allows 0.3% for the flat name of the road under the bridge, which native anchors elsewhere along its line).
+The reference does not carve beds or roofs; on the arch fixture they change nothing visible.
+
 ### Terrain carving
 
 Phase P2 of the decks and tunnels plan (Parchment `docs/native/features/04b-decks-tunnels.md`): the web's
 `lib/map-terrain` (`terrain-carver.ts`, `footprint-carve.ts`, `fill.ts`, `pad.ts`), its fine terrain
-(`lib/map-style/fine-terrain.ts`) and its ground sampler (`lib/map-decks/ground.ts`), in core. `road-beds.ts` waits
-for P5. The tunnel layer (P4) and the landmark fills (B9, see [3D landmarks](#3d-landmarks)) carve; road beds and
-roofed decks (P5) and indoor pads become its owners later.
+(`lib/map-style/fine-terrain.ts`) and its ground sampler (`lib/map-decks/ground.ts`), in core. Its owners: the
+landmark fills (rank 0, B9, see [3D landmarks](#3d-landmarks)), the tunnels with Barrelman's road beds (rank 1, P4,
+P5), roofed decks (rank 2) and deck beds (rank 3) (P5, see [Road beds and roofed decks](#road-beds-and-roofed-decks-p5)).
+Indoor pads come later.
 
 **Carver** (`src/mln/terrain/terrain_carver.hpp`). `RenderOrchestrator` owns one `terrain::TerrainCarver`
 (`Renderer::getTerrainCarver()`, render thread). `set(owner, carvings, {rank, focus, widens})` and `clear(owner)`
@@ -1408,7 +1558,8 @@ portals in continuous mode.
   that fails to load reads as empty, as a 404 does on the web.
 - No fine-terrain hold: the web holds fine DEM tiles for up to 10 s until the cuts in view are known; here a fine tile
   outside every focus area parses empty and parses again when a cut's focus reaches it (see [Terrain carving](#terrain-carving)).
-- The walls cast no shadow and receive none (sun shadows are B6/P9), and the road beds ride along with P5.
+- The walls cast no shadow and receive none (sun shadows are B6/P9). The road beds riding in the cut tiles are carved
+  first (P5).
 - The web rebuilds after a 16 ms settle timer on tile and camera events; here the keys, origin and exaggeration are
   checked every frame.
 
