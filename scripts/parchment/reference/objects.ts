@@ -7,6 +7,7 @@ import { loadModelPack } from '../../../../parchment/web/src/lib/map-objects/mod
 import { objectPalette } from '../../../../parchment/web/src/lib/map-objects/object-palette'
 import { DECIDUOUS, MIDSUMMER, seasonRamps } from '../../../../parchment/web/src/lib/map-objects/seasons'
 import { OBJECT_FLAT_LAYERS } from '../../../../parchment/web/src/lib/map-style/detail-layers'
+import { createBuildingShade, removeBuildingShade, shadowCasters } from '../../../../parchment/web/src/lib/map/lighting/building-shade'
 
 const matchMedia = window.matchMedia.bind(window)
 window.matchMedia = ((query: string) =>
@@ -21,8 +22,20 @@ function firstSymbolLayer(map: any) {
   return map.getStyle().layers.find((l: any) => l.type === 'symbol')?.id
 }
 
+// `setShading` as the app turns it on (`createBuildingShade`, light flavor, the objects among its casters), then
+// with the test's fields assigned over it.
+function setShading(map: any, options: any) {
+  if (!options) return removeBuildingShade(map)
+  Object.assign(createBuildingShade(map, 'light'), options)
+}
+
 export function operation(map: any, [name, options]: [string, any]) {
+  if (name === 'setShading') {
+    setShading(map, options)
+    return true
+  }
   if (name !== 'setObjects') return false
+  if (layer) shadowCasters.delete(layer)
   if (layer && map.getLayer(layer.id)) map.removeLayer(layer.id)
   layer = null
   for (const id of OBJECT_FLAT_LAYERS) if (map.getLayer(id)) map.setLayerMuted(id, !!options)
@@ -40,6 +53,7 @@ export function operation(map: any, [name, options]: [string, any]) {
     const before = options.beforeLayerID && map.getLayer(options.beforeLayerID) ? options.beforeLayerID : firstSymbolLayer(map)
     map.addLayer(layer as any, before)
     layer.setOpacity(options.opacity ?? 1)
+    shadowCasters.add(layer)
     ready = true
   })
   return true

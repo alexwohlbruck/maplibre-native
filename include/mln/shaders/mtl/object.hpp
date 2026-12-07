@@ -3,6 +3,7 @@
 #include <mln/shaders/object_layer_ubo.hpp>
 #include <mln/shaders/shader_source.hpp>
 #include <mln/shaders/mtl/shader_program.hpp>
+#include <mln/shaders/mtl/shading.hpp>
 
 namespace mln {
 namespace shaders {
@@ -15,12 +16,13 @@ struct ShaderSource<BuiltIn::ObjectShader, gfx::Backend::Type::Metal> {
 
     static const std::array<AttributeInfo, 2> attributes;
     static const std::array<AttributeInfo, 5> instanceAttributes;
-    static const std::array<TextureInfo, 1> textures;
+    static const std::array<TextureInfo, 2> textures;
 
-    static constexpr auto prelude = R"(
+    static constexpr auto prelude = MLN_SHADING_MSL_PRELUDE R"(
 
 enum {
     idObjectPropsUBO = drawableReservedUBOCount,
+    idObjectShadingUBO,
     idObjectDrawableUBO,
     objectUBOCount
 };
@@ -162,10 +164,16 @@ float clumps(float3 p) {
 
 fragment float4 fragmentMain(FragmentStage in [[stage_in]],
                              device const ObjectPropsUBO& props [[buffer(idObjectPropsUBO)]],
-                             device const ObjectDrawableUBO& drawable [[buffer(idObjectDrawableUBO)]]) {
+                             device const ObjectDrawableUBO& drawable [[buffer(idObjectDrawableUBO)]],
+                             device const ShadingUBO& shading [[buffer(idObjectShadingUBO)]],
+                             depth2d<float, access::sample> sunMap [[texture(1)]],
+                             sampler sunSampler [[sampler(1)]]) {
     const float cover = drawable.color_alt.w > 0.0 ? hash3(float3(floor(in.position.xy), 0.0)) : clumps(in.grain);
     if (in.leaf < 0.999 && cover > in.leaf) discard_fragment();
-    const float3 color = in.color;
+    const float facing = clamp(in.facing, 0.0, 1.0);
+    const float shadowed = sun_shade(in.sun, sqrt(1.0 - facing * facing) / max(facing, 0.2), shading, sunMap, sunSampler);
+    const float shade = shading.sun.x > 0.0 ? mix(shading.sun.x, shadowed, smoothstep(-0.3, 0.3, in.facing)) : 0.0;
+    const float3 color = mix(in.color, shading.shadow_color.rgb, shading.occlusion_ground.w * shade);
     return float4(color * props.flags.x, props.flags.x);
 }
 )";

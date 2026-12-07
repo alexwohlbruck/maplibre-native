@@ -25,8 +25,26 @@ class UploadPass;
 class LayerGroupBase;
 class PaintParameters;
 class RenderFillExtrusionLayer;
+class RenderObjectLayer;
 class RenderOrchestrator;
 class RenderTree;
+
+class RenderShading;
+
+/// What casts into the shading's maps besides the extrusion layers (the web's `shadowCasters`): the 3D objects.
+class ShadingCaster {
+public:
+    virtual ~ShadingCaster() = default;
+    virtual bool hasCasts() const = 0;
+    /// What its casts depend on, folded into the maps' keys
+    virtual void castKey(std::vector<double>&) const = 0;
+    /// Draw into the sun's depth (`sun`) or the overhead coverage, through the map's matrix from mercator units (z
+    /// too); `least` is the height in mercator units below which a batch is left out
+    virtual void drawCast(bool sun, RenderOrchestrator&, PaintParameters&, const shading::Mat4& toClip, double least) = 0;
+    virtual void uploadCasts(gfx::UploadPass&) = 0;
+    /// The frame's maps are known: take the sun's matrix, the maps and the receivers' uniforms
+    virtual void receive(gfx::Context&, const RenderShading&) = 0;
+};
 
 /// The map's shading (the web fork's `Shading`): a sun shadow map, a ground occlusion and a lamplight map, drawn from
 /// the fill-extrusion layers marked `fill-extrusion-cast-shadows` and read by those layers, the terrain and the flat
@@ -61,6 +79,8 @@ public:
     const gfx::Texture2DPtr& getSunTexture() const;
     const gfx::Texture2DPtr& getOcclusionTexture() const;
     const gfx::Texture2DPtr& getLightsTexture() const;
+    /// The sun's view this frame, from mercator units (z too), if there is one
+    const shading::SunLight* getSunLight() const { return frame ? &frame->light : nullptr; }
     /// From a tile's units (z in metres) into the sun's clip space, and into the ground textures; identity with none
     std::array<float, 16> sunMatrix(const OverscaledTileID&) const;
     std::array<float, 16> occlusionMatrix(const OverscaledTileID&) const;
@@ -109,6 +129,7 @@ private:
     double fade = 0;
     std::string groundLayer;
     std::vector<std::reference_wrapper<RenderFillExtrusionLayer>> castLayers;
+    std::vector<std::reference_wrapper<ShadingCaster>> casters;
     std::optional<SunFrame> frame;
     std::optional<GroundMap> occlusion;
     std::optional<GroundMap> lights;

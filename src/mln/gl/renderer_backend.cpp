@@ -153,6 +153,7 @@ void RendererBackend::initShaders(gfx::ShaderRegistry& shaders, const ProgramPar
                   shaders::BuiltIn::TunnelShader,
                   shaders::BuiltIn::DeckShader,
                   shaders::BuiltIn::ObjectShader,
+                  shaders::BuiltIn::ObjectCastShader,
                   shaders::BuiltIn::ShadingCastShader,
                   shaders::BuiltIn::ShadingBlurShader,
                   shaders::BuiltIn::ShadingGroundShader>(shaders, programParameters);

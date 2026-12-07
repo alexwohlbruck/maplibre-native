@@ -1,5 +1,8 @@
 #include <mln/renderer/render_shading.hpp>
 
+#include <mln/renderer/layers/render_object_layer.hpp>
+#include <mln/style/layers/object_layer_impl.hpp>
+
 #include <mln/gfx/command_encoder.hpp>
 #include <mln/gfx/context.hpp>
 #include <mln/gfx/cull_face_mode.hpp>
@@ -125,6 +128,7 @@ void RenderShading::castKey(Key& key, double zoom_, const PaintParameters& param
     for (const RenderFillExtrusionLayer& layer : castLayers) {
         layer.castKey(key, zoom_, parameters);
     }
+    for (const ShadingCaster& caster : casters) caster.castKey(key);
 }
 
 void RenderShading::prepare(gfx::Context& context,
@@ -138,7 +142,15 @@ void RenderShading::prepare(gfx::Context& context,
     groundRegion.reset();
     groundLayer.clear();
     castLayers.clear();
+    casters.clear();
     drawSun = drawOcclusion = drawLights = false;
+    std::vector<std::reference_wrapper<RenderObjectLayer>> objectLayers;
+    for (const LayerRenderItem& item : renderTree.getLayerRenderItemMap()) {
+        auto& layer = item.layer.get();
+        if (layer.baseImpl->getTypeInfo() == style::ObjectLayer::Impl::staticTypeInfo()) {
+            objectLayers.emplace_back(static_cast<RenderObjectLayer&>(layer));
+        }
+    }
 
     const auto& state = parameters.state;
     zoom = state.getZoom();
@@ -154,10 +166,18 @@ void RenderShading::prepare(gfx::Context& context,
             auto& extrusions = static_cast<RenderFillExtrusionLayer&>(layer);
             if (extrusions.castsShadows()) castLayers.emplace_back(extrusions);
         }
-        if (!castLayers.empty()) groundLayer = castLayers.front().get().getID();
+        for (RenderObjectLayer& layer : objectLayers) {
+            if (!layer.isMuted()) casters.emplace_back(layer);
+        }
+        if (!castLayers.empty()) {
+            groundLayer = castLayers.front().get().getID();
+        } else if (!objectLayers.empty()) {
+            groundLayer = objectLayers.front().get().getID();
+        }
         fade = shading::visibility(*options, pitch);
-        const bool casting = std::ranges::any_of(castLayers,
-                                                 [](const RenderFillExtrusionLayer& l) { return l.hasCasts(); });
+        const bool casting =
+            std::ranges::any_of(castLayers, [](const RenderFillExtrusionLayer& l) { return l.hasCasts(); }) ||
+            std::ranges::any_of(casters, [](const ShadingCaster& c) { return c.hasCasts(); });
         if (fade > 0 && casting) {
             const auto [cx, cy] = mercator(state.getLatLng(LatLng::Unwrapped));
             const auto& o = *options;
@@ -267,6 +287,7 @@ void RenderShading::prepare(gfx::Context& context,
     }
 
     updateUniforms(context, parameters);
+    for (RenderObjectLayer& layer : objectLayers) layer.receive(context, *this);
 }
 
 void RenderShading::updateUniforms(gfx::Context& context, const PaintParameters& parameters) {
@@ -378,6 +399,9 @@ void RenderShading::upload(gfx::UploadPass& uploadPass) {
     for (RenderFillExtrusionLayer& layer : castLayers) {
         layer.uploadCasts(uploadPass);
     }
+    for (ShadingCaster& caster : casters) {
+        caster.uploadCasts(uploadPass);
+    }
 }
 
 namespace {
@@ -414,6 +438,19 @@ void RenderShading::drawCasts(int pass,
     for (RenderFillExtrusionLayer& layer : castLayers) {
         layer.drawCast(static_cast<RenderFillExtrusionLayer::CastPass>(pass), orchestrator, parameters, tileMatrix,
                        shadedUBO);
+    }
+    const auto cast = static_cast<RenderFillExtrusionLayer::CastPass>(pass);
+    if (cast == RenderFillExtrusionLayer::CastPass::Lit) return;
+    const bool sun = cast == RenderFillExtrusionLayer::CastPass::Sun;
+    if (sun && !frame) return;
+    if (!sun && !occlusion) return;
+    // Objects too short to show in the map are left out: two of the sun's texels, or what closes in the ground.
+    constexpr double sunMinTexels = 2, occludingHeight = 2.5;
+    const auto perMetre = 1 / (util::M2PI * util::EARTH_RADIUS_M *
+                               std::cos(util::deg2rad(parameters.state.getLatLng().latitude())));
+    const double least = (sun ? sunMinTexels * frame->light.texelMetres : occludingHeight) * perMetre;
+    for (ShadingCaster& caster : casters) {
+        caster.drawCast(sun, orchestrator, parameters, sun ? frame->light.light : occlusion->overhead, least);
     }
 }
 

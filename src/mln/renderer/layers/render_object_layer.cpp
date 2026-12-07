@@ -131,6 +131,10 @@ void RenderObjectLayer::layerChanged(const TransitionParameters& parameters,
 std::size_t RenderObjectLayer::removeAllDrawables() {
     batches.clear();
     arrangedZoom = -1;
+    for (std::size_t pass = 0; pass < 2; pass++) {
+        if (castGroups[pass]) castGroups[pass]->clearDrawables();
+        castHeights[pass].clear();
+    }
     return RenderLayer::removeAllDrawables();
 }
 
@@ -292,6 +296,14 @@ void RenderObjectLayer::publish() {
 void RenderObjectLayer::arrange(gfx::Context& context, const TransformState& state) {
     RenderLayer::removeAllDrawables();
     batches.clear();
+    castVersion++;
+    for (std::size_t pass = 0; pass < 2; pass++) {
+        if (!castGroups[pass]) {
+            castGroups[pass] = context.createLayerGroup(layerIndex, /*initialCapacity=*/64, getID() + "/cast", false);
+        }
+        if (castGroups[pass]) castGroups[pass]->clearDrawables();
+        castHeights[pass].clear();
+    }
     const auto& options = impl();
     const double zoom = state.getZoom();
     arrangedZoom = zoom;
@@ -389,6 +401,15 @@ void RenderObjectLayer::arrange(gfx::Context& context, const TransformState& sta
             });
         }
         batches.push_back({.model = name, .count = list.size()});
+        if (castShader) {
+            double scale = 0;
+            bool stretched = false;
+            for (const auto* p : list) {
+                scale = std::max(scale, p->placement->instance.height * p->perMetre);
+                stretched = stretched || p->placement->instance.length.has_value();
+            }
+            buildCasts(context, name, stretched, scale * model->height, instances);
+        }
 
         for (std::size_t k = 0; k < parts.size() && k < model->glb.primitives.size(); k++) {
             const auto& part = parts[k];
@@ -456,16 +477,128 @@ void RenderObjectLayer::arrange(gfx::Context& context, const TransformState& sta
                 .flutter = {0.0f, extra.flutter[1], extra.flutter[2], 0.0f},
             };
             for (auto& drawable : builder->clearDrawables()) {
-                drawable->setDepthModeOverride(gfx::DepthMode{
-                    .func = gfx::DepthFunctionType::LessEqual,
-                    .mask = ghost ? gfx::DepthMaskType::ReadOnly : gfx::DepthMaskType::ReadWrite,
-                    .range = {0, 1}});
                 drawable->mutableUniformBuffers().createOrUpdate(idObjectDrawableUBO, &ubo, context);
                 group.addDrawable(std::move(drawable));
                 ++stats.drawablesAdded;
             }
         }
     }
+}
+
+void RenderObjectLayer::buildCasts(gfx::Context& context,
+                                   const std::string& name,
+                                   bool stretched,
+                                   double tallest,
+                                   const std::shared_ptr<gfx::VertexVectorBase>& instances) {
+    // Cast with the far variant, since the maps are too coarse to show more; not a stretched batch, whose scale is
+    // set by its own model's length.
+    const std::string far = name + std::string(objects::farSuffix);
+    const std::string castModel = !stretched && library->has(far) ? far : name;
+    const auto* model = library->find(castModel);
+    if (!model) return;
+    const auto& parts = primitivesOf(context, castModel);
+    for (std::size_t pass = 0; pass < 2; pass++) {
+        if (!castGroups[pass]) continue;
+        auto& group = static_cast<LayerGroup&>(*castGroups[pass]);
+        for (std::size_t k = 0; k < parts.size() && k < model->glb.primitives.size(); k++) {
+            const auto& part = parts[k];
+            if (!part.vertices || objects::isSheer(model->glb.primitives[k].material)) continue;
+            auto attributes = context.createVertexAttributeArray();
+            if (const auto& attr = attributes->set(idObjectPositionVertexAttribute)) {
+                attr->setSharedRawData(part.vertices, offsetof(ObjectVertex, position), 0, sizeof(ObjectVertex), gfx::AttributeDataType::Float3);
+            }
+            auto instanceAttributes = context.createVertexAttributeArray();
+            const auto share = [&](std::size_t id, std::size_t offset, gfx::AttributeDataType type) {
+                if (const auto& attr = instanceAttributes->set(id)) {
+                    attr->setSharedRawData(instances, static_cast<uint32_t>(offset), 0, sizeof(ObjectInstanceVertex), type);
+                }
+            };
+            share(idObjectOffsetInstanceAttribute, offsetof(ObjectInstanceVertex, offset), gfx::AttributeDataType::Float3);
+            share(idObjectShapeInstanceAttribute, offsetof(ObjectInstanceVertex, shape), gfx::AttributeDataType::Float4);
+            share(idObjectSlopeInstanceAttribute, offsetof(ObjectInstanceVertex, slope), gfx::AttributeDataType::Float2);
+            auto builder = context.createDrawableBuilder(getID() + "/cast");
+            if (!builder) return;
+            builder->setShader(castShader);
+            builder->setIs3D(true);
+            builder->setRenderPass(RenderPass::Translucent);
+            builder->setEnableStencil(false);
+            builder->setCullFaceMode(gfx::CullFaceMode::disabled());
+            const bool sun = pass == 0;
+            builder->setEnableColor(!sun);
+            builder->setEnableDepth(sun);
+            if (sun) builder->setDepthType(gfx::DepthMaskType::ReadWrite);
+            builder->setColorMode(gfx::ColorMode::unblended());
+            builder->setVertexAttributes(std::move(attributes));
+            builder->setInstanceAttributes(std::move(instanceAttributes));
+            builder->setRawVertices({}, part.vertexCount, gfx::AttributeDataType::Float3);
+            const SegmentBase segment{0, 0, part.vertexCount, part.indexCount, 0, instances->getRawCount()};
+            builder->setSegments(gfx::Triangles(), part.indices, &segment, 1);
+            builder->flush(context);
+            for (auto& drawable : builder->clearDrawables()) {
+                if (sun) {
+                    drawable->setDepthBias(gfx::Drawable::DepthBias{.slope = 1.5f, .constant = 2.0f});
+                    drawable->setDepthModeOverride(gfx::DepthMode{
+                        .func = gfx::DepthFunctionType::Less, .mask = gfx::DepthMaskType::ReadWrite, .range = {0, 1}});
+                }
+                castHeights[pass].emplace_back(drawable.get(), tallest);
+                group.addDrawable(std::move(drawable));
+            }
+        }
+    }
+}
+
+void RenderObjectLayer::castKey(std::vector<double>& key) const {
+    key.insert(key.end(), {static_cast<double>(castVersion), origin[0], origin[1]});
+}
+
+void RenderObjectLayer::drawCast(
+    bool sun, RenderOrchestrator& orchestrator, PaintParameters& parameters, const shading::Mat4& toClip, double least) {
+    const std::size_t pass = sun ? 0 : 1;
+    auto& group = castGroups[pass];
+    if (!group || group->empty()) return;
+    mat4 about;
+    matrix::identity(about);
+    matrix::translate(about, about, origin[0], origin[1], 0);
+    mat4 clip;
+    std::copy(toClip.begin(), toClip.end(), clip.begin());
+    matrix::multiply(clip, clip, about);
+    auto m = util::cast<float>(clip);
+#if !MLN_RENDER_BACKEND_OPENGL
+    // Metal and the others clip z to [0, 1]: the depth the receivers compare is the GL clip z, halved and lifted
+    for (int c = 0; c < 4; c++) m[c * 4 + 2] = (m[c * 4 + 2] + m[c * 4 + 3]) * 0.5f;
+#endif
+    const ObjectCastUBO ubo{.matrix = m};
+    group->mutableUniformBuffers().createOrUpdate(idObjectCastUBO, &ubo, parameters.context);
+    for (auto& [drawable, tallest] : castHeights[pass]) drawable->setEnabled(tallest >= least);
+    group->render(orchestrator, parameters);
+}
+
+void RenderObjectLayer::uploadCasts(gfx::UploadPass& uploadPass) {
+    for (auto& group : castGroups) {
+        if (group) group->upload(uploadPass);
+    }
+}
+
+void RenderObjectLayer::receive(gfx::Context& context, const RenderShading& shading) {
+    if (!layerGroup) return;
+    if (const auto* light = shading.getSunLight()) {
+        mat4 about;
+        matrix::identity(about);
+        matrix::translate(about, about, origin[0], origin[1], 0);
+        mat4 sun;
+        std::copy(light->light.begin(), light->light.end(), sun.begin());
+        matrix::multiply(sun, sun, about);
+        props.sun_light = util::cast<float>(sun);
+    } else {
+        mat4 identity;
+        matrix::identity(identity);
+        props.sun_light = util::cast<float>(identity);
+    }
+    layerGroup->mutableUniformBuffers().createOrUpdate(idObjectPropsUBO, &props, context);
+    layerGroup->mutableUniformBuffers().set(idObjectShadingUBO, shading.getUniformBuffer(true));
+    const auto& sunTexture = shading.getSunTexture();
+    static_cast<LayerGroup&>(*layerGroup).visitDrawables(
+        [&](gfx::Drawable& drawable) { drawable.setTexture(sunTexture, idObjectSunShadowTexture); });
 }
 
 void RenderObjectLayer::update(gfx::ShaderRegistry& shaders,
@@ -476,6 +609,7 @@ void RenderObjectLayer::update(gfx::ShaderRegistry& shaders,
                                const RenderTree&,
                                UniqueChangeRequestVec& changes) {
     if (!shader) shader = context.getGenericShader(shaders, "ObjectShader", gfx::ProjectionVariant::Mercator);
+    if (!castShader) castShader = context.getGenericShader(shaders, "ObjectCastShader", gfx::ProjectionVariant::Mercator);
     if (!shader) return;
     if (!layerGroup) {
         auto group = context.createLayerGroup(layerIndex, /*initialCapacity=*/64, getID(), /*renderToTerrain=*/false);
@@ -583,14 +717,25 @@ void RenderObjectLayer::update(gfx::ShaderRegistry& shaders,
     const double worldSize = Projection::worldSize(state.getScale());
     const double metresPerUnit = util::M2PI * util::EARTH_RADIUS_M * std::cos(centre.latitude() * pi / 180);
     mat4 matrix;
-    matrix::scale(matrix, paint.transformParams.projMatrix, worldSize, worldSize, metresPerUnit);
+    // The extrusions' projection, so the two compare depths: near-clipped off terrain, remapped to [0, 1] on it.
+    const auto& projection = terrain ? paint.transformParams.projMatrix : paint.transformParams.nearClippedProjMatrix;
+    matrix::scale(matrix, projection, worldSize, worldSize, metresPerUnit);
     matrix::translate(matrix, matrix, origin[0], origin[1], 0);
 #if !MLN_RENDER_BACKEND_OPENGL
-    matrix::remapClipZToUnitRange(matrix);
+    if (terrain) matrix::remapClipZToUnitRange(matrix);
 #endif
     mat4 identity;
     matrix::identity(identity);
-    ObjectPropsUBO props{};
+    // See-through objects test the depth without writing it, in the 3D layers' range; solid ones take the 3D
+    // layers' depth mode from their group, so they and the buildings hide each other.
+    if (options.opacity < 1) {
+        const auto range = paint.depthModeFor3D().range;
+        static_cast<LayerGroup&>(*layerGroup).visitDrawables([&](gfx::Drawable& drawable) {
+            drawable.setDepthModeOverride(gfx::DepthMode{
+                .func = gfx::DepthFunctionType::LessEqual, .mask = gfx::DepthMaskType::ReadOnly, .range = range});
+        });
+    }
+    props = {};
     props.matrix = util::cast<float>(matrix);
     props.sun_light = util::cast<float>(identity);
     props.light_uv = util::cast<float>(identity);

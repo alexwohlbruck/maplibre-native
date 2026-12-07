@@ -311,5 +311,12 @@
         "glsl_vert": "object.vertex.glsl",
         "glsl_frag": "object.fragment.glsl",
         "uses_ubos": true
+    },
+    {
+        "name": "ObjectCastShader",
+        "header": "object_cast",
+        "glsl_vert": "object_cast.vertex.glsl",
+        "glsl_frag": "object_cast.fragment.glsl",
+        "uses_ubos": true
     }
 ]

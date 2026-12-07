@@ -38,12 +38,18 @@ static_assert(sizeof(ObjectDrawableUBO) == 4 * 16);
 
 enum {
     idObjectPropsUBO = objectEnumValue(drawableReservedUBOCount, layerUBOStartId),
+    idObjectShadingUBO,
     objectLayerUBOCount
 };
 
 enum {
     idObjectDrawableUBO = objectEnumValue(objectLayerUBOCount, drawableUBOStartId),
     objectUBOCount
+};
+
+enum {
+    idObjectCastUBO = objectEnumValue(drawableReservedUBOCount, layerUBOStartId),
+    objectCastUBOCount
 };
 
 #undef objectEnumValue
@@ -64,8 +70,17 @@ static_assert(objectAttributeCount <= maxAttributeCountPerShader);
 
 enum {
     idObjectRampsTexture,
+    idObjectSunShadowTexture,
     objectTextureCount
 };
+
+/// An object batch drawn into a shading map: from the sun (depth), or from overhead (what closes in the ground).
+struct alignas(16) ObjectCastUBO {
+    /* 0 */ std::array<float, 16> matrix; // the map's clip from the layer's frame
+    /* 64 */
+};
+static_assert(sizeof(ObjectCastUBO) == 4 * 16);
+
 
 } // namespace shaders
 } // namespace mln

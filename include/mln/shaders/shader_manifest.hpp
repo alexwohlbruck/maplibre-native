@@ -48,4 +48,5 @@
 #include <mln/shaders/gl/globe_depth.hpp>
 #include <mln/shaders/gl/globe_sky.hpp>
 #include <mln/shaders/gl/object.hpp>
+#include <mln/shaders/gl/object_cast.hpp>
 #endif

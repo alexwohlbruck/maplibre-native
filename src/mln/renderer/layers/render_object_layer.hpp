@@ -2,6 +2,8 @@
 
 #include <mln/objects/object_specs.hpp>
 #include <mln/renderer/render_layer.hpp>
+#include <mln/renderer/render_shading.hpp>
+#include <mln/shaders/object_layer_ubo.hpp>
 #include <mln/style/layers/object_layer_impl.hpp>
 
 #include <map>
@@ -22,7 +24,7 @@ class ObjectBucket;
 /// 3D objects, one model instanced per object (the web app's `ObjectLayer`). Every drawn tile's bucket holds what it
 /// places; the layer stands each on the ground once, then sorts them into a batch per model around the view, a model's
 /// cheap far variant past 850 ground pixels of the centre, and draws each batch's parts in one instanced call.
-class RenderObjectLayer final : public RenderLayer {
+class RenderObjectLayer final : public RenderLayer, public ShadingCaster {
 public:
     explicit RenderObjectLayer(Immutable<style::ObjectLayer::Impl>);
     ~RenderObjectLayer() override;
@@ -47,6 +49,12 @@ public:
         double perMetre;
         double gx, gy;
     };
+
+    bool hasCasts() const override { return !batches.empty(); }
+    void castKey(std::vector<double>&) const override;
+    void drawCast(bool sun, RenderOrchestrator&, PaintParameters&, const shading::Mat4& toClip, double least) override;
+    void uploadCasts(gfx::UploadPass&) override;
+    void receive(gfx::Context&, const RenderShading&) override;
 
     /// How many objects are drawn, by model.
     std::map<std::string, std::size_t> drawnCounts() const;
@@ -76,6 +84,11 @@ private:
         std::size_t indexCount = 0;
     };
     const std::vector<Primitive>& primitivesOf(gfx::Context&, const std::string& model);
+    void buildCasts(gfx::Context&,
+                    const std::string& model,
+                    bool stretched,
+                    double tallest,
+                    const std::shared_ptr<gfx::VertexVectorBase>& instances);
 
     struct Batch {
         std::string model;
@@ -83,6 +96,12 @@ private:
     };
 
     gfx::ShaderProgramBasePtr shader;
+    gfx::ShaderProgramBasePtr castShader;
+    /// Into the sun's map, and from overhead into the occlusion; each drawable with its batch's tallest object
+    std::array<std::shared_ptr<LayerGroupBase>, 2> castGroups;
+    std::array<std::vector<std::pair<gfx::Drawable*, double>>, 2> castHeights;
+    uint64_t castVersion = 0;
+    shaders::ObjectPropsUBO props{};
     std::shared_ptr<gfx::Texture2D> ramps;
     const objects::SeasonRamps* uploadedRamps = nullptr;
 

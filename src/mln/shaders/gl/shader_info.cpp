@@ -773,6 +773,7 @@ using ObjectShaderInfo = ShaderInfo<BuiltIn::ObjectShader, gfx::Backend::Type::O
 const std::vector<UniformBlockInfo> ObjectShaderInfo::uniformBlocks = {
     UniformBlockInfo{"ObjectPropsUBO", idObjectPropsUBO},
     UniformBlockInfo{"ObjectDrawableUBO", idObjectDrawableUBO},
+    UniformBlockInfo{"ShadingUBO", idObjectShadingUBO},
 };
 const std::vector<AttributeInfo> ObjectShaderInfo::attributes = {
     AttributeInfo{"a_position", idObjectPositionVertexAttribute},
@@ -792,7 +793,30 @@ const std::vector<AttributeInfo> ObjectShaderInfo::instanceAttributes = {
 };
 const std::vector<TextureInfo> ObjectShaderInfo::textures = {
     TextureInfo{"u_ramps", idObjectRampsTexture},
+    TextureInfo{"u_sun_shadow", idObjectSunShadowTexture},
 };
+
+// Object cast
+using ObjectCastShaderInfo = ShaderInfo<BuiltIn::ObjectCastShader, gfx::Backend::Type::OpenGL>;
+
+const std::vector<UniformBlockInfo> ObjectCastShaderInfo::uniformBlocks = {
+    UniformBlockInfo{"ObjectCastUBO", idObjectCastUBO},
+};
+const std::vector<AttributeInfo> ObjectCastShaderInfo::attributes = {
+    AttributeInfo{"a_position", idObjectPositionVertexAttribute},
+    AttributeInfo{"a_normal", idObjectNormalVertexAttribute},
+    AttributeInfo{"a_offset", idObjectOffsetInstanceAttribute},
+    AttributeInfo{"a_shape", idObjectShapeInstanceAttribute},
+    AttributeInfo{"a_look", idObjectLookInstanceAttribute},
+    AttributeInfo{"a_slope", idObjectSlopeInstanceAttribute},
+};
+const std::vector<AttributeInfo> ObjectCastShaderInfo::instanceAttributes = {
+    AttributeInfo{"a_offset", idObjectOffsetInstanceAttribute},
+    AttributeInfo{"a_shape", idObjectShapeInstanceAttribute},
+    AttributeInfo{"a_look", idObjectLookInstanceAttribute},
+    AttributeInfo{"a_slope", idObjectSlopeInstanceAttribute},
+};
+const std::vector<TextureInfo> ObjectCastShaderInfo::textures = {};
 
 } // namespace shaders
 } // namespace mln

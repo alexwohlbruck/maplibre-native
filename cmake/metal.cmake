@@ -51,6 +51,7 @@ list(APPEND
         ${PROJECT_SOURCE_DIR}/include/mln/shaders/mtl/tunnel.hpp
         ${PROJECT_SOURCE_DIR}/include/mln/shaders/mtl/deck.hpp
         ${PROJECT_SOURCE_DIR}/include/mln/shaders/mtl/object.hpp
+        ${PROJECT_SOURCE_DIR}/include/mln/shaders/mtl/object_cast.hpp
         ${PROJECT_SOURCE_DIR}/include/mln/shaders/mtl/raster.hpp
         ${PROJECT_SOURCE_DIR}/include/mln/shaders/mtl/shader_group.hpp
         ${PROJECT_SOURCE_DIR}/include/mln/shaders/mtl/shader_program.hpp
