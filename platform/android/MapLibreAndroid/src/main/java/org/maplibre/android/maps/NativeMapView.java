@@ -2308,6 +2308,26 @@ final class NativeMapView implements NativeMap {
   @Keep
   private native void nativeSetGlobeSkyImage(int kind, Bitmap image);
 
+  @Override
+  public void setLandmarks(@Nullable LandmarkOptions landmarks) {
+    if (checkState("setLandmarks")) {
+      return;
+    }
+    if (landmarks == null) {
+      nativeSetLandmarks(false, "", "", "", "", false, 1, false, new String[0], null);
+    } else {
+      nativeSetLandmarks(true, landmarks.getSourceId(), landmarks.getSourceLayer(),
+        landmarks.getModelUrl() == null ? "" : landmarks.getModelUrl(),
+        landmarks.getBeforeLayerId() == null ? "" : landmarks.getBeforeLayerId(), landmarks.isDark(),
+        landmarks.getOpacity(), landmarks.isReducedMotion(), landmarks.getIndoorBuildings(), landmarks.getSurfaces());
+    }
+  }
+
+  @Keep
+  private native void nativeSetLandmarks(boolean enabled, String sourceId, String sourceLayer, String modelUrl,
+                                         String beforeLayerId, boolean dark, float opacity, boolean reducedMotion,
+                                         String[] indoorBuildings, float[] surfaces);
+
   @Keep
   private native void nativeSetObjects(boolean enabled, byte[] models, String detailSourceId,
                                        String furnitureSourceId, String basemapSourceId, String beforeLayerId,

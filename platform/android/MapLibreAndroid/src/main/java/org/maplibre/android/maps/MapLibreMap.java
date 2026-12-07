@@ -700,6 +700,29 @@ public final class MapLibreMap {
     return objects;
   }
 
+  @Nullable
+  private LandmarkOptions landmarks;
+
+  /**
+   * Draws 3D landmarks from the style's landmark placements, or none with null, the default. Each
+   * model is fetched when it comes into view; once it has loaded, the buildings it replaces are
+   * marked with the feature state {@code replaced}, which the style's building layers read to hide them.
+   *
+   * @param landmarks how the landmarks are drawn, or null to draw none
+   */
+  public void setLandmarks(@Nullable LandmarkOptions landmarks) {
+    this.landmarks = landmarks;
+    nativeMapView.setLandmarks(landmarks);
+  }
+
+  /**
+   * @return the options set with {@link #setLandmarks(LandmarkOptions)}, or null
+   */
+  @Nullable
+  public LandmarkOptions getLandmarks() {
+    return landmarks;
+  }
+
   /**
    * Draws the globe sky over every layer while the map is a globe below zoom level 6, or none with
    * null, the default. Hand it its images with {@link #setGlobeSkyImage(int, Bitmap)}.

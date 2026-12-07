@@ -308,7 +308,9 @@ done (iOS/Android). Done features have a section under [Ported features](#ported
 | Bridge decks and tunnels | Tunnel cuts: the `parchment-tunnels` layer, portal meshes, the stencil sequence, tunnel carving, flat-tunnel muting, `Map::setTunnels` (B9a phase P4; the web draws them app-side) | done (iOS/Android APIs; render-tested on Metal and on the Android emulator's OpenGL ES). See [Tunnel cuts](#tunnel-cuts) |
 | Globe | Upstream globe (`release/2026.11.2-globe`: the `projection` root property, vertical-perspective camera, subdivided tile meshes, globe placement and queries) | done (merged; iOS/Android; render-tested on Metal). See [Globe](#globe) |
 | 3D objects | The web app's object layer (`web/src/lib/map-objects`): furniture, street trees and rows, woods, shrubs, flower beds, solar arrays, fences, walls, hedges, guard rails, catenary, power lines, sport props, golf flags, road fixtures; their sun shadows and ground occlusion (B9; the web draws them app-side) | done (core, iOS/Android APIs; render-tested on Metal against the web). See [3D objects](#3d-objects) |
-| 3D objects | Landmarks (`landmarks/landmark-layer.ts`), objects' lamplight, plant growth and flag flutter | not started |
+| 3D objects | Landmarks (`landmarks/landmark-layer.ts`): models from Barrelman's placements replacing their buildings, textures and alpha masks, glass, windows, neon, lamps, floodlights, door glows and sign halos, rigid animation, shadows and ground occlusion (B9) | done for flat ground (core, iOS/Android APIs; render-tested on Metal against the web). See [3D landmarks](#3d-landmarks); terrain fills, lamp pools and glows, and objects standing on landmark lawns are open |
+| 3D objects | Objects' lamplight, plant growth and flag flutter | not started |
+| Sources | `promoteId` on vector sources (a feature's id read from a property, by source-layer) | done for inline tilesets (iOS/Android). See [3D landmarks](#3d-landmarks) |
 | Globe | Parchment globe sky (the web app's `GlobeSky`: space, sun, stars, Milky Way, atmosphere, night side and city lights, moon, ocean glint, clouds) | done (core, iOS/Android APIs; render-tested on Metal against the web). See [Globe sky](#globe-sky) |
 
 ## Ported features
@@ -1608,7 +1610,6 @@ casting extrusions the ground shading goes under the bottom object layer.
 - Objects arrive whole: no grow-in, no leaving, no flag flutter (as the web with reduced motion). Lamps throw no
   pools or glows into the lamplight yet, and objects take no lamplight.
 - Decks and landmarks: objects neither stand on decks (`standOn`), keep clear of them, nor stand on landmark lawns.
-- Landmarks are not ported.
 - Placement runs on the render thread when the inputs change, not sliced between frames.
 
 **Render tests** `render-tests/objects/*` (16, Metal): street, park, park in autumn, dark, terrain, below min zoom,
@@ -1616,6 +1617,123 @@ sports, golf, woods, woods from z15.2, garden, solar, lines, power, and street a
 shading. Fixtures: `bun scripts/parchment/object-fixtures.ts` writes the tiles, the pack and `cache-style.db`; the
 references: `node scripts/parchment/render-web-reference.mjs --bundle scripts/parchment/reference/objects.ts <tests>`.
 Unit tests `Object*` (`test/objects/`). Android rendering is unverified on a device.
+
+### 3D landmarks
+
+Step B9 of Parchment's `docs/native/features/04-basemap-engine.md`. The web app draws its landmarks as one custom layer
+(`web/src/lib/map-objects/landmarks/landmark-layer.ts`, wired by `applyLandmarks` in `maplibre-strategy.ts`); native
+draws them with engine layers fed by the same tiles. The behaviour is the web's; unit tests hold the port to the web's
+own code run on the render tests' models, and the render tests' `expected.png` are the web's `LandmarkLayer` on the web
+fork (`scripts/parchment/reference/landmarks.ts`).
+
+**APIs.**
+
+| | Core | iOS | Android |
+|---|---|---|---|
+| Landmarks | `Map::setLandmarks(std::optional<LandmarkOptions>)`, `getLandmarks()` | `MLNMapView.landmarks` (`MLNLandmarkOptions`, `nil` = off) | `MapLibreMap.setLandmarks(@Nullable LandmarkOptions)`, `getLandmarks()` (JNI `nativeSetLandmarks`) |
+
+`LandmarkOptions` (`include/mln/map/landmarks.hpp`): `sourceID` and `sourceLayer` (`landmarks`), `modelURL` (`{file}`
+for the model's name; empty: beside the source's tiles, `<tile URL up to /{z}>/models/{file}`, as Barrelman serves
+them), `beforeLayerID` (empty: the [object anchor](#object-anchor), else the first symbol layer), `dark`, `surfaces`
+(the map's colours for a model's `foliage*`, `bark*`, `grass*`, `path*` and `path-casing*` materials; the flavor's
+defaults, the web's `landmarkFlavor(flavor)` without an object palette, when unset), `opacity`, `reducedMotion` and
+`indoorBuildings` (OSM refs whose floor plan shows; a landmark replacing one steps aside). The render tests take
+`["setLandmarks", {"modelURL": "local://models/landmarks/{file}", "dark", "opacity", "reducedMotion" (default true),
+...} | null]`.
+
+**What the apps must call** (the web's `applyLandmarks`, `landmarkFlavor`, `hideReplacedBuildings`):
+- With the objects setting on and the style holding the `landmarks` source, set the landmarks; `nil`/null otherwise.
+  `dark` with the night flavour, `opacity` with the buildings' opacity (the indoor basement fade), `reducedMotion` with
+  the system's reduce-motion setting, `indoorBuildings` with the floor plans shown, and `surfaces` with the web's
+  `landmarkFlavor(flavor, style, objectPalette, grass).surfaces` (its grass and path from the theme, its foliage and
+  bark from the object palette).
+- The style hides what a landmark replaces, as the web's style does: every `fill-extrusion`, `fill` and `line` layer
+  on the `building`, `buildings_3d` and `coaster_tracks` source-layers wraps its height, opacity or width in the web's
+  `hidingReplaced` (feature state `replaced` or `inside` gives -1, 0 or 0). The map sets and clears `replaced` itself;
+  the apps no longer call `setFeatureState` for it. `buildings_3d` needs its `promoteId: {"buildings_3d": "id"}`.
+- Models are fetched through the map's FileSource (`Resource::Unknown`), so the apps' resource transform and auth
+  apply, and they are cached like tiles. Nothing is bundled: Barrelman's catalog holds thousands of content-addressed
+  models, and a model is fetched only when its landmark comes into view.
+- Show the credits: `RenderLandmarkLayer::getCredits()` holds the models' `attribution`, but nothing hands it to the
+  platforms yet (open).
+
+**Layers** (`src/mln/map/landmarks_controller.cpp`, from `Map::Impl::onUpdate`): `parchment-landmarks` on the
+placements, and before it one `parchment-landmarks-buildings-<n>` per source and source-layer the style draws
+`building` or `buildings_3d` from (the web's `buildingSources`). All are `style::LandmarkLayer` (core-only on darwin
+and Android). The building layers' buckets keep their tile's data and publish it to a shared `LandmarkScene`; the
+placements' buckets parse the tile's points on the worker (`parseLandmark`: Barrelman's properties, the model name
+checked against `^[a-z0-9]+(-[a-z0-9]+)*\.[0-9a-f]{12}\.glb$` before it becomes a URL). Landmarks stand aside on the
+globe.
+
+**Gathering** (`RenderLandmarkLayer`, render thread): the placements of the drawn tiles, by id; minzoom and detail zoom
+with the web's 0.3 hysteresis; a landmark whose tile is between loads is kept while within half a screen of the view.
+Each model is fetched once, parsed on the background scheduler (`parseGlb` with animation, `groundContacts`,
+`standingSurface`, `planCoverage` at the rest pose, `neonHalos`, `batchPrimitives`, its textures decoded and
+unpremultiplied) and uploaded in the next frame. Models no placement wants are dropped after ten minutes, or sooner
+past 48 (the web's eviction). A model that will not load leaves its building standing and is not asked for again.
+
+**Replacing** (`findContained`, `report`): the web's footprint test (`insideFootprint` against the coverage grid,
+judged per id across every loaded piece, kept between gathers by tile), then the report: OSM refs of every placement
+whose model has parsed plus the refs and basemap ids found inside, held up to 1.5 s while the view's models load.
+The difference from the last report becomes feature-state changes (`replaced` set or removed) in every replaceable
+source-layer the style draws (refs; basemap `building` takes only the ids found by footprint), which the orchestrator
+applies at the start of the next frame, before the sources update, so their tiles draw it that frame. A model
+arriving between frames settles its replacement in its reply, so a still image waits for the buildings to go
+(`RenderOrchestrator::isLoaded` asks the layer: no model loading, no change waiting).
+
+**Drawing**: one drawable per placement and batch (a batch's vertices cut into runs a 16-bit index reaches), in the
+translucent pass with the 3D layers' depth and the extrusions' projection, each a placement's matrix composed in
+double (`anchorMatrix`: clip from the anchor's metres east, south and up). Shaders `landmark`, `landmark_cast`,
+`landmark_glow` (GLSL in `shaders/`, MSL in `include/mln/shaders/mtl/landmark.hpp`), the web's `DRAW_VS`/`DRAW_FS`,
+`SUN_DEPTH_FS`/`SEED_FS`, `GLOW_VS`/`GLOW_FS` and `HALO_VS`/`HALO_FS`: the extrusion lighting against the style light
+with the sky term, the palette pull (`harmony`, `lift`, `tone` by kind), the map's surface colours with their noise,
+the alpha mask with its mip-level boost, painted facades and window glass through the built-in facades
+(`_facade.glsl`, lit share 2.5, curtain over 36 m), wires faded by pixel coverage, the buildings' foot band, the sun's
+shadow, the lamplight (with the web's height falloff), floodlit crowns over 120 m and `_FLOODLIGHT` stone, emission
+in linear light, lamps drawn lit at night only, neon glowing in its own colour. Opaque batches cull back faces with
+counter-clockwise fronts (single-sided) or none (double-sided); glass after every opaque model, farthest first, its
+far side then its near side, reading depth only; door glows and sign halos after both, additive. `LandmarkPropsUBO`
+(48 B: light, flavor, foliage alt), `LandmarkDrawableUBO` (1,168 B: matrices, local and normal turn, footprint,
+eye and height, the 7 × 7 ground, placement, look, palette, draw flags, and the batch's 16 colours and emissions),
+`LandmarkGlowUBO` (144 B); the shading's `ShadingUBO`, or the layer's own carrying the flavor's facades when the map
+has no shading. Moving parts are drawn through their node's pose each frame (`poseGlb`), and the map asks for frames
+only while one is on screen.
+
+**Shadows**: a `ShadingCaster`, as the objects are: every opaque batch into the sun's depth (bias 1.5, 2; masks cut;
+lamps left out) and into the occlusion as the web's seed (`1 - smoothstep(6, 20, metres above the ground)`, blended
+by `Max`, a blend equation added to `gfx::ColorMode` for it on GL, Metal, Vulkan and WebGPU). Its key folds in the
+placements and models, and the pose every 66 ms while something moves. Landmarks receive the sun, the occlusion band
+and the lamplight through `receive`.
+
+**`promoteId`**: vector sources read the style's `promoteId` (a string, or an object by source-layer;
+`SourceOptions::promoteId`, `Tileset::promoteId`), and `VectorMVTTileFeature::getID` returns that property when it
+is a string or a number, as GL JS does. Feature states, queries and the landmarks' `buildings_3d` matching key on it.
+Only for inline tilesets; a TileJSON-URL source ignores it, and GeoJSON sources still do not read it (the upstream
+`feature-state/promote-id*` tests stay ignored).
+
+**Differences from the web.**
+- No terrain fill or knife: on terrain a model is set whole on the lowest drawn ground under it (`groundModel`, with
+  `modelGround` read from the drawn DEM at its contacts), but the web's ground fill under a flat model
+  (`TerrainCarver` owner `landmarks`) and the bare-DEM cache (`knownGround`) are not ported, so lidar the model draws
+  itself still shows through its base.
+- Lamps throw no pools into the lamplight and their bulbs no glows (`LightPools`); neon halos and door glows are drawn.
+- No lingering: a landmark that leaves is dropped at once, since a feature-state change does not lay tiles out again.
+- Objects do not stand on landmark lawns (`standOn`).
+- Textures are decoded premultiplied by the platform and unpremultiplied, so a texel with alpha 0 loses its colour;
+  only a painted window's panes have that, and the facade draws glass over them.
+- Credits are kept but not shown.
+
+**Tests.** Unit `Landmark.*` (`test/landmarks/`): placements as Barrelman writes them, roles and emissions, and every
+render-test model against the web's values (`bun scripts/parchment/landmark-web-values.ts` writes
+`test/fixtures/landmarks/web-values.json`: bounds, nodes, animation pose, coverage grid and lookups, ground contacts,
+batches, standing surface heights, packed halos, footprint tests, ground grid, placement key, and the web's
+`modelGround`/`groundModel`/`elevationGround` cases). Render tests `render-tests/landmarks/*` (12, Metal): replace (a
+building replacing its `buildings_3d` by ref and a basemap building by footprint), lattice (alpha mask), glass,
+night (neon, lamps, doors), detail, animated, lawns, shadows (with the light flavour's shading), below min zoom, and
+the Empire State, Chrysler Building and Statue of Liberty. Fixtures: `bun scripts/parchment/landmark-fixtures.ts`; the
+references: `node scripts/parchment/render-web-reference.mjs --bundle scripts/parchment/reference/landmarks.ts <tests>`.
+Each allows 0.03–0.34% for single pixels along silhouettes and fine parts; `night` also for the missing bulb glows.
+Android rendering is unverified on a device.
 
 ### Globe
 
