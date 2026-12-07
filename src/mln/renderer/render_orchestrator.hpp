@@ -242,6 +242,8 @@ private:
 
     std::unordered_map<std::string, std::unique_ptr<RenderSource>> renderSources;
     std::unordered_map<std::string, std::unique_ptr<RenderLayer>> renderLayers;
+    /// Held while the orchestrator lives, so a landmark model arriving later only wakes a live renderer
+    std::shared_ptr<int> wakeToken = std::make_shared<int>(0);
     RenderLight renderLight;
     std::unique_ptr<RenderTerrain> renderTerrain;
     RenderShading renderShading;

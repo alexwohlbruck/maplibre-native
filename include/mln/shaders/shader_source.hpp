@@ -54,7 +54,10 @@ enum class BuiltIn {
     GlobeDepthShader,
     GlobeSkyShader,
     ObjectShader,
-    ObjectCastShader
+    ObjectCastShader,
+    LandmarkShader,
+    LandmarkCastShader,
+    LandmarkGlowShader
 };
 
 /// @brief Select shader source based on a program type and a desired

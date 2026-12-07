@@ -318,5 +318,26 @@
         "glsl_vert": "object_cast.vertex.glsl",
         "glsl_frag": "object_cast.fragment.glsl",
         "uses_ubos": true
+    },
+    {
+        "name": "LandmarkShader",
+        "header": "landmark",
+        "glsl_vert": "landmark.vertex.glsl",
+        "glsl_frag": "landmark.fragment.glsl",
+        "uses_ubos": true
+    },
+    {
+        "name": "LandmarkCastShader",
+        "header": "landmark_cast",
+        "glsl_vert": "landmark_cast.vertex.glsl",
+        "glsl_frag": "landmark_cast.fragment.glsl",
+        "uses_ubos": true
+    },
+    {
+        "name": "LandmarkGlowShader",
+        "header": "landmark_glow",
+        "glsl_vert": "landmark_glow.vertex.glsl",
+        "glsl_frag": "landmark_glow.fragment.glsl",
+        "uses_ubos": true
     }
 ]

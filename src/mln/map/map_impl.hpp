@@ -2,6 +2,7 @@
 
 #include <mln/annotation/annotation_manager.hpp>
 #include <mln/map/decks_controller.hpp>
+#include <mln/map/landmarks_controller.hpp>
 #include <mln/map/objects_controller.hpp>
 #include <mln/map/map.hpp>
 #include <mln/map/map_observer.hpp>
@@ -147,6 +148,7 @@ public:
     std::optional<GlobeSkyOptions> globeSky;
     std::shared_ptr<const GlobeSkyImages> globeSkyImages;
     ObjectsController objects;
+    LandmarksController landmarks;
     std::shared_ptr<const std::set<std::string>> isolatedCollisionLayers = std::make_shared<std::set<std::string>>();
     tunnels::TunnelController tunnels;
     std::optional<ShadingOptions> shading;

@@ -33,8 +33,9 @@ public:
     using Add = LinearBlend<ColorBlendEquationType::Add>;
     using Subtract = LinearBlend<ColorBlendEquationType::Subtract>;
     using ReverseSubtract = LinearBlend<ColorBlendEquationType::ReverseSubtract>;
+    using Max = LinearBlend<ColorBlendEquationType::Max>;
 
-    using BlendFunction = variant<Replace, Add, Subtract, ReverseSubtract>;
+    using BlendFunction = variant<Replace, Add, Subtract, ReverseSubtract, Max>;
 
     BlendFunction blendFunction;
     Color blendColor;

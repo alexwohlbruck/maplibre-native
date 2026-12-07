@@ -1028,6 +1028,16 @@ const std::optional<ObjectOptions>& Map::getObjects() const {
     return impl->objects.getOptions();
 }
 
+void Map::setLandmarks(std::optional<LandmarkOptions> options) {
+    if (options == impl->landmarks.getOptions()) return;
+    impl->landmarks.setOptions(std::move(options));
+    impl->onUpdate();
+}
+
+const std::optional<LandmarkOptions>& Map::getLandmarks() const {
+    return impl->landmarks.getOptions();
+}
+
 void Map::setShading(std::optional<ShadingOptions> options) {
     if (options == impl->shading) return;
     impl->shading = std::move(options);

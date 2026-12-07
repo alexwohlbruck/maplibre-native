@@ -116,6 +116,7 @@ void Map::Impl::onSourceChanged(style::Source& source) {
 void Map::Impl::onUpdate() {
     if (decks.sync(*style)) observer.onDecksChanged(0, false);
     objects.sync(*style);
+    landmarks.sync(*style);
 
     // Ahead of the still-mode return below: a camera the app sets before the next still render
     // has to know that the terrain went (see settleCenterAwaitingSeaLevel).

@@ -1,0 +1,172 @@
+#pragma once
+
+#include <mln/landmarks/landmarks.hpp>
+#include <mln/renderer/render_layer.hpp>
+#include <mln/renderer/render_shading.hpp>
+#include <mln/shaders/landmark_layer_ubo.hpp>
+#include <mln/shaders/shading_ubo.hpp>
+#include <mln/style/layers/landmark_layer_impl.hpp>
+#include <mln/util/chrono.hpp>
+#include <mln/util/feature.hpp>
+#include <mln/util/timer.hpp>
+
+#include <functional>
+#include <map>
+#include <memory>
+#include <optional>
+#include <set>
+#include <string>
+#include <vector>
+
+namespace mln {
+
+namespace gfx {
+class IndexVectorBase;
+class VertexVectorBase;
+class Texture2D;
+} // namespace gfx
+
+class AsyncRequest;
+class LandmarkBucket;
+
+/// 3D landmarks drawn in place of the buildings they replace (the web app's `LandmarkLayer`). The layer on the
+/// placements gathers what its tiles hold, fetches each model through the FileSource, stands it on the ground whole,
+/// and draws it a batch at a time with its own materials; the layers on the building sources publish their tiles for
+/// it to find the buildings a model covers. What it replaces it hands to the orchestrator as feature states.
+class RenderLandmarkLayer final : public RenderLayer, public ShadingCaster {
+public:
+    explicit RenderLandmarkLayer(Immutable<style::LandmarkLayer::Impl>);
+    ~RenderLandmarkLayer() override;
+
+    void update(gfx::ShaderRegistry&,
+                gfx::Context&,
+                const TransformState&,
+                const std::shared_ptr<UpdateParameters>&,
+                const PaintParameters&,
+                const RenderTree&,
+                UniqueChangeRequestVec&) override;
+
+    void layerChanged(const TransitionParameters&,
+                      const Immutable<style::Layer::Impl>&,
+                      UniqueChangeRequestVec&) override;
+    std::size_t removeAllDrawables() override;
+
+    /// A feature state to set (`replaced`: true) or remove, in one source-layer.
+    struct StateChange {
+        std::string source;
+        std::string sourceLayer;
+        std::string featureID;
+        bool replaced;
+    };
+    /// What changed in the buildings replaced since the last call
+    std::vector<StateChange> takeStateChanges();
+    /// Nothing is loading and every change has been handed over
+    bool isLoaded() const;
+    /// How to ask for another frame when a model arrives between frames
+    void setInvalidate(std::function<void()> fn) { invalidate = std::move(fn); }
+    /// Whether this is the layer that draws (the others only read building tiles)
+    bool draws() const;
+
+    /// The credits of the models drawn, as their licences ask.
+    const std::vector<std::string>& getCredits() const { return credits; }
+    /// What is drawn, for tests: the model drawn for each placement, by placement id.
+    std::map<std::string, std::string> drawnModels() const;
+
+    bool hasCasts() const override;
+    void castKey(std::vector<double>&) const override;
+    void drawCast(bool sun, RenderOrchestrator&, PaintParameters&, const shading::Mat4& toClip, double least) override;
+    void uploadCasts(gfx::UploadPass&) override;
+    void receive(gfx::Context&, const RenderShading&) override;
+
+    struct Parsed;
+    struct Model;
+    struct Placement;
+
+private:
+    void transition(const TransitionParameters&) override {}
+    void evaluate(const PropertyEvaluationParameters&) override;
+    bool hasTransition() const override { return false; }
+    bool hasCrossfade() const override { return false; }
+    bool is3D() const override { return true; }
+
+    const style::LandmarkLayer::Impl& impl() const;
+
+    void publishBuildings();
+    void gather(const TransformState&, const PaintParameters&);
+    Placement place(const landmarks::Landmark&, const PaintParameters&, bool detailed) const;
+    void load(const std::string& file, TimePoint now, const std::shared_ptr<FileSource>&);
+    bool ready(const std::string& file) const;
+    const Model* drawnModel(const Placement&) const;
+    void findContained();
+    void report();
+    void evict(TimePoint now);
+    void uploadModels(gfx::Context&);
+    void build(gfx::Context&);
+    void updateUniforms(gfx::Context&, const TransformState&, const PaintParameters&);
+    void writeDrawables(gfx::Context&);
+
+    gfx::ShaderProgramBasePtr shader;
+    gfx::ShaderProgramBasePtr castShader;
+    gfx::ShaderProgramBasePtr glowShader;
+    std::shared_ptr<gfx::Texture2D> white;
+    std::shared_ptr<gfx::VertexVectorBase> corners;
+    std::shared_ptr<gfx::IndexVectorBase> cornerIndices;
+
+    /// Into the sun's depth, and from overhead into the occlusion
+    std::array<std::shared_ptr<LayerGroupBase>, 2> castGroups;
+
+    struct DrawItem {
+        gfx::Drawable* drawable;
+        std::size_t placement;
+        std::size_t batch;
+        enum class Kind { Main, Sun, Seed, Glow } kind;
+        /// The batch's colours and emissions, as the drawable block carries them
+        std::array<float, 128> materials;
+    };
+    std::vector<DrawItem> items;
+    std::string builtKey;
+    std::vector<std::size_t> glassOrder;
+
+    std::map<CanonicalTileID, std::shared_ptr<const LandmarkBucket>> buckets;
+    std::map<std::string, std::shared_ptr<Model>> models;
+    std::vector<Placement> placements;
+    std::string gatheredKey;
+    uint64_t version = 0;
+    uint64_t modelVersion = 0;
+    bool stale = true;
+    bool moving = false;
+
+    /// Building keys hidden, and the landmark each is hidden for; numbers are basemap ids, written `#<id>`.
+    std::map<std::string, std::string> hiddenFor;
+    struct Judgement {
+        std::set<std::string> judged;
+        std::map<std::size_t, std::vector<std::string>> inside;
+    };
+    std::map<std::string, Judgement> tileJudgements;
+    std::string containedKey;
+    std::vector<std::string> containedRefs;
+    std::vector<uint64_t> containedIds;
+    std::string replaced;
+    std::map<landmarks::SourceLayer, std::set<std::string>> marked;
+    std::vector<StateChange> changes;
+    std::optional<TimePoint> holding;
+    util::Timer holdTimer;
+    std::vector<std::string> credits;
+    TimePoint evicted{};
+
+    std::function<void()> invalidate;
+    landmarks::Flavor flavor;
+    std::shared_ptr<const LandmarkOptions> flavorOptions;
+
+    /// This frame's shading, when the map has one
+    std::array<double, 16> frameCamera{};
+    std::optional<shading::Mat4> sunLight;
+    std::optional<shading::Mat4> lightsUV;
+    gfx::Texture2DPtr sunTexture;
+    gfx::Texture2DPtr lightsTexture;
+    gfx::UniformBufferPtr shadingUBO;
+    gfx::UniformBufferPtr ownShadingUBO;
+    shaders::LandmarkPropsUBO props{};
+};
+
+} // namespace mln

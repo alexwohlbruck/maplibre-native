@@ -15,6 +15,7 @@ enum class ColorBlendEquationType : uint8_t {
               ///< blending parameters.
     ReverseSubtract, ///< Subtracts the source from the destination. O = dD - sS. The source and dest are multiplied by
                      ///< blending parameters.
+    Max,             ///< The larger of the source and destination, per channel; the factors are ignored.
 };
 
 /// Color blending factor type

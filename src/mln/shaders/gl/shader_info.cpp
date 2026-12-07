@@ -2,6 +2,7 @@
 #include <mln/shaders/deck_layer_ubo.hpp>
 #include <mln/shaders/globe_sky_ubo.hpp>
 #include <mln/shaders/object_layer_ubo.hpp>
+#include <mln/shaders/landmark_layer_ubo.hpp>
 #include <mln/shaders/shader_defines.hpp>
 
 namespace mln {
@@ -817,6 +818,62 @@ const std::vector<AttributeInfo> ObjectCastShaderInfo::instanceAttributes = {
     AttributeInfo{"a_slope", idObjectSlopeInstanceAttribute},
 };
 const std::vector<TextureInfo> ObjectCastShaderInfo::textures = {};
+
+// Landmark
+namespace {
+const std::vector<AttributeInfo> landmarkAttributes = {
+    AttributeInfo{"a_position", idLandmarkPositionVertexAttribute},
+    AttributeInfo{"a_normal", idLandmarkNormalVertexAttribute},
+    AttributeInfo{"a_uv", idLandmarkUVVertexAttribute},
+    AttributeInfo{"a_material", idLandmarkMaterialVertexAttribute},
+    AttributeInfo{"a_floodlight", idLandmarkFloodlightVertexAttribute},
+};
+} // namespace
+
+using LandmarkShaderInfo = ShaderInfo<BuiltIn::LandmarkShader, gfx::Backend::Type::OpenGL>;
+const std::vector<UniformBlockInfo> LandmarkShaderInfo::uniformBlocks = {
+    UniformBlockInfo{"LandmarkPropsUBO", idLandmarkPropsUBO},
+    UniformBlockInfo{"ShadingUBO", idLandmarkShadingUBO},
+    UniformBlockInfo{"LandmarkDrawableUBO", idLandmarkDrawableUBO},
+};
+const std::vector<AttributeInfo> LandmarkShaderInfo::attributes = landmarkAttributes;
+const std::vector<AttributeInfo> LandmarkShaderInfo::instanceAttributes = {};
+const std::vector<TextureInfo> LandmarkShaderInfo::textures = {
+    TextureInfo{"u_mask", idLandmarkMaskTexture},
+    TextureInfo{"u_sun_shadow", idLandmarkSunShadowTexture},
+    TextureInfo{"u_lights", idLandmarkLightsTexture},
+};
+
+using LandmarkCastShaderInfo = ShaderInfo<BuiltIn::LandmarkCastShader, gfx::Backend::Type::OpenGL>;
+const std::vector<UniformBlockInfo> LandmarkCastShaderInfo::uniformBlocks = {
+    UniformBlockInfo{"LandmarkDrawableUBO", idLandmarkDrawableUBO},
+};
+const std::vector<AttributeInfo> LandmarkCastShaderInfo::attributes = landmarkAttributes;
+const std::vector<AttributeInfo> LandmarkCastShaderInfo::instanceAttributes = {};
+const std::vector<TextureInfo> LandmarkCastShaderInfo::textures = {
+    TextureInfo{"u_mask", idLandmarkMaskTexture},
+};
+
+using LandmarkGlowShaderInfo = ShaderInfo<BuiltIn::LandmarkGlowShader, gfx::Backend::Type::OpenGL>;
+const std::vector<UniformBlockInfo> LandmarkGlowShaderInfo::uniformBlocks = {
+    UniformBlockInfo{"LandmarkGlowUBO", idLandmarkGlowUBO},
+};
+const std::vector<AttributeInfo> LandmarkGlowShaderInfo::attributes = {
+    AttributeInfo{"a_corner", idLandmarkCornerVertexAttribute},
+    AttributeInfo{"a_centre", idLandmarkCentreInstanceAttribute},
+    AttributeInfo{"a_u", idLandmarkUInstanceAttribute},
+    AttributeInfo{"a_v", idLandmarkVInstanceAttribute},
+    AttributeInfo{"a_glow", idLandmarkGlowInstanceAttribute},
+    AttributeInfo{"a_kind", idLandmarkKindInstanceAttribute},
+};
+const std::vector<AttributeInfo> LandmarkGlowShaderInfo::instanceAttributes = {
+    AttributeInfo{"a_centre", idLandmarkCentreInstanceAttribute},
+    AttributeInfo{"a_u", idLandmarkUInstanceAttribute},
+    AttributeInfo{"a_v", idLandmarkVInstanceAttribute},
+    AttributeInfo{"a_glow", idLandmarkGlowInstanceAttribute},
+    AttributeInfo{"a_kind", idLandmarkKindInstanceAttribute},
+};
+const std::vector<TextureInfo> LandmarkGlowShaderInfo::textures = {};
 
 } // namespace shaders
 } // namespace mln

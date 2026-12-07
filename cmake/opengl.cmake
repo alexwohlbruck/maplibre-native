@@ -54,6 +54,9 @@ list(APPEND
         ${PROJECT_SOURCE_DIR}/include/mln/shaders/gl/deck.hpp
         ${PROJECT_SOURCE_DIR}/include/mln/shaders/gl/object.hpp
         ${PROJECT_SOURCE_DIR}/include/mln/shaders/gl/object_cast.hpp
+        ${PROJECT_SOURCE_DIR}/include/mln/shaders/gl/landmark.hpp
+        ${PROJECT_SOURCE_DIR}/include/mln/shaders/gl/landmark_cast.hpp
+        ${PROJECT_SOURCE_DIR}/include/mln/shaders/gl/landmark_glow.hpp
         ${PROJECT_SOURCE_DIR}/include/mln/shaders/gl/raster.hpp
         ${PROJECT_SOURCE_DIR}/include/mln/shaders/gl/symbol_icon.hpp
         ${PROJECT_SOURCE_DIR}/include/mln/shaders/gl/symbol_sdf.hpp
