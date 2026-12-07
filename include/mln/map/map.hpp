@@ -35,6 +35,9 @@ namespace mln {
 
 class RendererFrontend;
 class TerrainElevationIndex;
+namespace decks {
+class DeckSurfaceIndex;
+} // namespace decks
 class TransformState;
 
 namespace style {
@@ -333,6 +336,21 @@ public:
     std::optional<DeckOptions> getDecks() const;
     /// Whether the decks stand in for the flat bridges now.
     bool getDecksCovered() const;
+    /// Lays a route over the decks it rides, or takes it off (nullopt). The stretches of a measured route laid are
+    /// reported to MapObserver::onDeckRouteLaid each time they are laid again, and none while the decks don't cover.
+    void setDeckRoute(const std::string& id, std::optional<DeckRoute>);
+    /// Metres of the measured routes already travelled, drawn in the palette's travelled colours; negative for none.
+    void setDeckRouteTravelled(double metres);
+    /// The colours routes are laid in; nullopt takes the deck palette's.
+    void setDeckRouteColors(std::optional<DeckRouteColors>);
+    /// Metres up the highest deck surface drawn over a point, in the terrain's metres as drawn (exaggerated ground
+    /// plus the deck's true height); nullopt off every deck, or while the decks don't cover.
+    std::optional<double> deckSurfaceAt(const LatLng&) const;
+    /// Metres up the deck something at a point stands on is drawn, as deckSurfaceAt. A linear object or a vehicle
+    /// passes `along`, its heading as mercator east and south, and stands only on a deck running that way.
+    std::optional<double> deckStandOn(const LatLng&, std::optional<std::array<double, 2>> along = std::nullopt) const;
+    /// The renderer's copy of the decks drawn, as of the last MapObserver::onDecksChanged; null while they don't cover.
+    std::shared_ptr<const decks::DeckSurfaceIndex> getDeckSurfaces() const;
 
     /// Draws 3D objects (street furniture, trees, sport props, signals) from the sources `options` names, as the web app
     /// does, or stops (empty, the default). The map adds a `parchment-objects-*` layer for each of those sources the

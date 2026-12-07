@@ -255,6 +255,7 @@ void Renderer::Impl::render(const RenderTree& renderTree, const std::shared_ptr<
     parameters.terrain = orchestrator.getRenderTerrain();
     parameters.terrainCarver = &orchestrator.getTerrainCarver();
     parameters.landmarkGround = &orchestrator.getLandmarkGround();
+    parameters.deckSurfaces = &orchestrator.getDeckSurfaces();
     parameters.shading = &orchestrator.getRenderShading();
     const auto& sourceRenderItems = renderTree.getSourceRenderItems();
 

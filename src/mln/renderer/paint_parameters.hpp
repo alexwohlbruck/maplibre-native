@@ -38,6 +38,10 @@ namespace terrain {
 class TerrainCarver;
 } // namespace terrain
 
+namespace decks {
+class DeckSurfaceIndex;
+} // namespace decks
+
 namespace gfx {
 class Context;
 class Drawable;
@@ -100,6 +104,9 @@ public:
     terrain::TerrainCarver* terrainCarver = nullptr;
     /// The landmarks' lawns, which the drawing landmark layer publishes and the object layers stand on; render thread
     landmarks::GroundSurfaces* landmarkGround = nullptr;
+    /// The decks drawn, which the deck layer publishes and the object layers stand on (null while they don't cover);
+    /// render thread
+    std::shared_ptr<const decks::DeckSurfaceIndex>* deckSurfaces = nullptr;
     /// The shading of the casting extrusions, read by the receivers' tweakers; render thread
     RenderShading* shading = nullptr;
 

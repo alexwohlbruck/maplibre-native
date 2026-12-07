@@ -1,6 +1,16 @@
 #include <mln/renderer/layers/render_deck_layer.hpp>
 
+#include <mln/decks/beds.hpp>
 #include <mln/decks/deck_cover.hpp>
+#include <mln/decks/deck_geometry.hpp>
+#include <mln/decks/deck_routes.hpp>
+#include <mln/decks/roofs.hpp>
+#include <mln/decks/route_overlay.hpp>
+#include <mln/renderer/update_parameters.hpp>
+#include <mln/style/source_impl.hpp>
+#include <mln/style/sources/tile_source_impl.hpp>
+#include <mln/terrain/footprint_carve.hpp>
+#include <mln/terrain/terrain_carver.hpp>
 #include <mln/decks/deck_tile_cover.hpp>
 #include <mln/decks/mesh_segments.hpp>
 #include <mln/gfx/context.hpp>
@@ -46,15 +56,17 @@ constexpr std::size_t uploadBytes = 4u << 20;
 constexpr std::size_t tileUploadBytes = 12u << 20;
 /// The depth-range fraction paint and routes are drawn toward the eye, in place of `polygonOffset(-2, -2)`.
 constexpr float decalBias = 1.0f / (1 << 17);
-constexpr double earthCircumference = 40075016.686;
-
-double metresPerUnit(double y) {
-    return earthCircumference * std::cos(std::atan(std::sinh(std::numbers::pi * (1 - 2 * y))));
-}
+/// The terrain carver's owners for the ground carved over decks under a roof, and levelled where a deck comes down to
+/// its road, and their ranks: after the landmarks' fills and the tunnels.
+constexpr const char* roofedDecksOwner = "roofed-decks";
+constexpr const char* deckBedsOwner = "deck-beds";
+constexpr int roofedDecksRank = 2;
+constexpr int deckBedsRank = 3;
+/// Drawn after every part, so a route lies over the paint it shares a deck with.
+constexpr uint64_t routeDrawOrder = uint64_t{0xFF} << 48;
 
 decks::Point mercator(const LatLng& latLng) {
-    const double s = std::sin(latLng.latitude() * std::numbers::pi / 180);
-    return {(latLng.longitude() + 180) / 360, 0.5 - std::log((1 + s) / (1 - s)) / (4 * std::numbers::pi)};
+    return decks::mercator(latLng.longitude(), latLng.latitude());
 }
 
 /// The GPU memory meshes may take: the web's 96 MB on a device with 8 GB or more, down to a third of it.
@@ -128,7 +140,25 @@ void RenderDeckLayer::prepare(const LayerPrepareParameters& parameters) {
 std::size_t RenderDeckLayer::removeAllDrawables() {
     parts.clear();
     residentBytes = 0;
+    routeDrawables.clear();
+    routesFor.reset();
+    routeVersion = 0;
     return RenderLayer::removeAllDrawables();
+}
+
+void RenderDeckLayer::layerRemoved(UniqueChangeRequestVec& changes) {
+    release();
+    RenderLayer::layerRemoved(changes);
+}
+
+void RenderDeckLayer::release() {
+    if (carver) {
+        carver->clear(roofedDecksOwner);
+        carver->clear(deckBedsOwner);
+    }
+    carvedKey.clear();
+    bedGround.reset();
+    bedTemplate.clear();
 }
 
 void RenderDeckLayer::evict(const std::string& id) {
@@ -165,6 +195,8 @@ bool RenderDeckLayer::uploadPart(gfx::Context& context, Part& part) {
     share(shaders::idDeckBiasVertexAttribute, offsetof(DeckVertex, bias), gfx::AttributeDataType::Float);
     share(shaders::idDeckSpreadVertexAttribute, offsetof(DeckVertex, spread), gfx::AttributeDataType::Float3);
     share(shaders::idDeckLiftVertexAttribute, offsetof(DeckVertex, lift), gfx::AttributeDataType::Float);
+    // A baked part has no metres along a route; it is drawn with travelled -1, so any value reads as untravelled.
+    share(shaders::idDeckAlongVertexAttribute, offsetof(DeckVertex, bias), gfx::AttributeDataType::Float);
 
     auto& group = static_cast<LayerGroup&>(*layerGroup);
     auto builder = context.createDrawableBuilder(getID());
@@ -209,7 +241,7 @@ bool RenderDeckLayer::uploadPart(gfx::Context& context, Part& part) {
 void RenderDeckLayer::update(gfx::ShaderRegistry& shaders,
                              gfx::Context& context,
                              const TransformState& state,
-                             const std::shared_ptr<UpdateParameters>&,
+                             const std::shared_ptr<UpdateParameters>& updateParameters,
                              const PaintParameters& paint,
                              const RenderTree&,
                              UniqueChangeRequestVec& changes) {
@@ -369,19 +401,25 @@ void RenderDeckLayer::update(gfx::ShaderRegistry& shaders,
         {.missing = missing, .failed = failed, .wanted = inView, .resident = resident, .settled = sourceLoaded});
     const float exaggeration = paint.terrain ? paint.terrain->getExaggeration() : 1.0f;
     std::string shown;
+    std::vector<std::string> residentIDs;
     if (covered) {
-        std::vector<std::string> ids;
         for (const auto& want : wanted) {
-            if (parts.contains(want.id)) ids.push_back(want.id);
+            if (parts.contains(want.id)) residentIDs.push_back(want.id);
         }
-        std::ranges::sort(ids);
+        std::ranges::sort(residentIDs);
         shown = "covered|" + std::to_string(exaggeration);
-        for (const auto& id : ids) shown += "|" + id;
+        for (const auto& id : residentIDs) shown += "|" + id;
     }
     if (shown != displayed) {
         displayed = std::move(shown);
-        change = Change{.version = ++version, .covered = covered};
+        change = Change{
+            .version = ++version, .covered = covered, .surfaces = std::nullopt, .laid = std::nullopt, .decks = true};
+        rebuildSurfaces(residentIDs, exaggeration);
+        change->surfaces = surfaces;
     }
+    if (paint.deckSurfaces) *paint.deckSurfaces = surfaces;
+    if (options.routes != routesFor || routeVersion != version) rebuildRoute(context);
+    carve(*updateParameters, paint);
 
     // This frame's uniforms.
     const bool drawing = covered || (!missing && !failed);
@@ -415,7 +453,36 @@ void RenderDeckLayer::update(gfx::ShaderRegistry& shaders,
         for (const auto& drawable : part.drawables) owners.emplace(drawable, &part);
     }
     const auto& projection = paint.transformParams.projMatrix;
+    const auto drawRoute = [&](gfx::Drawable& drawable) {
+        const auto pass = drawable.getType() / meshRangeCount;
+        const bool enabled = options.drawn && drawing && covered && !(ghost && pass == 0);
+        drawable.setEnabled(enabled);
+        if (!enabled) return;
+        drawable.setDepthModeOverride(
+            gfx::DepthMode{.func = gfx::DepthFunctionType::LessEqual,
+                           .mask = pass == 1 && !ghost ? gfx::DepthMaskType::ReadWrite : gfx::DepthMaskType::ReadOnly,
+                           .range = {0, 1}});
+        const double perUnit = metresPerUnit(routeOrigin[1]);
+        mat4 world;
+        matrix::scale(world, projection, worldSize, worldSize, perUnit);
+        const auto eye = eyeOf(world);
+        mat4 matrix;
+        matrix::translate(matrix, world, routeOrigin[0], routeOrigin[1], 0);
+#if !MLN_RENDER_BACKEND_OPENGL
+        matrix::remapClipZToUnitRange(matrix);
+#endif
+        const shaders::DeckDrawableUBO ubo{
+            .matrix = util::cast<float>(matrix),
+            .eye = {eye ? static_cast<float>((*eye)[0] - routeOrigin[0]) : 0.0f,
+                    eye ? static_cast<float>((*eye)[1] - routeOrigin[1]) : 0.0f,
+                    eye ? static_cast<float>((*eye)[2]) : 0.0f,
+                    eye && pass == 0 ? static_cast<float>(1 / perUnit) : 0.0f},
+            .flags = {static_cast<float>(options.travelled), 1.0f, decalBias, 0.0f},
+        };
+        drawable.mutableUniformBuffers().createOrUpdate(shaders::idDeckDrawableUBO, &ubo, context);
+    };
     group.visitDrawables([&](gfx::Drawable& drawable) {
+        if (std::ranges::find(routeDrawables, drawable.getID()) != routeDrawables.end()) return drawRoute(drawable);
         const auto owner = owners.find(drawable.getID());
         const Part* part = owner == owners.end() ? nullptr : owner->second;
         const auto pass = drawable.getType() / meshRangeCount;
@@ -458,6 +525,164 @@ void RenderDeckLayer::update(gfx::ShaderRegistry& shaders,
         };
         drawable.mutableUniformBuffers().createOrUpdate(shaders::idDeckDrawableUBO, &ubo, context);
     });
+}
+
+void RenderDeckLayer::rebuildSurfaces(const std::vector<std::string>& resident, double exaggeration) {
+    surfaceParts = resident;
+    if (resident.empty()) {
+        surfaces = nullptr;
+        return;
+    }
+    std::vector<DeckSurfaceIndex::Part> indexed;
+    indexed.reserve(resident.size());
+    for (const auto& id : resident) {
+        const auto& part = parts.at(id);
+        indexed.push_back({.owner = part.owner, .mesh = part.mesh});
+    }
+    surfaces = std::make_shared<const DeckSurfaceIndex>(std::move(indexed), exaggeration, version);
+}
+
+void RenderDeckLayer::removeRoute() {
+    if (layerGroup && !routeDrawables.empty()) {
+        stats.drawablesRemoved += static_cast<LayerGroup&>(*layerGroup).removeDrawablesIf([&](gfx::Drawable& drawable) {
+            return std::ranges::find(routeDrawables, drawable.getID()) != routeDrawables.end();
+        });
+    }
+    routeDrawables.clear();
+}
+
+void RenderDeckLayer::rebuildRoute(gfx::Context& context) {
+    removeRoute();
+    const auto& routes = impl().routes;
+    routesFor = routes;
+    routeVersion = version;
+    if (!routes) return;
+
+    std::map<std::string, std::vector<DeckRouteSpan>> laid;
+    for (const auto& [id, route] : *routes) laid[id];
+    std::vector<RouteVertex> vertices;
+    if (covered && surfaces && !surfaceParts.empty()) {
+        std::vector<const DeckSurface*> decks;
+        for (const auto* stand : surfaces->stands()) decks.push_back(&stand->surface);
+        std::vector<std::string> ids;
+        std::vector<RouteLine> lines;
+        for (const auto& [id, route] : *routes) {
+            ids.push_back(id);
+            lines.push_back(routeLineOf(route));
+        }
+        routeOrigin = parts.at(surfaceParts.front()).mesh->origin;
+        const auto spans = routeOverlay(vertices, lines, decks, routeOrigin);
+        for (std::size_t i = 0; i < spans.size(); i++) {
+            auto& out = laid[ids[i]];
+            out.insert(out.end(), spans[i].begin(), spans[i].end());
+        }
+    }
+    if (!change)
+        change = Change{
+            .version = version, .covered = covered, .surfaces = std::nullopt, .laid = std::nullopt, .decks = false};
+    change->laid = std::move(laid);
+    if (vertices.empty() || !layerGroup || !shader) return;
+
+    auto buffer = std::make_shared<gfx::VertexVector<RouteVertex>>();
+    buffer->reserve(vertices.size());
+    for (const auto& vertex : vertices) buffer->emplace_back(vertex);
+    // Triangles listed in order: indexed in runs a 16-bit index reaches, each a whole number of triangles.
+    constexpr std::size_t run = 65535 - 65535 % 3;
+    std::vector<uint16_t> indexData;
+    indexData.reserve(vertices.size());
+    SegmentVector segments;
+    for (std::size_t from = 0; from < vertices.size(); from += run) {
+        const std::size_t count = std::min(run, vertices.size() - from);
+        for (std::size_t k = 0; k < count; k++) indexData.push_back(static_cast<uint16_t>(k));
+        segments.emplace_back(from, from, count, count);
+    }
+    auto indices = std::make_shared<gfx::IndexVectorBase>(std::move(indexData));
+    auto attributes = context.createVertexAttributeArray();
+    const auto share = [&](std::size_t attribute, std::size_t offset, gfx::AttributeDataType type) {
+        if (const auto& attr = attributes->set(attribute)) {
+            attr->setSharedRawData(buffer, static_cast<uint32_t>(offset), 0, sizeof(RouteVertex), type);
+        }
+    };
+    share(shaders::idDeckPositionVertexAttribute, offsetof(RouteVertex, position), gfx::AttributeDataType::Float3);
+    share(shaders::idDeckNormalVertexAttribute, offsetof(RouteVertex, normal), gfx::AttributeDataType::Byte4);
+    share(shaders::idDeckSlotsVertexAttribute, offsetof(RouteVertex, slots), gfx::AttributeDataType::UByte4);
+    share(shaders::idDeckBiasVertexAttribute, offsetof(RouteVertex, bias), gfx::AttributeDataType::Float);
+    share(shaders::idDeckSpreadVertexAttribute, offsetof(RouteVertex, spread), gfx::AttributeDataType::Float3);
+    share(shaders::idDeckLiftVertexAttribute, offsetof(RouteVertex, lift), gfx::AttributeDataType::Float);
+    share(shaders::idDeckAlongVertexAttribute, offsetof(RouteVertex, along), gfx::AttributeDataType::Float);
+
+    auto builder = context.createDrawableBuilder(getID() + ":route");
+    if (!builder) return;
+    builder->setShader(shader);
+    builder->setIs3D(true);
+    builder->setRenderPass(RenderPass::Translucent);
+    builder->setEnableColor(true);
+    builder->setColorMode(gfx::ColorMode::alphaBlended());
+    builder->setCullFaceMode(gfx::CullFaceMode::disabled());
+    builder->setEnableStencil(false);
+    builder->setEnableDepth(true);
+    builder->setDepthType(gfx::DepthMaskType::ReadWrite);
+    builder->setVertexAttributes(attributes);
+    auto& group = static_cast<LayerGroup&>(*layerGroup);
+    for (std::size_t pass = 0; pass < 2; pass++) {
+        builder->setDrawPriority(
+            static_cast<gfx::DrawPriority>(routeDrawOrder | (pass << 2) | static_cast<uint64_t>(MeshRange::Routes)));
+        builder->setRawVertices({}, buffer->elements(), gfx::AttributeDataType::Float3);
+        builder->setSegments(gfx::Triangles(), indices, segments.data(), segments.size());
+        builder->flush(context);
+        for (auto& drawable : builder->clearDrawables()) {
+            drawable->setType(pass * meshRangeCount + static_cast<std::size_t>(MeshRange::Routes));
+            routeDrawables.push_back(drawable->getID());
+            group.addDrawable(std::move(drawable));
+            ++stats.drawablesAdded;
+        }
+    }
+}
+
+void RenderDeckLayer::carve(const UpdateParameters& parameters, const PaintParameters& paint) {
+    if (carver != paint.terrainCarver) release();
+    carver = paint.terrainCarver;
+    const Tileset* tileset = nullptr;
+    if (paint.terrain && carver) {
+        for (const auto& source : *parameters.sources) {
+            if (source->id != paint.terrain->getSourceID() || source->type != style::SourceType::RasterDEM) continue;
+            const auto& dem = static_cast<const style::TileSource::Impl&>(*source).tileset;
+            if (dem && !dem->tiles.empty()) tileset = &*dem;
+        }
+    }
+    if (!tileset) {
+        if (!carvedKey.empty() || bedGround) release();
+        return;
+    }
+    const auto stands = impl().drawn && surfaces ? surfaces->stands() : std::vector<const Stand*>{};
+    if (!stands.empty() && (!bedGround || bedTemplate != tileset->tiles.front())) {
+        bedTemplate = tileset->tiles.front();
+        const auto zoom = static_cast<uint8_t>(std::min<int>(tileset->zoomRange.max, 15));
+        bedGround = std::make_unique<terrain::GroundSampler>(
+            terrain::fileSourceHeights(parameters.fileSource, *tileset),
+            terrain::GroundSampler::Options{
+                .zoom = zoom, .minZoom = static_cast<uint8_t>(std::max(0, zoom - 5)), .capacity = 24, .onLoad = [this] {
+                    bedRevision++;
+                    if (invalidate) invalidate();
+                }});
+    }
+    const auto key = stands.empty() ? std::string("none")
+                                    : std::to_string(surfaces->getVersion()) + "|" + std::to_string(bedRevision);
+    if (key == carvedKey) return;
+    carvedKey = key;
+
+    terrain::TerrainCarver::Carvings roofs;
+    for (auto& [name, footprint] : roofCuts(stands))
+        roofs.emplace_back(name, terrain::cutCarving(std::move(footprint)));
+    carver->set(roofedDecksOwner, std::move(roofs), {.rank = roofedDecksRank, .focus = true, .widens = false});
+
+    terrain::TerrainCarver::Carvings carvings;
+    if (bedGround && !stands.empty()) {
+        auto beds = std::make_shared<const std::vector<Bed>>(
+            bedsOf(stands, [&](const decks::Point& p) { return bedGround->at(p); }));
+        for (std::size_t i = 0; i < beds->size(); i++) carvings.emplace_back((*beds)[i].key, bedCarving(beds, i));
+    }
+    carver->set(deckBedsOwner, std::move(carvings), {.rank = deckBedsRank, .focus = true, .widens = false});
 }
 
 } // namespace mln

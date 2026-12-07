@@ -1,5 +1,6 @@
 #pragma once
 
+#include <mln/map/decks.hpp>
 #include <mln/tile/tile_operation.hpp>
 #include <mln/tile/tile_id.hpp>
 #include <mln/style/source.hpp>
@@ -100,6 +101,10 @@ public:
 
     /// The bridge decks drawn changed (a new `version`), or whether they cover the flat bridges did.
     virtual void onDecksChanged(uint64_t /*version*/, bool /*covered*/) {}
+
+    /// A route set with Map::setDeckRoute was laid over the decks again: the stretches of it laid, metres along the
+    /// route from and to; empty when none is, as while the decks don't cover. Hide the flat line along them.
+    virtual void onDeckRouteLaid(const std::string& /*id*/, const std::vector<DeckRouteSpan>& /*spans*/) {}
 
     /// The credits of the landmark models drawn changed (Map::getLandmarkCredits).
     virtual void onLandmarkCreditsChanged(const std::vector<std::string>& /*credits*/) {}

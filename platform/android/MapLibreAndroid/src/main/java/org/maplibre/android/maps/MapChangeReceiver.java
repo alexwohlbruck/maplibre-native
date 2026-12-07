@@ -31,6 +31,8 @@ class MapChangeReceiver implements NativeMapView.StateCallback {
     = new CopyOnWriteArrayList<>();
   private final List<MapView.OnDidBecomeIdleListener> onDidBecomeIdleListenerList
       = new CopyOnWriteArrayList<>();
+  private final List<MapView.OnDecksChangedListener> onDecksChangedListenerList = new CopyOnWriteArrayList<>();
+  private final List<MapView.OnDeckRouteLaidListener> onDeckRouteLaidListenerList = new CopyOnWriteArrayList<>();
   private final List<MapView.OnDidFinishLoadingStyleListener> onDidFinishLoadingStyleListenerList
     = new CopyOnWriteArrayList<>();
   private final List<MapView.OnSourceChangedListener> onSourceChangedListenerList = new CopyOnWriteArrayList<>();
@@ -205,6 +207,30 @@ class MapChangeReceiver implements NativeMapView.StateCallback {
       }
     } catch (Throwable err) {
       Logger.e(TAG, "Exception in onDidFinishRenderingMap", err);
+      throw err;
+    }
+  }
+
+  @Override
+  public void onDecksChanged() {
+    try {
+      for (MapView.OnDecksChangedListener listener : onDecksChangedListenerList) {
+        listener.onDecksChanged();
+      }
+    } catch (Throwable err) {
+      Logger.e(TAG, "Exception in onDecksChanged", err);
+      throw err;
+    }
+  }
+
+  @Override
+  public void onDeckRouteLaid(String id, double[] spans) {
+    try {
+      for (MapView.OnDeckRouteLaidListener listener : onDeckRouteLaidListenerList) {
+        listener.onDeckRouteLaid(id, spans);
+      }
+    } catch (Throwable err) {
+      Logger.e(TAG, "Exception in onDeckRouteLaid", err);
       throw err;
     }
   }
@@ -541,6 +567,22 @@ class MapChangeReceiver implements NativeMapView.StateCallback {
     onDidFinishRenderingMapListenerList.remove(listener);
   }
 
+  void addOnDecksChangedListener(MapView.OnDecksChangedListener listener) {
+    onDecksChangedListenerList.add(listener);
+  }
+
+  void removeOnDecksChangedListener(MapView.OnDecksChangedListener listener) {
+    onDecksChangedListenerList.remove(listener);
+  }
+
+  void addOnDeckRouteLaidListener(MapView.OnDeckRouteLaidListener listener) {
+    onDeckRouteLaidListenerList.add(listener);
+  }
+
+  void removeOnDeckRouteLaidListener(MapView.OnDeckRouteLaidListener listener) {
+    onDeckRouteLaidListenerList.remove(listener);
+  }
+
   void addOnDidBecomeIdleListener(MapView.OnDidBecomeIdleListener listener) {
     onDidBecomeIdleListenerList.add(listener);
   }
@@ -689,6 +731,8 @@ class MapChangeReceiver implements NativeMapView.StateCallback {
     onWillStartRenderingMapListenerList.clear();
     onDidFinishRenderingMapListenerList.clear();
     onDidBecomeIdleListenerList.clear();
+    onDecksChangedListenerList.clear();
+    onDeckRouteLaidListenerList.clear();
     onDidFinishLoadingStyleListenerList.clear();
     onSourceChangedListenerList.clear();
     onStyleImageMissingListenerList.clear();

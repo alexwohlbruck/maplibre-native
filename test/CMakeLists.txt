@@ -14,9 +14,17 @@ add_library(
     ${PROJECT_SOURCE_DIR}/test/decks/deck_palette.test.cpp
     ${PROJECT_SOURCE_DIR}/test/decks/deck_tile_cover.test.cpp
     ${PROJECT_SOURCE_DIR}/test/decks/flat_bridges.test.cpp
+    ${PROJECT_SOURCE_DIR}/test/decks/elevated_lines.test.cpp
     ${PROJECT_SOURCE_DIR}/test/decks/deck_cover.test.cpp
     ${PROJECT_SOURCE_DIR}/test/decks/deck_tile.test.cpp
     ${PROJECT_SOURCE_DIR}/test/decks/mesh_file.test.cpp
+    ${PROJECT_SOURCE_DIR}/test/decks/beds.test.cpp
+    ${PROJECT_SOURCE_DIR}/test/decks/bridge_labels.test.cpp
+    ${PROJECT_SOURCE_DIR}/test/decks/deck_routes.test.cpp
+    ${PROJECT_SOURCE_DIR}/test/decks/deck_surface.test.cpp
+    ${PROJECT_SOURCE_DIR}/test/decks/footprints.test.cpp
+    ${PROJECT_SOURCE_DIR}/test/decks/roofs.test.cpp
+    ${PROJECT_SOURCE_DIR}/test/decks/route_overlay.test.cpp
     ${PROJECT_SOURCE_DIR}/test/objects/objects.test.cpp
     ${PROJECT_SOURCE_DIR}/test/landmarks/landmarks.test.cpp
     ${PROJECT_SOURCE_DIR}/test/objects/births.test.cpp
@@ -135,6 +143,7 @@ add_library(
     ${PROJECT_SOURCE_DIR}/test/terrain/footprint_carve.test.cpp
     ${PROJECT_SOURCE_DIR}/test/terrain/ground_fill.test.cpp
     ${PROJECT_SOURCE_DIR}/test/terrain/pad.test.cpp
+    ${PROJECT_SOURCE_DIR}/test/terrain/road_beds.test.cpp
     ${PROJECT_SOURCE_DIR}/test/terrain/terrain_carver.test.cpp
     ${PROJECT_SOURCE_DIR}/test/shading/shading_frame.test.cpp
     ${PROJECT_SOURCE_DIR}/test/shading/sun_light.test.cpp

@@ -8,6 +8,7 @@
 NS_ASSUME_NONNULL_BEGIN
 
 @class MLNMapView;
+@class MLNDeckRouteSpan;
 @class MLNUserLocationAnnotationViewStyle;
 
 /**
@@ -1015,6 +1016,22 @@ Called when an error occurs while trying to render a layer or drawable.
  action when an ``MLNAnnotation``s ``MLNAnnotation`` is tapped.
  */
 - (void)mapView:(MLNMapView *)mapView tapOnCalloutForAnnotation:(id<MLNAnnotation>)annotation;
+
+/**
+ Tells the delegate that the 3D bridge decks drawn changed, or whether they
+ stand in for the flat bridges did. What stands on them (the vehicle's deck
+ lift) should be read again.
+ */
+- (void)mapViewDidChangeDecks:(MLNMapView *)mapView;
+
+/**
+ Tells the delegate that a route set with
+ ``MLNMapView/setDeckRoute:forIdentifier:`` was laid over the decks again:
+ the stretches laid, metres along the route; none while the decks don't cover.
+ */
+- (void)mapView:(MLNMapView *)mapView
+    didLayDeckRoute:(NSString *)identifier
+              spans:(NSArray<MLNDeckRouteSpan *> *)spans;
 
 @end
 

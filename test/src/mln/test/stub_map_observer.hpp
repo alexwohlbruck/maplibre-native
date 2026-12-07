@@ -94,12 +94,22 @@ public:
         }
     }
 
+    void onDecksChanged(uint64_t version, bool covered) final {
+        if (decksChangedCallback) decksChangedCallback(version, covered);
+    }
+
+    void onDeckRouteLaid(const std::string& id, const std::vector<DeckRouteSpan>& spans) final {
+        if (deckRouteLaidCallback) deckRouteLaidCallback(id, spans);
+    }
+
     std::function<void()> willStartLoadingMapCallback;
     std::function<void()> didFinishLoadingMapCallback;
     std::function<void()> didFailLoadingMapCallback;
     std::function<void()> didFinishLoadingStyleCallback;
     std::function<void(RenderFrameStatus)> didFinishRenderingFrameCallback;
     std::function<void()> didBecomeIdleCallback;
+    std::function<void(uint64_t, bool)> decksChangedCallback;
+    std::function<void(const std::string&, const std::vector<DeckRouteSpan>&)> deckRouteLaidCallback;
     std::function<void(gfx::ShaderRegistry&)> onRegisterShadersCallback;
     std::function<void(shaders::BuiltIn, gfx::Backend::Type, const std::string&)> onPreCompileShaderCallback;
     std::function<void(shaders::BuiltIn, gfx::Backend::Type, const std::string&)> onPostCompileShaderCallback;

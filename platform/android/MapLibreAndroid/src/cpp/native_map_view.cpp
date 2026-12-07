@@ -238,6 +238,30 @@ void NativeMapView::onDidBecomeIdle() {
     });
 }
 
+void NativeMapView::onDecksChanged(uint64_t, bool) {
+    assert(vm != nullptr);
+    withNativePeer(javaPeer, [=](auto& env, const jni::Class<NativeMapView>& cls, const auto& peer) {
+        static const auto onDecksChanged = cls.GetMethod<void()>(env, "onDecksChanged");
+        peer.Call(env, onDecksChanged);
+    });
+}
+
+void NativeMapView::onDeckRouteLaid(const std::string& id, const std::vector<mln::DeckRouteSpan>& spans) {
+    assert(vm != nullptr);
+    withNativePeer(javaPeer, [=](auto& env, const jni::Class<NativeMapView>& cls, const auto& peer) {
+        static const auto onDeckRouteLaid = cls.GetMethod<void(jni::String, jni::Array<jni::jdouble>)>(
+            env, "onDeckRouteLaid");
+        std::vector<jni::jdouble> flat;
+        flat.reserve(spans.size() * 2);
+        for (const auto& span : spans) {
+            flat.push_back(span[0]);
+            flat.push_back(span[1]);
+        }
+        peer.Call(
+            env, onDeckRouteLaid, jni::Make<jni::String>(env, id), jni::Make<jni::Array<jni::jdouble>>(env, flat));
+    });
+}
+
 void NativeMapView::onDidFinishLoadingStyle() {
     assert(vm != nullptr);
     withNativePeer(javaPeer, [=](auto& env, const jni::Class<NativeMapView>& cls, const auto& peer) {
@@ -1654,6 +1678,64 @@ void NativeMapView::setDecks(JNIEnv& env,
     map->setDecks(std::move(options));
 }
 
+void NativeMapView::setDeckRoute(JNIEnv& env,
+                                 const jni::String& id,
+                                 jni::jboolean enabled,
+                                 const jni::Array<jni::jdouble>& coordinates,
+                                 const jni::Array<jni::jdouble>& distances,
+                                 jni::jdouble offset,
+                                 const jni::Array<jni::jdouble>& ridingSpans) {
+    const auto routeID = jni::Make<std::string>(env, id);
+    if (!enabled || !coordinates) {
+        map->setDeckRoute(routeID, std::nullopt);
+        return;
+    }
+    mln::DeckRoute route;
+    const auto points = jni::Make<std::vector<jni::jdouble>>(env, coordinates);
+    for (std::size_t i = 0; i + 1 < points.size(); i += 2) route.line.emplace_back(points[i], points[i + 1]);
+    if (distances) {
+        const auto values = jni::Make<std::vector<jni::jdouble>>(env, distances);
+        route.distances.assign(values.begin(), values.end());
+    }
+    route.offset = offset;
+    if (ridingSpans) {
+        const auto values = jni::Make<std::vector<jni::jdouble>>(env, ridingSpans);
+        for (std::size_t i = 0; i + 1 < values.size(); i += 2) route.rides.push_back({values[i], values[i + 1]});
+    }
+    map->setDeckRoute(routeID, std::move(route));
+}
+
+void NativeMapView::setDeckRouteTravelled(JNIEnv&, jni::jdouble metres) {
+    map->setDeckRouteTravelled(metres);
+}
+
+void NativeMapView::setDeckRouteColors(JNIEnv&, jni::jboolean enabled, jni::jint route, jni::jint casing) {
+    if (!enabled) {
+        map->setDeckRouteColors(std::nullopt);
+        return;
+    }
+    const auto color = [](jni::jint c) {
+        return mln::Color(((c >> 16) & 0xff) / 255.0f, ((c >> 8) & 0xff) / 255.0f, (c & 0xff) / 255.0f, 1);
+    };
+    map->setDeckRouteColors(mln::DeckRouteColors{color(route), color(casing)});
+}
+
+jni::jdouble NativeMapView::deckSurfaceAt(JNIEnv&, jni::jdouble latitude, jni::jdouble longitude) {
+    return map->deckSurfaceAt(mln::LatLng(latitude, longitude)).value_or(std::numeric_limits<double>::quiet_NaN());
+}
+
+jni::jdouble NativeMapView::deckStandOn(JNIEnv&,
+                                        jni::jdouble latitude,
+                                        jni::jdouble longitude,
+                                        jni::jdouble direction) {
+    std::optional<std::array<double, 2>> along;
+    if (direction >= 0) {
+        const double radians = direction * M_PI / 180;
+        along = std::array<double, 2>{std::sin(radians), -std::cos(radians)};
+    }
+    return map->deckStandOn(mln::LatLng(latitude, longitude), along).value_or(std::numeric_limits<double>::quiet_NaN());
+}
+
 jni::Local<jni::Array<jni::String>> NativeMapView::getIsolatedCollisionLayers(JNIEnv& env) {
     const auto layers = map->getIsolatedCollisionLayers();
     auto result = jni::Array<jni::String>::New(env, layers.size());
@@ -2054,6 +2136,11 @@ void NativeMapView::registerNative(jni::JNIEnv& env) {
         METHOD(&NativeMapView::addSourceFromJson, "nativeAddSourceFromJson"),
         METHOD(&NativeMapView::setLayerPropertiesFromJson, "nativeSetLayerPropertiesFromJson"),
         METHOD(&NativeMapView::setDecks, "nativeSetDecks"),
+        METHOD(&NativeMapView::setDeckRoute, "nativeSetDeckRoute"),
+        METHOD(&NativeMapView::setDeckRouteTravelled, "nativeSetDeckRouteTravelled"),
+        METHOD(&NativeMapView::setDeckRouteColors, "nativeSetDeckRouteColors"),
+        METHOD(&NativeMapView::deckSurfaceAt, "nativeDeckSurfaceAt"),
+        METHOD(&NativeMapView::deckStandOn, "nativeDeckStandOn"),
         METHOD(&NativeMapView::setObjects, "nativeSetObjects"),
         METHOD(&NativeMapView::setLandmarks, "nativeSetLandmarks"),
         METHOD(&NativeMapView::setGlobeSky, "nativeSetGlobeSky"),

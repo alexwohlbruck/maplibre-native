@@ -2,6 +2,7 @@
 #include <mln/layermanager/layer_manager.hpp>
 #include <mln/map/camera.hpp>
 #include <mln/map/map.hpp>
+#include <mln/decks/deck_surface_index.hpp>
 #include <mln/map/map_impl.hpp>
 #include <mln/map/transform.hpp>
 #include <mln/map/vertical_perspective_projection.hpp>
@@ -1026,6 +1027,35 @@ std::optional<DeckOptions> Map::getDecks() const {
 
 bool Map::getDecksCovered() const {
     return impl->decks.isCovered();
+}
+
+void Map::setDeckRoute(const std::string& id, std::optional<DeckRoute> route) {
+    impl->decks.setRoute(id, std::move(route));
+    impl->onUpdate();
+}
+
+void Map::setDeckRouteTravelled(double metres) {
+    impl->decks.setTravelled(metres);
+    impl->onUpdate();
+}
+
+void Map::setDeckRouteColors(std::optional<DeckRouteColors> colors) {
+    impl->decks.setRouteColors(std::move(colors));
+    impl->onUpdate();
+}
+
+std::optional<double> Map::deckSurfaceAt(const LatLng& latLng) const {
+    if (!impl->deckSurfaces || !impl->decks.isCovered()) return std::nullopt;
+    return impl->deckSurfaces->surfaceAt(latLng.longitude(), latLng.latitude());
+}
+
+std::optional<double> Map::deckStandOn(const LatLng& latLng, std::optional<std::array<double, 2>> along) const {
+    if (!impl->deckSurfaces || !impl->decks.isCovered()) return std::nullopt;
+    return impl->deckSurfaces->standOn(latLng.longitude(), latLng.latitude(), along);
+}
+
+std::shared_ptr<const decks::DeckSurfaceIndex> Map::getDeckSurfaces() const {
+    return impl->decks.isCovered() ? impl->deckSurfaces : nullptr;
 }
 
 void Map::setObjects(std::optional<ObjectOptions> options) {

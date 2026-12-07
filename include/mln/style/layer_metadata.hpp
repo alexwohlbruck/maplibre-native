@@ -11,6 +11,8 @@ struct LayerMetadata {
     bool horizonFade = true;
     /// `parchment:tile-fade`, a positive number of milliseconds: fills and lines fade in on a newly arrived tile
     double tileFadeDuration = 0;
+    /// `parchment:band` of exactly "route": a trip's own line, drawn among the raised overlay lines over the decks
+    bool routeBand = false;
 
     bool operator==(const LayerMetadata&) const = default;
 };

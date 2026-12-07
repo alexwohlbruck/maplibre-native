@@ -1,4 +1,8 @@
 #include <mln/renderer/render_orchestrator.hpp>
+#include <mln/decks/deck_labels.hpp>
+#include <mln/decks/deck_surface_index.hpp>
+#include <mln/geometry/feature_index.hpp>
+#include <mln/tile/geometry_tile.hpp>
 
 #include <mln/renderer/layers/render_deck_layer.hpp>
 #include <mln/renderer/layers/render_fill_extrusion_layer.hpp>
@@ -190,6 +194,31 @@ RenderOrchestrator::RenderOrchestrator(bool backgroundLayerAsColor_,
     glyphManager->setObserver(this);
     imageManager->setObserver(this);
     terrainCarver.setChangeCallback([this] { observer->onInvalidate(); });
+}
+
+void RenderOrchestrator::raiseDeckLabels(const std::set<LayerRenderItem>& items) {
+    std::string labelSource;
+    for (const auto& item : items) {
+        const auto& layer = item.layer.get();
+        if (layer.baseImpl->getTypeInfo() != style::DeckLayer::Impl::staticTypeInfo()) continue;
+        labelSource = static_cast<const style::DeckLayer::Impl&>(*layer.baseImpl).labelSourceID;
+    }
+    decks::DeckLabelRaiser::Tiles tiles;
+    const auto source = labelSource.empty() || !deckSurfaces ? renderSources.end() : renderSources.find(labelSource);
+    if (source != renderSources.end()) {
+        if (const auto renderTiles = source->second->getRenderTiles()) {
+            for (const RenderTile& tile : *renderTiles) {
+                const auto& base = tile.getTile();
+                if (base.kind != Tile::Kind::Geometry) continue;
+                const auto index = static_cast<const GeometryTile&>(base).getFeatureIndex();
+                if (index) tiles.emplace_back(tile.getOverscaledTileID().canonical, index->getData());
+            }
+        }
+    }
+    if (!deckLabels) deckLabels = std::make_unique<decks::DeckLabelRaiser>();
+    if (auto labels = deckLabels->update(source != renderSources.end() ? deckSurfaces : nullptr, tiles)) {
+        observer->onDeckLabelsChanged(std::move(*labels));
+    }
 }
 
 RenderOrchestrator::~RenderOrchestrator() {
@@ -1354,6 +1383,8 @@ void RenderOrchestrator::updateLayers(gfx::ShaderRegistry& shaders,
             static_cast<RenderLandmarkLayer&>(renderLayer).setInvalidate(wake);
         } else if (renderLayer.baseImpl->getTypeInfo() == style::ObjectLayer::Impl::staticTypeInfo()) {
             static_cast<RenderObjectLayer&>(renderLayer).setInvalidate(wake);
+        } else if (renderLayer.baseImpl->getTypeInfo() == style::DeckLayer::Impl::staticTypeInfo()) {
+            static_cast<RenderDeckLayer&>(renderLayer).setInvalidate(wake);
         }
         try {
             renderLayer.update(shaders, context, state, updateParameters, paintParameters, renderTree, changes);
@@ -1379,13 +1410,24 @@ void RenderOrchestrator::updateLayers(gfx::ShaderRegistry& shaders,
         }
     }
 
+    bool decksDrawn = false;
     for (const auto& item : items) {
         auto& renderLayer = item.layer.get();
         if (renderLayer.baseImpl->getTypeInfo() != style::DeckLayer::Impl::staticTypeInfo()) continue;
+        decksDrawn = true;
         auto& decks = static_cast<RenderDeckLayer&>(renderLayer);
-        if (const auto change = decks.takeChange()) observer->onDecksChanged(change->version, change->covered);
+        if (auto change = decks.takeChange()) {
+            if (change->surfaces) observer->onDeckSurfacesChanged(std::move(*change->surfaces));
+            if (change->decks) observer->onDecksChanged(change->version, change->covered);
+            if (change->laid) observer->onDeckRoutesLaid(*change->laid);
+        }
         if (decks.hasPendingWork()) observer->onInvalidate();
     }
+    if (!decksDrawn && deckSurfaces) {
+        deckSurfaces = nullptr;
+        observer->onDeckSurfacesChanged(nullptr);
+    }
+    raiseDeckLabels(items);
 
     std::vector<std::string> credits;
     for (const auto& item : items) {

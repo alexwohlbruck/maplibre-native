@@ -47,6 +47,10 @@ class PatternAtlas;
 class CrossTileSymbolIndex;
 class SymbolClip;
 class RenderTree;
+namespace decks {
+class DeckSurfaceIndex;
+class DeckLabelRaiser;
+} // namespace decks
 
 namespace gfx {
 class ShaderRegistry;
@@ -115,6 +119,7 @@ public:
     /// What is carved into the terrain's DEM tiles
     terrain::TerrainCarver& getTerrainCarver() { return terrainCarver; }
     landmarks::GroundSurfaces& getLandmarkGround() { return landmarkGround; }
+    std::shared_ptr<const decks::DeckSurfaceIndex>& getDeckSurfaces() { return deckSurfaces; }
 
     bool addLayerGroup(LayerGroupBasePtr);
     bool removeLayerGroup(const LayerGroupBasePtr&);
@@ -160,6 +165,8 @@ public:
                       const TexturePool& texturePool);
 
     void processChanges();
+    /// Raises the label source's road names onto the decks drawn, telling the map when they change
+    void raiseDeckLabels(const std::set<LayerRenderItem>&);
 
     bool addRenderTarget(RenderTargetPtr);
     bool removeRenderTarget(const RenderTargetPtr&);
@@ -257,6 +264,8 @@ private:
     RenderShading renderShading;
     terrain::TerrainCarver terrainCarver;
     landmarks::GroundSurfaces landmarkGround;
+    std::shared_ptr<const decks::DeckSurfaceIndex> deckSurfaces;
+    std::unique_ptr<decks::DeckLabelRaiser> deckLabels;
 
     CrossTileSymbolIndex crossTileSymbolIndex;
     PlacementController placementController;

@@ -68,7 +68,11 @@ private:
     bool is3D() const override { return true; }
 
     /// The cuts of every cut tile in view, each once, in the order the tiles and their features give them
-    std::vector<tunnels::ServedCut> served(const TransformState&) const;
+    struct Served {
+        std::vector<tunnels::ServedCut> cuts;
+        std::vector<terrain::ServedBed> beds;
+    };
+    Served served(const TransformState&) const;
 
     struct MeshBuffers {
         std::shared_ptr<gfx::VertexVectorBase> vertices;

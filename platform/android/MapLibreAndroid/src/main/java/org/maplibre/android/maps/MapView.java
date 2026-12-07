@@ -847,6 +847,30 @@ public class MapView extends FrameLayout implements NativeMapView.ViewCallback {
   }
 
   /**
+   * Set a callback that's invoked when the 3D bridge decks drawn change, or whether they stand in for
+   * the flat bridges does: what stands on them (a vehicle's deck lift) should be read again.
+   */
+  public void addOnDecksChangedListener(@NonNull OnDecksChangedListener listener) {
+    mapChangeReceiver.addOnDecksChangedListener(listener);
+  }
+
+  public void removeOnDecksChangedListener(@NonNull OnDecksChangedListener listener) {
+    mapChangeReceiver.removeOnDecksChangedListener(listener);
+  }
+
+  /**
+   * Set a callback that's invoked when a route set with
+   * {@link MapLibreMap#setDeckRoute(String, DeckRoute)} is laid over the decks again.
+   */
+  public void addOnDeckRouteLaidListener(@NonNull OnDeckRouteLaidListener listener) {
+    mapChangeReceiver.addOnDeckRouteLaidListener(listener);
+  }
+
+  public void removeOnDeckRouteLaidListener(@NonNull OnDeckRouteLaidListener listener) {
+    mapChangeReceiver.removeOnDeckRouteLaidListener(listener);
+  }
+
+  /**
    * Set a callback that's invoked when the style has finished loading.
    *
    * @param listener The callback that's invoked when the style has finished loading
@@ -1320,6 +1344,25 @@ public class MapView extends FrameLayout implements NativeMapView.ViewCallback {
      * Called when the map has entered the idle state.
      */
     void onDidBecomeIdle();
+  }
+
+  /**
+   * {@link MapView#addOnDecksChangedListener(OnDecksChangedListener)}
+   */
+  public interface OnDecksChangedListener {
+    void onDecksChanged();
+  }
+
+  /**
+   * {@link MapView#addOnDeckRouteLaidListener(OnDeckRouteLaidListener)}
+   */
+  public interface OnDeckRouteLaidListener {
+    /**
+     * @param id    the route's id
+     * @param spans the stretches laid, start and end metres along the route in turn; empty while the
+     *              decks don't cover. Hide the flat route line along them.
+     */
+    void onDeckRouteLaid(@NonNull String id, @NonNull double[] spans);
   }
 
   /**

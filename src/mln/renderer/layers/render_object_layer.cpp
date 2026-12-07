@@ -1,5 +1,6 @@
 #include <mln/renderer/layers/render_object_layer.hpp>
 
+#include <mln/decks/deck_surface_index.hpp>
 #include <mln/decks/deck_tile_cover.hpp>
 #include <mln/landmarks/landmarks.hpp>
 #include <mln/gfx/context.hpp>
@@ -44,6 +45,8 @@ constexpr double pi = std::numbers::pi;
 /// Ground pixels from the centre past which an object takes its far model, and the zoom below which all do.
 constexpr double nearPixels = 850;
 constexpr double farBelowZoom = 17;
+/// Least room under a deck, in metres, for an object that keeps clear of decks.
+constexpr double deckClearance = 3;
 /// A birth for anything already whole, and a death for anything staying: finite, since GPUs disagree on infinities.
 constexpr float longAgo = -1e6f;
 constexpr float never = 1e6f;
@@ -215,6 +218,7 @@ void RenderObjectLayer::place(const TransformState& state, const PaintParameters
         }
     }
     const auto* lawns = paint.landmarkGround && !paint.landmarkGround->entries.empty() ? paint.landmarkGround : nullptr;
+    const auto* deckIndex = paint.deckSurfaces ? paint.deckSurfaces->get() : nullptr;
     const auto* terrain = paint.terrain;
     const auto index = terrain ? terrain->getElevationIndex() : nullptr;
     const auto heightAt = [&](double lng, double lat) -> double {
@@ -253,12 +257,54 @@ void RenderObjectLayer::place(const TransformState& state, const PaintParameters
             Placed p{.placement = &placement, .x = x, .y = y, .z = 0, .perMetre = perMetreAt(instance.lat), .gx = 0, .gy = 0,
                      .raised = 0, .key = std::nullopt, .born = std::nullopt, .died = std::nullopt,
                      .missingSince = std::nullopt};
+            const auto meets = terrain && specs[placement.spec].deck ? specs[placement.spec].deck(instance)
+                                                                     : objects::DeckMeeting::None;
+            if (meets == objects::DeckMeeting::Clear && deckIndex) {
+                // A span is tested at both ends as well as its middle: one lying beside a deck can reach under it
+                const double half = instance.length.value_or(0) / 2 * p.perMetre;
+                const double dx = std::cos(instance.heading) * half;
+                const double dy = std::sin(instance.heading) * half;
+                const bool close = std::ranges::any_of(
+                    std::array<std::array<double, 2>, 3>{{{0, 0}, {dx, dy}, {-dx, -dy}}}, [&](const auto& end) {
+                        const auto [lng, lat] = unproject(x + end[0], y + end[1]);
+                        const auto over = deckIndex->surfaceAt(lng, lat);
+                        return over && *over - heightAt(lng, lat) < deckClearance;
+                    });
+                if (close) continue;
+            }
+            const bool onDeck = deckIndex &&
+                                (meets == objects::DeckMeeting::Along || meets == objects::DeckMeeting::Point);
+            const auto along = meets == objects::DeckMeeting::Along
+                                   ? std::optional<std::array<double, 2>>{{std::cos(instance.heading),
+                                                                           std::sin(instance.heading)}}
+                                   : std::nullopt;
+            const auto deckAt = [&](double lng, double lat) -> std::optional<double> {
+                return onDeck ? deckIndex->standOn(lng, lat, along) : std::nullopt;
+            };
             if (terrain && instance.conform && instance.length) {
-                const auto plane = groundPlane(
+                int on = 0;
+                int off = 0;
+                bool high = false;
+                const auto ground = [&](double east, double south) {
+                    const auto [lng, lat] = unproject(x + east * p.perMetre, y + south * p.perMetre);
+                    return heightAt(lng, lat);
+                };
+                const auto decked = groundPlane(
                     instance.heading, *instance.length, instance.conformAcross, [&](double east, double south) {
                         const auto [lng, lat] = unproject(x + east * p.perMetre, y + south * p.perMetre);
-                        return heightAt(lng, lat);
+                        const auto deck = deckAt(lng, lat);
+                        if (!deck) {
+                            off++;
+                            return heightAt(lng, lat);
+                        }
+                        on++;
+                        high = high || *deck - heightAt(lng, lat) > deckClearance;
+                        return *deck;
                     });
+                // Half on a deck high over the ground is a span running in under it, not along it
+                const auto plane = on && off && high
+                                       ? groundPlane(instance.heading, *instance.length, instance.conformAcross, ground)
+                                       : decked;
                 p.z = plane.elevation * p.perMetre;
                 p.gx = plane.gx;
                 p.gy = plane.gy;
@@ -268,7 +314,9 @@ void RenderObjectLayer::place(const TransformState& state, const PaintParameters
                 p.raised = *lifted - (terrain ? heightAt(instance.lng, instance.lat) : 0);
                 p.z = *lifted * p.perMetre;
             } else if (terrain) {
-                p.z = heightAt(instance.lng, instance.lat) * p.perMetre;
+                const auto deck = deckAt(instance.lng, instance.lat);
+                if (deck) p.raised = *deck - heightAt(instance.lng, instance.lat);
+                p.z = deck.value_or(heightAt(instance.lng, instance.lat)) * p.perMetre;
             }
             if (instance.rise != 0 && instance.length) {
                 const double run = instance.rise / *instance.length;
@@ -869,6 +917,8 @@ void RenderObjectLayer::update(gfx::ShaderRegistry& shaders,
                               : "flat";
     for (const auto& [source, sourceKey] : options.scene->keys) key += "#" + sourceKey;
     if (paint.landmarkGround) key += "|lawns:" + paint.landmarkGround->key;
+    if (paint.deckSurfaces && *paint.deckSurfaces)
+        key += "|decks:" + std::to_string((*paint.deckSurfaces)->getVersion());
     // The planted areas follow the view: gathered again once it has moved a tenth of its span or turned.
     {
         const auto view = viewOf(state);

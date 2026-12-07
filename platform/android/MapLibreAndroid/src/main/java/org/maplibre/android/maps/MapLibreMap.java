@@ -673,6 +673,59 @@ public final class MapLibreMap {
   }
 
   /**
+   * Lays a route over the 3D decks it rides, or takes it off with null. Each time a measured route is
+   * laid again, {@link MapView.OnDeckRouteLaidListener} hears the stretches laid; hide the flat route
+   * line along them so it isn't drawn twice.
+   */
+  public void setDeckRoute(@NonNull String id, @Nullable DeckRoute route) {
+    nativeMapView.setDeckRoute(id, route);
+  }
+
+  /**
+   * @param metres metres of the measured deck routes already travelled, drawn in the deck palette's
+   *               travelled colours; negative for none
+   */
+  public void setDeckRouteTravelled(double metres) {
+    nativeMapView.setDeckRouteTravelled(metres);
+  }
+
+  /**
+   * The colours deck routes are laid in, as the route segment's own colours.
+   */
+  public void setDeckRouteColors(@ColorInt int route, @ColorInt int casing) {
+    nativeMapView.setDeckRouteColors(true, route, casing);
+  }
+
+  /**
+   * Lays deck routes in the deck palette's colours again.
+   */
+  public void resetDeckRouteColors() {
+    nativeMapView.setDeckRouteColors(false, 0, 0);
+  }
+
+  /**
+   * @return metres up the highest deck surface drawn over a point, in the terrain's metres as drawn, or
+   * null off every deck and while the decks don't cover
+   */
+  @Nullable
+  public Double deckSurfaceAt(@NonNull LatLng latLng) {
+    double height = nativeMapView.deckSurfaceAt(latLng.getLatitude(), latLng.getLongitude());
+    return Double.isNaN(height) ? null : height;
+  }
+
+  /**
+   * Metres up the deck something at a point stands on, as {@link #deckSurfaceAt(LatLng)}. A vehicle
+   * passes its direction (degrees clockwise from north) and stands only on a deck running that way;
+   * pass a negative direction for a point object. Read it again on
+   * {@link MapView.OnDecksChangedListener}.
+   */
+  @Nullable
+  public Double deckStandOn(@NonNull LatLng latLng, double direction) {
+    double height = nativeMapView.deckStandOn(latLng.getLatitude(), latLng.getLongitude(), direction);
+    return Double.isNaN(height) ? null : height;
+  }
+
+  /**
    * @return the options set with {@link #setDecks(DeckOptions)}, or null
    */
   @Nullable

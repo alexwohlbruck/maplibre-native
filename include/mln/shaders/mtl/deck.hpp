@@ -13,7 +13,7 @@ struct ShaderSource<BuiltIn::DeckShader, gfx::Backend::Type::Metal> {
     static constexpr auto vertexMainFunction = "vertexMain";
     static constexpr auto fragmentMainFunction = "fragmentMain";
 
-    static const std::array<AttributeInfo, 6> attributes;
+    static const std::array<AttributeInfo, 7> attributes;
     static constexpr std::array<AttributeInfo, 0> instanceAttributes{};
     static constexpr std::array<TextureInfo, 0> textures{};
 
@@ -53,6 +53,7 @@ struct VertexStage {
     float bias [[attribute(3)]];
     float3 spread [[attribute(4)]];
     float lift [[attribute(5)]];
+    float along [[attribute(6)]];
 };
 
 struct FragmentStage {
@@ -76,7 +77,7 @@ FragmentStage vertex vertexMain(thread const VertexStage vertx [[stage_in]],
     const float sun = dot(n, light) * 0.5 + 0.5;
     const float sky = n.z * 0.5 + 0.5;
     const float lit = mix(0.62, 1.0, mix(sun, sky, 0.6));
-    const int shift = float(vertx.slots.z) < drawable.flags.x ? 2 : 0;
+    const int shift = vertx.along >= 0.0 && vertx.along < drawable.flags.x ? 2 : 0;
     const float3 high = props.palette[routeSlot(int(vertx.slots.x), shift)].rgb;
     const float3 low = props.palette[routeSlot(int(vertx.slots.y), shift)].rgb;
     const float slope = mix(1.0 - props.light.w, 1.0, clamp(dot(n, light), 0.0, 1.0));

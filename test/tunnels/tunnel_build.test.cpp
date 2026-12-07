@@ -107,3 +107,16 @@ TEST(TunnelBuild, ShowsTheFloorsWhoseEndsAreNotBothOnCarvedTiles) {
     EXPECT_EQ(6u, exposed[0].from);
     EXPECT_EQ(2u, exposedFloors(floors, {}).size());
 }
+
+TEST(TunnelBuild, FillsTheRoadBedsBeforeCarvingTheCuts) {
+    const terrain::ServedBed bed{.key = "bed", .points = {at(-20), at(20)}, .floor = {12, 12}, .half = 4};
+    const auto onlyBeds = buildTunnels({}, at(0), 1, colors, {bed});
+    ASSERT_EQ(1u, onlyBeds.footprints.size());
+    EXPECT_EQ("bed", onlyBeds.footprints[0].first);
+    EXPECT_TRUE(onlyBeds.footprints[0].second.fill);
+    EXPECT_EQ(0u, onlyBeds.mesh.walls.vertexCount());
+
+    const auto both = buildTunnels({cutAt("a", 0)}, at(0), 1, colors, {bed});
+    ASSERT_EQ(3u, both.footprints.size());
+    EXPECT_EQ("bed", both.footprints[0].first) << "filled first, so a cut opening off it is carved into it";
+}

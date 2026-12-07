@@ -3482,6 +3482,132 @@ TEST(Map, DecksAndTunnelsGoUnderTheObjectAnchor) {
     }
 }
 
+// The render tests' arch fixture: what stands on the deck, and a route laid over it
+TEST(Map, DecksAnswerWhatStandsOnThemAndLayRoutes) {
+    MapTest<> test;
+    test.fileSource->tileResponse = [&](const Resource& resource) {
+        Response response;
+        const auto name = resource.url.substr(resource.url.rfind('/') + 1);
+        const auto path = "metrics/integration/tiles/parchment-decks/" + name.substr(0, name.find('?'));
+        try {
+            response.data = std::make_shared<std::string>(util::read_file(path));
+        } catch (...) {
+            response.noContent = true;
+        }
+        return response;
+    };
+    test.map.getStyle().loadJSON(R"STYLE({
+      "version": 8,
+      "sources": {
+        "terrain": {"type": "raster-dem", "tiles": ["http://example.com/{z}-{x}-{y}.terrarium.png"],
+                    "encoding": "terrarium", "tileSize": 256, "minzoom": 10, "maxzoom": 14},
+        "detail": {"type": "vector", "tiles": ["http://example.com/{z}-{x}-{y}.mvt?decks=1"], "minzoom": 16,
+                   "maxzoom": 16}
+      },
+      "terrain": {"source": "terrain"},
+      "layers": [{"id": "Major road bridge", "type": "line", "source": "detail", "source-layer": "transportation"}]
+    })STYLE");
+    std::vector<std::pair<std::string, std::vector<DeckRouteSpan>>> laid;
+    test.observer.deckRouteLaidCallback = [&](const std::string& id, const std::vector<DeckRouteSpan>& spans) {
+        laid.emplace_back(id, spans);
+    };
+    int changes = 0;
+    test.observer.decksChangedCallback = [&](uint64_t, bool) {
+        changes++;
+    };
+    test.map.setDecks(DeckOptions{.detailSourceID = "detail"});
+    test.map.jumpTo(CameraOptions().withCenter(LatLng{40.7, -73.999}).withZoom(17.2).withPitch(58).withBearing(-35));
+    for (int i = 0; i < 8 && !test.map.getDecksCovered(); i++) test.frontend.render(test.map);
+    ASSERT_TRUE(test.map.getDecksCovered());
+    EXPECT_GT(changes, 0);
+
+    // On the deck where the route rides it, and off it beside
+    const LatLng on{40.7, -73.9987};
+    const auto ground = test.map.getTerrainElevation(on);
+    const auto deck = test.map.deckStandOn(on, std::array{1.0, 0.0});
+    ASSERT_TRUE(deck);
+    ASSERT_TRUE(ground);
+    EXPECT_GT(*deck, *ground + 1) << "the deck stands over the valley";
+    EXPECT_EQ(test.map.deckSurfaceAt(on), deck);
+    EXPECT_FALSE(test.map.deckStandOn(on, std::array{0.0, 1.0})) << "running across it, a vehicle is under it";
+    EXPECT_FALSE(test.map.deckSurfaceAt(LatLng{40.701, -73.9987}));
+
+    std::vector<LatLng> line;
+    std::vector<double> distances;
+    for (int i = 0; i < 7; i++) {
+        line.emplace_back(40.7, -73.9996 + 0.0002 * i);
+        distances.push_back(1000 + 0.0002 * i * 111319.49079327357 * std::cos(40.7 * M_PI / 180));
+    }
+    test.map.setDeckRoute("guidance", DeckRoute{.line = line, .distances = distances, .offset = 0, .rides = {}});
+    test.frontend.render(test.map);
+    ASSERT_FALSE(laid.empty());
+    EXPECT_EQ(laid.back().first, "guidance");
+    ASSERT_FALSE(laid.back().second.empty());
+    for (const auto& [from, to] : laid.back().second) {
+        EXPECT_GE(from, 1000);
+        EXPECT_LE(to, distances.back() + 1e-6);
+        EXPECT_LT(from, to);
+    }
+
+    // Riding nowhere, it is laid nowhere
+    test.map.setDeckRoute("guidance", DeckRoute{.line = line, .distances = distances, .offset = 0, .rides = {{0, 1}}});
+    test.frontend.render(test.map);
+    EXPECT_TRUE(laid.back().second.empty());
+
+    test.map.setDecks(std::nullopt);
+    test.frontend.render(test.map);
+    EXPECT_FALSE(test.map.deckStandOn(on));
+}
+
+// The bridge's name stands on its deck: a copy of its label layer reads the stretch over the deck with its heights
+TEST(Map, DecksRaiseTheRoadLabelsOverThem) {
+    MapTest<> test;
+    test.fileSource->tileResponse = [&](const Resource& resource) {
+        Response response;
+        const auto name = resource.url.substr(resource.url.rfind('/') + 1);
+        try {
+            response.data = std::make_shared<std::string>(
+                util::read_file("metrics/integration/tiles/parchment-decks/" + name.substr(0, name.find('?'))));
+        } catch (...) {
+            response.noContent = true;
+        }
+        return response;
+    };
+    test.map.getStyle().loadJSON(R"STYLE({
+      "version": 8,
+      "sources": {
+        "terrain": {"type": "raster-dem", "tiles": ["http://example.com/{z}-{x}-{y}.terrarium.png"],
+                    "encoding": "terrarium", "tileSize": 256, "minzoom": 10, "maxzoom": 14},
+        "openmaptiles": {"type": "vector", "tiles": ["http://example.com/{z}-{x}-{y}.mvt?decks=1"], "minzoom": 16,
+                         "maxzoom": 16}
+      },
+      "terrain": {"source": "terrain"},
+      "layers": [
+        {"id": "Road labels", "type": "symbol", "source": "openmaptiles", "source-layer": "transportation",
+         "layout": {"symbol-placement": "line"}},
+        {"id": "Places", "type": "symbol", "source": "openmaptiles", "source-layer": "place"}
+      ]
+    })STYLE");
+    test.map.setDecks(DeckOptions{.detailSourceID = "openmaptiles"});
+    test.map.jumpTo(CameraOptions().withCenter(LatLng{40.7, -73.999}).withZoom(17.2).withPitch(58).withBearing(-35));
+    for (int i = 0; i < 8 && !test.map.getStyle().getLayer("Road labels:raised"); i++) test.frontend.render(test.map);
+
+    auto& style = test.map.getStyle();
+    const auto* raised = style.getLayer("Road labels:raised");
+    ASSERT_TRUE(raised);
+    EXPECT_EQ("bridge-labels:transportation", raised->getSourceID());
+    EXPECT_EQ(StyleProperty::Kind::Expression, raised->getProperty("symbol-elevation-profile").getKind());
+    EXPECT_TRUE(style.getSource("bridge-labels:transportation_name"));
+    EXPECT_FALSE(style.getLayer("Places:raised"));
+    const auto layers = styleLayerIDs(style);
+    EXPECT_EQ(std::ranges::find(layers, "Road labels") + 1, std::ranges::find(layers, "Road labels:raised"));
+
+    test.map.setDecks(std::nullopt);
+    test.frontend.render(test.map);
+    EXPECT_FALSE(style.getLayer("Road labels:raised"));
+    EXPECT_FALSE(style.getSource("bridge-labels:transportation"));
+}
+
 TEST(Map, TunnelsTakeTheirColoursFromTheDeckPalette) {
     MapTest<> test;
     auto& map = test.map;

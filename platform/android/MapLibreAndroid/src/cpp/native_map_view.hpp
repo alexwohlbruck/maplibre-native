@@ -68,6 +68,8 @@ public:
     void onWillStartRenderingMap() override;
     void onDidFinishRenderingMap(MapObserver::RenderMode) override;
     void onDidBecomeIdle() override;
+    void onDecksChanged(uint64_t version, bool covered) override;
+    void onDeckRouteLaid(const std::string& id, const std::vector<mln::DeckRouteSpan>& spans) override;
     void onDidFinishLoadingStyle() override;
     void onSourceChanged(mln::style::Source&) override;
     void onStyleImageMissing(const std::string&) override;
@@ -441,6 +443,18 @@ public:
                   jni::jfloat opacity,
                   jni::jboolean hdRoads,
                   const jni::Array<jni::jfloat>& palette);
+
+    void setDeckRoute(JNIEnv&,
+                      const jni::String& id,
+                      jni::jboolean enabled,
+                      const jni::Array<jni::jdouble>& coordinates,
+                      const jni::Array<jni::jdouble>& distances,
+                      jni::jdouble offset,
+                      const jni::Array<jni::jdouble>& ridingSpans);
+    void setDeckRouteTravelled(JNIEnv&, jni::jdouble metres);
+    void setDeckRouteColors(JNIEnv&, jni::jboolean enabled, jni::jint route, jni::jint casing);
+    jni::jdouble deckSurfaceAt(JNIEnv&, jni::jdouble latitude, jni::jdouble longitude);
+    jni::jdouble deckStandOn(JNIEnv&, jni::jdouble latitude, jni::jdouble longitude, jni::jdouble direction);
 
     jni::Local<jni::Array<jni::String>> getIsolatedCollisionLayers(JNIEnv&);
 

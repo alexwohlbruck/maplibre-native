@@ -1,6 +1,8 @@
 #pragma once
 
+#include <mln/decks/deck_surface_index.hpp>
 #include <mln/decks/mesh_file.hpp>
+#include <mln/terrain/ground_sampler.hpp>
 #include <mln/decks/tile_pieces.hpp>
 #include <mln/gfx/drawable.hpp>
 #include <mln/renderer/render_layer.hpp>
@@ -8,6 +10,7 @@
 #include <mln/tile/tile_id.hpp>
 
 #include <cstdint>
+#include <functional>
 #include <map>
 #include <memory>
 #include <optional>
@@ -16,6 +19,10 @@
 #include <vector>
 
 namespace mln {
+
+namespace terrain {
+class TerrainCarver;
+} // namespace terrain
 
 /// Draws a `parchment-decks` layer: picks the detail tiles whose pieces draw, holds parents until their children's
 /// pieces stand in for them, decides whether the decks cover the flat bridges, keeps meshes within a GPU budget and
@@ -29,6 +36,12 @@ public:
     struct Change {
         uint64_t version;
         bool covered;
+        /// The decks drawn as things stand on them, when they changed; null while they don't cover.
+        std::optional<std::shared_ptr<const decks::DeckSurfaceIndex>> surfaces;
+        /// The stretches of each route laid, when they were laid again.
+        std::optional<std::map<std::string, std::vector<DeckRouteSpan>>> laid;
+        /// Whether the decks drawn or their cover changed, rather than only the routes laid.
+        bool decks = true;
     };
     /// The change since it was last taken, if any.
     std::optional<Change> takeChange();
@@ -36,6 +49,10 @@ public:
     bool hasPendingWork() const { return pending; }
 
     bool is3D() const override { return true; }
+
+    /// Gives back the ground the decks carved and drops what they drew.
+    void release();
+    void setInvalidate(std::function<void()> fn) { invalidate = std::move(fn); }
 
 private:
     struct Part {
@@ -65,6 +82,12 @@ private:
                 const RenderTree&,
                 UniqueChangeRequestVec&) override;
     std::size_t removeAllDrawables() override;
+    void layerRemoved(UniqueChangeRequestVec&) override;
+
+    void rebuildSurfaces(const std::vector<std::string>& resident, double exaggeration);
+    void rebuildRoute(gfx::Context&);
+    void carve(const UpdateParameters&, const PaintParameters&);
+    void removeRoute();
 
     bool uploadPart(gfx::Context&, Part&);
     void evict(const std::string& id);
@@ -84,6 +107,24 @@ private:
     std::string displayed;
     uint64_t version = 0;
     std::optional<Change> change;
+
+    /// What the drawn decks hand out as things stand on them, and the parts it holds.
+    std::shared_ptr<const decks::DeckSurfaceIndex> surfaces;
+    std::vector<std::string> surfaceParts;
+
+    /// The routes laid over the decks, as of `routesFor` and the decks `routeVersion`.
+    style::DeckLayer::Routes routesFor;
+    uint64_t routeVersion = 0;
+    std::vector<util::SimpleIdentity> routeDrawables;
+    decks::Point routeOrigin{};
+
+    /// The terrain carver the roofed decks and beds carve with, and the natural ground the beds ease down to.
+    terrain::TerrainCarver* carver = nullptr;
+    std::unique_ptr<terrain::GroundSampler> bedGround;
+    std::string bedTemplate;
+    uint64_t bedRevision = 0;
+    std::string carvedKey;
+    std::function<void()> invalidate;
 };
 
 } // namespace mln

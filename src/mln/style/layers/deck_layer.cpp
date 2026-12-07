@@ -74,6 +74,32 @@ void DeckLayer::setPalette(const DeckPalette& palette) {
     if (!(palette == getPalette())) change([&](Impl& i) { i.palette = palette; });
 }
 
+const DeckLayer::Routes& DeckLayer::getRoutes() const {
+    return impl().routes;
+}
+
+void DeckLayer::setRoutes(Routes routes) {
+    const auto& now = getRoutes();
+    if (routes == now || (routes && now && *routes == *now)) return;
+    change([&](Impl& i) { i.routes = std::move(routes); });
+}
+
+const std::string& DeckLayer::getLabelSourceID() const {
+    return impl().labelSourceID;
+}
+
+void DeckLayer::setLabelSourceID(const std::string& id) {
+    if (id != getLabelSourceID()) change([&](Impl& i) { i.labelSourceID = id; });
+}
+
+double DeckLayer::getTravelled() const {
+    return impl().travelled;
+}
+
+void DeckLayer::setTravelled(double travelled) {
+    if (travelled != getTravelled()) change([&](Impl& i) { i.travelled = travelled; });
+}
+
 StyleProperty DeckLayer::getProperty(const std::string&) const {
     return {};
 }

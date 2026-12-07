@@ -1139,6 +1139,51 @@ final class NativeMapView implements NativeMap {
     }
   }
 
+  @Override
+  public void setDeckRoute(@NonNull String id, @Nullable DeckRoute route) {
+    if (checkState("setDeckRoute")) {
+      return;
+    }
+    if (route == null) {
+      nativeSetDeckRoute(id, false, null, null, 0, null);
+    } else {
+      nativeSetDeckRoute(id, true, route.coordinates(), route.getDistances(), route.getOffset(),
+        route.getRidingSpans());
+    }
+  }
+
+  @Override
+  public void setDeckRouteTravelled(double metres) {
+    if (checkState("setDeckRouteTravelled")) {
+      return;
+    }
+    nativeSetDeckRouteTravelled(metres);
+  }
+
+  @Override
+  public void setDeckRouteColors(boolean enabled, int route, int casing) {
+    if (checkState("setDeckRouteColors")) {
+      return;
+    }
+    nativeSetDeckRouteColors(enabled, route, casing);
+  }
+
+  @Override
+  public double deckSurfaceAt(double latitude, double longitude) {
+    if (checkState("deckSurfaceAt")) {
+      return Double.NaN;
+    }
+    return nativeDeckSurfaceAt(latitude, longitude);
+  }
+
+  @Override
+  public double deckStandOn(double latitude, double longitude, double direction) {
+    if (checkState("deckStandOn")) {
+      return Double.NaN;
+    }
+    return nativeDeckStandOn(latitude, longitude, direction);
+  }
+
   @NonNull
   @Override
   public String[] getIsolatedCollisionLayers() {
@@ -1716,6 +1761,20 @@ final class NativeMapView implements NativeMap {
   private void onDidBecomeIdle() {
     if (stateCallback != null) {
       stateCallback.onDidBecomeIdle();
+    }
+  }
+
+  @Keep
+  private void onDecksChanged() {
+    if (stateCallback != null) {
+      stateCallback.onDecksChanged();
+    }
+  }
+
+  @Keep
+  private void onDeckRouteLaid(String id, double[] spans) {
+    if (stateCallback != null) {
+      stateCallback.onDeckRouteLaid(id, spans);
     }
   }
 
@@ -2368,6 +2427,17 @@ final class NativeMapView implements NativeMap {
                                        boolean reducedMotion);
 
   @Keep
+  private native void nativeSetDeckRoute(String id, boolean enabled, double[] coordinates, double[] distances,
+                                         double offset, double[] ridingSpans);
+
+  private native void nativeSetDeckRouteTravelled(double metres);
+
+  private native void nativeSetDeckRouteColors(boolean enabled, int route, int casing);
+
+  private native double nativeDeckSurfaceAt(double latitude, double longitude);
+
+  private native double nativeDeckStandOn(double latitude, double longitude, double direction);
+
   private native void nativeSetDecks(boolean enabled, String detailSourceId, String deckSourceLayer,
                                      String beforeLayerId, boolean drawn, float opacity, boolean hdRoads,
                                      float[] palette);
@@ -2528,6 +2598,10 @@ final class NativeMapView implements NativeMap {
     void onDidFinishRenderingMap(boolean fully);
 
     void onDidBecomeIdle();
+
+    void onDecksChanged();
+
+    void onDeckRouteLaid(String id, double[] spans);
 
     void onSourceChanged(String sourceId);
 

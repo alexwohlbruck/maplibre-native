@@ -75,6 +75,9 @@ public:
     void onTerrainElevationIndexChanged(std::shared_ptr<const TerrainElevationIndex>) final;
     void onTerrainEyeElevationChanged(double elevationMeters) final;
     void onDecksChanged(uint64_t version, bool covered) final;
+    void onDeckSurfacesChanged(std::shared_ptr<const decks::DeckSurfaceIndex>) final;
+    void onDeckRoutesLaid(const std::map<std::string, std::vector<DeckRouteSpan>>&) final;
+    void onDeckLabelsChanged(std::shared_ptr<const decks::DeckLabels>) final;
     void onLandmarkCreditsChanged(const std::vector<std::string>&) final;
     void onTerrainTransitionTargetElevationChanged(double elevationMeters) final;
     void onStyleImageMissing(const std::string&, const std::function<void()>&) final;
@@ -245,6 +248,8 @@ public:
     /// The renderer's terrain heights, copied for this side (onTerrainElevationIndexChanged); null
     /// without terrain. Map's terrain projection reads it so it never waits on the renderer.
     std::shared_ptr<const TerrainElevationIndex> terrainElevationIndex;
+    /// The renderer's copy of the decks drawn (onDeckSurfacesChanged); null while they don't cover.
+    std::shared_ptr<const decks::DeckSurfaceIndex> deckSurfaces;
     bool debugAboveGroundLog = false;
 };
 
