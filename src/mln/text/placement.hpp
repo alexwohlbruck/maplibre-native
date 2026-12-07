@@ -230,6 +230,7 @@ protected:
 
     // Cache being used by placeSymbol()
     std::vector<ProjectedCollisionBox> textBoxes;
+    std::vector<ProjectedCollisionBox> textDebugCircles;
     std::vector<ProjectedCollisionBox> iconBoxes;
     // Used for debug purposes.
     std::unordered_map<const CollisionFeature*, std::vector<ProjectedCollisionBox>> collisionCircles;

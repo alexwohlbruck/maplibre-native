@@ -1,0 +1,254 @@
+{
+    "version": 8,
+    "metadata": {
+        "test": {
+            "width": 384,
+            "height": 256,
+            "description": "Labels pushed off their lines with text-offset, as Parchment's ferry names are. Two lines 34 px apart have their labels pushed toward each other, so the labels collide along their offset paths in GL JS and only the first is placed, where circles laid on the lines themselves miss each other. The curved line's label follows its offset path."
+        }
+    },
+    "center": [
+        0,
+        0
+    ],
+    "zoom": 15,
+    "pitch": 40,
+    "glyphs": "local://glyphs/{fontstack}/{range}.pbf",
+    "sources": {
+        "lines": {
+            "type": "geojson",
+            "data": {
+                "type": "FeatureCollection",
+                "features": [
+                    {
+                        "type": "Feature",
+                        "properties": {
+                            "n": "Northern ferry",
+                            "c": "#0050c8",
+                            "o": [
+                                0,
+                                0.8
+                            ]
+                        },
+                        "geometry": {
+                            "type": "LineString",
+                            "coordinates": [
+                                [
+                                    -0.004291534423828125,
+                                    0.0006437301635742188
+                                ],
+                                [
+                                    -0.0034332275390625,
+                                    0.0006437301635742188
+                                ],
+                                [
+                                    -0.002574920654296875,
+                                    0.0006437301635742188
+                                ],
+                                [
+                                    -0.00171661376953125,
+                                    0.0006437301635742188
+                                ],
+                                [
+                                    -0.000858306884765625,
+                                    0.0006437301635742188
+                                ],
+                                [
+                                    0.0,
+                                    0.0006437301635742188
+                                ],
+                                [
+                                    0.000858306884765625,
+                                    0.0006437301635742188
+                                ],
+                                [
+                                    0.00171661376953125,
+                                    0.0006437301635742188
+                                ],
+                                [
+                                    0.002574920654296875,
+                                    0.0006437301635742188
+                                ],
+                                [
+                                    0.0034332275390625,
+                                    0.0006437301635742188
+                                ],
+                                [
+                                    0.004291534423828125,
+                                    0.0006437301635742188
+                                ]
+                            ]
+                        }
+                    },
+                    {
+                        "type": "Feature",
+                        "properties": {
+                            "n": "Southern ferry",
+                            "c": "#d0021b",
+                            "o": [
+                                0,
+                                -0.8
+                            ]
+                        },
+                        "geometry": {
+                            "type": "LineString",
+                            "coordinates": [
+                                [
+                                    -0.004291534423828125,
+                                    -8.58306884765625e-05
+                                ],
+                                [
+                                    -0.0034332275390625,
+                                    -8.58306884765625e-05
+                                ],
+                                [
+                                    -0.002574920654296875,
+                                    -8.58306884765625e-05
+                                ],
+                                [
+                                    -0.00171661376953125,
+                                    -8.58306884765625e-05
+                                ],
+                                [
+                                    -0.000858306884765625,
+                                    -8.58306884765625e-05
+                                ],
+                                [
+                                    0.0,
+                                    -8.58306884765625e-05
+                                ],
+                                [
+                                    0.000858306884765625,
+                                    -8.58306884765625e-05
+                                ],
+                                [
+                                    0.00171661376953125,
+                                    -8.58306884765625e-05
+                                ],
+                                [
+                                    0.002574920654296875,
+                                    -8.58306884765625e-05
+                                ],
+                                [
+                                    0.0034332275390625,
+                                    -8.58306884765625e-05
+                                ],
+                                [
+                                    0.004291534423828125,
+                                    -8.58306884765625e-05
+                                ]
+                            ]
+                        }
+                    },
+                    {
+                        "type": "Feature",
+                        "properties": {
+                            "n": "Curving ferry route",
+                            "c": "#207a3a",
+                            "o": [
+                                0,
+                                0.8
+                            ]
+                        },
+                        "geometry": {
+                            "type": "LineString",
+                            "coordinates": [
+                                [
+                                    -0.004291534423828125,
+                                    -0.0010728836059570312
+                                ],
+                                [
+                                    -0.0034332275390625,
+                                    -0.0015363693237304685
+                                ],
+                                [
+                                    -0.002574920654296875,
+                                    -0.0018968582153320315
+                                ],
+                                [
+                                    -0.00171661376953125,
+                                    -0.0021543502807617188
+                                ],
+                                [
+                                    -0.000858306884765625,
+                                    -0.0023088455200195312
+                                ],
+                                [
+                                    0.0,
+                                    -0.0023603439331054688
+                                ],
+                                [
+                                    0.000858306884765625,
+                                    -0.0023088455200195312
+                                ],
+                                [
+                                    0.00171661376953125,
+                                    -0.0021543502807617188
+                                ],
+                                [
+                                    0.002574920654296875,
+                                    -0.0018968582153320315
+                                ],
+                                [
+                                    0.0034332275390625,
+                                    -0.0015363693237304685
+                                ],
+                                [
+                                    0.004291534423828125,
+                                    -0.0010728836059570312
+                                ]
+                            ]
+                        }
+                    }
+                ]
+            }
+        }
+    },
+    "layers": [
+        {
+            "id": "background",
+            "type": "background",
+            "paint": {
+                "background-color": "white"
+            }
+        },
+        {
+            "id": "lines",
+            "type": "line",
+            "source": "lines",
+            "paint": {
+                "line-color": "#bbbbbb",
+                "line-width": 1
+            }
+        },
+        {
+            "id": "labels",
+            "type": "symbol",
+            "source": "lines",
+            "layout": {
+                "symbol-placement": "line",
+                "symbol-spacing": 1000,
+                "text-field": [
+                    "get",
+                    "n"
+                ],
+                "text-font": [
+                    "Open Sans Semibold",
+                    "Arial Unicode MS Bold"
+                ],
+                "text-size": 14,
+                "text-offset": [
+                    "get",
+                    "o"
+                ],
+                "text-max-angle": 60
+            },
+            "paint": {
+                "text-color": [
+                    "get",
+                    "c"
+                ]
+            }
+        }
+    ]
+}

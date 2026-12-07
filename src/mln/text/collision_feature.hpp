@@ -110,6 +110,9 @@ public:
     std::vector<CollisionBox> boxes;
     IndexedSubfeature indexedFeature;
     bool alongLine;
+    /// Along a line: GL JS's collision circle diameter and padding, in tile units.
+    float circleDiameter = 0;
+    float circlePadding = 0;
 
 private:
     void initialize(const GeometryCoordinates& line,

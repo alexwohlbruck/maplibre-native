@@ -12,6 +12,7 @@
 
 #include <mln/renderer/buckets/symbol_bucket.hpp> // For PlacedSymbol: pull out to another location
 
+#include <algorithm>
 #include <cmath>
 #include <limits>
 #include <numbers>
@@ -166,7 +167,8 @@ PlacedFeatureResult CollisionIndex::placeFeature(
     const std::optional<CollisionBoundaries>& avoidEdges,
     const std::optional<std::function<bool(const RefIndexedSubfeature&)>>& collisionGroupPredicate,
     std::vector<ProjectedCollisionBox>& projectedBoxes,
-    const SymbolElevationFn* getElevation) {
+    const SymbolElevationFn* getElevation,
+    std::vector<ProjectedCollisionBox>* debugCircles) {
     assert(projectedBoxes.empty());
     if (!feature.alongLine) {
         const CollisionBox& box = feature.boxes.front();
@@ -216,11 +218,262 @@ PlacedFeatureResult CollisionIndex::placeFeature(
                                 avoidEdges,
                                 collisionGroupPredicate,
                                 projectedBoxes,
-                                getElevation);
+                                getElevation,
+                                debugCircles);
     }
 }
 
+namespace {
+
+std::vector<std::vector<Point<float>>> clipPath(
+    const std::vector<Point<float>>& line, float x1, float y1, float x2, float y2) {
+    std::vector<std::vector<Point<float>>> clipped;
+    const auto rounded = [](float x, float y) {
+        return Point<float>(std::round(x), std::round(y));
+    };
+    const auto lerpX = [&](Point<float> a, Point<float> b, float x) {
+        return rounded(x, a.y + (b.y - a.y) * ((x - a.x) / (b.x - a.x)));
+    };
+    const auto lerpY = [&](Point<float> a, Point<float> b, float y) {
+        return rounded(a.x + (b.x - a.x) * ((y - a.y) / (b.y - a.y)), y);
+    };
+    for (std::size_t i = 0; i + 1 < line.size(); i++) {
+        Point<float> p0 = line[i];
+        Point<float> p1 = line[i + 1];
+        if (p0.x < x1 && p1.x < x1) continue;
+        if (p0.x < x1)
+            p0 = lerpX(p0, p1, x1);
+        else if (p1.x < x1)
+            p1 = lerpX(p0, p1, x1);
+        if (p0.y < y1 && p1.y < y1) continue;
+        if (p0.y < y1)
+            p0 = lerpY(p0, p1, y1);
+        else if (p1.y < y1)
+            p1 = lerpY(p0, p1, y1);
+        if (p0.x >= x2 && p1.x >= x2) continue;
+        if (p0.x >= x2)
+            p0 = lerpX(p0, p1, x2);
+        else if (p1.x >= x2)
+            p1 = lerpX(p0, p1, x2);
+        if (p0.y >= y2 && p1.y >= y2) continue;
+        if (p0.y >= y2)
+            p0 = lerpY(p0, p1, y2);
+        else if (p1.y >= y2)
+            p1 = lerpY(p0, p1, y2);
+        if (clipped.empty() || p0 != clipped.back().back()) clipped.push_back({p0});
+        clipped.back().push_back(p1);
+    }
+    return clipped;
+}
+
+// GL JS's PathInterpolator: positions along a polyline, inset by `padding` at both ends.
+class PathInterpolator {
+public:
+    PathInterpolator(const std::vector<Point<float>>& points_, float padding_)
+        : points(points_) {
+        distances.reserve(points.size());
+        distances.push_back(0);
+        for (std::size_t i = 1; i < points.size(); i++) {
+            distances.push_back(distances.back() + util::dist<float>(points[i], points[i - 1]));
+        }
+        length = distances.back();
+        padding = std::min(padding_, length * 0.5f);
+        paddedLength = length - padding * 2;
+    }
+
+    Point<float> lerp(float t) const {
+        if (points.size() == 1) return points[0];
+        const float target = std::clamp(t, 0.0f, 1.0f) * paddedLength + padding;
+        std::size_t index = 1;
+        while (index + 1 < distances.size() && distances[index] < target) index++;
+        const float segment = distances[index] - distances[index - 1];
+        const float segmentT = segment > 0 ? (target - distances[index - 1]) / segment : 0;
+        return points[index - 1] * (1 - segmentT) + points[index] * segmentT;
+    }
+
+    float length = 0;
+    float paddedLength = 0;
+
+private:
+    const std::vector<Point<float>>& points;
+    std::vector<float> distances;
+    float padding = 0;
+};
+
+// GL JS's pathSlicedToLongestUnoccluded.
+std::vector<ProjectedTilePoint> longestUnoccluded(const std::vector<ProjectedTilePoint>& path) {
+    std::size_t bestStart = 0;
+    std::size_t bestLength = 0;
+    std::size_t start = 0;
+    std::size_t length = 0;
+    for (std::size_t i = 0; i < path.size(); i++) {
+        if (path[i].occluded) {
+            start = i + 1;
+            length = 0;
+        } else if (++length > bestLength) {
+            bestLength = length;
+            bestStart = start;
+        }
+    }
+    return {path.begin() + bestStart, path.begin() + bestStart + bestLength};
+}
+
+} // namespace
+
+// GL JS's placeCollisionCircles: circles laid along the label's projected path, offset with the text, in the viewport.
 PlacedFeatureResult CollisionIndex::placeLineFeature(
+    const CollisionFeature& feature,
+    const Point<float> translation,
+    const TileProjector& tileProjector,
+    const LabelPlaneProjector& labelPlane,
+    const float textPixelRatio,
+    const PlacedSymbol& symbol,
+    const float scale,
+    const float fontSize,
+    const bool allowOverlap,
+    const bool pitchWithMap,
+    const bool collisionDebug,
+    const std::optional<CollisionBoundaries>& avoidEdges,
+    const std::optional<std::function<bool(const RefIndexedSubfeature&)>>& collisionGroupPredicate,
+    std::vector<ProjectedCollisionBox>& projectedBoxes,
+    const SymbolElevationFn* getElevation,
+    std::vector<ProjectedCollisionBox>* debugCircles) {
+    assert(feature.alongLine);
+    assert(projectedBoxes.empty());
+    if (collisionDebug && debugCircles) {
+        debugCircles->clear();
+        placeStaticLineCircles(feature,
+                               translation,
+                               tileProjector,
+                               labelPlane,
+                               textPixelRatio,
+                               symbol,
+                               scale,
+                               fontSize,
+                               true,
+                               pitchWithMap,
+                               true,
+                               std::nullopt,
+                               std::nullopt,
+                               *debugCircles,
+                               getElevation);
+    }
+
+    const auto tileUnitAnchorPoint = symbol.anchorPoint;
+    const auto anchor = projectAndGetPerspectiveRatio(tileProjector, tileUnitAnchorPoint, getElevation);
+    if (anchor.occluded) {
+        return {.placed = false, .offscreen = false, .occluded = true};
+    }
+    const float perspectiveRatio = anchor.perspectiveRatio;
+    const float labelPlaneFontSize = pitchWithMap ? fontSize *
+                                                        static_cast<float>(tileProjector.pitchedTextCorrection(
+                                                            {tileUnitAnchorPoint.x, tileUnitAnchorPoint.y})) /
+                                                        perspectiveRatio
+                                                  : fontSize * perspectiveRatio;
+    const float fontScale = labelPlaneFontSize / util::ONE_EM;
+
+    const auto projectedLabelPlaneAnchor = labelPlane.project(tileUnitAnchorPoint).point;
+    LineProjectionCache projections;
+    projections.reset(symbol.line.size());
+    const auto firstAndLastGlyph = placeFirstAndLastGlyph(
+        fontScale,
+        symbol.lineOffset[0] * fontScale,
+        symbol.lineOffset[1] * fontScale,
+        /*flip*/ false,
+        {static_cast<float>(projectedLabelPlaneAnchor.x), static_cast<float>(projectedLabelPlaneAnchor.y)},
+        tileUnitAnchorPoint,
+        symbol,
+        labelPlane,
+        projections,
+        /*return tile distance*/ false,
+        /*return path*/ true);
+
+    bool collisionDetected = false;
+    bool inGrid = false;
+    bool entirelyOffscreen = true;
+
+    if (firstAndLastGlyph) {
+        const float radius = (feature.circleDiameter * 0.5f * perspectiveRatio + feature.circlePadding) *
+                             textPixelRatio;
+
+        // The path from the first glyph to the last, without the anchor both halves start at.
+        const auto& firstPath = firstAndLastGlyph->first.path;
+        const auto& lastPath = firstAndLastGlyph->second.path;
+        std::vector<Point<float>> path;
+        path.reserve(firstPath.size() + lastPath.size());
+        for (std::size_t i = firstPath.size(); i-- > 1;) path.push_back(firstPath[i]);
+        for (std::size_t i = 1; i < lastPath.size(); i++) path.push_back(lastPath[i]);
+
+        if (pitchWithMap) {
+            std::vector<ProjectedTilePoint> screenPath;
+            screenPath.reserve(path.size());
+            for (const auto& point : path) screenPath.push_back(labelPlane.toScreen(point));
+            screenPath = longestUnoccluded(screenPath);
+            path.clear();
+            // Behind the camera at a steep pitch: no circles at all.
+            if (std::ranges::none_of(screenPath, [](const auto& p) { return p.signedDistanceFromCamera <= 0; })) {
+                for (const auto& p : screenPath) {
+                    path.emplace_back(static_cast<float>(p.point.x), static_cast<float>(p.point.y));
+                }
+            }
+        }
+
+        std::vector<std::vector<Point<float>>> segments;
+        if (!path.empty()) {
+            Point<float> minPoint = path.front();
+            Point<float> maxPoint = path.front();
+            for (const auto& p : path) {
+                minPoint = {std::min(minPoint.x, p.x), std::min(minPoint.y, p.y)};
+                maxPoint = {std::max(maxPoint.x, p.x), std::max(maxPoint.y, p.y)};
+            }
+            if (minPoint.x >= -viewportPadding && maxPoint.x <= screenRightBoundary && minPoint.y >= -viewportPadding &&
+                maxPoint.y <= screenBottomBoundary) {
+                segments.push_back(std::move(path));
+            } else if (!(maxPoint.x < -viewportPadding || minPoint.x > screenRightBoundary ||
+                         maxPoint.y < -viewportPadding || minPoint.y > screenBottomBoundary)) {
+                segments = clipPath(
+                    path, -viewportPadding, -viewportPadding, screenRightBoundary, screenBottomBoundary);
+            }
+        }
+
+        // Tolerate a slightly longer distance than one diameter between two adjacent circles
+        const float circleDistance = radius * 2.5f;
+        for (const auto& segment : segments) {
+            const PathInterpolator interpolator(segment, radius * 0.25f);
+            const int numCircles = interpolator.length <= 0.5f * radius
+                                       ? 1
+                                       : static_cast<int>(std::ceil(interpolator.paddedLength / circleDistance)) + 1;
+            for (int i = 0; i < numCircles; i++) {
+                const float t = static_cast<float>(i) / static_cast<float>(std::max(numCircles - 1, 1));
+                const Point<float> position = interpolator.lerp(t);
+                const float centerX = position.x + viewportPadding;
+                const float centerY = position.y + viewportPadding;
+                projectedBoxes.emplace_back(centerX, centerY, radius);
+
+                const CollisionBoundaries bounds{
+                    centerX - radius, centerY - radius, centerX + radius, centerY + radius};
+                entirelyOffscreen &= isOffscreen(bounds);
+                inGrid |= isInsideGrid(bounds);
+
+                if ((avoidEdges && !isInsideTile(bounds, *avoidEdges)) ||
+                    (!allowOverlap && collisionGrid.hitTest(projectedBoxes.back().circle(), collisionGroupPredicate))) {
+                    collisionDetected = true;
+                    if (!collisionDebug) {
+                        projectedBoxes.clear();
+                        return {.placed = false, .offscreen = false};
+                    }
+                }
+            }
+        }
+    }
+
+    if ((!collisionDebug && collisionDetected) || !inGrid || perspectiveRatio < perspectiveRatioCutoff) {
+        projectedBoxes.clear();
+    }
+    return {.placed = !projectedBoxes.empty() && !collisionDetected, .offscreen = entirelyOffscreen};
+}
+
+PlacedFeatureResult CollisionIndex::placeStaticLineCircles(
     const CollisionFeature& feature,
     const Point<float> translation,
     const TileProjector& tileProjector,

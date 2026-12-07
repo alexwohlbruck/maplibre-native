@@ -61,6 +61,25 @@ const Tile* TilePyramid::getRenderedTile(const UnwrappedTileID& tileID) const {
     return it != renderedTiles.end() ? &it->second.get() : nullptr;
 }
 
+namespace {
+// GL JS varies the Mercator cover's zoom per tile without terrain once the pitch passes 78.5° less half the vertical
+// field of view with roll, at most 60° (`MercatorCoveringTilesDetailsProvider.allowVariableZoom`). A map that tunes
+// its level of detail keeps Native's own split past its pitch threshold.
+bool pitchedPastConstantZoom(const TileParameters& parameters) {
+    if (parameters.tileLodMinRadius != 3 || parameters.tileLodScale != 1 ||
+        std::abs(parameters.tileLodPitchThreshold - util::deg2rad(60.0)) > 1e-9) {
+        return false;
+    }
+    const auto& state = parameters.transformState;
+    const auto size = state.getSize();
+    if (size.height == 0) return false;
+    const double roll = state.getRoll();
+    const double zfov = util::rad2deg(state.getFieldOfView()) *
+                        (std::abs(std::cos(roll)) * size.height + std::abs(std::sin(roll)) * size.width) / size.height;
+    return state.getPitch() > util::deg2rad(std::clamp(78.5 - zfov / 2, 0.0, 60.0));
+}
+} // namespace
+
 void TilePyramid::update(const std::vector<Immutable<style::LayerProperties>>& layers,
                          const bool needsRendering,
                          const bool needsRelayout,
@@ -130,10 +149,10 @@ void TilePyramid::update(const std::vector<Immutable<style::LayerProperties>>& l
     // tiles, with fewer roads and labels. Raster drapes and the DEM keep the nominal cover, and the globe has a
     // per-tile cover of its own.
     const bool mercator = !parameters.transformState.isGlobeRendering();
-    const TileLodMode tileLodMode = vectorSource && mercator && parameters.elevationProvider &&
-                                            parameters.tileLodMode == TileLodMode::Default
-                                        ? TileLodMode::Adaptive
-                                        : parameters.tileLodMode;
+    const bool terrainCover = vectorSource && parameters.elevationProvider;
+    const bool perTileZoom = mercator && parameters.tileLodMode == TileLodMode::Default &&
+                             (terrainCover || (!parameters.elevationProvider && pitchedPastConstantZoom(parameters)));
+    const TileLodMode tileLodMode = perTileZoom ? TileLodMode::Adaptive : parameters.tileLodMode;
 
     util::TileCoverParameters tileCoverParameters = {
         .transformState = parameters.transformState,
@@ -180,9 +199,9 @@ void TilePyramid::update(const std::vector<Immutable<style::LayerProperties>>& l
 
         // Not finer than the nominal zoom, as GL JS goes near the camera: a draped tile finer than the drape it is
         // drawn into draws its lines thicker. The finer zoom still decides the layout (overscaledZoomPerTile).
-        const Range<uint8_t> coverRange = tileLodMode == parameters.tileLodMode
-                                              ? zoomRange
-                                              : Range<uint8_t>{zoomRange.min, static_cast<uint8_t>(idealZoom)};
+        const Range<uint8_t> coverRange = perTileZoom && terrainCover
+                                              ? Range<uint8_t>{zoomRange.min, static_cast<uint8_t>(idealZoom)}
+                                              : zoomRange;
         idealTiles = util::tileCover(tileCoverParameters, idealZoom, coverRange, tileZoom);
         if (parameters.mode == MapMode::Tile && type != SourceType::Raster && type != SourceType::RasterDEM &&
             idealTiles.size() > 1) {

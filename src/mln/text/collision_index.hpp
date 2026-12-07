@@ -69,7 +69,9 @@ public:
         std::vector<ProjectedCollisionBox>& /*out*/,
         /// On 3D terrain: tile-local point -> exaggerated metres, so the boxes are
         /// projected where the elevated symbol actually renders (gl-js getElevation)
-        const SymbolElevationFn* getElevation = nullptr);
+        const SymbolElevationFn* getElevation = nullptr,
+        /// Along a line, with `collisionDebug`: the layout's circles, one per box, as the debug drawing lays them.
+        std::vector<ProjectedCollisionBox>* debugCircles = nullptr);
 
     void insertFeature(const CollisionFeature& feature,
                        const std::vector<ProjectedCollisionBox>&,
@@ -92,6 +94,24 @@ private:
     bool overlapsTile(const CollisionBoundaries& boundaries, const CollisionBoundaries& tileBoundaries) const;
 
     PlacedFeatureResult placeLineFeature(
+        const CollisionFeature& feature,
+        Point<float> translation,
+        const TileProjector& tileProjector,
+        const LabelPlaneProjector& labelPlane,
+        float textPixelRatio,
+        const PlacedSymbol& symbol,
+        float scale,
+        float fontSize,
+        bool allowOverlap,
+        bool pitchWithMap,
+        bool collisionDebug,
+        const std::optional<CollisionBoundaries>& avoidEdges,
+        const std::optional<std::function<bool(const RefIndexedSubfeature&)>>& collisionGroupPredicate,
+        std::vector<ProjectedCollisionBox>& /*out*/,
+        const SymbolElevationFn* getElevation,
+        std::vector<ProjectedCollisionBox>* debugCircles);
+
+    PlacedFeatureResult placeStaticLineCircles(
         const CollisionFeature& feature,
         Point<float> translation,
         const TileProjector& tileProjector,

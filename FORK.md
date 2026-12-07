@@ -289,6 +289,9 @@ done (iOS/Android). Done features have a section under [Ported features](#ported
 | Label placement | Line-label anchors measured with `text-size` at zoom 18, and layout sizes at zoom + 1, for zoom functions too (upstream GL JS's `textMaxSize`, `layoutTextSize`; a Native bug) | done (iOS/Android; see [Label placement](#label-placement)) |
 | Label placement | Symbols further than 5 times the camera-to-centre distance not placed (upstream GL JS's `perspectiveRatioCutoff`) | done (iOS/Android; see [Label placement](#label-placement)) |
 | Label placement | Vector sources on GL JS's per-tile cover under terrain, with DEM tiles loaded for their far, shallow tiles | done (iOS/Android; see [Label placement](#label-placement)) |
+| Label placement | Tiles placed in GL JS's order (finest first, then wrap, x, y) | done (iOS/Android; see [Label placement](#label-placement)) |
+| Label placement | Line labels collide along their projected, offset path (`placeCollisionCircles`), laid out along the offset line with GL JS's label-plane font size | done (iOS/Android; see [Label placement](#label-placement)) |
+| Label placement | GL JS's per-tile cover past `78.5° − fov / 2` of pitch without terrain | done (iOS/Android; see [Label placement](#label-placement)) |
 | Terrain and draping | Terrain carving: `TerrainCarver`, carving on parse, fine DEM zooms, `GroundSampler` (web `lib/map-terrain`; decks and tunnels P2) | done (core; the tunnels (P4) are its first owner, road beds and roofed decks follow in P5; see [Terrain carving](#terrain-carving)) |
 | Terrain and draping | [Drape beneath (`drapeBeneath` map option)](https://github.com/alexwohlbruck/maplibre-gl-js/blob/v6.20.0-transit.1-terrain.7/FORK.md#drape-beneath-drapebeneath-map-option) | not started |
 | Terrain and draping | [Terrain worker (DEM decodes on a dedicated worker)](https://github.com/alexwohlbruck/maplibre-gl-js/blob/v6.20.0-transit.1-terrain.7/FORK.md#terrain-worker-dem-decodes-on-a-dedicated-worker) | not started |
@@ -875,21 +878,47 @@ collisions between neighbours (below).
   symbol layer (`TileParameters::loadShallowTiles`; not the annotations' point layer, always present) and on Mercator; GL JS's DEM follows the per-tile cover itself. Test: `label-placement/terrain-tile-zoom` (the Dead Sea DEM at pitch 70: red labels filtered to zoom 12 stop
   where the far tiles turn coarse, and the black ones stand on the ground out to the horizon).
 
-**Not ported, and why.**
-- *Placement order of tiles.* GL JS places a symbol layer's tiles coarsest first, then from the bottom of the screen
-  up and right to left (`getRenderableIds(bearing, true)`); Native places them in the opposite order
-  (`RenderTileSource::getRenderTilesSortedByYPosition`), so when two labels in different tiles collide the other one
-  wins. Switching it changed one label in each of two scenes (Manhattan's `TD Bank`) and broke 30 upstream render tests
-  (the `text-variable-anchor` and `-offset` groups among them) whose images are Native's own; GL JS's images for those
-  tests differ from both orders, so they cannot be re-rendered from the web to pass.
-- *GL JS's cover past 60° of pitch without terrain.* GL JS also varies the zoom without terrain once the pitch passes
-  `78.5 − fov / 2` (60° by default). Applying the `Adaptive` cover there put the straight line of
-  `text-pitch-alignment/viewport-line-folds-on-pitched-screen` (pitch 80) across two tiles where the web keeps one, so
-  that cover does not match GL JS's at that pitch yet. The apps draw terrain, so it is left out.
-- *Line-label collision circles.* GL JS builds them along the label's projected path, offset by `text-offset`, at
-  placement; Native tests circles laid on the line in tile space. Parchment's `Ferry` labels (offset 0.8 em) are where
-  it shows: near the Brooklyn Bridge the two engines keep different ferry names. Porting it means GL JS's
-  `placeCollisionCircles` and `findOffsetIntersectionPoint`, the projection half of placement.
+- **Tile placement order.** GL JS places a source's tiles finest first, then by wrap, x and y ascending
+  (`Style._updatePlacement` re-sorts `getRenderableIds(true)` with `overscaledZ` descending and
+  `OverscaledTileID.isLessThan`); the cross-tile index takes the same order. Native placed them in its draw order
+  (finest first, then by rotated y before x), so where two labels in different tiles collided the other one won.
+  `RenderSymbolLayer::prepare` builds `placementData` in GL JS's order (`tilesInPlacementOrder`); the draw order
+  (`getRenderTilesSortedByYPosition`) is unchanged. Test: `label-placement/tile-order` (two labels colliding at a
+  four-tile corner: the south-west one wins). `text-variable-anchor-offset/pitched-offset` now matches GL JS's image
+  exactly; `text-variable-anchor/pitched-rotated-debug` and `debug/collision-pitched-wrapped` (Native's own images)
+  were re-rendered.
+- **Line labels along their projected, offset path.** Ported GL JS's `placeGlyphAlongLine` (the walk follows the
+  offset line: each vertex is shifted by the segment normal times `lineOffsetY` and joined to the next offset segment
+  at their intersection, `findOffsetIntersectionPoint`, or at the shifted vertex where the line doubles back or the
+  segments are parallel; synthetic vertices behind the camera are built from the distance walked so far and not
+  cached) and `placeCollisionCircles` (`CollisionIndex::placeLineFeature`): the first and last glyph's walks give the
+  label-plane path, pitched labels project it to the viewport (the longest unoccluded run; no circles if any point is
+  behind the camera), it is clipped to the padded viewport, and circles of radius `circleDiameter / 2 × perspective
+  ratio + text-padding` are laid every 2.5 radii, inset a quarter radius at both ends. The diameter is GL JS's
+  `max(10, shaping height) × text size at zoom + 1 / 24` (`CollisionFeature::circleDiameter`, tile units). The label
+  plane's font size is GL JS's: `size × pitchedTextCorrection / r` pitched with the map and `size × r` in the
+  viewport, with `r = 0.5 + 0.5 × cameraToCenter / cameraToAnchor`; the glyphs are laid out with it too
+  (`reprojectLineLabels`), where Native had used `0.5 + 0.5 × cameraToAnchor / cameraToCenter` the other way round,
+  so pitched line labels spaced their glyphs up to 10% differently. The layout's circles (`feature.boxes`) are now
+  only drawn by the collision debug view, which still shows them (`placeStaticLineCircles`). Tests:
+  `label-placement/offset-line-collision` (two labels pushed toward each other collide; a curving offset label), and
+  `text-keep-upright/line-placement-true-offset`, `-true-pitched`, `-true-roll-pitch-bearing` and
+  `text-pitch-alignment/viewport-overzoomed` now match GL JS's images exactly. The query tests `symbol/inside`,
+  `symbol/rotated-inside`, `symbol-features-in/tilted-outside` and `mapbox-gl-js#3534` take what GL JS 6.21 returns
+  for the same query (checked in the web fork); `regressions/mapbox-gl-js#5911a` (ignored) and the other line-label
+  images, Native's own, were re-rendered.
+- **Variable tile zoom past the pitch without terrain.** GL JS varies the Mercator cover's zoom per tile without
+  terrain once the pitch passes `clamp(78.5 − zfov / 2, 0, 60)`, `zfov` the vertical field of view widened by roll
+  (`allowVariableZoom`). `TilePyramid` takes the `Adaptive` cover there for every source on Mercator, over the
+  source's whole zoom range (no drape to keep it under the nominal zoom). A map that tunes its level of detail
+  (`tileLodMinRadius`, `tileLodScale` or `tileLodPitchThreshold` off their defaults) keeps Native's own split.
+  `text-pitch-alignment/viewport-line-folds-on-pitched-screen` now labels its straight line in both tiles it crosses,
+  as the web does. Tests: `label-placement/pitch-tile-zoom` (the web's tile numbers, 18 near to 15 far, at pitch 66);
+  `tile-lod/default` and `tile-lod/zoom-shift` re-rendered.
+
+**Not ported.** `decks/bridge-labels` keeps its 0.3% allowance: the flat name under the bridge still sits at another
+anchor along its road. It is not placement order, path collision or the clip (both clip by the anchor alone).
+
 - The web fork's placement changes (labels placed less often while the camera moves, the placement interval floor,
   covering tiles shared between sources, symbol layers indexed by source) change when placement runs and how fast,
   not what it places in a still view, so they are left to the performance step (B8).
@@ -907,7 +936,8 @@ collision boxes; `--isolated <layer>` (repeatable) sets the isolated collision l
 runs `setVerticalFieldOfView`.
 
 **Tests.** `label-placement/{anchor-text-max-size, perspective-cutoff, terrain-tile-zoom}`, their `expected.png`
-rendered by the web fork (`v6.20.0-transit.1-terrain.7`), each failing before its change and passing after on the
+rendered by the web fork (`v6.20.0-transit.1-terrain.7`), and `label-placement/{tile-order, offset-line-collision,
+pitch-tile-zoom}` (`v6.21.0-transit.1-terrain.1`), each failing before its change and passing after on the
 macOS Metal runner. `map-mode/tile-avoid-edges` (tile mode, which GL JS does not have, its image Native's own) is
 ignored: its Chicago style's road labels move with the zoom 18 size.
 

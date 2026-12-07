@@ -32,19 +32,20 @@ struct TileDistance {
 
 struct PlacedGlyph {
     PlacedGlyph() = default;
-
-    PlacedGlyph(Point<float> point_, float angle_, std::optional<TileDistance> tileDistance_)
+    PlacedGlyph(Point<float> point_,
+                float angle_,
+                std::optional<TileDistance> tileDistance_,
+                std::vector<Point<float>> path_ = {})
         : point(point_),
           angle(angle_),
-          tileDistance(std::move(tileDistance_)) {}
-    PlacedGlyph(PlacedGlyph&& other) noexcept
-        : point(other.point),
-          angle(other.angle),
-          tileDistance(std::move(other.tileDistance)) {}
-    PlacedGlyph(const PlacedGlyph& other) = default;
+          tileDistance(std::move(tileDistance_)),
+          path(std::move(path_)) {}
+
     Point<float> point;
-    float angle;
+    float angle = 0;
     std::optional<TileDistance> tileDistance;
+    /// The label-plane path walked to reach the glyph, for collision; only when asked for.
+    std::vector<Point<float>> path;
 };
 
 float evaluateSizeForFeature(const ZoomEvaluatedSize& zoomEvaluatedSize, const PlacedSymbol& placedSymbol);
@@ -80,6 +81,8 @@ public:
     ProjectedTilePoint project(const Point<float>& tilePoint) const;
     /// Label plane to clip space, for orientation checks.
     Point<float> toClipSpace(const Point<float>& labelPlanePoint) const;
+    /// A point of the pitched label plane in viewport pixels.
+    ProjectedTilePoint toScreen(const Point<float>& labelPlanePoint) const;
     /// Tile units straight to clip space.
     ProjectedTilePoint toClipSpaceFromTile(const Point<float>& tilePoint) const;
 
@@ -102,14 +105,19 @@ class LineProjectionCache {
 public:
     void reset(std::size_t vertexCount) {
         points.assign(vertexCount, std::nullopt);
+        offsets.assign(vertexCount, std::nullopt);
         occluded = false;
     }
     const ProjectedTilePoint& get(std::size_t index, const GeometryCoordinates& line, const LabelPlaneProjector&);
     /// Whether any vertex projected so far is behind the globe's horizon.
     bool anyOccluded() const { return occluded; }
+    /// A vertex shifted onto the label's offset line.
+    const std::optional<Point<float>>& offset(std::size_t index) const { return offsets[index]; }
+    Point<float> setOffset(std::size_t index, Point<float> point) { return *(offsets[index] = point); }
 
 private:
     std::vector<std::optional<ProjectedTilePoint>> points;
+    std::vector<std::optional<Point<float>>> offsets;
     bool occluded = false;
 };
 
@@ -142,7 +150,8 @@ std::optional<std::pair<PlacedGlyph, PlacedGlyph>> placeFirstAndLastGlyph(float 
                                                                           const PlacedSymbol& symbol,
                                                                           const LabelPlaneProjector&,
                                                                           LineProjectionCache&,
-                                                                          bool returnTileDistance);
+                                                                          bool returnTileDistance,
+                                                                          bool returnPath = false);
 
 enum class PlacementResult : uint8_t {
     OK,
