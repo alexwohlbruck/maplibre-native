@@ -9,7 +9,9 @@
 set -euo pipefail
 
 root="$(cd "$(dirname "$0")/../.." && pwd)"
+node "$root/scripts/parchment/check-glsl-ubo.mjs" --self-test
 node "$root/scripts/parchment/check-glsl-ubo.mjs"
+if command -v glslangValidator >/dev/null; then node "$root/scripts/parchment/validate-glsl-es.mjs"; fi
 out="$root/dist-parchment/android"
 renderer=opengl
 buildtype=Release

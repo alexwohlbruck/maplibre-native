@@ -1743,4 +1743,9 @@ on Metal and the Android emulator's OpenGL ES, set with the render-test operatio
 
 ## GLSL uniform block check
 
-OpenGL ES won't link a program whose vertex and fragment shaders declare a shared uniform block with different members, and Metal never checks, so a mismatch only shows on Android, as missing symbols. `scripts/parchment/check-glsl-ubo.mjs` compares every block shared by a `.vertex.glsl` and `.fragment.glsl` pair. `build-android.sh` runs it first; run it yourself after editing a shader's uniform block.
+OpenGL ES refuses shaders that Metal and desktop GL accept, so these mistakes only show on Android:
+
+- a uniform block shared by a `.vertex.glsl` and `.fragment.glsl` pair with different members: the program does not link, and draws nothing;
+- a block member named like a member of another block, or like a plain uniform or sampler, in one stage: GLSL ES puts block members in the stage's global scope, so the shader does not compile ("redefinition of an interface block member name"). The shading receivers include `ShadingUBO` (`u_sun`, `u_light`, `u_shade`, ...) and the samplers `u_sun_shadow`, `u_occlusion` and `u_lights`, so a receiver's own blocks must not reuse those names. `terrain.19` shipped `ObjectPropsUBO.u_light` and `ObjectDrawableUBO.u_occlusion`, and no object drew on Android; they are `u_lighting` and `u_crown` since `terrain.20` (`lighting` and `crown` in the C++ and Metal structs).
+
+`scripts/parchment/check-glsl-ubo.mjs` checks both (`--self-test` runs its own cases). `build-android.sh` runs it first; run it yourself after editing a shader. `scripts/parchment/validate-glsl-es.mjs` compiles every generated GL shader as OpenGL ES 3.00 with `glslangValidator` (`brew install glslang`): with none of its `HAS_UNIFORM_*` defines, with all of them, and with each alone.

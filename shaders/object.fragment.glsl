@@ -2,7 +2,7 @@ layout (std140) uniform ObjectPropsUBO {
     highp mat4 u_matrix;
     highp mat4 u_sun_light;
     highp mat4 u_light_uv;
-    highp vec4 u_light;
+    highp vec4 u_lighting;
     highp vec4 u_clock;
     highp vec4 u_shadow;
     highp vec4 u_flags;
@@ -11,7 +11,7 @@ layout (std140) uniform ObjectPropsUBO {
 layout (std140) uniform ObjectDrawableUBO {
     highp vec4 u_color;
     highp vec4 u_color_alt;
-    highp vec4 u_occlusion;
+    highp vec4 u_crown;
     highp vec4 u_flutter;
 };
 
