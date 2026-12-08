@@ -95,16 +95,16 @@ void TilePyramid::update(const std::vector<Immutable<style::LayerProperties>>& l
     const bool relayout = needsRelayout || subdivisionGranularity != lastSubdivisionGranularity;
     lastSubdivisionGranularity = subdivisionGranularity;
 
-    // If we need a relayout, abandon any cached tiles; they're now stale.
+    // Keep out-of-view cached tiles across layer changes; stale ones relayout lazily on return.
     if (relayout) {
-        cache.clear();
+        ++layoutGeneration;
     }
 
     // If we're not going to render anything, move our existing tiles into
-    // the cache (if they're not stale) or abandon them, and return.
+    // the cache (if they have data) or abandon them, and return.
     if (!needsRendering) {
         for (auto& entry : tiles) {
-            if (!relayout) {
+            if (entry.second->isRenderable()) {
                 // These tiles are invisible, we set optional necessity
                 // for them and thus suppress network requests on
                 // tiles expiration (see `OnlineFileRequest`).
@@ -319,9 +319,10 @@ void TilePyramid::update(const std::vector<Immutable<style::LayerProperties>>& l
             tile.setNecessity(necessity);
         }
 
-        if (relayout) {
+        if (tile.getLayoutGeneration() != layoutGeneration) {
             tile.setSubdivisionGranularity(subdivisionGranularity);
             tile.setLayers(layers, parameters.globalState);
+            tile.setLayoutGeneration(layoutGeneration);
         }
     };
     auto getTileFn = [&](const OverscaledTileID& tileID) -> Tile* {
@@ -358,6 +359,11 @@ void TilePyramid::update(const std::vector<Immutable<style::LayerProperties>>& l
             if (!tile) return nullptr;
             tile->setSubdivisionGranularity(subdivisionGranularity);
             tile->setLayers(layers, parameters.globalState);
+            tile->setLayoutGeneration(layoutGeneration);
+        } else if (tile->getLayoutGeneration() != layoutGeneration) {
+            tile->setSubdivisionGranularity(subdivisionGranularity);
+            tile->setLayers(layers, parameters.globalState);
+            tile->setLayoutGeneration(layoutGeneration);
         }
 
         return tiles.emplace(tileID, std::move(tile)).first->second.get();
@@ -484,11 +490,11 @@ void TilePyramid::update(const std::vector<Immutable<style::LayerProperties>>& l
         if (!retainScratch.contains(tilesIt->first)) {
             const auto key = tilesIt->first;
             if (std::unique_ptr<Tile> tile = std::move(tiles.extract(tilesIt++).mapped())) {
-                if (relayout) {
-                    cache.deferredRelease(std::move(tile));
-                } else {
+                if (!relayout || tile->isRenderable()) {
                     tile->setNecessity(TileNecessity::Optional);
                     cache.add(key, std::move(tile));
+                } else {
+                    cache.deferredRelease(std::move(tile));
                 }
             }
         } else {

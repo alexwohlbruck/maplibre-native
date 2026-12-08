@@ -240,12 +240,15 @@ using GetTileIDFunc = const UnwrappedTileID& (*)(const typename TIter::value_typ
 
 using TileMaskIDMap = std::map<UnwrappedTileID, int32_t>;
 
-// Check whether we can reuse a clip mask for a new set of tiles
-bool tileIDsCovered(const RenderTiles& tiles, const TileMaskIDMap& idMap) {
-    return idMap.size() == tiles->size() &&
-           std::equal(idMap.cbegin(), idMap.cend(), tiles->cbegin(), tiles->cend(), [=](const auto& a, const auto& b) {
-               return a.first == b.get().id;
-           });
+bool hasOverlappingTiles(const std::vector<UnwrappedTileID>& ids) {
+    for (std::size_t i = 0; i < ids.size(); ++i) {
+        for (std::size_t j = i + 1; j < ids.size(); ++j) {
+            if (ids[i] != ids[j] && PaintParameters::tilesOverlap(ids[i], ids[j])) {
+                return true;
+            }
+        }
+    }
+    return false;
 }
 
 } // namespace
@@ -253,6 +256,8 @@ bool tileIDsCovered(const RenderTiles& tiles, const TileMaskIDMap& idMap) {
 void PaintParameters::clearStencil() {
     nextStencilID = 1;
     tileClippingMaskIDs.clear();
+    intactClippingMaskIDs.clear();
+    lastClippingTiles.clear();
 
 #if MLN_RENDER_BACKEND_METAL
     auto& mtlContext = static_cast<mtl::Context&>(context);
@@ -319,8 +324,37 @@ bool PaintParameters::renderTileClippingMasks(const RenderTiles& sourceTiles) {
     const bool drape = currentDrapeTileID && sourceTiles;
     const RenderTiles& renderTiles = drape ? overlappingDrapeTiles(sourceTiles) : sourceTiles;
 
-    // We can avoid updating the mask if it already contains the same set of tiles.
-    if (!renderTiles || renderTiles->empty() || tileIDsCovered(renderTiles, tileClippingMaskIDs)) {
+    if (!renderTiles || renderTiles->empty()) {
+        return true;
+    }
+
+    // Collect unique tile areas in draw order.
+    std::vector<UnwrappedTileID> uniqueTiles;
+    uniqueTiles.reserve(renderTiles->size());
+    for (const auto& tileRef : *renderTiles) {
+        const auto& tileID = tileRef.get().id;
+        if (std::ranges::find(uniqueTiles, tileID) == uniqueTiles.end()) {
+            uniqueTiles.push_back(tileID);
+        }
+    }
+
+    if (!tileClippingMaskIDs.empty() && lastClippingTiles == uniqueTiles) {
+        return true;
+    }
+
+    std::vector<UnwrappedTileID> missing;
+    for (const auto& tileID : uniqueTiles) {
+        if (!intactClippingMaskIDs.contains(tileID)) {
+            missing.push_back(tileID);
+        }
+    }
+
+    if (missing.empty()) {
+        tileClippingMaskIDs.clear();
+        for (const auto& tileID : uniqueTiles) {
+            tileClippingMaskIDs.emplace(tileID, intactClippingMaskIDs.at(tileID));
+        }
+        lastClippingTiles = std::move(uniqueTiles);
         return true;
     }
 
@@ -328,44 +362,54 @@ bool PaintParameters::renderTileClippingMasks(const RenderTiles& sourceTiles) {
         return false;
     }
 
-    tileClippingMaskIDs.clear();
-
-    // If the stencil value will overflow, clear the target to ensure ensure that none of the new
-    // values remain set somewhere in it. Otherwise we can continue to overwrite it incrementally.
-    const auto count = renderTiles->size();
-    if (nextStencilID + count > maxStencilValue) {
-        clearStencil();
+    const bool globe = state.isGlobeRendering();
+    // Overlapping tiles and subdivided globe masks depend on draw order, so redraw the whole set.
+    std::vector<UnwrappedTileID> toDraw;
+    if (globe || hasOverlappingTiles(uniqueTiles)) {
+        toDraw = uniqueTiles;
+    } else {
+        toDraw = std::move(missing);
     }
-    if (!state.isGlobeRendering()) {
+
+    // If the stencil value will overflow, clear the target and redraw the full tile set.
+    if (nextStencilID + static_cast<int32_t>(toDraw.size()) > maxStencilValue) {
+        clearStencil();
+        toDraw = uniqueTiles;
+    }
+    if (!globe) {
         context.releaseGlobeClipMasks();
     }
 
+    std::map<UnwrappedTileID, int32_t> drawnIDs;
+    const auto assignStencilID = [&](const UnwrappedTileID& tileID) -> int32_t {
+        // Evict any intact mask whose area overlaps the tile we are about to draw over.
+        for (auto it = intactClippingMaskIDs.begin(); it != intactClippingMaskIDs.end();) {
+            if (tilesOverlap(it->first, tileID)) {
+                it = intactClippingMaskIDs.erase(it);
+            } else {
+                ++it;
+            }
+        }
+        const int32_t stencilID = nextStencilID++;
+        intactClippingMaskIDs.emplace(tileID, stencilID);
+        drawnIDs.emplace(tileID, stencilID);
+        return stencilID;
+    };
+
 #if MLN_RENDER_BACKEND_WEBGPU
-    const bool globe = state.isGlobeRendering();
     std::vector<shaders::ClipUBO> tileUBOs;
     std::vector<gfx::GlobeClipMask> globeMasks;
-    for (const auto& tileRef : *renderTiles) {
-        const auto& tileID = tileRef.get().id;
-
-        const int32_t stencilID = nextStencilID;
-        const auto result = tileClippingMaskIDs.insert(std::make_pair(tileID, stencilID));
-        if (result.second) {
-            nextStencilID++;
-        } else {
-            continue;
-        }
-
+    for (const auto& tileID : toDraw) {
+        const int32_t stencilID = assignStencilID(tileID);
         if (globe) {
             globeMasks.push_back({.projection = LayerTweaker::toProjectionUBO(projectionDataForTile(tileID)),
                                   .stencilRef = static_cast<uint32_t>(stencilID),
                                   .tile = tileID.canonical});
             continue;
         }
-
         if (tileUBOs.empty()) {
-            tileUBOs.reserve(count);
+            tileUBOs.reserve(toDraw.size());
         }
-
         tileUBOs.emplace_back(shaders::ClipUBO{/* .matrix = */ util::cast<float>(clipMatrixForTile(tileID)),
                                                /* .stencil_ref = */ static_cast<uint32_t>(stencilID),
                                                /* .pad1 = */ 0,
@@ -387,34 +431,19 @@ bool PaintParameters::renderTileClippingMasks(const RenderTiles& sourceTiles) {
         webgpuContext.renderingStats().stencilUpdates++;
     }
 #elif MLN_RENDER_BACKEND_METAL
-    // Assign a stencil ID and build a UBO for each tile in the set
-    const bool globe = state.isGlobeRendering();
     std::vector<shaders::ClipUBO> tileUBOs;
     std::vector<gfx::GlobeClipMask> globeMasks;
-    for (const auto& tileRef : *renderTiles) {
-        const auto& tileID = tileRef.get().id;
-
-        const int32_t stencilID = nextStencilID;
-        const auto result = tileClippingMaskIDs.insert(std::make_pair(tileID, stencilID));
-        if (result.second) {
-            // inserted
-            nextStencilID++;
-        } else {
-            // already present
-            continue;
-        }
-
+    for (const auto& tileID : toDraw) {
+        const int32_t stencilID = assignStencilID(tileID);
         if (globe) {
             globeMasks.push_back({.projection = LayerTweaker::toProjectionUBO(projectionDataForTile(tileID)),
                                   .stencilRef = static_cast<uint32_t>(stencilID),
                                   .tile = tileID.canonical});
             continue;
         }
-
         if (tileUBOs.empty()) {
-            tileUBOs.reserve(count);
+            tileUBOs.reserve(toDraw.size());
         }
-
         tileUBOs.emplace_back(shaders::ClipUBO{.matrix = util::cast<float>(clipMatrixForTile(tileID)),
                                                .stencil_ref = static_cast<uint32_t>(stencilID),
                                                .pad1 = 0,
@@ -438,34 +467,19 @@ bool PaintParameters::renderTileClippingMasks(const RenderTiles& sourceTiles) {
     }
 
 #elif MLN_RENDER_BACKEND_VULKAN
-
-    const bool globe = state.isGlobeRendering();
     std::vector<shaders::ClipUBO> tileUBOs;
     std::vector<gfx::GlobeClipMask> globeMasks;
-    for (const auto& tileRef : *renderTiles) {
-        const auto& tileID = tileRef.get().id;
-
-        const uint32_t stencilID = nextStencilID;
-        const auto result = tileClippingMaskIDs.insert(std::make_pair(tileID, stencilID));
-        if (result.second) {
-            // inserted
-            nextStencilID++;
-        } else {
-            // already present
-            continue;
-        }
-
+    for (const auto& tileID : toDraw) {
+        const uint32_t stencilID = static_cast<uint32_t>(assignStencilID(tileID));
         if (globe) {
             globeMasks.push_back({.projection = LayerTweaker::toProjectionUBO(projectionDataForTile(tileID)),
                                   .stencilRef = stencilID,
                                   .tile = tileID.canonical});
             continue;
         }
-
         if (tileUBOs.empty()) {
-            tileUBOs.reserve(count);
+            tileUBOs.reserve(toDraw.size());
         }
-
         tileUBOs.emplace_back(shaders::ClipUBO{.matrix = clipMatrixForTile(tileID), .stencil_ref = stencilID});
     }
 
@@ -484,15 +498,11 @@ bool PaintParameters::renderTileClippingMasks(const RenderTiles& sourceTiles) {
     }
 
 #elif MLN_RENDER_BACKEND_OPENGL
-    if (state.isGlobeRendering()) {
+    if (globe) {
         std::vector<gfx::GlobeClipMask> globeMasks;
-        for (const auto& tileRef : *renderTiles) {
-            const auto& tileID = tileRef.get().id;
-            const int32_t stencilID = nextStencilID;
-            if (!tileClippingMaskIDs.insert(std::make_pair(tileID, stencilID)).second) {
-                continue;
-            }
-            nextStencilID++;
+        globeMasks.reserve(toDraw.size());
+        for (const auto& tileID : toDraw) {
+            const int32_t stencilID = assignStencilID(tileID);
             globeMasks.push_back({.projection = LayerTweaker::toProjectionUBO(projectionDataForTile(tileID)),
                                   .stencilRef = static_cast<uint32_t>(stencilID),
                                   .tile = tileID.canonical});
@@ -500,11 +510,13 @@ bool PaintParameters::renderTileClippingMasks(const RenderTiles& sourceTiles) {
         if (!globeMasks.empty()) {
             auto& glContext = static_cast<gl::Context&>(context);
             if (!glContext.renderGlobeTileClippingMasks(*this, staticData, globeMasks)) {
-                tileClippingMaskIDs.clear();
+                invalidateTileClippingMasks();
                 return false;
             }
             glContext.renderingStats().stencilUpdates++;
         }
+        tileClippingMaskIDs = std::move(drawnIDs);
+        lastClippingTiles = std::move(uniqueTiles);
         return true;
     }
 
@@ -517,18 +529,8 @@ bool PaintParameters::renderTileClippingMasks(const RenderTiles& sourceTiles) {
     const style::Properties<>::PossiblyEvaluated properties{};
     const ClippingMaskProgram::Binders paintAttributeData(properties, 0);
 
-    for (const auto& tileRef : *renderTiles) {
-        const auto& tileID = tileRef.get().id;
-
-        const int32_t stencilID = nextStencilID;
-        const auto result = tileClippingMaskIDs.insert(std::make_pair(tileID, stencilID));
-        if (result.second) {
-            // inserted
-            nextStencilID++;
-        } else {
-            // already present
-            continue;
-        }
+    for (const auto& tileID : toDraw) {
+        const int32_t stencilID = assignStencilID(tileID);
 
         if (!program->draw(context,
                            *renderPass,
@@ -554,15 +556,25 @@ bool PaintParameters::renderTileClippingMasks(const RenderTiles& sourceTiles) {
                            ClippingMaskProgram::computeAllAttributeBindings(
                                *staticData.tileVertexBuffer, paintAttributeData, properties),
                            "clipping/" + util::toString(stencilID))) {
-            tileClippingMaskIDs.clear();
+            invalidateTileClippingMasks();
             return false;
         }
     }
     static_cast<gl::Context&>(context).renderingStats().stencilUpdates++;
 #endif // MLN_RENDER_BACKEND_OPENGL
 
+    tileClippingMaskIDs.clear();
+    for (const auto& tileID : uniqueTiles) {
+        if (auto it = drawnIDs.find(tileID); it != drawnIDs.end()) {
+            tileClippingMaskIDs.emplace(tileID, it->second);
+        } else {
+            tileClippingMaskIDs.emplace(tileID, intactClippingMaskIDs.at(tileID));
+        }
+    }
+    lastClippingTiles = std::move(uniqueTiles);
+
     if (currentDrapeTileID) {
-        context.renderingStats().numDrapeMasksDrawn += static_cast<int>(tileClippingMaskIDs.size());
+        context.renderingStats().numDrapeMasksDrawn += static_cast<int>(toDraw.size());
     }
     return true;
 }
@@ -587,6 +599,8 @@ gfx::StencilMode PaintParameters::stencilModeFor3D() {
     // We're potentially destroying the stencil clipping mask in this pass. That
     // means we'll have to recreate it for the next source if any.
     tileClippingMaskIDs.clear();
+    intactClippingMaskIDs.clear();
+    lastClippingTiles.clear();
 
     const int32_t id = nextStencilID++;
     return gfx::StencilMode{.test = gfx::StencilMode::NotEqual{0b11111111},

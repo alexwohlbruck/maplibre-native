@@ -1762,6 +1762,22 @@ jni::jint NativeMapView::getRenderQuality(JNIEnv&) {
     return static_cast<jni::jint>(map->getRenderQuality());
 }
 
+void NativeMapView::setPlacementInterval(JNIEnv&, jni::jlong intervalMs) {
+    if (intervalMs > 0) {
+        map->setPlacementInterval(std::chrono::milliseconds(intervalMs));
+    } else {
+        map->setPlacementInterval(std::nullopt);
+    }
+}
+
+jni::jlong NativeMapView::getPlacementInterval(JNIEnv&) {
+    const auto interval = map->getPlacementInterval();
+    if (!interval) {
+        return 0;
+    }
+    return static_cast<jni::jlong>(std::chrono::duration_cast<std::chrono::milliseconds>(*interval).count());
+}
+
 void NativeMapView::setShading(JNIEnv& env, const jni::Array<jni::jfloat>& shading) {
     if (!shading) {
         map->setShading(std::nullopt);
@@ -2160,6 +2176,8 @@ void NativeMapView::registerNative(jni::JNIEnv& env) {
         METHOD(&NativeMapView::setShading, "nativeSetShading"),
         METHOD(&NativeMapView::setRenderQuality, "nativeSetRenderQuality"),
         METHOD(&NativeMapView::getRenderQuality, "nativeGetRenderQuality"),
+        METHOD(&NativeMapView::setPlacementInterval, "nativeSetPlacementInterval"),
+        METHOD(&NativeMapView::getPlacementInterval, "nativeGetPlacementInterval"),
         METHOD(&NativeMapView::setCenterFromEye, "nativeSetCenterFromEye"),
         METHOD(&NativeMapView::getTerrainElevation, "nativeGetTerrainElevation"),
         METHOD(&NativeMapView::setTerrainSkirtLength, "nativeSetTerrainSkirtLength"),

@@ -645,6 +645,13 @@ MLN_EXPORT
 @property (nonatomic, assign) MLNRenderQuality renderQuality;
 
 /**
+ Minimum time in seconds between consecutive symbol placements while the map is
+ continuously rendering (for example while a navigation camera jumps every
+ frame). Values less than or equal to 0 lift the floor.
+ */
+@property (nonatomic, assign) NSTimeInterval placementInterval;
+
+/**
  The rendered 3D terrain's height under a coordinate, in meters with the style's
  exaggeration applied, as the renderer last loaded it: the height of the ground it
  draws there, so a camera set above it is above the drawn ground.

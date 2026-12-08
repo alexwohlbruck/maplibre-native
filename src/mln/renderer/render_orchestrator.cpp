@@ -859,7 +859,8 @@ std::unique_ptr<RenderTree> RenderOrchestrator::createRenderTree(
             updateParameters->timePoint,
             static_cast<float>(updateParameters->transformState.getZoom()),
             placementUpdatePeriodOverride,
-            movingStretch);
+            movingStretch,
+            updateParameters->placementInterval);
         symbolBucketsChanged |= renderTreeParameters->placementChanged;
         if (renderTreeParameters->placementChanged) {
             placedSymbolClip = updateParameters->symbolClip;

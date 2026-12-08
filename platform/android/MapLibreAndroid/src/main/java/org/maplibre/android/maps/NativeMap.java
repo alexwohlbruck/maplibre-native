@@ -365,6 +365,10 @@ interface NativeMap {
 
   int getRenderQuality();
 
+  void setPlacementInterval(long intervalMs);
+
+  long getPlacementInterval();
+
   void setCenterFromEye(double centerLatitude, double centerLongitude, double centerAltitude,
                         double eyeLatitude, double eyeLongitude, double eyeAltitude);
 

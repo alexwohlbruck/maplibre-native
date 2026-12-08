@@ -214,6 +214,7 @@ void Map::Impl::onUpdate() {
         .terrainHazeRange = terrainHazeRange,
         .debugAboveGroundLog = debugAboveGroundLog,
         .renderQuality = renderQuality,
+        .placementInterval = placementInterval,
         .transitionTargetCenter = centerClampedToGround && !transitionIsFling ? transform.getTransitionTargetCenter()
                                                                               : std::nullopt,
         .symbolClip = symbolClip,

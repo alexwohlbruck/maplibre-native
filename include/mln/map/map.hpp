@@ -383,6 +383,11 @@ public:
     void setRenderQuality(RenderQuality);
     RenderQuality getRenderQuality() const;
 
+    /// Minimum time between consecutive symbol placements in continuous mode, e.g. while a following camera drives
+    /// jumpTo every frame; nullopt or <= 0 lifts the floor. Setting it does not trigger a repaint or placement.
+    void setPlacementInterval(std::optional<Duration>);
+    std::optional<Duration> getPlacementInterval() const;
+
     /// Draws the globe sky over every style layer while the map is a globe (projection transition at 1) below zoom
     /// 6, fading out from zoom 4; nullopt, the default, draws none. See GlobeSkyOptions.
     void setGlobeSky(const std::optional<GlobeSkyOptions>&);

@@ -1,8 +1,20 @@
 #include <mln/test/util.hpp>
 
+#include <mln/gfx/headless_frontend.hpp>
+#include <mln/map/camera.hpp>
+#include <mln/map/map_options.hpp>
+#include <mln/map/transform.hpp>
+#include <mln/renderer/update_parameters.hpp>
+#include <mln/style/image.hpp>
+#include <mln/style/layer.hpp>
+#include <mln/style/light_impl.hpp>
+#include <mln/style/source.hpp>
+#include <mln/test/map_adapter.hpp>
+#include <mln/test/stub_file_source.hpp>
 #include <mln/text/placement.hpp>
 #include <mln/text/symbol_clip.hpp>
 #include <mln/util/constants.hpp>
+#include <mln/util/run_loop.hpp>
 
 using namespace mln;
 
@@ -110,4 +122,72 @@ TEST(CollisionGroups, KeepsPerSourceGroupsWhenCrossSourceCollisionsAreOff) {
     EXPECT_EQ(groups.get("a", "x").first, groups.get("a", "y").first);
     EXPECT_NE(groups.get("a", "x").first, groups.get("b", "x").first);
     EXPECT_NE(groups.get("a", "dots").first, groups.get("a", "x").first);
+}
+
+TEST(PlacementInterval, FloorsRecencyAndHonorsZeroOverride) {
+    using namespace std::chrono_literals;
+    const TimePoint t0 = Clock::now();
+    Transform transform;
+    transform.resize({256, 256});
+    transform.jumpTo(CameraOptions().withZoom(14.0));
+    auto params = std::make_shared<UpdateParameters>(UpdateParameters{
+        .styleLoaded = true,
+        .mode = MapMode::Continuous,
+        .pixelRatio = 1.0f,
+        .debugOptions = MapDebugOptions::NoDebug,
+        .timePoint = t0,
+        .transformState = transform.getState(),
+        .glyphURL = "",
+        .fontFaces = nullptr,
+        .spriteLoaded = true,
+        .transitionOptions = style::TransitionOptions(100ms),
+        .light = makeMutable<style::Light::Impl>(),
+        .terrain = std::nullopt,
+        .images = makeMutable<std::vector<Immutable<style::Image::Impl>>>(),
+        .sources = makeMutable<std::vector<Immutable<style::Source::Impl>>>(),
+        .layers = makeMutable<std::vector<Immutable<style::Layer::Impl>>>(),
+        .globalState = nullptr,
+        .annotationManager = mapbox::base::WeakPtr<AnnotationManager>(),
+        .fileSource = nullptr,
+        .prefetchZoomDelta = 0,
+        .stillImageRequest = false,
+        .crossSourceCollisions = true,
+    });
+
+    PlacementController controller;
+    controller.setPlacement(Placement::create(params, controller.getPlacement()));
+
+    // Default update period at rest is 300 ms (Native floors getUpdatePeriod at 300 ms).
+    EXPECT_TRUE(controller.placementIsRecent(t0 + 200ms, 14.0f));
+    EXPECT_FALSE(controller.placementIsRecent(t0 + 350ms, 14.0f));
+
+    // A 1000 ms floor holds placement back past 300 ms, until 1000 ms has elapsed.
+    EXPECT_TRUE(controller.placementIsRecent(t0 + 350ms, 14.0f, std::nullopt, 1, Duration(1000ms)));
+    EXPECT_TRUE(controller.placementIsRecent(t0 + 999ms, 14.0f, std::nullopt, 1, Duration(1000ms)));
+    EXPECT_FALSE(controller.placementIsRecent(t0 + 1000ms, 14.0f, std::nullopt, 1, Duration(1000ms)));
+
+    // Moving stretch (2x = 600 ms) combines with floor by taking the larger window.
+    EXPECT_TRUE(controller.placementIsRecent(t0 + 500ms, 14.0f, std::nullopt, 2, Duration(400ms)));
+    EXPECT_FALSE(controller.placementIsRecent(t0 + 600ms, 14.0f, std::nullopt, 2, Duration(400ms)));
+
+    // Zero period override (forced immediate placement) bypasses the floor.
+    EXPECT_FALSE(controller.placementIsRecent(t0 + 10ms, 14.0f, Duration::zero(), 1, Duration(1000ms)));
+}
+
+TEST(PlacementInterval, MapPropertyNormalizesNonPositiveValues) {
+    using namespace std::chrono_literals;
+    util::RunLoop loop;
+    HeadlessFrontend frontend({64, 64}, 1.0f);
+    MapObserver observer;
+    auto fileSource = std::make_shared<StubFileSource>(ResourceOptions::Default(), ClientOptions());
+    MapAdapter map(frontend, observer, fileSource, MapOptions().withSize(frontend.getSize()));
+
+    EXPECT_FALSE(map.getPlacementInterval().has_value());
+    map.setPlacementInterval(Duration(1000ms));
+    ASSERT_TRUE(map.getPlacementInterval().has_value());
+    EXPECT_EQ(*map.getPlacementInterval(), Duration(1000ms));
+    map.setPlacementInterval(Duration::zero());
+    EXPECT_FALSE(map.getPlacementInterval().has_value());
+    map.setPlacementInterval(Duration(-50ms));
+    EXPECT_FALSE(map.getPlacementInterval().has_value());
 }

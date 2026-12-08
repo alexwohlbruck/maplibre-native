@@ -1122,6 +1122,17 @@ RenderQuality Map::getRenderQuality() const {
     return impl->renderQuality;
 }
 
+void Map::setPlacementInterval(std::optional<Duration> interval) {
+    if (interval && *interval <= Duration::zero()) {
+        interval.reset();
+    }
+    impl->placementInterval = interval;
+}
+
+std::optional<Duration> Map::getPlacementInterval() const {
+    return impl->placementInterval;
+}
+
 const std::optional<ShadingOptions>& Map::getShading() const {
     return impl->shading;
 }

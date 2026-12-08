@@ -361,3 +361,36 @@ TEST_P(ViewportChanges, NewSizeDrawsAsAMapThatStartedWithIt) {
 INSTANTIATE_TEST_SUITE_P(Scenes,
                          ViewportChanges,
                          testing::Values("shading/terrain", "shading/ground-occlusion", "objects/lamplight-terrain"));
+
+TEST(ClippingMasks, ReusesIntactMasksAcrossSources) {
+    util::RunLoop loop;
+    HeadlessFrontend frontend({256, 256}, 1.0f);
+    MapObserver observer;
+    auto fileSource = std::make_shared<StubFileSource>(ResourceOptions::Default(), ClientOptions());
+    const auto tileBytes = std::make_shared<const std::string>(util::read_file("test/fixtures/resources/vector.tile"));
+    fileSource->response = [&](const Resource&) -> std::optional<Response> {
+        Response response;
+        response.data = tileBytes;
+        return response;
+    };
+
+    MapAdapter map(frontend,
+                   observer,
+                   fileSource,
+                   MapOptions().withMapMode(MapMode::Static).withSize(frontend.getSize()));
+    map.getStyle().loadJSON(R"JSON({
+        "version": 8,
+        "sources": {
+            "a": {"type": "vector", "tiles": ["https://example.test/a/{z}/{x}/{y}.pbf"], "minzoom": 0, "maxzoom": 14},
+            "b": {"type": "vector", "tiles": ["https://example.test/b/{z}/{x}/{y}.pbf"], "minzoom": 0, "maxzoom": 14}
+        },
+        "layers": [
+            {"id": "fa", "type": "fill", "source": "a", "source-layer": "water", "paint": {"fill-color": "#ff0000"}},
+            {"id": "fb", "type": "fill", "source": "b", "source-layer": "water", "paint": {"fill-color": "#00ff00"}}
+        ]
+    })JSON");
+    map.jumpTo(CameraOptions().withCenter(LatLng{0.0, 0.0}).withZoom(4.0));
+    const auto result = frontend.render(map);
+    // Both sources cover the exact same tile set, so source "b" reuses source "a"'s stencil masks.
+    EXPECT_EQ(result.stats.stencilUpdates, 1);
+}

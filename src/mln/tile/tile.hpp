@@ -103,6 +103,8 @@ public:
     virtual float getQueryPadding(const std::unordered_map<std::string, const RenderLayer*>&);
 
     void setTriedCache();
+    uint64_t getLayoutGeneration() const { return layoutGeneration; }
+    void setLayoutGeneration(uint64_t generation) { layoutGeneration = generation; }
 
     // Returns true when the tile source has received a first response,
     // regardless of whether a load error occurred or actual data was loaded.
@@ -162,6 +164,7 @@ public:
 protected:
     bool triedOptional = false;
     bool renderable = false;
+    uint64_t layoutGeneration = 0;
     bool pending = false;
     bool loaded = false;
 

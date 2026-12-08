@@ -905,6 +905,21 @@ public final class MapLibreMap {
   }
 
   /**
+   * Minimum interval in milliseconds between consecutive symbol placements while the map renders
+   * continuously (e.g. while a navigation camera updates every frame). Values <= 0 lift the floor.
+   */
+  public void setPlacementInterval(long intervalMs) {
+    nativeMapView.setPlacementInterval(intervalMs);
+  }
+
+  /**
+   * @return the placement interval floor in milliseconds, or 0 when unset
+   */
+  public long getPlacementInterval() {
+    return nativeMapView.getPlacementInterval();
+  }
+
+  /**
    * Puts the camera at an eye position and points it at a point, without animation.
    * <p>
    * The map's center becomes {@code center} at {@code centerAltitude}. The zoom, bearing and tilt

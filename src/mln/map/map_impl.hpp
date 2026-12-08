@@ -158,6 +158,7 @@ public:
     tunnels::TunnelController tunnels;
     std::optional<ShadingOptions> shading;
     RenderQuality renderQuality = RenderQuality::High;
+    std::optional<Duration> placementInterval;
     std::shared_ptr<const ShadingOptions> shadingForRenderer;
     /// Off by default. Opt in with Map::setCenterClampedToGround. A gesture holds the center's
     /// height, and its end anchors the center on the ground keeping the view, the way GL JS's

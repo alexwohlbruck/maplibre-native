@@ -3332,6 +3332,23 @@ static void *windowScreenContext = &windowScreenContext;
   return static_cast<MLNRenderQuality>(_mbglMap->getRenderQuality());
 }
 
+- (void)setPlacementInterval:(NSTimeInterval)placementInterval {
+  if (placementInterval > 0) {
+    _mbglMap->setPlacementInterval(
+        std::chrono::duration_cast<mln::Duration>(std::chrono::duration<double>(placementInterval)));
+  } else {
+    _mbglMap->setPlacementInterval(std::nullopt);
+  }
+}
+
+- (NSTimeInterval)placementInterval {
+  const auto interval = _mbglMap->getPlacementInterval();
+  if (!interval) {
+    return 0;
+  }
+  return std::chrono::duration<double>(*interval).count();
+}
+
 - (void)setCenterClampedToGround:(BOOL)centerClampedToGround {
   _mbglMap->setCenterClampedToGround(centerClampedToGround);
 }

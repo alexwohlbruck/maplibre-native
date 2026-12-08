@@ -204,6 +204,8 @@ public:
     /// target, or moving between drape targets (see clipMatrixForTile).
     void invalidateTileClippingMasks() {
         tileClippingMaskIDs.clear();
+        intactClippingMaskIDs.clear();
+        lastClippingTiles.clear();
         drapeMaskSource.reset();
         drapeMaskTiles.reset();
     }
@@ -236,8 +238,11 @@ private:
     const RenderTiles& overlappingDrapeTiles(const RenderTiles& tiles);
     RenderTiles drapeMaskSource, drapeMaskTiles;
 
-    // This needs to be an ordered map so that we have the same order as the renderTiles.
+    // Active stencil refs for the current layer's tiles, intact masks still whole in the stencil,
+    // and the ordered tile set from the previous mask setup (for exact-set reuse when tiles overlap).
     std::map<UnwrappedTileID, int32_t> tileClippingMaskIDs;
+    std::map<UnwrappedTileID, int32_t> intactClippingMaskIDs;
+    std::vector<UnwrappedTileID> lastClippingTiles;
     int32_t nextStencilID = 1;
 
 public:
