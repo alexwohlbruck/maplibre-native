@@ -4,6 +4,8 @@
 #include <mln/style/types.hpp>
 #include <mln/util/tiny_unordered_map.hpp>
 
+#include <cstddef>
+#include <cstdint>
 #include <memory>
 
 namespace mln {
@@ -43,6 +45,12 @@ struct SymbolDrawableData : public DrawableData {
     /// vectors, which change in place, so they are set again only when either is another
     const void* attributesBucket = nullptr;
     const void* attributesProperties = nullptr;
+    /// The opacity entries its segments draw (vertices, or instances when instanced), and the bucket and opacity
+    /// revision it last checked them in for any symbol showing
+    std::size_t opacityBegin = 0;
+    std::size_t opacityEnd = 0;
+    const void* opacityBucket = nullptr;
+    uint64_t opacityRevision = 0;
 };
 
 using UniqueSymbolDrawableData = std::unique_ptr<SymbolDrawableData>;

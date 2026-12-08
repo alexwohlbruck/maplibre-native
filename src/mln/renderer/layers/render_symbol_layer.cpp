@@ -36,7 +36,10 @@
 
 #include <algorithm>
 #include <cmath>
+#include <limits>
 #include <set>
+#include <span>
+#include <tuple>
 
 namespace mln {
 
@@ -417,6 +420,47 @@ void updateTileAttributes(const SymbolBucket::Buffer& buffer,
                                gfx::AttributeDataType::Float);
     }
 }
+
+namespace {
+
+std::pair<std::size_t, std::size_t> opacityRange(std::span<const SegmentBase> segments) {
+    auto begin = std::numeric_limits<std::size_t>::max();
+    std::size_t end = 0;
+    for (const auto& segment : segments) {
+#if MLN_USE_SYMBOL_INSTANCING
+        begin = std::min(begin, segment.baseInstance);
+        end = std::max(end, segment.baseInstance + segment.instanceCount);
+#else
+        begin = std::min(begin, segment.vertexOffset);
+        end = std::max(end, segment.vertexOffset + segment.vertexLength);
+#endif
+    }
+    return {std::min(begin, end), end};
+}
+
+/// A drawable whose symbols are all faded out draws nothing: it is left out until a placement shows one of them
+void skipHiddenSymbols(TileLayerGroup& group) {
+    group.visitDrawables([](gfx::Drawable& drawable) {
+        auto* data = static_cast<gfx::SymbolDrawableData*>(drawable.getData().get());
+        const auto* bucket = static_cast<const SymbolBucket*>(drawable.getBucket().get());
+        if (!data || !bucket || (data->opacityBucket == bucket && data->opacityRevision == bucket->opacityRevision)) {
+            return;
+        }
+        data->opacityBucket = bucket;
+        data->opacityRevision = bucket->opacityRevision;
+        const auto& buffer = data->symbolType == SymbolType::Text
+                                 ? bucket->text
+                                 : (data->symbolType == SymbolType::IconSDF ? bucket->sdfIcon : bucket->icon);
+        const auto& opacities = buffer.opacityAttributeData().vector();
+        const auto end = std::min(data->opacityEnd, opacities.size());
+        const auto begin = std::min(data->opacityBegin, end);
+        drawable.setEnabled(std::any_of(opacities.begin() + begin, opacities.begin() + end, [](const auto& opacity) {
+            return opacity.a1[0] != 0.0f;
+        }));
+    });
+}
+
+} // namespace
 
 void updateTileDrawable(gfx::Drawable& drawable,
                         const SymbolBucket& bucket,
@@ -1557,7 +1601,7 @@ void RenderSymbolLayer::update(gfx::ShaderRegistry& shaders,
                 drawable->setBinders(renderable.renderData.bucket, isText ? &textBinders : &iconBinders);
 
                 const bool hasVariablePlacement = bucket.hasVariablePlacement;
-                drawable->setData(std::make_unique<gfx::SymbolDrawableData>(
+                auto data = std::make_unique<gfx::SymbolDrawableData>(
                     /*.isHalo=*/isHalo,
                     /*.bucketVaraiblePlacement=*/hasVariablePlacement,
                     /*.symbolType=*/renderable.type,
@@ -1565,7 +1609,10 @@ void RenderSymbolLayer::update(gfx::ShaderRegistry& shaders,
                     /*.rotationAlignment=*/values.rotationAlignment,
                     /*.placement=*/bucketLayout.get<SymbolPlacement>(),
                     /*.textFit=*/bucketLayout.get<IconTextFit>(),
-                    /*.isOffset=*/isOffset));
+                    /*.isOffset=*/isOffset);
+                std::tie(data->opacityBegin, data->opacityEnd) = opacityRange(
+                    segments.empty() ? std::span(&renderable.segment.get(), 1) : std::span(segments));
+                drawable->setData(std::move(data));
 
                 tileLayerGroup->addDrawable(passes, tileID, std::move(drawable));
                 ++stats.drawablesAdded;
@@ -1604,6 +1651,8 @@ void RenderSymbolLayer::update(gfx::ShaderRegistry& shaders,
             }
         }
     }
+
+    skipHiddenSymbols(*tileLayerGroup);
 }
 
 } // namespace mln

@@ -1247,6 +1247,7 @@ bool Placement::updateBucketDynamicAttributeData(SymbolBucket& bucket,
 void Placement::updateBucketOpacities(SymbolBucket& bucket,
                                       const TransformState& state,
                                       std::set<uint32_t>& seenCrossTileIDs) const {
+    bucket.opacityRevision++;
     if (bucket.hasTextData()) bucket.text.sharedOpacityAttributeData->clear();
     if (bucket.hasIconData()) bucket.icon.sharedOpacityAttributeData->clear();
     if (bucket.hasSdfIconData()) bucket.sdfIcon.sharedOpacityAttributeData->clear();

@@ -440,6 +440,9 @@ public:
     bool hasVariablePlacement : 1;
     bool hasUninitializedSymbols : 1;
 
+    /// Counts the placements that wrote the symbols' opacities
+    uint64_t opacityRevision = 0;
+
     std::vector<SymbolInstance> symbolInstances;
     const std::vector<SortKeyRange> sortKeyRanges;
     /// The terrain's height at each symbol's anchor for the cross-tile index's viewport test, and the terrain state
