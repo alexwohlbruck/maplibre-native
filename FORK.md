@@ -1039,6 +1039,15 @@ equal keys keep their tile order, as the insertions did). A Metal drawable moves
 rebuilt its attributes, rather than reading the clock on every upload. (On OpenGL the same change lost the decks' and
 tunnels' sun shadows in the ANGLE run, so there the mark still moves on every upload.)
 
+**Object casts and uploads** (`terrain.38`). A layer group's upload skips disabled drawables, and the objects' shadow
+casts are enabled by height (`tallest >= least`) in `drawCast`, after the upload. A cast left disabled in one frame
+missed the upload in which another drawable of its model outgrew their shared instance vector, which frees the old GPU
+buffer; enabled again, it bound the freed buffer (iOS crashed in `BufferResource::bindVertex` under
+`RenderObjectLayer::drawCast` with building shadows on and the camera moving; on OpenGL ES it drew from a deleted
+buffer). `RenderObjectLayer::uploadCasts` now enables every cast before uploading, and `drawCast` still picks which
+draw. Rule for any layer: a drawable enabled after the upload pass must have been uploaded in it. Test:
+`ShadowCasts.ZoomingOverObjectsDrawsEachCastFromALiveBuffer` (crashed on Metal under `MallocScribble` before).
+
 **Faded-out symbols** (`terrain.37`). A symbol drawable covers a run of a tile's symbols (one sort key, one segment
 set), and at z17 most POI drawables hold only symbols that placement hid. Each drawable now keeps the range of opacity
 entries its segments draw (`SymbolDrawableData::opacityBegin`/`opacityEnd`: vertices, or instances when instanced), and
