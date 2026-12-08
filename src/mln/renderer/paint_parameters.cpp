@@ -62,7 +62,7 @@ TransformState withBackendClipPlanes(const TransformState& state) {
 TransformParameters::TransformParameters(const TransformState& state_)
     : state(withBackendClipPlanes(state_)) {
     // Update the default matrices to the current viewport dimensions.
-    state.getProjMatrix(projMatrix);
+    state.getProjMatrix(projMatrix, state.getDrawnNearZ());
 
     // Also compute a projection matrix that aligns with the current pixel grid,
     // taking into account odd viewport sizes.

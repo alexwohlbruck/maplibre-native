@@ -125,14 +125,8 @@ inline float unpack_depth(float4 rgba_depth) {
 // hidden, with a soft ramp over ~0.002 NDC depth and a small bias so geometry
 // sitting exactly on the terrain surface (e.g. a label anchored to it) does not
 // occlude itself. Matches the maplibre-gl-js depthOpacity() prelude function.
-//
-// `depth_ramp` scales the gl-js ramp (500 per NDC unit) to this projection. gl-js uses
-// a near plane of height / 50 while native's TransformState::getProjMatrix uses 1
-// (one pixel at the view centre), which compresses every fragment's NDC depth into
-// the top ~0.1%: a label 100 px behind a ridge differs by ~1e-4, and at 500 the
-// gl-js ramp would fade it by 5%. Scaling by the near-plane ratio keeps gl-js's
-// behaviour (fully hidden ~0.11 view-heights behind the surface at the centre
-// distance, self-occlusion bias ~5 px); see calculate_visibility for the value.
+// `depth_ramp` is gl-js's 500 per NDC unit, for its near plane of height / 50, which
+// TransformState::getProjMatrix shares.
 inline float depth_opacity(float3 frag,
                            texture2d<float, access::sample> depth_texture,
                            sampler depth_sampler,
@@ -167,18 +161,15 @@ inline float4 clip_z_bias(float4 position, float bias) {
 // packed terrain depth texture, matching maplibre-gl-js calculate_visibility().
 // Unlike gl-js (global terrain uniforms), the depth texture and enable flag are
 // passed as arguments.
-// The near-plane ratio (height / 50) / 1 gives a ramp of 500 * height / 50 = 10 * height
-// at any field of view; `units_to_pixels_y` is GlobalPaintParamsUBO.units_to_pixels.y,
-// -/+ height / 2.
 inline float calculate_visibility(float4 pos,
                                   texture2d<float, access::sample> depth_texture,
                                   sampler depth_sampler,
                                   float depth_enabled,
-                                  float units_to_pixels_y) {
+                                  float) {
     if (depth_enabled == 0.0) {
         return 1.0;
     }
-    const float depth_ramp = 20.0 * abs(units_to_pixels_y);
+    const float depth_ramp = 500.0;
     const float3 frag = pos.xyz / pos.w;
     // check if coordinate is fully visible
     const float d = depth_opacity(frag, depth_texture, depth_sampler, depth_ramp);

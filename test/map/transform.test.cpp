@@ -8,6 +8,8 @@
 #include <mln/map/tile_projector.hpp>
 #include <mln/map/transform.hpp>
 #include <mln/map/vertical_perspective_projection.hpp>
+#include <mln/renderer/paint_parameters.hpp>
+#include <mln/util/mat4.hpp>
 #include <mln/math/angles.hpp>
 #include <mln/util/constants.hpp>
 #include <mln/util/geo.hpp>
@@ -3298,4 +3300,22 @@ TEST(Transform, MercatorCameraCenterIsOnTheTransformsWorldCopy) {
     const ScreenCoordinate point = transform.latLngToScreenCoordinate(center);
     EXPECT_NEAR(400.0, point.x, 1e-6);
     EXPECT_NEAR(300.0, point.y, 1e-6);
+}
+
+// The drawn projection keeps GL JS's near plane, a fiftieth of the view's height, so the ground in view spans as much
+// of the depth range as on the web. A one-pixel near plane pressed it into the last 0.1%, where float rounding in two
+// walls' vertices outweighs their depth difference: the coplanar walls of a tower's parts fought on terrain.
+TEST(Transform, DrawnProjectionSpendsTheDepthRangeOnTheGroundInView) {
+    Transform transform;
+    transform.resize({393, 852});
+    transform.jumpTo(CameraOptions().withCenter(LatLng{35.2272, -80.8430}).withZoom(17).withPitch(60));
+    const TransformParameters parameters{transform.getState()};
+    const auto& state = parameters.state;
+    const auto depthAt = [&](const ScreenCoordinate& point) {
+        const auto at = Projection::project(state.screenCoordinateToLatLng(point), state.getScale());
+        vec4 clip;
+        matrix::transformMat4(clip, vec4{{at.x, at.y, 0, 1}}, parameters.projMatrix);
+        return (clip[2] / clip[3]) * 0.5 + 0.5;
+    };
+    EXPECT_LT(depthAt({196, 426}), 0.995) << "the ground at the view's centre";
 }
