@@ -248,22 +248,13 @@ void RenderSymbolLayer::prepare(const LayerPrepareParameters& params) {
                                          .iconTranslate = iconTranslate});
             } else {
                 for (const auto& sortKeyRange : bucket->sortKeyRanges) {
-                    BucketPlacementData layerData{.bucket = *bucket,
-                                                  .tile = renderTile,
-                                                  .featureIndex = featureIndex,
-                                                  .sourceId = baseImpl->source,
-                                                  .sortKeyRange = sortKeyRange,
-                                                  .textTranslate = textTranslate,
-                                                  .iconTranslate = iconTranslate};
-                    auto sortPosition = std::upper_bound( // NOLINT(modernize-use-ranges)
-                        placementData.cbegin(),
-                        placementData.cend(),
-                        layerData,
-                        [](const auto& lhs, const auto& rhs) {
-                            assert(lhs.sortKeyRange && rhs.sortKeyRange);
-                            return lhs.sortKeyRange->sortKey < rhs.sortKeyRange->sortKey;
-                        });
-                    placementData.insert(sortPosition, std::move(layerData));
+                    placementData.push_back({.bucket = *bucket,
+                                             .tile = renderTile,
+                                             .featureIndex = featureIndex,
+                                             .sourceId = baseImpl->source,
+                                             .sortKeyRange = sortKeyRange,
+                                             .textTranslate = textTranslate,
+                                             .iconTranslate = iconTranslate});
                 }
             }
         } else if (bucket && static_cast<Bucket*>(bucket)->check(SYM_GUARD_LOC)) {
@@ -275,6 +266,12 @@ void RenderSymbolLayer::prepare(const LayerPrepareParameters& params) {
                                     .textTranslate = textTranslate,
                                     .iconTranslate = iconTranslate});
         }
+    }
+    // By sort key, and in tile order within one: one sort rather than an insertion per range, each moving all after it
+    if (std::ranges::all_of(placementData, [](const auto& data) { return data.sortKeyRange.has_value(); })) {
+        placementData.sort([](const auto& lhs, const auto& rhs) { // stable
+            return lhs.sortKeyRange->sortKey < rhs.sortKeyRange->sortKey;
+        });
     }
 }
 
@@ -1326,7 +1323,16 @@ void RenderSymbolLayer::update(gfx::ShaderRegistry& shaders,
             propertiesAsUniforms.first.clear();
             propertiesAsUniforms.second.clear();
 
-            updateTileDrawable(drawable, bucket, getID(), bucketPaintProperties, evaluated);
+            if (auto* data = static_cast<gfx::SymbolDrawableData*>(drawable.getData().get())) {
+                if (data->attributesBucket == &bucket &&
+                    data->attributesProperties == renderData.layerProperties.get()) {
+                    data->bucketVariablePlacement = bucket.hasVariablePlacement;
+                    return true;
+                }
+                updateTileDrawable(drawable, bucket, getID(), bucketPaintProperties, evaluated);
+                data->attributesBucket = &bucket;
+                data->attributesProperties = renderData.layerProperties.get();
+            }
             return true;
         };
         if (updateTile(passes, tileID, std::move(updateExisting))) {
