@@ -24,6 +24,8 @@
 #include <rapidjson/writer.h>
 
 #include <chrono>
+#include <cstdlib>
+#include <limits>
 #include <cmath>
 #include <thread>
 
@@ -268,3 +270,65 @@ TEST_P(ShadowCasts, ZoomingOverObjectsDrawsEachCastFromALiveBuffer) {
 INSTANTIATE_TEST_SUITE_P(Scenes,
                          ShadowCasts,
                          testing::Values("objects/shadows-woods", "objects/shadows-street", "objects/lamplight-terrain"));
+
+// A map whose padding or size changes mid-session draws as one that started that way: nothing the terrain, its drapes
+// or the shading keep between frames is sized or placed for the old viewport (on Android, opening a sheet that padded
+// the map left the ground below the middle of the screen lighter).
+class ViewportChanges : public testing::TestWithParam<const char*> {};
+
+namespace {
+
+PremultipliedImage settled(ContinuousScene& scene) {
+    scene.framesOver(2500ms);
+    scene.map.triggerRepaint();
+    scene.framesOver(200ms);
+    gfx::BackendScope backendScope{*scene.frontend.getBackend()};
+    return scene.frontend.readStillImage();
+}
+
+std::size_t differingPixels(const PremultipliedImage& a, const PremultipliedImage& b) {
+    if (a.size != b.size) return std::numeric_limits<std::size_t>::max();
+    std::size_t count = 0;
+    for (std::size_t i = 0; i < a.bytes(); i += 4) {
+        int most = 0;
+        for (std::size_t c = 0; c < 4; c++) most = std::max(most, std::abs(int(a.data[i + c]) - int(b.data[i + c])));
+        count += most > 24;
+    }
+    return count;
+}
+
+} // namespace
+
+TEST_P(ViewportChanges, NewPaddingDrawsAsAMapThatStartedWithIt) {
+    const EdgeInsets padding{0, 0, 128, 0};
+    ContinuousScene changed(GetParam());
+    changed.framesOver(6000ms);
+    changed.map.jumpTo(CameraOptions().withPadding(padding));
+    const auto after = settled(changed);
+
+    ContinuousScene fresh(GetParam());
+    fresh.map.jumpTo(CameraOptions().withPadding(padding));
+    fresh.framesOver(6000ms);
+    const auto expected = settled(fresh);
+    EXPECT_LT(differingPixels(after, expected), after.size.area() / 200) << "pixels drawn differently";
+}
+
+TEST_P(ViewportChanges, NewSizeDrawsAsAMapThatStartedWithIt) {
+    const Size size{256, 384};
+    ContinuousScene changed(GetParam());
+    changed.framesOver(6000ms);
+    changed.frontend.setSize(size);
+    changed.map.setSize(size);
+    const auto after = settled(changed);
+
+    ContinuousScene fresh(GetParam());
+    fresh.frontend.setSize(size);
+    fresh.map.setSize(size);
+    fresh.framesOver(6000ms);
+    const auto expected = settled(fresh);
+    EXPECT_LT(differingPixels(after, expected), after.size.area() / 200) << "pixels drawn differently";
+}
+
+INSTANTIATE_TEST_SUITE_P(Scenes,
+                         ViewportChanges,
+                         testing::Values("shading/terrain", "shading/ground-occlusion", "objects/lamplight-terrain"));
