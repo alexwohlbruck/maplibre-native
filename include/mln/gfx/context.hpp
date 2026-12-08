@@ -145,6 +145,12 @@ public:
     }
     bool newTileBuildWasDeferred() const { return newTileBuildDeferred; }
 
+    void setParallelShaderCompileAllowed(bool allowed) { parallelShaderCompileAllowed = allowed; }
+    bool isParallelShaderCompileAllowed() const { return parallelShaderCompileAllowed; }
+    void resetProgramsPending() { programsPending = false; }
+    void markProgramPending() { programsPending = true; }
+    bool hasProgramsPending() const { return programsPending; }
+
     void threadSafeAccessRenderingStats(const std::function<void(RenderingStats&)>& function) {
         std::scoped_lock lock(renderingStatsMutex);
         function(stats);
@@ -254,6 +260,8 @@ protected:
     // effectively unlimited so any path that never resets it is unaffected.
     int newTileBudget = 1 << 30;
     bool newTileBuildDeferred = false;
+    bool parallelShaderCompileAllowed = false;
+    bool programsPending = false;
     std::unordered_set<std::size_t> newTilesAllowed;
     std::unordered_set<std::size_t> newTilesDeferred;
 };

@@ -11,6 +11,9 @@
 #include <mln/map/map_options.hpp>
 #include <mln/platform/gl_functions.hpp>
 #include <mln/renderer/renderer.hpp>
+#include <mln/shaders/gl/fill.hpp>
+#include <mln/shaders/gl/shader_program_gl.hpp>
+#include <mln/shaders/program_parameters.hpp>
 #include <mln/storage/resource_options.hpp>
 #include <mln/style/layers/background_layer.hpp>
 #include <mln/style/layers/fill_layer.hpp>
@@ -122,6 +125,71 @@ TEST(GLContextMode, Shared) {
     }
 
     test::checkImage("test/fixtures/shared_context", frontend.render(map).image, 0.5, 0.1);
+}
+
+TEST(GLParallelShaderCompile, DefersScreenLayersAndFinalizesWhenComplete) {
+    if (gfx::Backend::GetType() != gfx::Backend::Type::OpenGL) {
+        return;
+    }
+
+    EXPECT_TRUE(gl::ShaderProgramGL::isDeferrable(shaders::BuiltIn::FillShader));
+    EXPECT_TRUE(gl::ShaderProgramGL::isDeferrable(shaders::BuiltIn::LineShader));
+    EXPECT_TRUE(gl::ShaderProgramGL::isDeferrable(shaders::BuiltIn::SymbolSDFShader));
+    EXPECT_TRUE(gl::ShaderProgramGL::isDeferrable(shaders::BuiltIn::ObjectShader));
+    EXPECT_TRUE(gl::ShaderProgramGL::isDeferrable(shaders::BuiltIn::LandmarkShader));
+    EXPECT_TRUE(gl::ShaderProgramGL::isDeferrable(shaders::BuiltIn::DeckShader));
+
+    EXPECT_FALSE(gl::ShaderProgramGL::isDeferrable(shaders::BuiltIn::ClippingMaskProgram));
+    EXPECT_FALSE(gl::ShaderProgramGL::isDeferrable(shaders::BuiltIn::TerrainShader));
+    EXPECT_FALSE(gl::ShaderProgramGL::isDeferrable(shaders::BuiltIn::TerrainDepthShader));
+    EXPECT_FALSE(gl::ShaderProgramGL::isDeferrable(shaders::BuiltIn::ShadingCastShader));
+    EXPECT_FALSE(gl::ShaderProgramGL::isDeferrable(shaders::BuiltIn::HillshadePrepareShader));
+    EXPECT_FALSE(gl::ShaderProgramGL::isDeferrable(shaders::BuiltIn::ObjectCastShader));
+
+    util::RunLoop loop;
+    HeadlessFrontend frontend({64, 64}, 1.0f);
+    gfx::BackendScope scope{*frontend.getBackend()};
+    auto& glContext = static_cast<gl::Context&>(frontend.getBackend()->getContext());
+
+    using FillSource = shaders::ShaderSource<shaders::BuiltIn::FillShader, gfx::Backend::Type::OpenGL>;
+    using FillInfo = shaders::ShaderInfo<shaders::BuiltIn::FillShader, gfx::Backend::Type::OpenGL>;
+    const auto fillParams = ProgramParameters(1.0f, false).withProgramType(shaders::BuiltIn::FillShader);
+
+    // Static mode (parallel compile disallowed) always links synchronously.
+    glContext.setParallelShaderCompileAllowed(false);
+    auto syncShader = gl::ShaderProgramGL::create(glContext,
+                                                  fillParams,
+                                                  "a_pos",
+                                                  FillInfo::uniformBlocks,
+                                                  FillInfo::textures,
+                                                  FillInfo::attributes,
+                                                  FillSource::vertex,
+                                                  FillSource::fragment);
+    ASSERT_TRUE(syncShader);
+    EXPECT_FALSE(syncShader->isPending());
+    EXPECT_TRUE(syncShader->isReady(glContext));
+
+    // Continuous mode defers when the driver advertises GL_KHR_parallel_shader_compile.
+    glContext.setParallelShaderCompileAllowed(true);
+    glContext.resetProgramsPending();
+    auto maybeDeferred = gl::ShaderProgramGL::create(glContext,
+                                                     fillParams,
+                                                     "a_pos",
+                                                     FillInfo::uniformBlocks,
+                                                     FillInfo::textures,
+                                                     FillInfo::attributes,
+                                                     FillSource::vertex,
+                                                     FillSource::fragment);
+    ASSERT_TRUE(maybeDeferred);
+    EXPECT_EQ(maybeDeferred->isPending(), glContext.supportsParallelShaderCompile());
+
+    // Poll until link completes and verify attributes are reflected.
+    for (int i = 0; i < 1000 && !maybeDeferred->isReady(glContext); ++i) {
+        glContext.finish();
+    }
+    EXPECT_TRUE(maybeDeferred->isReady(glContext));
+    EXPECT_FALSE(maybeDeferred->isPending());
+    EXPECT_NE(maybeDeferred->getVertexAttributes().get(FillInfo::attributes[0].id), nullptr);
 }
 
 #endif

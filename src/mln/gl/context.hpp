@@ -74,7 +74,12 @@ public:
     void enableDebugging();
 
     UniqueShader createShader(ShaderType type, const std::initializer_list<const char*>& sources);
+    UniqueShader createShaderDeferred(ShaderType type, const std::initializer_list<const char*>& sources);
+    void verifyShaderCompilation(ShaderID);
     UniqueProgram createProgram(ShaderID vertexShader, ShaderID fragmentShader, const char* location0AttribName);
+    UniqueProgram createProgramDeferred(ShaderID vertexShader, ShaderID fragmentShader, const char* location0AttribName);
+    bool isProgramLinkComplete(ProgramID) const;
+    bool supportsParallelShaderCompile() const { return parallelShaderCompileSupported; }
     void verifyProgramLinkage(ProgramID);
     void linkProgram(ProgramID);
     UniqueTexture createUniqueTexture(const Size& size, gfx::TexturePixelType format, gfx::TextureChannelDataType type);
@@ -229,6 +234,7 @@ private:
         std::array<bool, gfx::gpuPassCount> used{};
     };
     bool gpuTimersSupported = false;
+    bool parallelShaderCompileSupported = false;
     std::array<GpuTimers, 3> gpuTimers;
     std::size_t gpuTimerFrame = 0;
     bool gpuPassOpen = false;

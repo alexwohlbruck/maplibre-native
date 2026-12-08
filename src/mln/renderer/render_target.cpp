@@ -439,10 +439,23 @@ RenderTarget::RenderResult RenderTarget::render(RenderOrchestrator& orchestrator
     const auto& size = getTexture()->getSize();
     parameters.scissorRect = {.x = 0, .y = 0, .width = size.width, .height = size.height};
 
+    bool drapeIncomplete = false;
     if (drapeTileID) {
         // Terrain drape target: render the orchestrator's draped layer groups
         // (their tweakers already ran in the main layer group update)
+        const bool pendingBefore = context.hasProgramsPending();
+        context.resetProgramsPending();
         renderDrapedLayerGroups(orchestrator, parameters);
+        const bool pendingDuringDrape = context.hasProgramsPending();
+        if (pendingBefore) {
+            context.markProgramPending();
+        }
+        if (pendingDuringDrape) {
+            // A draped shader was still linking; drop the bake cache so it re-renders once ready.
+            bakedSignature.reset();
+            bakedCoverage = {};
+            drapeIncomplete = true;
+        }
         parameters.currentDrapeTile = {{0, 0, 0, 0}};
         parameters.currentDrapeTileID.reset();
         // Leaving drape placement: the masks just built do not apply to what renders next
@@ -492,7 +505,9 @@ RenderTarget::RenderResult RenderTarget::render(RenderOrchestrator& orchestrator
     }
 
     // This target now holds valid content, so it may be deferred by the drape budget later.
-    hasRenderedContent = true;
+    if (!drapeIncomplete) {
+        hasRenderedContent = true;
+    }
 
     parameters.scissorRect = prevScissorRect;
     return RenderResult::Rendered;

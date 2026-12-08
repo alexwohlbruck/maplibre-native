@@ -264,6 +264,9 @@ void Context::initializeExtensions(const std::function<gl::ProcAddress(const cha
         }
 
         gpuTimersSupported = extensions.find("GL_EXT_disjoint_timer_query") != std::string::npos;
+        parallelShaderCompileSupported =
+            extensions.find("GL_KHR_parallel_shader_compile") != std::string::npos ||
+            extensions.find("GL_ARB_parallel_shader_compile") != std::string::npos;
 
 // Currently GL timestamp queries are only used when Tracy profiling is enabled
 #ifdef MLN_TRACY_ENABLE
@@ -293,30 +296,40 @@ void Context::enableDebugging() {
     MBGL_CHECK_ERROR(debugging->debugMessageCallback(extension::Debugging::DebugCallback, nullptr));
 }
 
-UniqueShader Context::createShader(ShaderType type, const std::initializer_list<const char*>& sources) {
+UniqueShader Context::createShaderDeferred(ShaderType type, const std::initializer_list<const char*>& sources) {
     UniqueShader result{MBGL_CHECK_ERROR(glCreateShader(static_cast<GLenum>(type))), {this}};
-
     MBGL_CHECK_ERROR(glShaderSource(result, static_cast<GLsizei>(sources.size()), sources.begin(), nullptr));
     MBGL_CHECK_ERROR(glCompileShader(result));
+    return result;
+}
 
+void Context::verifyShaderCompilation(ShaderID shader) {
     GLint status = 0;
-    MBGL_CHECK_ERROR(glGetShaderiv(result, GL_COMPILE_STATUS, &status));
+    MBGL_CHECK_ERROR(glGetShaderiv(shader, GL_COMPILE_STATUS, &status));
     if (status != 0) {
-        return result;
+        return;
     }
 
-    GLint logLength;
-    MBGL_CHECK_ERROR(glGetShaderiv(result, GL_INFO_LOG_LENGTH, &logLength));
+    GLint logLength = 0;
+    MBGL_CHECK_ERROR(glGetShaderiv(shader, GL_INFO_LOG_LENGTH, &logLength));
     if (logLength > 0) {
         const auto log = std::make_unique<GLchar[]>(logLength);
-        MBGL_CHECK_ERROR(glGetShaderInfoLog(result, logLength, &logLength, log.get()));
+        MBGL_CHECK_ERROR(glGetShaderInfoLog(shader, logLength, &logLength, log.get()));
         Log::Error(Event::Shader, std::string("Shader failed to compile: ") + log.get());
     }
 
     throw std::runtime_error("shader failed to compile");
 }
 
-UniqueProgram Context::createProgram(ShaderID vertexShader, ShaderID fragmentShader, const char* location0AttribName) {
+UniqueShader Context::createShader(ShaderType type, const std::initializer_list<const char*>& sources) {
+    auto result = createShaderDeferred(type, sources);
+    verifyShaderCompilation(result);
+    return result;
+}
+
+UniqueProgram Context::createProgramDeferred(ShaderID vertexShader,
+                                             ShaderID fragmentShader,
+                                             const char* location0AttribName) {
     UniqueProgram result{MBGL_CHECK_ERROR(glCreateProgram()), {this}};
 
     MBGL_CHECK_ERROR(glAttachShader(result, vertexShader));
@@ -327,9 +340,19 @@ UniqueProgram Context::createProgram(ShaderID vertexShader, ShaderID fragmentSha
     // this assumption is verified in AttributeLocations::queryLocations and
     // AttributeLocations::getFirstAttribName.
     MBGL_CHECK_ERROR(glBindAttribLocation(result, 0, location0AttribName));
+    MBGL_CHECK_ERROR(glLinkProgram(result));
+    return result;
+}
 
-    linkProgram(result);
+bool Context::isProgramLinkComplete(ProgramID program_) const {
+    GLint complete = GL_TRUE;
+    MBGL_CHECK_ERROR(glGetProgramiv(program_, GL_COMPLETION_STATUS_KHR, &complete));
+    return complete == GL_TRUE;
+}
 
+UniqueProgram Context::createProgram(ShaderID vertexShader, ShaderID fragmentShader, const char* location0AttribName) {
+    auto result = createProgramDeferred(vertexShader, fragmentShader, location0AttribName);
+    verifyProgramLinkage(result);
     return result;
 }
 
