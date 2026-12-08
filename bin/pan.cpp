@@ -72,6 +72,9 @@ int main(int argc, char* argv[]) {
     args::ValueFlag<double> pitchValue(parser, "degrees", "Pitch", {"pitch"});
     args::ValueFlag<int> framesValue(parser, "number", "Frames to pan", {"frames"});
     args::ValueFlag<double> stepValue(parser, "pixels", "Pixels panned a frame", {"step"});
+    args::ValueFlag<std::string> cameraValue(
+        parser, "pan|follow|fly", "pan: drag east and west; follow: a jump every frame along a loop, turning to face "
+        "its way, as guidance does; fly: a flight to the next point of the loop every two seconds", {"camera"});
     args::ValueFlag<std::string> samplesValue(
         parser, "file", "Write the stacks of every 97th map-thread allocation while panning", {"allocation-samples"});
     try {
@@ -89,6 +92,11 @@ int main(int argc, char* argv[]) {
     }
     const int frames = framesValue ? args::get(framesValue) : 300;
     const double step = stepValue ? args::get(stepValue) : 4;
+    const std::string camera = cameraValue ? args::get(cameraValue) : "pan";
+    if (camera != "pan" && camera != "follow" && camera != "fly") {
+        std::cerr << parser;
+        return 1;
+    }
 
     util::RunLoop loop;
     NetworkStatus::Set(NetworkStatus::Status::Offline);
@@ -150,18 +158,50 @@ int main(int argc, char* argv[]) {
     int timedFrames = 0;
     std::FILE* samples = samplesValue ? std::fopen(args::get(samplesValue).c_str(), "w") : nullptr;
     test::sampleThreadAllocations(samples, 97);
+    const auto origin = *map.getCameraOptions().center;
+    const double zoom = *map.getCameraOptions().zoom;
+    // A loop about 600 m across, so the camera stays over the cached tiles; a lap in 1,200 frames
+    const auto onLoop = [&](double frame) {
+        const double angle = frame / 1200 * 2 * M_PI;
+        const double metres = 300 / 111320.0;
+        return LatLng{origin.latitude() + metres * std::sin(angle),
+                      origin.longitude() + metres * std::cos(angle) / std::cos(origin.latitude() * M_PI / 180)};
+    };
+    const auto vertexArraysAt = [&] {
+        gfx::BackendScope scope{*frontend.getBackend()};
+        return frontend.getBackend()->getContext().renderingStats().numVertexArraysCreated;
+    };
+    const auto vertexArraysBefore = vertexArraysAt();
+    auto vertexArraysMark = vertexArraysBefore;
     const auto start = std::chrono::steady_clock::now();
     for (int i = 0; i < frames; i++) {
-        // East, then back west, so the pan stays over the cached tiles
-        const double dx = (i / 100) % 2 ? step : -step;
         const auto allocationsBefore = test::threadAllocations();
-        map.moveBy({dx, 0});
+        if (camera == "pan") {
+            // East, then back west, so the pan stays over the cached tiles
+            map.moveBy({(i / 100) % 2 ? step : -step, 0});
+        } else if (camera == "follow") {
+            map.jumpTo(CameraOptions()
+                           .withCenter(onLoop(i))
+                           .withBearing(90 - std::fmod(i * 360.0 / 1200, 360))
+                           .withZoom(zoom + 0.25 * std::sin(i / 300.0)));
+        } else if (i % 120 == 0) {
+            map.flyTo(CameraOptions().withCenter(onLoop(i + 120)).withBearing(-i * 0.3),
+                      AnimationOptions(std::chrono::milliseconds(1900)));
+        } else {
+            map.triggerRepaint();
+        }
         const int before = observer.drawn;
         while (observer.drawn == before) loop.runOnce();
         allocations.push_back(test::threadAllocations() - allocationsBefore);
         times.push_back(frontend.getFrameTime() * 1000);
         gfx::BackendScope scope{*frontend.getBackend()};
         const auto& stats = frontend.getBackend()->getContext().renderingStats();
+        if ((i + 1) % 1000 == 0) {
+            std::printf("frame %d  vertex arrays made over the last 1000: %zu\n",
+                        i + 1,
+                        stats.numVertexArraysCreated - vertexArraysMark);
+            vertexArraysMark = stats.numVertexArraysCreated;
+        }
         if (stats.gpuFrameMs >= 0) {
             gpu.push_back(stats.gpuFrameMs);
             for (std::size_t p = 0; p < passes.size(); p++) passes[p] += std::max(0.0, stats.gpuPassMs[p]);
@@ -186,6 +226,8 @@ int main(int argc, char* argv[]) {
                 at(0.99),
                 sorted.back(),
                 wall / frames);
+    std::printf("vertex arrays made: %.1f a frame\n",
+                static_cast<double>(vertexArraysAt() - vertexArraysBefore) / frames);
     std::ranges::sort(allocations);
     std::printf("allocations a frame (map thread): mean %.0f  p50 %llu  p90 %llu\n",
                 std::accumulate(allocations.begin(), allocations.end(), 0.0) / allocations.size(),
