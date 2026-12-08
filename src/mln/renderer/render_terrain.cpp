@@ -968,8 +968,18 @@ void RenderTerrain::update(RenderOrchestrator& orchestrator,
             .tier = demTier,
             .demZoom = static_cast<int8_t>(demTileUsed ? static_cast<int>(demTileUsed->canonical.z) : -1)};
         if (const auto existing = tilesWithDrawables.find(tileID); existing != tilesWithDrawables.end()) {
-            if (!drapeReplaced && !terrain::shouldRebind(existing->second, binding)) {
-                continue;
+            if (!terrain::shouldRebind(existing->second, binding)) {
+                if (!drapeReplaced) continue;
+                // Only the drape target is new: the drawable takes it in place, keeping its buffers and vertex array
+                if (const auto target = texturePool.getRenderTarget(unwrapped)) {
+                    lg->visitDrawables([&](gfx::Drawable& drawable) {
+                        if (drawable.getTileID() && *drawable.getTileID() == tileID) {
+                            drawable.setTexture(target->getTexture(), 1);
+                        }
+                    });
+                    existing->second.drapeTexture = target->getTexture();
+                    continue;
+                }
             }
             lg->removeDrawablesIf(
                 [&](gfx::Drawable& drawable) { return drawable.getTileID() && *drawable.getTileID() == tileID; });
@@ -1897,8 +1907,26 @@ void RenderTerrain::rebuildInstancedDepthDrawable(gfx::Context& context, gfx::Sh
     if (!depthLg) {
         return;
     }
-    depthLg->clearDrawables();
     const std::size_t n = depthInstances.size();
+    const auto instanceIndices = [&] {
+        auto attributes = context.createVertexAttributeArray();
+        if (const auto& a = attributes->set(shaders::idTerrainInstanceVertexAttribute)) {
+            for (std::size_t i = 0; i < n; ++i) {
+                a->set(i, static_cast<float>(i));
+            }
+        }
+        return attributes;
+    };
+    if (n > 0 && demTextureArray && demTextureArray->valid() && depthLg->getDrawableCount() == 1) {
+        // Another set of tiles is another instance count: the drawable and its vertex array are kept
+        depthLg->visitDrawables([&](gfx::Drawable& drawable) {
+            drawable.setInstanceAttributes(instanceIndices());
+            static_cast<gl::DrawableGL&>(drawable).setArrayTexture(demTextureArray.get(),
+                                                                   shaders::idTerrainDEMArrayTexture);
+        });
+        return;
+    }
+    depthLg->clearDrawables();
     if (n == 0 || !demTextureArray || !demTextureArray->valid()) {
         return;
     }
@@ -1932,13 +1960,7 @@ void RenderTerrain::rebuildInstancedDepthDrawable(gfx::Context& context, gfx::Sh
 
     // Per-instance index attribute (divisor 1). Its element count is the instance count the
     // GL backend draws (drawInstanced uses instanceAttrs->getMinCount()).
-    auto instAttrs = context.createVertexAttributeArray();
-    if (const auto& a = instAttrs->set(shaders::idTerrainInstanceVertexAttribute)) {
-        for (std::size_t i = 0; i < n; ++i) {
-            a->set(i, static_cast<float>(i));
-        }
-    }
-    builder->setInstanceAttributes(std::move(instAttrs));
+    builder->setInstanceAttributes(instanceIndices());
 
     builder->flush(context);
     auto drawables = builder->clearDrawables();
