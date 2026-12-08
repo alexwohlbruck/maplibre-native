@@ -27,9 +27,9 @@ namespace gl {
 /// @tparam InitialBufferSize Initial size of the reference list. 128 has been observed to work well.
 template <typename OwnerClass, // UniformBufferGL
           GLenum type,         // GL_UNIFORM_BUFFER
-          size_t PageSizeKB = 8,
+          size_t PageSizeKB = 64,
           size_t MaxFragmentationOccupancy = 10,
-          size_t MaxFreeBuffers = 48,
+          size_t MaxFreeBuffers = 128,
           size_t InitialBufferSize = 256>
 class BufferAllocator : public IBufferAllocator {
     static_assert(type == GL_UNIFORM_BUFFER);
@@ -162,7 +162,7 @@ public:
         /// @param bufPtr Offset into the buffer the allocation begins at
         /// @param size_ Size of the allocated region
         /// @return BufferRef instance
-        RefTy* addRef(OwnerClass* bufObj, ptrdiff_t bufPtr, size_t size_) {
+        RefTy* addRef(OwnerClass* bufObj, ptrdiff_t bufPtr, size_t size_, size_t alignedSize_) {
             // Important: Check if our list needs to reallocate, if so we need to handle it manually
             // so we can update the references with their new memory locations
             if (refs.size() == refs.capacity()) {
@@ -185,7 +185,7 @@ public:
             }
 
             refs.emplace_back(bufObj, bufferIndex, bufPtr, size_);
-            occupancyBytes += size_;
+            occupancyBytes += alignedSize_;
             return &refs.back();
         }
 
@@ -193,7 +193,7 @@ public:
         /// @note: Remember buffers are only permitted to grow monotonically. A buffer can only be
         /// reused once all living references are removed or relocated to other buffers.
         /// @param bufObj BufferRef to remove
-        void decRef(RefTy* bufObj) {
+        void decRef(RefTy* bufObj, size_t alignedSize_) {
 #ifndef NDEBUG
             assert(bufObj->getOwner());
             // Sanity check this ref actually belongs
@@ -208,16 +208,16 @@ public:
 #endif
             bufObj->setOwner(nullptr);
 
-            assert(occupancyBytes >= bufObj->getSize());
-            occupancyBytes -= bufObj->getSize();
+            assert(occupancyBytes >= alignedSize_);
+            occupancyBytes -= alignedSize_;
         }
 
         // Align a pointer on a set block size
         static size_t align(size_t ptr, size_t alignment) {
-            if (ptr == alignment) {
+            if (alignment <= 1) {
                 return ptr;
             }
-            return ((ptr + alignment) / alignment) * alignment;
+            return ((ptr + alignment - 1) / alignment) * alignment;
         }
     };
 
@@ -274,7 +274,7 @@ public:
             std::memcpy(buf, data, size);
             MBGL_CHECK_ERROR(glUnmapBuffer(type));
 
-            residentBuffer = buffer->addRef(nullptr, writtenIndex, size);
+            residentBuffer = buffer->addRef(nullptr, writtenIndex, size, alignedSize);
             buffer->pointer += alignedSize;
         } else {
             assert(0);
@@ -294,7 +294,8 @@ public:
         if (!ref) {
             return;
         }
-        buffers[ref->getBufferIndex()].decRef(static_cast<RefTy*>(ref));
+        const auto alignedSize = Buffer::align(ref->getSize(), sharedBufferAlignment);
+        buffers[ref->getBufferIndex()].decRef(static_cast<RefTy*>(ref), alignedSize);
     }
 
     // Look for buffers that either have zero living references or equal or under FragmentationThresh
@@ -304,75 +305,115 @@ public:
         if (buffers.size() == 0) {
             return;
         }
-        intptr_t recycleIndex = recordingBuffer;
 
-        // Phase one: Mark free buffers
+        // Phase one: Return GPU-completed buffers to the free list every frame.
         updateInFlight();
 
-        // Phase two: Consolidate fragmentation
-        MBGL_CHECK_ERROR(glBindBuffer(type, buffers[recycleIndex].id));
+        // Phase two: Reclaim empty in-flight buffers immediately, and batch-relocate a bounded
+        // number of fragmented buffers per frame so no single frame stalls.
+        constexpr size_t maxRelocatePagesPerFrame = 8;
+        size_t relocatedPages = 0;
 
-        for (auto it = inFlightBuffers.begin(); it != inFlightBuffers.end();) {
+        intptr_t recycleIndex = recordingBuffer;
+        ptrdiff_t stageStartOffset = -1;
+        defragStage.clear();
+
+        const auto flushStage = [&]() -> bool {
+            if (defragStage.empty() || recycleIndex == -1) {
+                stageStartOffset = -1;
+                defragStage.clear();
+                return true;
+            }
+            MBGL_CHECK_ERROR(glBindBuffer(type, buffers[recycleIndex].id));
+            auto* buf = MBGL_CHECK_ERROR(
+                glMapBufferRange(type,
+                                 stageStartOffset,
+                                 defragStage.size(),
+                                 GL_MAP_INVALIDATE_RANGE_BIT | GL_MAP_UNSYNCHRONIZED_BIT | GL_MAP_WRITE_BIT));
+            if (!buf) {
+                assert(0);
+                stageStartOffset = -1;
+                defragStage.clear();
+                return false;
+            }
+            std::memcpy(buf, defragStage.data(), defragStage.size());
+            MBGL_CHECK_ERROR(glUnmapBuffer(type));
+            stageStartOffset = -1;
+            defragStage.clear();
+            return true;
+        };
+
+        std::vector<size_t> newlyFilled;
+        const size_t initialCount = inFlightBuffers.size();
+        size_t visited = 0;
+        for (auto it = inFlightBuffers.begin(); it != inFlightBuffers.end() && visited < initialCount; ++visited) {
             auto& fragBuffer = buffers[*it];
-            if (fragBuffer.occupancyBytes > FragmentedOccupancyLevel) {
+            if (fragBuffer.numRefs() == 0) {
+                fragBuffer.reset();
+                waitingFree.emplace_back(fragBuffer.bufferIndex, fence);
+                it = inFlightBuffers.erase(it);
+                continue;
+            }
+            if (fragBuffer.occupancyBytes > FragmentedOccupancyLevel || relocatedPages >= maxRelocatePagesPerFrame ||
+                recycleIndex == -1) {
                 ++it;
                 continue;
             }
 
-            // This buffer is fragmented. Move allocations from this buffer and append to fresh ones
-            // so that this one may be recycled.
-
-            // For each ref, append to new buffer and update that ref
-            for (auto refIt = fragBuffer.refs.begin(); refIt != fragBuffer.refs.end();) {
-                if (!refIt->getOwner()) {
-                    ++refIt;
-                    continue; // This is a released reference
+            bool relocatedAll = true;
+            for (auto& ref : fragBuffer.refs) {
+                auto* owner = ref.getOwner();
+                if (!owner) {
+                    continue;
                 }
+                const auto refSize = ref.getSize();
+                const auto alignedSize = Buffer::align(refSize, sharedBufferAlignment);
 
-                const auto alignedSize = Buffer::align(refIt->getOwner()->getSize(), sharedBufferAlignment);
-
-                // 2.a: Get recycle buffer
-                if (recycleIndex == -1 || (buffers[recycleIndex].pointer + alignedSize) > PageSize) {
-                    if (recycleIndex != -1) {
-                        // We filled this one up, mark it in-flight and get a fresh one.
-                        buffers[recycleIndex].markInFlight(recycleIndex);
+                if (recycleIndex == -1 || (buffers[recycleIndex].pointer + static_cast<ptrdiff_t>(alignedSize)) > static_cast<ptrdiff_t>(PageSize)) {
+                    if (!flushStage()) {
+                        return;
                     }
-
-                    // We need to get a new buffer.
+                    if (recycleIndex != -1) {
+                        newlyFilled.push_back(static_cast<size_t>(recycleIndex));
+                    }
                     recycleIndex = recordingBuffer = getFreeBuffer();
                     if (recycleIndex == -1) {
-                        // No more buffers available, we're done.
+                        relocatedAll = false;
                         break;
                     }
-
-                    MBGL_CHECK_ERROR(glBindBuffer(type, buffers[recycleIndex].id));
                 }
 
-                // 2.b: Copy into recycle buffer
-                if (!moveRef(*refIt, recycleIndex, alignedSize)) {
-                    // Relocation failure, stop trying to defrag.
-#ifndef NDEBUG
-                    MBGL_CHECK_ERROR(glBindBuffer(GL_UNIFORM_BUFFER, 0));
-#endif
-                    return;
+                auto& destBuffer = buffers[recycleIndex];
+                const auto destOffset = destBuffer.pointer;
+                if (stageStartOffset < 0) {
+                    stageStartOffset = destOffset;
                 }
+                const size_t writeAt = defragStage.size();
+                defragStage.resize(writeAt + alignedSize);
+                std::memcpy(defragStage.data() + writeAt, owner->getManagedBuffer().getContents().data(), refSize);
+                destBuffer.pointer += static_cast<ptrdiff_t>(alignedSize);
+
+                const auto oldIndex = ref.getBufferIndex();
+                const auto newRef = destBuffer.addRef(owner, destOffset, refSize, alignedSize);
+                buffers[oldIndex].decRef(&ref, alignedSize);
+                owner->getManagedBuffer().relocRef(newRef);
             }
 
-            // All refs have relocated, clear this buffer.
-            if (fragBuffer.numRefs() == 0) {
+            if (relocatedAll && fragBuffer.numRefs() == 0) {
                 fragBuffer.reset();
-                // Store this buffer in a waiting area until the GPU is done using it
                 waitingFree.emplace_back(fragBuffer.bufferIndex, fence);
                 it = inFlightBuffers.erase(it);
+                ++relocatedPages;
             } else {
-                // We only managed a partial (or no) defrag. Do nothing with this buffer.
                 ++it;
             }
+        }
 
-            // No more buffers to write into, stop.
-            if (recycleIndex == -1) {
-                break;
-            }
+        if (!flushStage()) {
+            return;
+        }
+        for (const size_t idx : newlyFilled) {
+            inFlightBuffers.emplace_back(idx);
         }
 
 #ifndef NDEBUG
@@ -431,40 +472,6 @@ private:
         }
     }
 
-    // Move a buffer reference (An allocation from a UniformBufferGL instance) to a new buffer
-    bool moveRef(RefTy& ref, size_t toIndex, size_t alignedSize) {
-        auto& destBuffer = buffers[toIndex];
-        const auto recycledWriteIndex = destBuffer.pointer;
-
-        auto* buf = MBGL_CHECK_ERROR(
-            glMapBufferRange(type,
-                             recycledWriteIndex,
-                             alignedSize,
-                             GL_MAP_INVALIDATE_RANGE_BIT | GL_MAP_UNSYNCHRONIZED_BIT | GL_MAP_WRITE_BIT));
-
-        if (buf) {
-            std::memcpy(buf, ref.getOwner()->getManagedBuffer().getContents().data(), ref.getOwner()->getSize());
-            MBGL_CHECK_ERROR(glUnmapBuffer(type));
-            destBuffer.pointer += alignedSize;
-        } else {
-            assert(0);
-            return false;
-        }
-
-        // 2.c: Now the ref must be made aware of the relocation of its contents.
-        // Note that this means defragmentation can never run on refs that are
-        // expected to remain bound after defragmentation. They must be re-bound
-        // to become valid again.
-        auto owner = ref.getOwner();
-        const auto refSize = ref.getSize();
-        const auto oldIndex = ref.getBufferIndex();
-
-        const auto newRef = destBuffer.addRef(owner, recycledWriteIndex, refSize);
-        buffers[oldIndex].decRef(&ref);
-        owner->getManagedBuffer().relocRef(newRef);
-        return true;
-    }
-
 private:
     // GL requires us to satisfy this alignment for sub-allocations in our buffers
     size_t sharedBufferAlignment = 0;
@@ -477,10 +484,9 @@ private:
     std::vector<size_t> reclaimedList;
     // Buffers recorded and currently in-use
     std::list<size_t> inFlightBuffers;
-    // When we recycle a buffer, we copy from an in-flight buffer to a fresh one.
-    // Before we can convert the in-flight buffer to a free one however, we must wait
-    // after the copy operation(s) to ensure the GPU is done with it before we reuse it.
+    // Buffers waiting for GPU fence before reuse
     std::list<InFlightBuffer> waitingFree;
+    std::vector<std::byte> defragStage;
 
 public:
     // All buffers allocated so far
