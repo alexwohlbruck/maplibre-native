@@ -114,6 +114,8 @@ private:
         std::array<std::vector<gfx::Drawable*>, 2> casts;
         std::string castModel;
         double tallest = 0;
+        /// When it left the arrangement; its drawables are kept, switched off
+        std::optional<TimePoint> idleSince;
     };
     void buildModel(gfx::Context&,
                     const std::string& model,

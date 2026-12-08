@@ -51,6 +51,9 @@ double nearPixelsAt(RenderQuality quality) {
 constexpr double farBelowZoom = 17;
 /// Least room under a deck, in metres, for an object that keeps clear of decks.
 constexpr double deckClearance = 3;
+/// How many models gone from view keep their drawables, and for how long
+constexpr std::size_t maxIdleModels = 24;
+constexpr auto idleModelLife = std::chrono::seconds(10);
 /// A birth for anything already whole, and a death for anything staying: finite, since GPUs disagree on infinities.
 constexpr float longAgo = -1e6f;
 constexpr float never = 1e6f;
@@ -582,16 +585,26 @@ void RenderObjectLayer::arrange(gfx::Context& context, const TransformState& sta
         uploadedRamps = &seasons;
     }
 
-    // Models gone from view give up their drawables
-    std::set<const gfx::Drawable*> dropped;
-    for (auto it = modelDraws.begin(); it != modelDraws.end();) {
-        if (groups.contains(it->first)) {
-            ++it;
-            continue;
+    // Models gone from view keep their drawables a while, switched off, so one coming back (a near model swapping with
+    // its far variant as the camera moves) builds nothing; the longest idle give them up past a time or a count.
+    const auto now = Clock::now();
+    std::vector<std::pair<TimePoint, std::string>> idle;
+    for (auto& [name, draw] : modelDraws) {
+        if (groups.contains(name)) continue;
+        if (!draw.idleSince) {
+            draw.idleSince = now;
+            for (auto* part : draw.parts) part->setEnabled(false);
         }
+        idle.emplace_back(*draw.idleSince, name);
+    }
+    std::ranges::sort(idle, std::greater<>());
+    std::set<const gfx::Drawable*> dropped;
+    for (std::size_t i = 0; i < idle.size(); i++) {
+        if (i < maxIdleModels && now - idle[i].first < idleModelLife) continue;
+        const auto it = modelDraws.find(idle[i].second);
         dropped.insert(it->second.parts.begin(), it->second.parts.end());
         for (const auto& casts : it->second.casts) dropped.insert(casts.begin(), casts.end());
-        it = modelDraws.erase(it);
+        modelDraws.erase(it);
     }
     if (!dropped.empty()) {
         const auto isDropped = [&](gfx::Drawable& drawable) {
@@ -602,6 +615,13 @@ void RenderObjectLayer::arrange(gfx::Context& context, const TransformState& sta
             if (group) static_cast<LayerGroup&>(*group).removeDrawablesIf(isDropped);
         }
         std::erase_if(flutterParts, [&](const FlutterPart& part) { return dropped.contains(part.drawable); });
+    }
+    for (const auto& [name, draw] : modelDraws) {
+        if (!draw.idleSince) continue;
+        // Below any height a shadow map draws
+        for (std::size_t pass = 0; pass < 2; pass++) {
+            for (auto* cast : draw.casts[pass]) castHeights[pass].emplace_back(cast, -1.0);
+        }
     }
 
     std::vector<float> lampPools, lampGlows;
@@ -615,6 +635,10 @@ void RenderObjectLayer::arrange(gfx::Context& context, const TransformState& sta
 
         const auto existing = modelDraws.find(name);
         auto& draw = existing != modelDraws.end() ? existing->second : modelDraws[name];
+        if (draw.idleSince) {
+            draw.idleSince.reset();
+            for (auto* part : draw.parts) part->setEnabled(true);
+        }
         if (!draw.instances) draw.instances = std::make_shared<gfx::VertexVector<ObjectInstanceVertex>>();
         auto& instances = static_cast<gfx::VertexVector<ObjectInstanceVertex>&>(*draw.instances);
         const std::size_t drawnCount = instances.elements();
