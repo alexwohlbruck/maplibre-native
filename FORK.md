@@ -1039,6 +1039,24 @@ equal keys keep their tile order, as the insertions did). A Metal drawable moves
 rebuilt its attributes, rather than reading the clock on every upload. (On OpenGL the same change lost the decks' and
 tunnels' sun shadows in the ANGLE run, so there the mark still moves on every upload.)
 
+**Faded-out symbols** (`terrain.37`). A symbol drawable covers a run of a tile's symbols (one sort key, one segment
+set), and at z17 most POI drawables hold only symbols that placement hid. Each drawable now keeps the range of opacity
+entries its segments draw (`SymbolDrawableData::opacityBegin`/`opacityEnd`: vertices, or instances when instanced), and
+after each placement that wrote the bucket's opacities (`SymbolBucket::opacityRevision`) it is enabled only if one entry
+in that range is non-zero. A packed opacity holds the current and the target opacity, so a symbol fading in or out still
+draws; the skip is pixel-identical (the render suite is unchanged). The symbol tweaker leaves disabled drawables alone.
+Charlotte z17 pan on ANGLE: POI draws 1,324 to 135 a frame, GPU 7.4 to 4.0 ms, render CPU 112 to 13 ms; on Metal render
+CPU 12.6 to 9.0 ms. Test: `HiddenSymbols.OnlyDrawablesWithASymbolShowingAreDrawn` (six labels at one point, one placed:
+two draws, its halo and fill).
+
+**Allocations per frame** (`terrain.37`). `test/src/mln/test/allocation_counter.cpp` replaces `operator new` in the test
+runner and `mbgl-pan` and counts each thread's allocations (`test::threadAllocations`). `mbgl-pan` prints the map
+thread's allocations a frame, and `--allocation-samples <file>` writes the stack of every 97th as collapsed stacks for a
+flame graph. Smaller cuts in the same release: the DEM tile under a point is found without building a list of the loaded
+tiles, the terrain cover's covered tiles are a sorted vector, the objects' exclusions are one sorted cell index instead of
+a vector per cell, an object feature's lines and tile pieces are read once per feature cache, and the landmarks report
+their replaced buildings only when the placements, what they contain or the models parsed change.
+
 **The camera update on the UI thread** (`terrain.33`). `Map::Impl::onUpdate` runs on every camera change, and the
 decks, tunnels, objects and landmarks controllers each scanned the style there (`Style::getLayer` is a linear search,
 which also copied each id it compared). `Style::Impl` now counts its changes (`getRevision`, bumped with every update it
@@ -1098,7 +1116,13 @@ object layer and the landmarks' `detailed` rule. Apps: iOS `MLNMapView.renderQua
 `gpuFrameMs` give the GPU milliseconds of the most recent frame the GPU has finished (`terrain.36`). On OpenGL ES they
 come from `GL_EXT_disjoint_timer_query` (`TIME_ELAPSED_EXT` queries around each pass, `gfx::Context::beginGpuPass`,
 three frames of query sets read at `endFrame`, dropped when the GPU reports a disjoint); -1 without the extension or for
-a pass not drawn. Metal does not fill them yet (-1); use Instruments or the Metal HUD there. They reach the apps with
+a pass not drawn. On Metal (`terrain.37`) each render pass takes stage-boundary timestamps (`MTLCounterSampleBuffer`
+from the device's timestamp counter set, sampled at the start of its vertex work and the end of its fragment work,
+three frames of sample buffers, read once every command buffer they were taken in has completed, GPU ticks turned into
+time against `sampleTimestamps`); -1 where the device cannot sample at stage boundaries. Opaque and translucent layers
+share one Metal render pass, which Apple GPUs time only as a whole, so it counts as translucent and opaque reads -1. Test:
+`GpuTimings.MetalReportsEachPass`.
+They reach the apps with
 the frame's stats: Android `MapView.addOnDidFinishRenderingFrameListener((fully, stats) -> stats.gpuFrameMs,
 stats.gpuPassMs)`, iOS `-mapViewDidFinishRenderingFrame:fullyRendered:renderingStats:` (`renderingStats.gpuFrameMs`,
 `gpuPassMs`). `mbgl-pan` prints their means. Charlotte z17 on ANGLE (M4 Pro): 7.8 ms, of which translucent 6.1, terrain
