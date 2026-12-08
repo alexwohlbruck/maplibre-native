@@ -6,6 +6,7 @@
 #include <mln/shaders/shader_program_base.hpp>
 #include <mln/shaders/gl/shader_info.hpp>
 
+#include <memory>
 #include <unordered_map>
 
 namespace mln {
@@ -21,7 +22,7 @@ public:
     ShaderProgramGL(UniqueProgram&& glProgram_);
     ShaderProgramGL(UniqueProgram&&, VertexAttributeArrayGL&& attributes, SamplerLocationArray&& samplerLocations);
     ShaderProgramGL(ShaderProgramGL&& other);
-    ~ShaderProgramGL() noexcept override = default;
+    ~ShaderProgramGL() noexcept override;
 
     static constexpr std::string_view Name{"GenericGLShader"};
     const std::string_view typeName() const noexcept override { return Name; }
@@ -38,6 +39,13 @@ public:
                                                    const std::vector<shaders::AttributeInfo>& instanceAttributesInfo =
                                                        {}) noexcept(false);
 
+    static bool isDeferrable(shaders::BuiltIn) noexcept;
+
+    /// True once the program has finished linking and its bindings/attributes are reflected.
+    /// While a deferred link is still in flight, marks `context.markProgramPending()` and returns false.
+    bool isReady(Context& context) const;
+    bool isPending() const noexcept { return pendingLink != nullptr; }
+
     std::optional<size_t> getSamplerLocation(const size_t id) const override;
 
     /// The uniform blocks the shader declares; every block's binding point must
@@ -51,12 +59,17 @@ public:
     ProgramID getGLProgramID() const { return glProgram; }
 
 protected:
+    struct PendingLink;
+    void finalizeLink(Context& context) const;
+
     UniqueProgram glProgram;
 
-    VertexAttributeArrayGL vertexAttributes;
-    VertexAttributeArrayGL instanceAttributes;
-    SamplerLocationArray samplerLocations;
+    mutable VertexAttributeArrayGL vertexAttributes;
+    mutable VertexAttributeArrayGL instanceAttributes;
+    mutable SamplerLocationArray samplerLocations;
     std::vector<shaders::UniformBlockInfo> uniformBlocks;
+    mutable std::unique_ptr<PendingLink> pendingLink;
+    mutable bool linkFailed = false;
 };
 
 } // namespace gl

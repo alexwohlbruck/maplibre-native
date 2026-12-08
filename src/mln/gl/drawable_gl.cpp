@@ -41,6 +41,14 @@ void DrawableGL::draw(PaintParameters& parameters) const {
 
     if (shader) {
         const auto& shaderGL = static_cast<const ShaderProgramGL&>(*shader);
+        if (!shaderGL.isReady(context)) {
+            return;
+        }
+        // Upload skipped this drawable earlier in the frame while the shader was still linking.
+        if (impl->indexes && !impl->segments.empty() && !attributeUpdateTime) {
+            context.markProgramPending();
+            return;
+        }
         if (shaderGL.getGLProgramID() != context.program.getCurrentValue()) {
             context.program = shaderGL.getGLProgramID();
         }
@@ -234,6 +242,9 @@ void DrawableGL::upload(gfx::UploadPass& uploadPass) {
 
     auto& context = uploadPass.getContext();
     auto& glContext = static_cast<gl::Context&>(context);
+    if (!static_cast<const ShaderProgramGL&>(*shader).isReady(glContext)) {
+        return;
+    }
     constexpr auto usage = gfx::BufferUsageType::StaticDraw;
 
     // Create an index buffer if necessary}
