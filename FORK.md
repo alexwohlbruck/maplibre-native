@@ -1169,6 +1169,19 @@ buffers reused once the frame that last bound them has completed would remove it
 every command buffer that draws (the view's, each offscreen target's, the headless backend's). The landmarks could
 stand on new ground without gathering again, as the objects now do. Draw encoding falls only with fewer draws.
 
+**OpenGL ES UBO allocator defragmentation and pooling** (`terrain.43`). `gl::BufferAllocator` previously tracked
+unaligned byte sizes in `occupancyBytes` while aligning offsets to `GL_UNIFORM_BUFFER_OFFSET_ALIGNMENT` (256 B on
+modern mobile GPUs), so a 100%-full 8 KB page of small UBOs still fell below the 10% fragmentation threshold and
+`defragment()` pushed newly filled pages onto the same `inFlightBuffers` list it was iterating, self-feeding until the
+free and reclaimed pools were exhausted. It also ran only every 5th frame (`defragFreq = 4`), capped `freeList` at 48
+8 KB pages (deleting and recreating hundreds of GL buffers every 5 frames), and issued one `glMapBufferRange`/`glUnmapBuffer`
+pair per relocated UBO. `BufferAllocator` now tracks aligned occupancy, fixes `Buffer::align`, uses 64 KB pages with a
+128-page free pool, recycles GPU-completed and empty pages every frame in `gl::Context::beginFrame()`, snapshots
+`inFlightBuffers` before relocating (capped at 8 fragmented pages per frame), and batches relocated UBO copies into one
+map/unmap per destination page. NYC Midtown z16.5 pitch 65 on ANGLE (600 frames): render ms mean 54.2 to 5.79 ms, p90
+191.2 to 8.24 ms, p99 415.2 to 22.48 ms, p90 map-thread allocations 80.5k to 7.8k, peak memory 2.00 to 1.66 GB.
+Charlotte z17 terrain pan on ANGLE: render ms mean 8.73 to 5.45 ms, p99 26.72 to 11.30 ms.
+
 **Orchestrator renderability, cross-tile elevation key caching and per-location restand keys** (`terrain.43`).
 `RenderOrchestrator::createRenderTree` now updates `markLayerRenderable` once after all sources have populated
 `updateList` (previously it ran inside the source loop, toggling every later source's layers off and back on every
