@@ -90,6 +90,10 @@ private:
     /// Gather every source's placements (again only when `regather`; else the last gather's) and stand each on the
     /// ground.
     void place(const TransformState&, const PaintParameters&, bool regather);
+    /// Stand a placed object on the ground, lawns and decks; false when a deck it must keep clear of is too close
+    bool stand(Placed&, const PaintParameters&) const;
+    /// Stand the objects placed already on new ground; false, changing nothing, if one would now be left out
+    bool restand(const PaintParameters&);
     /// Sort the placed objects into batches around the view and draw them: a model already drawn keeps its
     /// drawables and has its instances written again, unless `rebuild`.
     void arrange(gfx::Context&, const TransformState&, bool rebuild);
@@ -186,6 +190,8 @@ private:
     objects::GatherMemory memory;
     std::vector<Placed> placed;
     std::string placedKey;
+    /// The ground the placed objects stand on: the terrain's height index and exaggeration
+    std::string groundKey;
     std::string gatheredKey;
     bool stale = true;
 

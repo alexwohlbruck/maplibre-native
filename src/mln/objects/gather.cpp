@@ -4,6 +4,8 @@
 #include <mln/util/constants.hpp>
 
 #include <algorithm>
+#include <map>
+#include <tuple>
 #include <cmath>
 
 namespace mln {
@@ -120,9 +122,13 @@ const std::vector<std::vector<LngLat>>& SourceFeature::lines() const {
     return *linesRead;
 }
 
-std::vector<std::vector<Ring>> SourceFeature::polygons() const {
+const std::vector<std::vector<Ring>>& SourceFeature::polygons() const {
+    if (polygonsRead) return *polygonsRead;
     std::vector<std::vector<Ring>> out;
-    if (type() != FeatureType::Polygon) return out;
+    if (type() != FeatureType::Polygon) {
+        polygonsRead = std::make_shared<const std::vector<std::vector<Ring>>>();
+        return *polygonsRead;
+    }
     for (const auto& polygon : classifyRings(feature->getGeometries())) {
         std::vector<Ring> rings;
         for (const auto& ring : polygon) {
@@ -136,7 +142,8 @@ std::vector<std::vector<Ring>> SourceFeature::polygons() const {
         }
         out.push_back(std::move(rings));
     }
-    return out;
+    polygonsRead = std::make_shared<const std::vector<std::vector<Ring>>>(std::move(out));
+    return *polygonsRead;
 }
 
 std::vector<std::vector<std::vector<LngLat>>> SourceFeature::lngLatPolygons() const {
@@ -275,12 +282,35 @@ const std::vector<SourceFeature>& Gather::features(ObjectSource source, const st
     if (!added) return out;
     const auto it = tiles.find(source);
     if (it == tiles.end()) return out;
+    // A tile drawn before, from the same data at the same zoom, hands over its features and what they have read
+    std::vector<SourceFeature>* before = nullptr;
+    std::map<std::tuple<const GeometryTileData*, CanonicalTileID, uint8_t>, std::pair<std::size_t, std::size_t>> runs;
+    if (cache && cache->previous) {
+        if (const auto kept = cache->previous->layers.find({source, sourceLayer}); kept != cache->previous->layers.end()) {
+            before = &kept->second;
+            for (std::size_t k = 0; k < before->size();) {
+                const auto& f = (*before)[k];
+                std::size_t end = k + 1;
+                while (end < before->size() && (*before)[end].data == f.data && (*before)[end].tile == f.tile &&
+                       (*before)[end].zoom == f.zoom) {
+                    end++;
+                }
+                runs.try_emplace({f.data.get(), f.tile, f.zoom}, k, end);
+                k = end;
+            }
+        }
+    }
     for (const auto& tile : it->second) {
         if (!tile.data) continue;
+        if (const auto run = runs.find({tile.data.get(), tile.id, tile.zoom}); run != runs.end()) {
+            for (auto k = run->second.first; k < run->second.second; k++) out.push_back(std::move((*before)[k]));
+            runs.erase(run);
+            continue;
+        }
         std::shared_ptr<const GeometryTileLayer> layer = tile.data->getLayer(sourceLayer);
         if (!layer) continue;
         for (std::size_t i = 0; i < layer->featureCount(); i++) {
-            out.push_back({layer, layer->getFeature(i), tile.id, tile.zoom, nullptr, nullptr});
+            out.push_back({layer, layer->getFeature(i), tile.id, tile.zoom, tile.data, nullptr, nullptr, nullptr});
         }
     }
     return out;

@@ -43,8 +43,8 @@ struct Exclusions {
     /// `[x0, y0, x1, y1, clearance]`
     CellIndex<std::array<double, 5>> segments;
     double cell = 0;
-    /// What the buckets point into: never resized once they are built.
-    std::vector<std::vector<Ring>> polygons;
+    /// What the buckets point into: the areas' polygons, read once per feature, and the way segments.
+    std::vector<std::shared_ptr<const std::vector<std::vector<Ring>>>> polygons;
     std::vector<std::array<double, 5>> ways;
 
     Exclusions() = default;

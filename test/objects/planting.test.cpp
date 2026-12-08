@@ -2,6 +2,7 @@
 
 #include <mln/objects/lines.hpp>
 #include <mln/objects/planting.hpp>
+#include <mln/tile/geojson_tile_data.hpp>
 
 using namespace mln;
 using namespace mln::objects;
@@ -108,4 +109,47 @@ TEST(ObjectLines, PlacementsMatchTheWeb) {
     EXPECT_NEAR(*wall.length, 19.15127645261339, 1e-9);
     EXPECT_NEAR(wall.heading, 0, 1e-12);
     EXPECT_NEAR(wall.shade, 1.019405829673633, 1e-12);
+}
+
+namespace {
+
+std::shared_ptr<const GeometryTileData> squareTile() {
+    mapbox::feature::feature_collection<int16_t> features;
+    features.emplace_back(mapbox::geometry::polygon<int16_t>{{{0, 0}, {100, 0}, {100, 100}, {0, 100}, {0, 0}}});
+    features.emplace_back(mapbox::geometry::polygon<int16_t>{{{200, 200}, {300, 200}, {300, 300}, {200, 300}, {200, 200}}});
+    return std::make_shared<GeoJSONTileData>(std::move(features));
+}
+
+} // namespace
+
+// A gather over a new set of drawn tiles takes the features of the tiles drawn before from the last cache, with the
+// geometry they read, and reads only the new tiles.
+TEST(ObjectGather, TilesStillDrawnKeepTheirFeaturesAcrossCaches) {
+    const auto a = squareTile(), b = squareTile(), c = squareTile();
+    const CanonicalTileID ia{16, 1, 1}, ib{16, 2, 1}, ic{16, 3, 1};
+    const auto gatherOver = [](std::vector<GatherTile> tiles, std::shared_ptr<FeatureCache> cache) {
+        return Gather{.tiles = {{ObjectSource::Basemap, std::move(tiles)}}, .view = {}, .cache = std::move(cache), .read = nullptr};
+    };
+    auto first = std::make_shared<FeatureCache>();
+    const auto before = gatherOver({{ia, 16, a}, {ib, 16, b}}, first);
+    const auto& read = before.features(ObjectSource::Basemap, "landcover");
+    ASSERT_EQ(read.size(), 4u);
+    const auto* rings = &read[0].polygons();
+
+    auto second = std::make_shared<FeatureCache>();
+    second->previous = first;
+    const auto after = gatherOver({{ia, 16, a}, {ic, 16, c}}, second);
+    const auto& kept = after.features(ObjectSource::Basemap, "landcover");
+    ASSERT_EQ(kept.size(), 4u);
+    EXPECT_EQ(&kept[0].polygons(), rings) << "tile a's first feature keeps the polygons it read";
+    EXPECT_EQ(kept[0].tile, ia);
+    EXPECT_EQ(kept[2].tile, ic);
+    EXPECT_FALSE(kept[2].polygonsRead) << "tile c is read afresh";
+
+    // New data at a tile already drawn is read again
+    const auto a2 = squareTile();
+    auto third = std::make_shared<FeatureCache>();
+    third->previous = second;
+    const auto updated = gatherOver({{ia, 16, a2}}, third);
+    EXPECT_FALSE(updated.features(ObjectSource::Basemap, "landcover")[0].polygonsRead);
 }
