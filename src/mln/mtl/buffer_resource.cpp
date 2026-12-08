@@ -7,6 +7,8 @@
 #include <Metal/MTLRenderCommandEncoder.hpp>
 
 #include <algorithm>
+#include <atomic>
+#include <cstring>
 
 namespace mln {
 namespace mtl {
@@ -17,6 +19,7 @@ namespace {
 // 5-1. This method avoids the overhead of creating an intermediary MTLBuffer object.
 // https://developer.apple.com/library/archive/documentation/3DDrawing/Conceptual/MTLBestPracticesGuide/BufferBindings.html
 constexpr auto bufferThreshold = 4096;
+std::atomic<std::uint64_t> nextBufferUniqueId{1};
 } // namespace
 
 BufferResource::BufferResource(Context& context_,
@@ -28,6 +31,7 @@ BufferResource::BufferResource(Context& context_,
     : context(context_),
       size(static_cast<NS::UInteger>(size_)),
       usage(usage_),
+      uniqueId(nextBufferUniqueId.fetch_add(1, std::memory_order_relaxed)),
       isIndexBuffer(isIndexBuffer_),
       persistent(persistent_) {
     // If the buffer is small, not for indexes, and not explicitly persistent, skip the overhead of an `NSBuffer`
@@ -39,9 +43,17 @@ BufferResource::BufferResource(Context& context_,
         }
         assert(raw.size() == size);
     } else {
-        auto& device = context.getBackend().getDevice();
-        buffer = NS::TransferPtr((data && size) ? device->newBuffer(data, size, usage)
-                                                : device->newBuffer(size, usage));
+        if (usage == MTL::ResourceStorageModeShared && size > 0) {
+            buffer = context.acquireReusableBuffer(size, usage);
+            if (buffer && data) {
+                std::memcpy(buffer->contents(), data, size);
+            }
+        }
+        if (!buffer) {
+            auto& device = context.getBackend().getDevice();
+            buffer = NS::TransferPtr((data && size) ? device->newBuffer(data, size, usage)
+                                                    : device->newBuffer(size, usage));
+        }
 
         if (!buffer) {
             throw std::bad_alloc();
@@ -65,8 +77,14 @@ BufferResource::BufferResource(BufferResource&& other) noexcept
       raw(std::move(other.raw)),
       size(other.size),
       usage(other.usage),
+      uniqueId(other.uniqueId),
+      lastBoundFrame(other.lastBoundFrame),
+      version(other.version),
       isIndexBuffer(other.isIndexBuffer),
-      persistent(other.persistent) {}
+      persistent(other.persistent),
+      usingVertexBuffer(other.usingVertexBuffer) {
+    other.lastBoundFrame = 0;
+}
 
 BufferResource::~BufferResource() noexcept {
     if (isValid()) {
@@ -90,9 +108,21 @@ BufferResource& BufferResource::operator=(BufferResource&& other) noexcept {
     raw = std::move(other.raw);
     size = other.size;
     usage = other.usage;
+    uniqueId = other.uniqueId;
+    lastBoundFrame = other.lastBoundFrame;
+    other.lastBoundFrame = 0;
+    version = other.version;
     isIndexBuffer = other.isIndexBuffer;
     persistent = other.persistent;
+    usingVertexBuffer = other.usingVertexBuffer;
     return *this;
+}
+
+const MTLBufferPtr& BufferResource::getMetalBuffer() const noexcept {
+    if (buffer) {
+        lastBoundFrame = context.currentFrameSerial();
+    }
+    return buffer;
 }
 
 void BufferResource::update(const void* newData, std::size_t updateSize, std::size_t offset) {
@@ -104,11 +134,6 @@ void BufferResource::update(const void* newData, std::size_t updateSize, std::si
 
     auto& stats = context.renderingStats();
     if (buffer) {
-        // Until we can be sure that the buffer is not still in use to render the
-        // previous frame, replace it with a new buffer instead of updating it.
-
-        const uint8_t* newBufferSource = nullptr;
-        std::unique_ptr<uint8_t[]> tempBuffer;
         const bool updateIsEntireBuffer = (offset == 0 && updateSize == size);
 
         // If the entire buffer is being updated, make sure it's changed
@@ -118,11 +143,62 @@ void BufferResource::update(const void* newData, std::size_t updateSize, std::si
             }
         }
 
+        if (usage == MTL::ResourceStorageModeShared) {
+            // Safe to overwrite in place once the GPU has finished every frame that bound this buffer.
+            if (lastBoundFrame <= context.completedFrameSerial()) {
+                std::memcpy(static_cast<std::uint8_t*>(buffer->contents()) + offset, newData, updateSize);
+                stats.bufferUpdateBytes += updateSize;
+                stats.bufferUpdates++;
+                version++;
+                return;
+            }
+
+            // Still potentially in flight on the GPU: swap to a completed buffer from the retirement pool if available.
+            auto newBuffer = context.acquireReusableBuffer(size, usage);
+            bool allocated = false;
+            if (newBuffer) {
+                auto* const dst = static_cast<std::uint8_t*>(newBuffer->contents());
+                if (updateIsEntireBuffer) {
+                    std::memcpy(dst, newData, size);
+                } else {
+                    std::memcpy(dst, buffer->contents(), size);
+                    std::memcpy(dst + offset, newData, updateSize);
+                }
+            } else {
+                auto& device = context.getBackend().getDevice();
+                if (updateIsEntireBuffer) {
+                    newBuffer = NS::TransferPtr(device->newBuffer(newData, size, usage));
+                } else {
+                    newBuffer = NS::TransferPtr(device->newBuffer(size, usage));
+                    if (newBuffer) {
+                        auto* const dst = static_cast<std::uint8_t*>(newBuffer->contents());
+                        std::memcpy(dst, buffer->contents(), size);
+                        std::memcpy(dst + offset, newData, updateSize);
+                    }
+                }
+                if (!newBuffer) {
+                    throw std::bad_alloc();
+                }
+                allocated = true;
+            }
+
+            context.retireBuffer(std::move(buffer), size, usage, lastBoundFrame);
+            buffer = std::move(newBuffer);
+            lastBoundFrame = 0;
+            if (allocated) {
+                stats.totalBuffers++;
+                stats.totalBufferObjs++;
+            }
+            stats.bufferObjUpdates++;
+            stats.bufferUpdateBytes += updateSize;
+            stats.bufferUpdates++;
+            version++;
+            return;
+        }
+
+        const uint8_t* newBufferSource = nullptr;
+        std::unique_ptr<uint8_t[]> tempBuffer;
         auto& device = context.getBackend().getDevice();
-        // `[MTLBuffer contents]` may involve memory mapping and/or synchronization.  If the entire
-        // buffer is being replaced, avoid accessing the old one by creating the new buffer directly
-        // from the given data. If it's just being updated, apply the update to a local buffer to
-        // avoid needing to access the new buffer.
         if (updateIsEntireBuffer) {
             newBufferSource = static_cast<const uint8_t*>(newData);
         } else {
@@ -142,14 +218,12 @@ void BufferResource::update(const void* newData, std::size_t updateSize, std::si
             if (!newBuffer) {
                 throw std::bad_alloc();
             }
-            assert(newBuffer);
-            if (newBuffer) {
-                buffer = std::move(newBuffer);
-                stats.totalBuffers++;
-                stats.totalBufferObjs++;
-                stats.bufferObjUpdates++;
-                stats.bufferUpdateBytes += updateSize;
-            }
+            buffer = std::move(newBuffer);
+            lastBoundFrame = 0;
+            stats.totalBuffers++;
+            stats.totalBufferObjs++;
+            stats.bufferObjUpdates++;
+            stats.bufferUpdateBytes += updateSize;
         }
     } else if (raw.size() > 0) {
         std::memcpy(raw.data() + offset, newData, updateSize);
@@ -171,6 +245,7 @@ void BufferResource::bindVertex(const MTLRenderCommandEncoderPtr& encoder,
                                 std::size_t size_) const noexcept {
     assert(offset + size_ <= size);
     if (const auto* mtlBuf = buffer.get()) {
+        lastBoundFrame = context.currentFrameSerial();
         encoder->setVertexBuffer(mtlBuf, static_cast<NS::UInteger>(offset), static_cast<NS::UInteger>(index));
         usingVertexBuffer = true;
     } else if (!raw.empty()) {
@@ -186,6 +261,7 @@ void BufferResource::bindFragment(const MTLRenderCommandEncoderPtr& encoder,
                                   std::size_t size_) const noexcept {
     assert(offset + size_ <= size);
     if (const auto* mtlBuf = buffer.get()) {
+        lastBoundFrame = context.currentFrameSerial();
         encoder->setFragmentBuffer(mtlBuf, static_cast<NS::UInteger>(offset), static_cast<NS::UInteger>(index));
     } else if (!raw.empty()) {
         size_ = size_ ? std::min(size_, size - offset) : size - offset;
@@ -202,6 +278,7 @@ void BufferResource::updateVertexBindOffset(const MTLRenderCommandEncoderPtr& en
     // assigned using `setVertexBytes` but, in practice, it produces a validation failure:
     // `Set Vertex Buffer Offset Validation index(1) must have an existing buffer.`
     if (buffer.get() && usingVertexBuffer) {
+        lastBoundFrame = context.currentFrameSerial();
         encoder->setVertexBufferOffset(offset, index);
     } else {
         bindVertex(encoder, offset, index, size_);
@@ -213,6 +290,7 @@ void BufferResource::updateFragmentBindOffset(const MTLRenderCommandEncoderPtr& 
                                               std::size_t index,
                                               std::size_t size_) const noexcept {
     if (buffer.get()) {
+        lastBoundFrame = context.currentFrameSerial();
         encoder->setFragmentBufferOffset(offset, index);
     } else {
         bindFragment(encoder, offset, index, size_);

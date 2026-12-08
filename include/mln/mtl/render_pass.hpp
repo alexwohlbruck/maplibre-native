@@ -93,7 +93,7 @@ private:
     std::vector<gfx::DebugGroup<gfx::RenderPass>> debugGroups;
 
     struct BindInfo {
-        const BufferResource* buf = nullptr;
+        std::uint64_t bufId = 0;
         NS::UInteger size = 0;
         NS::UInteger offset = 0;
         std::uint16_t version = 0;

@@ -43,7 +43,8 @@ public:
     const void* contents() const noexcept { return buffer ? buffer->contents() : (raw.empty() ? nullptr : raw.data()); }
 
     Context& getContext() const noexcept { return context; }
-    const MTLBufferPtr& getMetalBuffer() const noexcept { return buffer; }
+    const MTLBufferPtr& getMetalBuffer() const noexcept;
+    std::uint64_t getUniqueId() const noexcept { return uniqueId; }
 
     bool isValid() const noexcept { return buffer || !raw.empty(); }
     operator bool() const noexcept { return isValid(); }
@@ -84,6 +85,8 @@ protected:
     std::vector<std::uint8_t> raw;
     NS::UInteger size;
     NS::UInteger usage;
+    std::uint64_t uniqueId = 0;
+    mutable std::uint64_t lastBoundFrame = 0;
     std::uint16_t version = 0;
     bool isIndexBuffer;
     bool persistent;

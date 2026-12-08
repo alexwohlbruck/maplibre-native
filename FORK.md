@@ -1169,6 +1169,17 @@ buffers reused once the frame that last bound them has completed would remove it
 every command buffer that draws (the view's, each offscreen target's, the headless backend's). The landmarks could
 stand on new ground without gathering again, as the objects now do. Draw encoding falls only with fewer draws.
 
+**Metal buffer reuse and bind-version caching** (`terrain.43`). `mtl::Context::trackCommandBuffer` attaches a
+completion handler to every command buffer a `RenderPass` encodes (view, offscreen targets and headless), advancing
+`completedFrameSerial` once a frame's command buffers finish on the GPU. `mtl::BufferResource::update` writes in place
+when the buffer's `lastBoundFrame <= completedFrameSerial`, and otherwise swaps in a completed `MTL::Buffer` of the same
+size and usage from a bounded retirement pool (`acquireReusableBuffer`/`retireBuffer`, pruned after 60 idle frames, 16 MB
+cap) instead of calling `newBufferWithBytes` and releasing the old GPU buffer every frame. `mtl::RenderPass::bindVertex`
+and `bindFragment` also now record `BindInfo::version` (and a monotonic `bufId` instead of a raw pointer) so unchanged
+buffer bindings are skipped or updated with `setVertexBufferOffset`/`setFragmentBufferOffset` rather than re-bound on
+every draw. Same Charlotte z17 pan on Metal: render ms mean 6.48 to 5.06 ms (p50 4.99 to 3.96, p90 10.44 to 9.06, p99
+19.93 to 10.49), GPU 2.56 to 2.15 ms. Test: `MetalRenderable.BufferResourceReusesBuffersAfterGPUCompletion`.
+
 **Landmarks on new ground** (`terrain.43`). When only the terrain's elevation index, exaggeration or bare DEM changes,
 `RenderLandmarkLayer::restand` stands the gathered placements again in place—reusing each placement's cached footprint
 grid, bare heights and fitted `ModelGround`, and bumping `version` only when a landmark's ground actually moves—without
