@@ -4,7 +4,9 @@
 #include <mln/objects/object_instance.hpp>
 
 #include <functional>
+#include <algorithm>
 #include <optional>
+#include <span>
 #include <string>
 #include <unordered_map>
 #include <unordered_set>
@@ -19,15 +21,37 @@ namespace objects {
 /// One mercator metre: a metre of ground at the equator.
 inline constexpr double mercatorMetre = 1 / 40075016.686;
 
+/// Items bucketed by cell, each cell's in the order they were added: a sorted key list over one array, so building it
+/// makes a few allocations rather than one per cell.
+template <typename T>
+struct CellIndex {
+    std::vector<uint64_t> keys;
+    std::vector<uint32_t> starts;
+    std::vector<const T*> items;
+
+    std::span<const T* const> find(uint64_t key) const {
+        const auto it = std::ranges::lower_bound(keys, key);
+        if (it == keys.end() || *it != key) return {};
+        const auto k = static_cast<std::size_t>(it - keys.begin());
+        return {items.data() + starts[k], items.data() + starts[k + 1]};
+    }
+};
+
 /// Polygons objects may not stand in and way segments with their clearance, in mercator units, bucketed by cell.
 struct Exclusions {
-    std::unordered_map<uint64_t, std::vector<const std::vector<Ring>*>> areas;
+    CellIndex<std::vector<Ring>> areas;
     /// `[x0, y0, x1, y1, clearance]`
-    std::unordered_map<uint64_t, std::vector<const std::array<double, 5>*>> segments;
+    CellIndex<std::array<double, 5>> segments;
     double cell = 0;
-    /// What the buckets point into.
-    std::vector<std::unique_ptr<std::vector<Ring>>> polygons;
-    std::vector<std::unique_ptr<std::array<double, 5>>> ways;
+    /// What the buckets point into: never resized once they are built.
+    std::vector<std::vector<Ring>> polygons;
+    std::vector<std::array<double, 5>> ways;
+
+    Exclusions() = default;
+    Exclusions(Exclusions&&) = default;
+    Exclusions& operator=(Exclusions&&) = default;
+    Exclusions(const Exclusions&) = delete;
+    Exclusions& operator=(const Exclusions&) = delete;
 };
 
 /// Index the ways and areas to keep clear of (the web's `buildExclusions`).
