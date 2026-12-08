@@ -113,6 +113,15 @@ private:
 
     LayerTweakerPtr collisionLayerTweaker;
 
+    struct TileSyncState {
+        const void *bucket = nullptr;
+        const style::LayerProperties *properties = nullptr;
+        bool variablePlacement = false;
+        std::uint64_t opacityRevision = 0;
+    };
+    unordered_map<OverscaledTileID, TileSyncState> syncedTiles;
+    RenderPass syncedPasses = RenderPass::None;
+
 #if MLN_USE_SYMBOL_INSTANCING
     using SymbolVertexVector = gfx::VertexVector<SymbolStaticVertexAttributes>;
     using TriangleIndexVector = gfx::IndexVector<gfx::Triangles>;

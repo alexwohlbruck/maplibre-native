@@ -95,6 +95,7 @@ private:
     void prepare(const SourcePrepareParameters&) override;
 
     std::shared_ptr<GeometryTile::LayoutResult> layoutResult;
+    std::uint64_t lastImageUpdateRevision = 0;
 };
 
 using namespace style;
@@ -143,8 +144,13 @@ void GeometryTileRenderData::prepare(const SourcePrepareParameters& parameters) 
     MLN_TRACE_FUNC();
 
     if (!layoutResult) return;
+    const auto rev = parameters.imageManager.getImageUpdateRevision();
+    if (parameters.imageManager.updatedImageVersions.empty() || lastImageUpdateRevision == rev) {
+        return;
+    }
     updateImages(layoutResult->imageAtlas, parameters.imageManager, true);
     updateImages(layoutResult->imageAtlas, parameters.imageManager, false);
+    lastImageUpdateRevision = rev;
 }
 
 Bucket* GeometryTileRenderData::getBucket(const Layer::Impl& layer) const {

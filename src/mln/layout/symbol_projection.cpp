@@ -279,18 +279,16 @@ void addDynamicAttributes(const Point<float>& anchorPoint,
 }
 
 void hideGlyphs(size_t numGlyphs, SymbolBucket::DynamicAttributeVector& dynamicVertexArray) {
+    if (numGlyphs == 0) {
+        return;
+    }
 #if MLN_USE_SYMBOL_INSTANCING
-    const size_t count = 1;
+    constexpr size_t count = 1;
 #else
-    const size_t count = 4;
+    constexpr size_t count = 4;
 #endif
     const Point<float> offscreenPoint = {-INFINITY, -INFINITY};
-    if (dynamicVertexArray.empty()) {
-        dynamicVertexArray.reserve(count * numGlyphs);
-    }
-    for (size_t i = 0; i < numGlyphs; i++) {
-        addDynamicAttributes(offscreenPoint, 0, dynamicVertexArray);
-    }
+    dynamicVertexArray.extend(count * numGlyphs, SymbolBucket::dynamicLayoutAttributes(offscreenPoint, 0));
 }
 
 template <typename ProjectFn>

@@ -6,6 +6,7 @@
 #include <mln/gfx/color_mode.hpp>
 #include <mln/gfx/context.hpp>
 #include <mln/gfx/globe_clip_mask.hpp>
+#include <mln/gfx/renderbuffer.hpp>
 #include <mln/gfx/scissor_rect.hpp>
 #include <mln/gl/object.hpp>
 #include <mln/gl/state.hpp>
@@ -25,6 +26,7 @@
 
 #include <map>
 #include <memory>
+#include <unordered_map>
 #include <tuple>
 #include <array>
 #include <functional>
@@ -318,6 +320,8 @@ private:
 
 public:
     VertexArray createVertexArray();
+    std::shared_ptr<gfx::Renderbuffer<gfx::RenderbufferPixelType::DepthStencil>> getSharedDepthStencilRenderbuffer(
+        Size size);
 
 private:
     friend detail::ProgramDeleter;
@@ -337,6 +341,8 @@ private:
     std::vector<RenderbufferID> abandonedRenderbuffers;
 
     std::unique_ptr<Texture2DPool> texturePool;
+    std::unordered_map<uint64_t, std::weak_ptr<gfx::Renderbuffer<gfx::RenderbufferPixelType::DepthStencil>>>
+        sharedDepthStencilRenderbuffers;
 
 public:
 #if !defined(NDEBUG)

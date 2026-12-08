@@ -87,10 +87,15 @@ const std::unique_ptr<VertexAttribute> VertexAttributeArray::nullref;
 const std::string VertexAttributeArray::attributePrefix = "a_";
 
 VertexAttributeArray::VertexAttributeArray(VertexAttributeArray&& other)
-    : attrs(std::move(other.attrs)) {}
+    : attrs(std::move(other.attrs)),
+      populatedMask(other.populatedMask) {
+    other.populatedMask = 0;
+}
 
 VertexAttributeArray& VertexAttributeArray::operator=(VertexAttributeArray&& other) {
     attrs = std::move(other.attrs);
+    populatedMask = other.populatedMask;
+    other.populatedMask = 0;
     return *this;
 }
 
@@ -106,7 +111,13 @@ const std::unique_ptr<VertexAttribute>& VertexAttributeArray::set(const size_t i
     if (id >= attrs.size()) {
         return nullref;
     }
+    static_assert(shaders::maxAttributeCountPerShader <= 64);
     attrs[id] = create(index, dataType, count);
+    if (attrs[id]) {
+        populatedMask |= (std::uint64_t{1} << id);
+    } else {
+        populatedMask &= ~(std::uint64_t{1} << id);
+    }
     return attrs[id];
 }
 
@@ -127,6 +138,7 @@ void VertexAttributeArray::clear() {
     for (auto& attr : attrs) {
         attr = nullptr;
     }
+    populatedMask = 0;
 }
 
 } // namespace gfx

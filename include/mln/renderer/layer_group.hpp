@@ -166,17 +166,21 @@ public:
     template <typename Func /* void(gfx::Drawable&) */>
     std::size_t visitDrawables(Func f) {
         assert(drawablesByTile.size() == sortedDrawables.size());
-        unordered_set<gfx::Drawable*> drawablesFailed;
+        ensureSorted();
+        std::optional<unordered_set<gfx::Drawable*>> drawablesFailed;
         for (auto* drawable : sortedDrawables) {
             try {
                 f(*drawable);
             } catch (...) {
-                drawablesFailed.insert(drawable);
+                if (!drawablesFailed) {
+                    drawablesFailed.emplace();
+                }
+                drawablesFailed->insert(drawable);
                 observer->onRenderError(std::current_exception());
             }
         }
-        if (!drawablesFailed.empty()) {
-            removeDrawablesIf([&](gfx::Drawable& drawable) { return drawablesFailed.contains(&drawable); });
+        if (drawablesFailed) {
+            removeDrawablesIf([&](gfx::Drawable& drawable) { return drawablesFailed->contains(&drawable); });
         }
         return sortedDrawables.size();
     }
@@ -184,18 +188,23 @@ public:
     template <typename Func /* bool(gfx::Drawable&) */>
     std::size_t removeDrawablesIf(Func f) {
         const auto oldSize = drawablesByTile.size();
+        bool anyRemoved = false;
         for (auto i = drawablesByTile.begin(); i != drawablesByTile.end();) {
             auto& drawable = i->second;
             if (!f(*drawable)) {
-                // Not removed, keep going
                 ++i;
             } else {
-                // Removed, take it out of the collections
-                sortedDrawables.erase(drawable.get());
+                if (drawable->getIs3D() && num3DDrawables > 0) {
+                    --num3DDrawables;
+                }
                 i = drawablesByTile.erase(i);
+                anyRemoved = true;
             }
-            assert(drawablesByTile.size() == sortedDrawables.size());
         }
+        if (anyRemoved) {
+            rebuildSorted();
+        }
+        assert(drawablesByTile.size() == sortedDrawables.size());
         return (oldSize - drawablesByTile.size());
     }
 
@@ -203,22 +212,30 @@ public:
     template <typename Func /* void(gfx::Drawable&) */>
     std::size_t visitDrawables(mln::RenderPass pass, const OverscaledTileID& tileID, Func f) {
         assert(drawablesByTile.size() == sortedDrawables.size());
-        unordered_set<gfx::Drawable*> drawablesFailed;
+        std::optional<unordered_set<gfx::Drawable*>> drawablesFailed;
         auto range = drawablesByTile.equal_range({.renderPass = pass, .tileID = tileID});
-        std::for_each(range.first, range.second, [&f, &drawablesFailed, this](const auto& pair) {
+        std::size_t count = 0;
+        for (auto it = range.first; it != range.second; ++it) {
+            ++count;
             try {
-                f(*pair.second);
+                f(*it->second);
             } catch (...) {
-                drawablesFailed.insert(pair.second.get());
+                if (!drawablesFailed) {
+                    drawablesFailed.emplace();
+                }
+                drawablesFailed->insert(it->second.get());
                 observer->onRenderError(std::current_exception());
             }
-        });
-        if (!drawablesFailed.empty()) {
-            removeDrawablesIf([&](gfx::Drawable& drawable) { return drawablesFailed.contains(&drawable); });
-            range = drawablesByTile.equal_range({.renderPass = pass, .tileID = tileID});
         }
-        return std::distance(range.first, range.second);
+        if (drawablesFailed) {
+            removeDrawablesIf([&](gfx::Drawable& drawable) { return drawablesFailed->contains(&drawable); });
+            range = drawablesByTile.equal_range({.renderPass = pass, .tileID = tileID});
+            count = static_cast<std::size_t>(std::distance(range.first, range.second));
+        }
+        return count;
     }
+
+    bool has3DDrawables() const noexcept { return num3DDrawables > 0; }
 
     std::size_t clearDrawables() override;
 
@@ -254,11 +271,27 @@ protected:
     };
 
 private:
+    void ensureSorted() const {
+        if (sortedDirty) {
+            std::sort(sortedDrawables.begin(), sortedDrawables.end(), gfx::DrawableLessByPriority{});
+            sortedDirty = false;
+        }
+    }
+    void rebuildSorted() {
+        sortedDrawables.clear();
+        sortedDrawables.reserve(drawablesByTile.size());
+        for (const auto& entry : drawablesByTile) {
+            sortedDrawables.push_back(entry.second.get());
+        }
+        sortedDirty = true;
+    }
+
     using TileMap = std::unordered_multimap<TileLayerGroupTileKey, gfx::UniqueDrawable, TileLayerGroupTileKey::hash>;
     TileMap drawablesByTile;
 
-    using DrawableMap = std::set<gfx::Drawable*, gfx::DrawableLessByPriority>;
-    DrawableMap sortedDrawables;
+    mutable std::vector<gfx::Drawable*> sortedDrawables;
+    mutable bool sortedDirty = false;
+    std::size_t num3DDrawables = 0;
 };
 
 /**
@@ -277,37 +310,41 @@ public:
 
     template <typename Func /* void(gfx::Drawable&) */>
     std::size_t visitDrawables(Func f) {
-        unordered_set<gfx::Drawable*> drawablesFailed;
+        ensureSorted();
+        std::optional<unordered_set<gfx::Drawable*>> drawablesFailed;
         for (auto& item : drawables) {
             if (item) {
                 try {
                     f(*item);
                 } catch (...) {
-                    drawablesFailed.insert(item.get());
+                    if (!drawablesFailed) {
+                        drawablesFailed.emplace();
+                    }
+                    drawablesFailed->insert(item.get());
                     observer->onRenderError(std::current_exception());
                 }
             }
         }
-        if (!drawablesFailed.empty()) {
-            removeDrawablesIf([&](gfx::Drawable& drawable) { return drawablesFailed.contains(&drawable); });
+        if (drawablesFailed) {
+            removeDrawablesIf([&](gfx::Drawable& drawable) { return drawablesFailed->contains(&drawable); });
         }
         return drawables.size();
     }
 
     template <typename Func /* bool(gfx::Drawable&) */>
     std::size_t removeDrawablesIf(Func f) {
-        decltype(drawables) newSet;
         const auto oldSize = drawables.size();
-        while (!drawables.empty()) {
-            // set members are immutable, since changes could affect its position, so extract each item
-            gfx::UniqueDrawable drawable = std::move(drawables.extract(drawables.begin()).value());
-            if (!f(*drawable)) {
-                // Not removed, keep it, but in a new set so that if the key value
-                // has increased, we don't see it again during this iteration.
-                newSet.emplace_hint(newSet.end(), std::move(drawable));
+        std::size_t write = 0;
+        for (std::size_t read = 0; read < drawables.size(); ++read) {
+            if (!f(*drawables[read])) {
+                if (write != read) {
+                    drawables[write] = std::move(drawables[read]);
+                }
+                ++write;
             }
         }
-        std::swap(drawables, newSet);
+        drawables.resize(write);
+        sortedDirty = true;
         return (oldSize - drawables.size());
     }
 
@@ -316,8 +353,15 @@ public:
     void updateLayerIndex(int32_t value) override { layerIndex = value; }
 
 protected:
-    using DrawableCollection = std::set<gfx::UniqueDrawable, gfx::DrawableLessByPriority>;
-    DrawableCollection drawables;
+    void ensureSorted() const {
+        if (sortedDirty) {
+            std::sort(drawables.begin(), drawables.end(), gfx::DrawableLessByPriority{});
+            sortedDirty = false;
+        }
+    }
+
+    mutable std::vector<gfx::UniqueDrawable> drawables;
+    mutable bool sortedDirty = false;
 };
 
 template <typename Func /* void(gfx::Drawable&) */>

@@ -54,6 +54,7 @@ public:
     Immutable<std::set<std::string>> getAvailableImages() const;
 
     ImageVersionMap updatedImageVersions;
+    std::uint64_t getImageUpdateRevision() const noexcept { return imageUpdateRevision; }
 
     void clear();
 
@@ -64,6 +65,7 @@ private:
     void notify(ImageRequestor&, const ImageRequestPair&) const;
 
     bool loaded = false;
+    std::uint64_t imageUpdateRevision = 0;
 
     std::map<ImageRequestor*, ImageRequestPair> requestors;
     std::map<ImageRequestor*, ImageRequestPair> missingImageRequestors;

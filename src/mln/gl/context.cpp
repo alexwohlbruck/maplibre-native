@@ -148,6 +148,7 @@ Context::~Context() noexcept {
             globalUniformBuffers.set(i, nullptr);
         }
 
+        sharedDepthStencilRenderbuffers.clear();
         reset();
 
         // Delete all pooled resources while the context is still valid
@@ -580,6 +581,20 @@ std::unique_ptr<gfx::DrawScopeResource> Context::createDrawScopeResource() {
     MLN_TRACE_FUNC();
 
     return std::make_unique<gl::DrawScopeResource>(createVertexArray());
+}
+
+std::shared_ptr<gfx::Renderbuffer<gfx::RenderbufferPixelType::DepthStencil>> Context::getSharedDepthStencilRenderbuffer(
+    const Size size) {
+    const uint64_t key = (static_cast<uint64_t>(size.width) << 32) | static_cast<uint64_t>(size.height);
+    if (auto it = sharedDepthStencilRenderbuffers.find(key); it != sharedDepthStencilRenderbuffers.end()) {
+        if (auto existing = it->second.lock()) {
+            return existing;
+        }
+    }
+    auto buffer = std::make_shared<gfx::Renderbuffer<gfx::RenderbufferPixelType::DepthStencil>>(
+        createRenderbuffer<gfx::RenderbufferPixelType::DepthStencil>(size));
+    sharedDepthStencilRenderbuffers[key] = buffer;
+    return buffer;
 }
 
 void Context::reset() {
@@ -1119,6 +1134,7 @@ void Context::reduceMemoryUsage() {
     MLN_TRACE_FUNC_GL();
 
     performCleanup();
+    sharedDepthStencilRenderbuffers.clear();
     assert(texturePool);
     texturePool->shrink();
 
@@ -1205,6 +1221,7 @@ bool Context::renderGlobeTileClippingMasks(PaintParameters& parameters,
             drawable.upload(*uploadPass);
             drawable.draw(parameters);
         }
+        bindVertexArray = value::BindVertexArray::Default;
     }
     stats.numDrawCalls++;
     stats.totalDrawCalls++;

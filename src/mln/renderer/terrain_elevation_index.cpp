@@ -16,13 +16,36 @@ TerrainElevationIndex::Grid::Grid(const DEMData& dem)
     : dim(dem.dim) {
     const int32_t side = dim + 2;
     heights.resize(static_cast<size_t>(side) * side);
-    for (int32_t y = -1; y <= dim; ++y) {
-        for (int32_t x = -1; x <= dim; ++x) {
-            const float h = dem.getElevation(x, y);
-            heights[static_cast<size_t>(y + 1) * side + static_cast<size_t>(x + 1)] = h;
-            maxHeight = std::max(maxHeight, h);
-        }
+    const auto* img = dem.getImage();
+    if (!img || !img->data || dim <= 0) {
+        return;
     }
+    const auto& unpack = dem.getUnpackVector();
+    const float r = unpack[0];
+    const float g = unpack[1];
+    const float b = unpack[2];
+    const float off = unpack[3];
+    const bool terrarium = dem.encoding == Tileset::RasterEncoding::Terrarium;
+    const uint8_t* const base = img->data.get();
+    const size_t strideBytes = static_cast<size_t>(dem.stride) * 4;
+    float maxH = maxHeight;
+    float* dst = heights.data();
+    for (int32_t y = -1; y <= dim; ++y) {
+        const uint8_t* src = base + static_cast<size_t>(y + 2) * strideBytes + 4; // x = -1 -> col 1
+        for (int32_t x = 0; x < side; ++x, src += 4) {
+            float h = static_cast<float>(src[0]) * r + static_cast<float>(src[1]) * g +
+                      static_cast<float>(src[2]) * b - off;
+            if (terrarium && h == -32768.0f) {
+                h = 0.0f;
+            }
+            dst[x] = h;
+            if (h > maxH) {
+                maxH = h;
+            }
+        }
+        dst += side;
+    }
+    maxHeight = maxH;
 }
 
 TerrainElevationIndex::TerrainElevationIndex(std::vector<Tile> tiles_,
@@ -101,6 +124,30 @@ const TerrainElevationIndex::Tile* TerrainElevationIndex::findTile(const Point<d
     return nullptr;
 }
 
+double TerrainElevationIndex::sampleMeshCell(const Tile& dem,
+                                             uint8_t meshZ,
+                                             double meshLocalX,
+                                             double meshLocalY,
+                                             const Point<double>& inDEM) {
+    constexpr double cells = meshCells;
+    const double gx = meshLocalX * cells;
+    const double gy = meshLocalY * cells;
+    const double fx = gx - std::min(std::floor(gx), cells - 1);
+    const double fy = gy - std::min(std::floor(gy), cells - 1);
+    const double cellInDEM = std::exp2(static_cast<double>(dem.id.canonical.z) - meshZ) / cells;
+    const auto corner = [&](double x, double y) {
+        return sampleGrid(*dem.grid, inDEM.x + (x - fx) * cellInDEM, inDEM.y + (y - fy) * cellInDEM);
+    };
+    const double tr = corner(1, 0);
+    const double bl = corner(0, 1);
+    if (fx + fy <= 1.0) {
+        const double tl = corner(0, 0);
+        return tl + (tr - tl) * fx + (bl - tl) * fy;
+    }
+    const double br = corner(1, 1);
+    return br + (bl - br) * (1.0 - fx) + (tr - br) * (1.0 - fy);
+}
+
 std::optional<double> TerrainElevationIndex::getMeshElevation(const Point<double>& world0) const {
     for (const auto& level : meshLevels) {
         const Point<double> world = world0 * static_cast<double>(1u << level.z);
@@ -109,40 +156,17 @@ std::optional<double> TerrainElevationIndex::getMeshElevation(const Point<double
         if (!level.tiles.contains(key(static_cast<int64_t>(tileX), static_cast<int64_t>(tileY)))) {
             continue;
         }
-        // A mesh tile is drawn on its own DEM tile or, past the DEM's zoom or while its own loads, on
-        // the closest ancestor's (RenderTerrain::update). Without either it is drawn flat.
         Point<double> inDEM;
         const Tile* dem = findTile(world0, level.z, inDEM);
         if (!dem) {
             return std::nullopt;
         }
-        // The cell of the mesh the location is in, and where in it. Each cell is split into two
-        // triangles on its diagonal from the top-right to the bottom-left corner.
-        constexpr double cells = meshCells;
-        const double gx = (world.x - tileX) * cells;
-        const double gy = (world.y - tileY) * cells;
-        const double fx = gx - std::min(std::floor(gx), cells - 1);
-        const double fy = gy - std::min(std::floor(gy), cells - 1);
-        // The DEM's height at a corner of the cell, as the mesh vertex there has it
-        const double cellInDEM = std::exp2(static_cast<double>(dem->id.canonical.z) - level.z) / cells;
-        const auto corner = [&](double x, double y) {
-            return sampleGrid(*dem->grid, inDEM.x + (x - fx) * cellInDEM, inDEM.y + (y - fy) * cellInDEM);
-        };
-        const double tr = corner(1, 0);
-        const double bl = corner(0, 1);
-        if (fx + fy <= 1.0) {
-            const double tl = corner(0, 0);
-            return tl + (tr - tl) * fx + (bl - tl) * fy;
-        }
-        const double br = corner(1, 1);
-        return br + (bl - br) * (1.0 - fx) + (tr - br) * (1.0 - fy);
+        return sampleMeshCell(*dem, level.z, world.x - tileX, world.y - tileY, inDEM);
     }
     return std::nullopt;
 }
 
-std::optional<double> TerrainElevationIndex::getElevation(const LatLng& latLng) const {
-    // The integer-zoom overload projects into tile units (world size 2^z), not pixels.
-    const Point<double> world = Projection::project(latLng, 0);
+std::optional<double> TerrainElevationIndex::getElevationForWorld(const Point<double>& world) const {
     if (const auto drawn = getMeshElevation(world)) {
         return *drawn * exaggeration;
     }
@@ -152,6 +176,83 @@ std::optional<double> TerrainElevationIndex::getElevation(const LatLng& latLng) 
         return std::nullopt;
     }
     return sampleGrid(*tile->grid, inTile.x, inTile.y) * exaggeration;
+}
+
+std::optional<double> TerrainElevationIndex::getElevation(const LatLng& latLng) const {
+    return getElevationForWorld(Projection::project(latLng, 0));
+}
+
+std::optional<double> TerrainElevationIndex::WorldSampler::sample(double worldX, double worldY) {
+    const Point<double> world0{worldX, worldY};
+    if (cachedMeshLevel == 0 && cachedMeshDem) {
+        const auto& ml = index.meshLevels[static_cast<size_t>(cachedMeshLevel)];
+        const double scale = static_cast<double>(1u << ml.z);
+        const double wx = worldX * scale;
+        const double wy = worldY * scale;
+        const int64_t tx = static_cast<int64_t>(std::floor(wx));
+        const int64_t ty = static_cast<int64_t>(std::floor(wy));
+        if (tx == cachedMeshX && ty == cachedMeshY) {
+            const double dScale = static_cast<double>(1u << cachedMeshDem->id.canonical.z);
+            const double dx = worldX * dScale;
+            const double dy = worldY * dScale;
+            const int64_t dtx = static_cast<int64_t>(std::floor(dx));
+            const int64_t dty = static_cast<int64_t>(std::floor(dy));
+            const int64_t demX = static_cast<int64_t>(cachedMeshDem->id.wrap) * (int64_t{1} << cachedMeshDem->id.canonical.z) +
+                                 cachedMeshDem->id.canonical.x;
+            if (dtx == demX && dty == cachedMeshDem->id.canonical.y) {
+                return sampleMeshCell(
+                           *cachedMeshDem, ml.z, wx - static_cast<double>(tx), wy - static_cast<double>(ty),
+                           {dx - static_cast<double>(dtx), dy - static_cast<double>(dty)}) *
+                       index.exaggeration;
+            }
+        }
+    }
+
+    for (size_t i = 0; i < index.meshLevels.size(); ++i) {
+        const auto& level = index.meshLevels[i];
+        const double scale = static_cast<double>(1u << level.z);
+        const double wx = worldX * scale;
+        const double wy = worldY * scale;
+        const double tileX = std::floor(wx);
+        const double tileY = std::floor(wy);
+        const int64_t tx = static_cast<int64_t>(tileX);
+        const int64_t ty = static_cast<int64_t>(tileY);
+        if (!level.tiles.contains(key(tx, ty))) {
+            continue;
+        }
+        Point<double> inDEM;
+        const Tile* dem = index.findTile(world0, level.z, inDEM);
+        if (!dem) {
+            return std::nullopt;
+        }
+        cachedMeshLevel = static_cast<int>(i);
+        cachedMeshX = tx;
+        cachedMeshY = ty;
+        cachedMeshDem = dem;
+        return sampleMeshCell(*dem, level.z, wx - tileX, wy - tileY, inDEM) * index.exaggeration;
+    }
+
+    if (cachedDem) {
+        const double scale = static_cast<double>(1u << cachedDemZ);
+        const double wx = worldX * scale;
+        const double wy = worldY * scale;
+        const int64_t tx = static_cast<int64_t>(std::floor(wx));
+        const int64_t ty = static_cast<int64_t>(std::floor(wy));
+        if (tx == cachedDemX && ty == cachedDemY) {
+            return sampleGrid(*cachedDem->grid, wx - static_cast<double>(tx), wy - static_cast<double>(ty)) *
+                   index.exaggeration;
+        }
+    }
+    Point<double> inTile;
+    const Tile* tile = index.findTile(world0, std::numeric_limits<uint8_t>::max(), inTile);
+    if (!tile) {
+        return std::nullopt;
+    }
+    cachedDem = tile;
+    cachedDemZ = tile->id.canonical.z;
+    cachedDemX = static_cast<int64_t>(tile->id.wrap) * (int64_t{1} << cachedDemZ) + tile->id.canonical.x;
+    cachedDemY = tile->id.canonical.y;
+    return sampleGrid(*tile->grid, inTile.x, inTile.y) * index.exaggeration;
 }
 
 uint64_t TerrainElevationIndex::elevationKeyAt(const LatLng& latLng) const {

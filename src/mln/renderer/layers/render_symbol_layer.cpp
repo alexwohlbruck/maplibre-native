@@ -559,6 +559,8 @@ void RenderSymbolLayer::markLayerRenderable(bool willRender, UniqueChangeRequest
 
 void RenderSymbolLayer::layerRemoved(UniqueChangeRequestVec& changes) {
     RenderLayer::layerRemoved(changes);
+    syncedTiles.clear();
+    syncedPasses = RenderPass::None;
     if (collisionTileLayerGroup) {
         activateLayerGroup(collisionTileLayerGroup, false, changes);
     }
@@ -571,6 +573,7 @@ void RenderSymbolLayer::layerIndexChanged(int32_t newLayerIndex, UniqueChangeReq
 }
 
 std::size_t RenderSymbolLayer::removeTile(RenderPass renderPass, const OverscaledTileID& tileID) {
+    syncedTiles.erase(tileID);
     const auto oldValue = stats.drawablesRemoved;
     if (const auto tileGroup = static_cast<TileLayerGroup*>(layerGroup.get())) {
         stats.drawablesRemoved += tileGroup->removeDrawables(renderPass, tileID).size();
@@ -582,6 +585,8 @@ std::size_t RenderSymbolLayer::removeTile(RenderPass renderPass, const Overscale
 }
 
 std::size_t RenderSymbolLayer::removeAllDrawables() {
+    syncedTiles.clear();
+    syncedPasses = RenderPass::None;
     const auto oldValue = stats.drawablesRemoved;
     if (layerGroup) {
         stats.drawablesRemoved += layerGroup->getDrawableCount();
@@ -1227,19 +1232,36 @@ void RenderSymbolLayer::update(gfx::ShaderRegistry& shaders,
     }
 #endif
 
-    // remove drawables that are dropped out of scope
+    // remove drawables that are dropped out of scope only when passes changed or a previously synced tile left
     auto* tileLayerGroup = static_cast<TileLayerGroup*>(layerGroup.get());
-    stats.drawablesRemoved += tileLayerGroup->removeDrawablesIf([&](gfx::Drawable& drawable) {
-        // If the render pass has changed or the tile has  dropped out of the cover set, remove it.
-        const auto& tileID = drawable.getTileID();
-        return drawable.getRenderPass() != passes || (tileID && !hasRenderTile(*tileID));
-    });
-    if (collisionTileLayerGroup) {
-        stats.drawablesRemoved += collisionTileLayerGroup->removeDrawablesIf([&](gfx::Drawable& drawable) {
-            // If the render pass has changed or the tile has  dropped out of the cover set, remove it.
+    bool needsPrune = syncedPasses != passes;
+    if (!needsPrune) {
+        for (const auto& [tid, _] : syncedTiles) {
+            if (!hasRenderTile(tid)) {
+                needsPrune = true;
+                break;
+            }
+        }
+    }
+    if (needsPrune) {
+        stats.drawablesRemoved += tileLayerGroup->removeDrawablesIf([&](gfx::Drawable& drawable) {
             const auto& tileID = drawable.getTileID();
             return drawable.getRenderPass() != passes || (tileID && !hasRenderTile(*tileID));
         });
+        if (collisionTileLayerGroup) {
+            stats.drawablesRemoved += collisionTileLayerGroup->removeDrawablesIf([&](gfx::Drawable& drawable) {
+                const auto& tileID = drawable.getTileID();
+                return drawable.getRenderPass() != passes || (tileID && !hasRenderTile(*tileID));
+            });
+        }
+        if (syncedPasses != passes) {
+            syncedTiles.clear();
+        } else {
+            for (auto it = syncedTiles.begin(); it != syncedTiles.end();) {
+                it = hasRenderTile(it->first) ? std::next(it) : syncedTiles.erase(it);
+            }
+        }
+        syncedPasses = passes;
     }
 
     const auto& layout = impl_cast(baseImpl).layout;
@@ -1258,13 +1280,20 @@ void RenderSymbolLayer::update(gfx::ShaderRegistry& shaders,
     const auto layerPrefix = getID() + "/";
     const auto layerCollisionPrefix = getID() + "-collision/";
 
-    std::unique_ptr<gfx::DrawableBuilder> collisionBuilder = context.createDrawableBuilder(layerCollisionPrefix);
-    collisionBuilder->setSubLayerIndex(0);
-    collisionBuilder->setEnableDepth(false);
-    collisionBuilder->setRenderPass(passes);
-    collisionBuilder->setCullFaceMode(gfx::CullFaceMode::disabled());
-    collisionBuilder->setColorMode(gfx::ColorMode::alphaBlended());
+    std::unique_ptr<gfx::DrawableBuilder> collisionBuilder;
+    const auto ensureCollisionBuilder = [&]() -> gfx::DrawableBuilder& {
+        if (!collisionBuilder) {
+            collisionBuilder = context.createDrawableBuilder(layerCollisionPrefix);
+            collisionBuilder->setSubLayerIndex(0);
+            collisionBuilder->setEnableDepth(false);
+            collisionBuilder->setRenderPass(passes);
+            collisionBuilder->setCullFaceMode(gfx::CullFaceMode::disabled());
+            collisionBuilder->setColorMode(gfx::ColorMode::alphaBlended());
+        }
+        return *collisionBuilder;
+    };
 
+    bool anyOpacityDirty = false;
     StringIDSetsPair propertiesAsUniforms;
     for (const RenderTile& tile : *renderTiles) {
         const auto& tileID = tile.getOverscaledTileID();
@@ -1287,13 +1316,29 @@ void RenderSymbolLayer::update(gfx::ShaderRegistry& shaders,
         }
         setRenderTileBucketID(tileID, bucket.getID());
 
-        assert(bucket.paintProperties.contains(getID()));
-        const auto& bucketPaintProperties = bucket.paintProperties.at(getID());
-
         if (updateParameters->captureRenderedFeatures) {
             const auto& params = renderTree.getParameters().transformParams;
             captureRenderedFeatures(tile, bucket, evaluated, state, params);
         }
+
+        const bool hasCollision = collisionTileLayerGroup || bucket.hasIconCollisionBoxData() ||
+                                  bucket.hasIconCollisionCircleData() || bucket.hasTextCollisionBoxData() ||
+                                  bucket.hasTextCollisionCircleData();
+        if (!hasCollision) {
+            if (auto synced = syncedTiles.find(tileID); synced != syncedTiles.end() &&
+                                                        synced->second.bucket == &bucket &&
+                                                        synced->second.properties == renderData.layerProperties.get() &&
+                                                        synced->second.variablePlacement == bucket.hasVariablePlacement) {
+                if (synced->second.opacityRevision != bucket.opacityRevision) {
+                    synced->second.opacityRevision = bucket.opacityRevision;
+                    anyOpacityDirty = true;
+                }
+                continue;
+            }
+        }
+
+        assert(bucket.paintProperties.contains(getID()));
+        const auto& bucketPaintProperties = bucket.paintProperties.at(getID());
 
         auto addCollisionDrawables = [&](const bool isText, const bool hasCollisionBox, const bool hasCollisionCircle) {
             if (!hasCollisionBox && !hasCollisionCircle) return;
@@ -1303,28 +1348,29 @@ void RenderSymbolLayer::update(gfx::ShaderRegistry& shaders,
                 return;
             }
 
+            auto& cb = ensureCollisionBuilder();
             const auto& bucketLayout = *bucket.layout;
             const auto values = isText ? textPropertyValues(evaluated, bucketLayout)
                                        : iconPropertyValues(evaluated, bucketLayout);
             const std::string suffix = isText ? "text/" : "icon/";
 
-            const auto addVertices = [&collisionBuilder](const auto& vertices) {
-                collisionBuilder->setRawVertices({}, vertices.size(), gfx::AttributeDataType::Short2);
+            const auto addVertices = [&cb](const auto& vertices) {
+                cb.setRawVertices({}, vertices.size(), gfx::AttributeDataType::Short2);
             };
 
             if (hasCollisionBox) {
                 const auto& collisionBox = isText ? bucket.textCollisionBox : bucket.iconCollisionBox;
                 if (const auto shader = std::static_pointer_cast<gfx::ShaderProgramBase>(
                         collisionBoxGroup->getOrCreateShader(context, {}, projectionVariant))) {
-                    collisionBuilder->setDrawableName(layerCollisionPrefix + suffix + "box");
-                    collisionBuilder->setShader(shader);
+                    cb.setDrawableName(layerCollisionPrefix + suffix + "box");
+                    cb.setShader(shader);
                     addVertices(collisionBox->vertices().vector());
-                    collisionBuilder->setVertexAttributes(getCollisionVertexAttributes(context, *collisionBox));
-                    collisionBuilder->setSegments(gfx::Lines(1.0f),
-                                                  collisionBox->sharedLines,
-                                                  collisionBox->segments.data(),
-                                                  collisionBox->segments.size());
-                    collisionBuilder->flush(context);
+                    cb.setVertexAttributes(getCollisionVertexAttributes(context, *collisionBox));
+                    cb.setSegments(gfx::Lines(1.0f),
+                                   collisionBox->sharedLines,
+                                   collisionBox->segments.data(),
+                                   collisionBox->segments.size());
+                    cb.flush(context);
                 }
             }
 
@@ -1332,20 +1378,20 @@ void RenderSymbolLayer::update(gfx::ShaderRegistry& shaders,
                 const auto& collisionCircle = isText ? bucket.textCollisionCircle : bucket.iconCollisionCircle;
                 if (const auto shader = std::static_pointer_cast<gfx::ShaderProgramBase>(
                         collisionCircleGroup->getOrCreateShader(context, {}, projectionVariant))) {
-                    collisionBuilder->setDrawableName(layerCollisionPrefix + suffix + "circle");
-                    collisionBuilder->setShader(shader);
+                    cb.setDrawableName(layerCollisionPrefix + suffix + "circle");
+                    cb.setShader(shader);
                     addVertices(collisionCircle->vertices().vector());
-                    collisionBuilder->setVertexAttributes(getCollisionVertexAttributes(context, *collisionCircle));
-                    collisionBuilder->setSegments(gfx::Triangles(),
-                                                  collisionCircle->sharedTriangles,
-                                                  collisionCircle->segments.data(),
-                                                  collisionCircle->segments.size());
-                    collisionBuilder->flush(context);
+                    cb.setVertexAttributes(getCollisionVertexAttributes(context, *collisionCircle));
+                    cb.setSegments(gfx::Triangles(),
+                                   collisionCircle->sharedTriangles,
+                                   collisionCircle->segments.data(),
+                                   collisionCircle->segments.size());
+                    cb.flush(context);
                 }
             }
 
             // add drawables to layer group
-            for (auto& drawable : collisionBuilder->clearDrawables()) {
+            for (auto& drawable : cb.clearDrawables()) {
                 drawable->setTileID(tileID);
                 drawable->setLayerTweaker(collisionLayerTweaker);
 
@@ -1380,6 +1426,13 @@ void RenderSymbolLayer::update(gfx::ShaderRegistry& shaders,
             return true;
         };
         if (updateTile(passes, tileID, std::move(updateExisting))) {
+            syncedTiles[tileID] = TileSyncState{
+                .bucket = &bucket,
+                .properties = renderData.layerProperties.get(),
+                .variablePlacement = bucket.hasVariablePlacement,
+                .opacityRevision = bucket.opacityRevision,
+            };
+            anyOpacityDirty = true;
             // re-create collision drawables
             if (collisionTileLayerGroup) {
                 collisionTileLayerGroup->removeDrawables(passes, tileID);
@@ -1616,6 +1669,13 @@ void RenderSymbolLayer::update(gfx::ShaderRegistry& shaders,
 
                 tileLayerGroup->addDrawable(passes, tileID, std::move(drawable));
                 ++stats.drawablesAdded;
+                syncedTiles[tileID] = TileSyncState{
+                    .bucket = &bucket,
+                    .properties = renderable.renderData.layerProperties.get(),
+                    .variablePlacement = bucket.hasVariablePlacement,
+                    .opacityRevision = bucket.opacityRevision,
+                };
+                anyOpacityDirty = true;
             }
         };
 
@@ -1652,7 +1712,9 @@ void RenderSymbolLayer::update(gfx::ShaderRegistry& shaders,
         }
     }
 
-    skipHiddenSymbols(*tileLayerGroup);
+    if (anyOpacityDirty) {
+        skipHiddenSymbols(*tileLayerGroup);
+    }
 }
 
 } // namespace mln

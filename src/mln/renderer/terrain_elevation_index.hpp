@@ -63,6 +63,28 @@ public:
     /// Elsewhere, sampled from the deepest DEM tile that covers it, as
     /// RenderTerrain::getElevationForLatLng. Nullopt where no DEM tile is loaded.
     std::optional<double> getElevation(const LatLng& latLng) const;
+    /// Exaggerated terrain height in metres at Mercator [0, 1] world coordinates (zoom 0).
+    std::optional<double> getElevationForWorld(const Point<double>& world0) const;
+
+    /// Per-batch sampler caching the last matched mesh/DEM tile for spatially coherent queries.
+    class WorldSampler {
+    public:
+        explicit WorldSampler(const TerrainElevationIndex& index_)
+            : index(index_) {}
+        std::optional<double> sample(double worldX, double worldY);
+
+    private:
+        const TerrainElevationIndex& index;
+        int cachedMeshLevel = -1;
+        int64_t cachedMeshX = 0;
+        int64_t cachedMeshY = 0;
+        const Tile* cachedMeshDem = nullptr;
+        const Tile* cachedDem = nullptr;
+        int64_t cachedDemX = 0;
+        int64_t cachedDemY = 0;
+        uint8_t cachedDemZ = 0;
+    };
+
     /// Non-zero hash of the mesh and DEM tiles governing `latLng`, or 0 if uncovered.
     uint64_t elevationKeyAt(const LatLng& latLng) const;
     /// Non-zero hash of every mesh and DEM tile overlapping the Mercator [0, 1] box, or 0 if not fully covered.
@@ -91,6 +113,7 @@ private:
     const Tile* findTile(const Point<double>& world, uint8_t maxZoom, Point<double>& inTile) const;
     /// The drawn ground's height at `world`, unexaggerated, where a mesh tile covers it
     std::optional<double> getMeshElevation(const Point<double>& world) const;
+    static double sampleMeshCell(const Tile& dem, uint8_t meshZ, double meshLocalX, double meshLocalY, const Point<double>& inDEM);
 
     static uint64_t key(int64_t x, int64_t y) {
         return (static_cast<uint64_t>(static_cast<uint32_t>(x)) << 32) | static_cast<uint32_t>(y);

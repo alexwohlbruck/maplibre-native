@@ -6,6 +6,7 @@
 
 #include <algorithm>
 #include <array>
+#include <bit>
 #include <cstdint>
 #include <memory>
 #include <string>
@@ -320,7 +321,13 @@ public:
 
     /// Indicates whether any values have changed
     bool isModifiedAfter(std::chrono::duration<double> time) const {
-        return std::ranges::any_of(attrs, [&](const auto& attr) { return attr && attr->isModifiedAfter(time); });
+        for (uint64_t mask = populatedMask; mask != 0; mask &= mask - 1) {
+            const auto& attr = attrs[static_cast<size_t>(std::countr_zero(mask))];
+            if (attr && attr->isModifiedAfter(time)) {
+                return true;
+            }
+        }
+        return false;
     }
 
     /// Clear the collection
@@ -450,6 +457,7 @@ protected:
 
 protected:
     AttributeVector attrs;
+    std::uint64_t populatedMask = 0;
     static const std::unique_ptr<VertexAttribute> nullref;
     static const std::string attributePrefix;
 };

@@ -957,16 +957,18 @@ void RenderFillExtrusionLayer::updateGround(const RenderTerrain& terrain) {
         const auto& id = tile.getOverscaledTileID();
         const auto signature = groundSignature(index.get(), id);
         if (bucket.groundRevision == 0 || bucket.groundSignature != signature) {
-            const double n = std::exp2(id.canonical.z);
-            const double originX = id.canonical.x + static_cast<double>(id.wrap) * n;
-            const double originY = id.canonical.y;
-            bucket.updateGround([&](double x, double y) -> float {
-                if (!index) return 0.0f;
-                const double worldX = (originX + x / util::EXTENT) / n;
-                const double worldY = (originY + y / util::EXTENT) / n;
-                const LatLng at{util::rad2deg(std::atan(std::sinh(M_PI * (1 - 2 * worldY)))), worldX * 360.0 - 180.0};
-                return static_cast<float>(index->getElevation(at).value_or(0.0));
-            });
+            if (!index) {
+                bucket.updateGround([](double, double) -> float { return 0.0f; });
+            } else {
+                const double invN = 1.0 / std::exp2(id.canonical.z);
+                const double invExtentN = invN / util::EXTENT;
+                const double originX = (id.canonical.x + static_cast<double>(id.wrap) * std::exp2(id.canonical.z)) * invN;
+                const double originY = id.canonical.y * invN;
+                TerrainElevationIndex::WorldSampler sampler(*index);
+                bucket.updateGround([&](double x, double y) -> float {
+                    return static_cast<float>(sampler.sample(originX + x * invExtentN, originY + y * invExtentN).value_or(0.0));
+                });
+            }
         }
         bucket.groundIndex = index.get();
         bucket.groundSignature = signature;
