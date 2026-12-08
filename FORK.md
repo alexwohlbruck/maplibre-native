@@ -1154,6 +1154,18 @@ thread, unchanged. Same Charlotte pan: map-thread allocations 9.4k to 7.75k a fr
 p90 about 15 to 12 ms on a loaded machine; with the landmarks' building keys kept per tile (see [3D landmarks](#3d-landmarks)),
 7.5k (p90 16.7k).
 
+**Where a steady pan's frame goes** (`terrain.42`, Charlotte z17 pitch 60 with terrain, Metal, `sample` over 10 s of
+`mbgl-pan`, share of the render thread): waiting on the GPU in the headless swap 46%; encoding draws
+(`LayerGroup::render`, `TileLayerGroup::render`) 18%; `createRenderTree` 10% (cross-tile index 2.8, vector source
+update 2.1, symbol prepare 1.4, placement 0.8); uploads 7% (of which `RenderObjectLayer::uploadCasts`, which uploads
+every cast every frame since `terrain.38`, 2.4); tweakers 5% (the symbol tweaker 4.8, two thirds of it
+`mtl::BufferResource::update`); the landmarks 5.7% (their gather on new ground 3.1, `findContained` 1.6); the objects
+3.3%. Next targets, in order: Metal makes a new `MTLBuffer` (`newBufferWithBytes`) for every update of a uniform array
+over 4 KB, because it cannot tell when the GPU is done with the old one, about 3% of the frame; a ring of retired
+buffers reused once the frame that last bound them has completed would remove it, but needs a completion handler on
+every command buffer that draws (the view's, each offscreen target's, the headless backend's). The landmarks could
+stand on new ground without gathering again, as the objects now do. Draw encoding falls only with fewer draws.
+
 **Terrain drapes** (measured at `terrain.41`, same path): with terrain the map thread takes 6.8–9 ms a frame against
 4.0 without (p90 15–17 against 6.5), and the GPU 2.6–4.7 ms against 1.3, of which the terrain depth pass is 0.3–0.5,
 the shading maps 0.4–0.7 and the drape targets 0.02–0.04 (they are re-rendered only when their content changes), so
