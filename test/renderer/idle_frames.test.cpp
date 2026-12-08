@@ -192,6 +192,33 @@ TEST_P(SteadyFrames, NewGroundMakesNoVertexArrays) {
     EXPECT_EQ(vertexArrays, scene.stats().numVertexArraysCreated) << "vertex arrays made for new ground";
 }
 
+// A camera moving every frame, as guidance's following camera does: a jump each frame round a small loop. Once a first
+// lap has drawn what the loop shows, further laps rebuild nothing: no landmark, object model or terrain tile is made
+// again for a camera that only moves. Terrain tiles crossing the edge of the view are built as they come in, so a few
+// vertex arrays are allowed for them; before, two laps made 26 to 724.
+TEST_P(SteadyFrames, AMovingCameraRebuildsNothing) {
+    ContinuousScene scene(GetParam());
+    scene.framesOver(6000ms);
+    const auto start = scene.map.getCameraOptions();
+    const auto centre = *start.center;
+    const auto lap = [&] {
+        int frames = 0;
+        for (int i = 0; i < 90; i++) {
+            const double angle = i * 2 * M_PI / 90;
+            scene.map.jumpTo(CameraOptions().withCenter(
+                LatLng{centre.latitude() + 2e-5 * std::sin(angle), centre.longitude() + 2e-5 * std::cos(angle)}));
+            frames += scene.framesOver(16ms);
+        }
+        return frames;
+    };
+    lap();
+    scene.framesOver(1000ms);
+    lap();
+    const auto vertexArrays = scene.stats().numVertexArraysCreated;
+    EXPECT_GE(lap() + lap(), 60) << "the scene drew as the camera moved";
+    EXPECT_LE(scene.stats().numVertexArraysCreated - vertexArrays, 8u) << "vertex arrays made while the camera moved";
+}
+
 INSTANTIATE_TEST_SUITE_P(Scenes,
                          SteadyFrames,
                          testing::Values("objects/terrain",
