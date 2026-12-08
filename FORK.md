@@ -1162,7 +1162,10 @@ lane arrows' reads cost on a busy phone (0.2 to 4.5 s on the emulator, against 0
 on the main thread). `VectorSource.querySourceFeaturesAsync(sourceLayerIds, bounds, filter, callback)` asks the render
 thread to read between frames and calls `callback.onFeatures(Array<Feature>)` back on the calling thread
 (`VectorSource.OnFeaturesQueried`; JNI `nativeQuerySourceFeaturesInBoundsAsync`, `Renderer::querySourceFeaturesThen`,
-`AndroidRendererFrontend::querySourceFeatures` with a reply). iOS has no asynchronous form: its read never waits.
+`AndroidRendererFrontend::querySourceFeatures` with a reply). iOS has no asynchronous form: its read never waits. The
+answer arrives on the native run loop, where JNI's `FindClass` sees only the boot class loader, so the callback's class
+is found at load (`VectorSource::registerNative`) and its method looked up in the JNI call (`terrain.34`; in
+`terrain.33` the first answer threw `NoClassDefFoundError`). Test: `VectorSourceAsyncQueryTest` (the Android test app).
 
 Test: `Query.QuerySourceFeaturesWithinBounds`.
 
