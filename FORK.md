@@ -1070,6 +1070,40 @@ they end, and the shading's caches do not invalidate a still view.
 core with `-Oz`, for size; the fork compiles it with `-O2` (`android.cmake`), as iOS, with `-DNDEBUG`; LTO only with
 `--release` (`-Pmaplibre.lto`), as before.
 
+### Render quality
+
+`Map::setRenderQuality(RenderQuality)` (`include/mln/map/render_quality.hpp`, `terrain.36`) trades the costliest
+drawing for frame time, for a low-end device, Low Power Mode or battery saver; it may change at any time. `High`, the
+default, draws exactly as before (the render suite is unchanged). The web fork has no equivalent: its only such knob is
+the shading's `shadowMapSize`.
+
+| | Sun shadows | Ground occlusion | Full-size terrain drapes (moving / still) | Near object models | Landmarks' detailed models |
+|---|---|---|---|---|---|
+| `High` | the shading's `shadowMapSize` (2048) | on | 16 / 24 | out to 850 px | from their zoom |
+| `Balanced` | at most 1024 px | on | 8 / 12 | out to 500 px | half a zoom level later |
+| `Battery` | off | off | none (all half size) | none (far models only) | never |
+
+Labels, roads, the terrain's shape and the walls' lighting are the same in every tier. On a Charlotte uptown view
+(z17.5, pitch 60) `Balanced` changes 1.4% of the pixels (softer shadow edges, slightly blurrier far ground) and
+`Battery` 38% (no shadows or occlusion, so the ground and the walls' feet are flat-lit). Where each applies:
+`shadingAt` in `map.cpp` (the shading handed to the renderer), `RenderTerrain::drapeSizesFor`, `nearPixelsAt` in the
+object layer and the landmarks' `detailed` rule. Apps: iOS `MLNMapView.renderQuality` (`MLNRenderQualityHigh`,
+`Balanced`, `Battery`), Android `MapLibreMap.setRenderQuality(MapLibreMap.RENDER_QUALITY_HIGH | _BALANCED | _BATTERY)`
+(JNI `nativeSetRenderQuality`). Render tests take `["setRenderQuality", "balanced"]`. Test:
+`TerrainMeshCover.ALowerRenderQualityGivesFewerFullSizeDrapes`.
+
+### GPU timings
+
+`RenderingStats::gpuPassMs` (per pass: 3D depth, terrain depth, shading maps, render targets, opaque, translucent) and
+`gpuFrameMs` give the GPU milliseconds of the most recent frame the GPU has finished (`terrain.36`). On OpenGL ES they
+come from `GL_EXT_disjoint_timer_query` (`TIME_ELAPSED_EXT` queries around each pass, `gfx::Context::beginGpuPass`,
+three frames of query sets read at `endFrame`, dropped when the GPU reports a disjoint); -1 without the extension or for
+a pass not drawn. Metal does not fill them yet (-1); use Instruments or the Metal HUD there. They reach the apps with
+the frame's stats: Android `MapView.addOnDidFinishRenderingFrameListener((fully, stats) -> stats.gpuFrameMs,
+stats.gpuPassMs)`, iOS `-mapViewDidFinishRenderingFrame:fullyRendered:renderingStats:` (`renderingStats.gpuFrameMs`,
+`gpuPassMs`). `mbgl-pan` prints their means. Charlotte z17 on ANGLE (M4 Pro): 7.8 ms, of which translucent 6.1, terrain
+depth 0.7, shading 0.7, targets 0.2.
+
 ### Hiding without reload
 
 The web doc's three ways to hide features without reloading tiles, and isolated collision layers, which share the
