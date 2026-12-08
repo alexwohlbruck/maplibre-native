@@ -1134,6 +1134,23 @@ It read every feature of the drawn tiles again each time and built the ways, bui
 layer and handed to the gather in `Gather::cache`) and the exclusions with them (`GatherMemory::open`/`built`, keyed by
 the same tiles), so a gather over the same tiles plants without reading or indexing anything again.
 
+**The objects' gather over new tiles and new ground** (`terrain.41`). At z17 a pan brings a new overscaled tile into
+view every few frames, and each new tile set made a new feature cache, so every drawn tile's features were read and
+their geometry converted again, and the exclusions built from them anew; under terrain each change of the drawn mesh
+tiles also ran `place` again, copying every placement. Now a new `objects::FeatureCache` takes the features of each tile
+still drawn from the last one (`FeatureCache::previous`; a tile is the same when its data, id and zoom are), with the
+lines, pieces and polygons they have read (`SourceFeature::polygons` is read once, like `lines`); the exclusions point
+into those polygons instead of copying them; and new ground alone stands the objects already placed again
+(`RenderObjectLayer::restand`, falling back to `place` if a plant would now come too close to a deck). Charlotte z17
+pan on Metal (terrain, 400 frames): map-thread allocations a frame 14.0k to 9.4k mean (p90 23.3k to 20.0k), the
+objects' gather 36% of them to 12%. The render suite is unchanged. Test:
+`ObjectGather.TilesStillDrawnKeepTheirFeaturesAcrossCaches`.
+
+**Terrain drapes** (measured at `terrain.41`, same path): with terrain the map thread takes 6.8–9 ms a frame against
+4.0 without (p90 15–17 against 6.5), and the GPU 2.6–4.7 ms against 1.3, of which the terrain depth pass is 0.3–0.5,
+the shading maps 0.4–0.7 and the drape targets 0.02–0.04 (they are re-rendered only when their content changes), so
+the drapes' GPU cost is small; the CPU difference is not yet split by cause.
+
 **Frame cap on Android** (`terrain.33`). `MapView.setMaximumFps(fps)` slept the render thread for the rest of the frame
 interval after each frame. A frame asked for inside the interval is now held and asked for again when it ends
 (`MapRenderer.holdForMaximumFps`), so the render thread never sleeps; `0` or less removes the cap, and it may be changed
