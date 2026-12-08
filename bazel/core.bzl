@@ -922,6 +922,7 @@ MLN_CORE_HEADERS = [
     "include/mln/map/map_options.hpp",
     "include/mln/map/map_projection.hpp",
     "include/mln/map/mode.hpp",
+    "include/mln/map/render_quality.hpp",
     "include/mln/map/shading_options.hpp",
     "include/mln/shading/shading_json.hpp",
     "include/mln/map/tunnel_options.hpp",

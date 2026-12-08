@@ -314,6 +314,7 @@ list(APPEND INCLUDE_FILES
     ${PROJECT_SOURCE_DIR}/include/mln/map/map_projection.hpp
     ${PROJECT_SOURCE_DIR}/include/mln/map/map.hpp
     ${PROJECT_SOURCE_DIR}/include/mln/map/mode.hpp
+    ${PROJECT_SOURCE_DIR}/include/mln/map/render_quality.hpp
     ${PROJECT_SOURCE_DIR}/include/mln/map/shading_options.hpp
     ${PROJECT_SOURCE_DIR}/include/mln/shading/shading_json.hpp
     ${PROJECT_SOURCE_DIR}/include/mln/map/tunnel_options.hpp
