@@ -45,6 +45,21 @@ void SourceFeatureState::getState(FeatureState& result,
 void SourceFeatureState::coalesceChanges(std::vector<RenderTile>& tiles) {
     MLN_TRACE_FUNC();
 
+    if (stateChanges.empty() && deletedStates.empty()) {
+        if (version == 0 || currentStates.empty()) {
+            return;
+        }
+        for (auto& tile : tiles) {
+            auto& tileVersion = tile.featureStateVersion();
+            if (tileVersion == version) {
+                continue;
+            }
+            tile.setFeatureState(currentStates);
+            tileVersion = version;
+        }
+        return;
+    }
+
     LayerFeatureStates changes;
     for (const auto& layerStatesEntry : stateChanges) {
         const auto& sourceLayer = layerStatesEntry.first;

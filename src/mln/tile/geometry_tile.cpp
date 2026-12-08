@@ -18,6 +18,7 @@
 #include <mln/tile/geometry_tile_data.hpp>
 #include <mln/tile/geometry_tile_worker.hpp>
 #include <mln/tile/tile_observer.hpp>
+#include <mln/util/containers.hpp>
 #include <mln/util/error_sink.hpp>
 #include <mln/util/instrumentation.hpp>
 #include <mln/util/logging.hpp>
@@ -675,21 +676,24 @@ void GeometryTile::setFeatureState(const LayerFeatureStates& states) {
         return;
     }
 
+    mln::unordered_map<std::string_view, std::unique_ptr<GeometryTileLayer>> parsedLayers;
     for (auto& layerIdToLayerRenderData = layoutResult->layerRenderData;
          auto& [layerID, renderData] : layerIdToLayerRenderData) {
-        std::string sourceLayerId = renderData.layerProperties->baseImpl->sourceLayer;
-        if (const auto sourceLayer = layers->getLayer(sourceLayerId)) {
-            auto entry = states.find(sourceLayerId);
-            if (entry == states.end()) {
-                continue;
-            }
-            const auto& featureStates = entry->second;
-            if (featureStates.empty()) {
-                continue;
-            }
-            if (const auto bucket = renderData.bucket; bucket && bucket->hasData()) {
-                bucket->update(featureStates, *sourceLayer, layerID, layoutResult->imageAtlas.patternPositions);
-            }
+        const std::string& sourceLayerId = renderData.layerProperties->baseImpl->sourceLayer;
+        const auto entry = states.find(sourceLayerId);
+        if (entry == states.end() || entry->second.empty()) {
+            continue;
+        }
+        const auto bucket = renderData.bucket;
+        if (!bucket || !bucket->hasData()) {
+            continue;
+        }
+        auto [it, inserted] = parsedLayers.try_emplace(sourceLayerId);
+        if (inserted) {
+            it->second = layers->getLayer(sourceLayerId);
+        }
+        if (it->second) {
+            bucket->update(entry->second, *it->second, layerID, layoutResult->imageAtlas.patternPositions);
         }
     }
 }
