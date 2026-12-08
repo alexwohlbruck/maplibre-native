@@ -813,7 +813,6 @@ std::unique_ptr<RenderTree> RenderOrchestrator::createRenderTree(
     assert((updateParameters->mode == MapMode::Tile) || !placedSymbolDataCollected);
     bool symbolBucketsChanged = false;
     bool symbolBucketsAdded = false;
-    std::set<std::string> usedSymbolLayers;
     const auto longitude = static_cast<float>(updateParameters->transformState.getLatLng().longitude());
     crossTileSymbolIndex.prepare(terrainEnabled ? renderTerrain.get() : nullptr);
     for (auto it = layersNeedPlacement.crbegin(); it != layersNeedPlacement.crend(); ++it) {
@@ -822,7 +821,6 @@ std::unique_ptr<RenderTree> RenderOrchestrator::createRenderTree(
         auto result = crossTileSymbolIndex.addLayer(
             layer, longitude, updateParameters->transformState, terrainEnabled ? renderTerrain.get() : nullptr);
         if (isMapModeContinuous) {
-            usedSymbolLayers.insert(layer.getID());
             symbolBucketsAdded = symbolBucketsAdded || (result & CrossTileSymbolIndex::AddLayerResult::BucketsAdded);
             symbolBucketsChanged = symbolBucketsChanged || (result != CrossTileSymbolIndex::AddLayerResult::NoChanges);
         }
@@ -862,6 +860,8 @@ std::unique_ptr<RenderTree> RenderOrchestrator::createRenderTree(
             placement->placeLayers(layersNeedPlacement);
             placement->setTerrain(nullptr); // so the kept Placement holds no pointer to it
             placementController.setPlacement(std::move(placement));
+            std::set<std::string> usedSymbolLayers;
+            for (const RenderLayer& layer : layersNeedPlacement) usedSymbolLayers.insert(layer.getID());
             crossTileSymbolIndex.pruneUnusedLayers(usedSymbolLayers);
             for (const auto& entry : renderSources) {
                 entry.second->updateFadingTiles();
