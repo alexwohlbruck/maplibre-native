@@ -24,7 +24,7 @@ void DecksController::setOptions(std::optional<DeckOptions> options_) {
 }
 
 void DecksController::setRoute(const std::string& id, std::optional<DeckRoute> route) {
-    syncedRevision.reset();
+    layerStale = true;
     auto next = routes ? std::map<std::string, DeckRoute>(*routes) : std::map<std::string, DeckRoute>();
     if (route)
         next[id] = std::move(*route);
@@ -34,12 +34,12 @@ void DecksController::setRoute(const std::string& id, std::optional<DeckRoute> r
 }
 
 void DecksController::setTravelled(double metres) {
-    syncedRevision.reset();
+    layerStale = true;
     travelled = metres;
 }
 
 void DecksController::setRouteColors(std::optional<DeckRouteColors> colors) {
-    syncedRevision.reset();
+    layerStale = true;
     routeColors = std::move(colors);
 }
 
@@ -127,10 +127,21 @@ void DecksController::syncLabels(style::Style& style) {
 }
 
 bool DecksController::sync(style::Style& style) {
-    // A camera update leaves the style as the last sync did
-    if (syncing || syncedRevision == style.impl->getRevision()) return false;
+    if (syncing) return false;
+    // A camera update, new source data or paint leave the style's layers as the last sync did
+    if (syncedRevision == style.impl->getStructureRevision()) {
+        if (layerStale && drawing) {
+            syncing = true;
+            syncLayer(style, true);
+            syncing = false;
+        }
+        layerStale = false;
+        return false;
+    }
     syncing = true;
+    layerStale = false;
     const bool active = options && style.getTerrain() && style.getSource(options->detailSourceID);
+    drawing = active;
     syncLayer(style, active);
     const bool lost = covered && !active;
     if (!active) covered = false;
@@ -139,7 +150,7 @@ bool DecksController::sync(style::Style& style) {
     if (!covered) labels = nullptr;
     syncLabels(style);
     syncing = false;
-    syncedRevision = style.impl->getRevision();
+    syncedRevision = style.impl->getStructureRevision();
     return lost;
 }
 
