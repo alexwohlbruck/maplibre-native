@@ -738,7 +738,10 @@ void Drawable::upload(gfx::UploadPass& uploadPass_) {
         uploadTextures(uploadPass);
     }
 
-    attributeUpdateTime = util::MonotonicTimer::now();
+    // Only a rebuild moves the mark: the attributes changed since are found against it all the same
+    if (buildVertexAttribs || buildInstanceAttribs || !attributeUpdateTime) {
+        attributeUpdateTime = util::MonotonicTimer::now();
+    }
 }
 
 } // namespace mtl
