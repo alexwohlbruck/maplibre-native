@@ -40,6 +40,7 @@ RenderPass::RenderPass(CommandEncoder& commandEncoder_, const char* name, const 
                     rpd = std::move(copy);
                 }
             }
+            commandEncoder.context.trackCommandBuffer(*cmdBuff.get());
             gpuTimer = commandEncoder.context.beginGpuTimer(rpd, *cmdBuff.get());
             encoder = NS::RetainPtr(cmdBuff->renderCommandEncoder(rpd.get()));
 
@@ -137,9 +138,10 @@ void RenderPass::bindVertex(const BufferResource& buf, std::size_t offset, std::
     assert(actualSize <= buf.getSizeInBytes());
     assert(0 <= index && index < maxBinds);
     if (0 <= index && index < maxBinds) {
+        const auto bufId = buf.getUniqueId();
         if (auto& bind = vertexBinds[index]) {
             // Is this the same buffer already bound to this index?
-            if (bind->buf == &buf && !buf.needReBind(bind->version)) {
+            if (bind->bufId == bufId && !buf.needReBind(bind->version) && bind->size == actualSize) {
                 // Yes, but is the offset different?
                 if (bind->offset != offset) {
                     // Yes, update just the offset
@@ -149,7 +151,7 @@ void RenderPass::bindVertex(const BufferResource& buf, std::size_t offset, std::
                 return;
             }
         }
-        vertexBinds[index] = BindInfo{.buf = &buf, .size = actualSize, .offset = offset};
+        vertexBinds[index] = BindInfo{.bufId = bufId, .size = actualSize, .offset = offset, .version = buf.getVersion()};
     }
     buf.bindVertex(encoder, offset, index, actualSize);
 }
@@ -163,9 +165,10 @@ void RenderPass::bindFragment(const BufferResource& buf, std::size_t offset, std
     assert(actualSize <= buf.getSizeInBytes());
     assert(0 <= index && index < maxBinds);
     if (0 <= index && index < maxBinds) {
+        const auto bufId = buf.getUniqueId();
         if (auto& bind = fragmentBinds[index]) {
             // Is this the same buffer already bound to this index?
-            if (bind->buf == &buf && !buf.needReBind(bind->version)) {
+            if (bind->bufId == bufId && !buf.needReBind(bind->version) && bind->size == actualSize) {
                 // Yes, but is the offset different?
                 if (bind->offset != offset) {
                     // Yes, update just the offset
@@ -175,7 +178,7 @@ void RenderPass::bindFragment(const BufferResource& buf, std::size_t offset, std
                 return;
             }
         }
-        fragmentBinds[index] = BindInfo{.buf = &buf, .size = actualSize, .offset = offset};
+        fragmentBinds[index] = BindInfo{.bufId = bufId, .size = actualSize, .offset = offset, .version = buf.getVersion()};
     }
     buf.bindFragment(encoder, offset, index, actualSize);
 }

@@ -17,6 +17,7 @@
 #include <array>
 #include <atomic>
 #include <chrono>
+#include <deque>
 #include <map>
 #include <memory>
 #include <optional>
@@ -59,6 +60,15 @@ public:
 
     void beginFrame() override;
     void endFrame() override;
+
+    uint64_t currentFrameSerial() const noexcept { return frameSerial; }
+    uint64_t completedFrameSerial() const noexcept { return completedSerial; }
+    /// Attach a completion handler to `buffer` once per frame so retired buffers can be reused once it completes.
+    void trackCommandBuffer(MTL::CommandBuffer& buffer);
+    /// Acquire a retired `MTL::Buffer` of exact `size` and `usage` whose last-bound frame has completed on the GPU.
+    MTLBufferPtr acquireReusableBuffer(NS::UInteger size, MTL::ResourceOptions usage);
+    /// Return a still-in-flight `MTL::Buffer` to the retirement pool until `lastUsedFrame` completes on the GPU.
+    void retireBuffer(MTLBufferPtr&& buffer, NS::UInteger size, MTL::ResourceOptions usage, uint64_t lastUsedFrame);
 
     void beginGpuPass(gfx::GpuPass) override;
     void endGpuPass() override;
@@ -259,6 +269,27 @@ private:
     double gpuTickNanoseconds = 0;
     bool supportsGpuTimers();
     void readGpuTimers();
+
+    struct FrameFence {
+        uint64_t serial = 0;
+        std::atomic<int> pending{0};
+    };
+    struct RetiredBuffer {
+        MTLBufferPtr buffer;
+        NS::UInteger size = 0;
+        MTL::ResourceOptions usage = 0;
+        uint64_t lastUsedFrame = 0;
+        uint64_t retiredAtFrame = 0;
+    };
+    uint64_t frameSerial = 1;
+    uint64_t completedSerial = 0;
+    std::shared_ptr<FrameFence> activeFence;
+    std::vector<const MTL::CommandBuffer*> activeFrameBuffers;
+    std::deque<std::shared_ptr<FrameFence>> inFlightFences;
+    std::vector<RetiredBuffer> retiredBuffers;
+    std::size_t retiredBytes = 0;
+    void advanceCompletedFrames();
+    void pruneRetiredBuffers();
 };
 
 } // namespace mtl

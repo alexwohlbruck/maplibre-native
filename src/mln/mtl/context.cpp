@@ -72,6 +72,11 @@ Context::~Context() noexcept {
         for (size_t i = 0; i < globalUniformBuffers.allocatedSize(); i++) {
             globalUniformBuffers.set(i, nullptr);
         }
+        retiredBuffers.clear();
+        retiredBytes = 0;
+        inFlightFences.clear();
+        activeFence.reset();
+        activeFrameBuffers.clear();
 
 #if !defined(NDEBUG)
         Log::Debug(Event::General, "Rendering Stats:\n" + stats.toString("\n"));
@@ -94,10 +99,91 @@ const gfx::Texture2DPtr& Context::getDummyTexture() {
 
 void Context::beginFrame() {
     backend.getThreadPool().runRenderJobs();
+    advanceCompletedFrames();
 }
 
 void Context::endFrame() {
     readGpuTimers();
+    if (activeFence && activeFence->pending.load(std::memory_order_acquire) > 0) {
+        inFlightFences.push_back(std::move(activeFence));
+    } else {
+        if (inFlightFences.empty()) {
+            completedSerial = std::max(completedSerial, frameSerial);
+        }
+        activeFence.reset();
+    }
+    activeFrameBuffers.clear();
+    frameSerial++;
+    advanceCompletedFrames();
+    pruneRetiredBuffers();
+}
+
+void Context::trackCommandBuffer(MTL::CommandBuffer& buffer) {
+    if (std::ranges::find(activeFrameBuffers, &buffer) != activeFrameBuffers.end()) {
+        return;
+    }
+    if (!activeFence) {
+        activeFence = std::make_shared<FrameFence>();
+        activeFence->serial = frameSerial;
+    }
+    activeFrameBuffers.push_back(&buffer);
+    activeFence->pending.fetch_add(1, std::memory_order_relaxed);
+    buffer.addCompletedHandler(
+        [fence = activeFence](MTL::CommandBuffer*) { fence->pending.fetch_sub(1, std::memory_order_release); });
+}
+
+void Context::advanceCompletedFrames() {
+    while (!inFlightFences.empty() && inFlightFences.front()->pending.load(std::memory_order_acquire) == 0) {
+        completedSerial = std::max(completedSerial, inFlightFences.front()->serial);
+        inFlightFences.pop_front();
+    }
+}
+
+MTLBufferPtr Context::acquireReusableBuffer(NS::UInteger size, MTL::ResourceOptions usage) {
+    advanceCompletedFrames();
+    for (auto it = retiredBuffers.begin(); it != retiredBuffers.end(); ++it) {
+        if (it->size == size && it->usage == usage && it->lastUsedFrame <= completedSerial) {
+            auto buf = std::move(it->buffer);
+            retiredBytes -= it->size;
+            *it = std::move(retiredBuffers.back());
+            retiredBuffers.pop_back();
+            return buf;
+        }
+    }
+    return {};
+}
+
+void Context::retireBuffer(MTLBufferPtr&& buffer,
+                           NS::UInteger size,
+                           MTL::ResourceOptions usage,
+                           uint64_t lastUsedFrame) {
+    if (!buffer || size == 0) return;
+    constexpr std::size_t maxRetiredBytes = 16 * 1024 * 1024;
+    if (size > maxRetiredBytes / 2) return;
+    retiredBytes += size;
+    retiredBuffers.push_back({.buffer = std::move(buffer),
+                              .size = size,
+                              .usage = usage,
+                              .lastUsedFrame = lastUsedFrame,
+                              .retiredAtFrame = frameSerial});
+    while (retiredBytes > maxRetiredBytes && !retiredBuffers.empty()) {
+        retiredBytes -= retiredBuffers.front().size;
+        retiredBuffers.erase(retiredBuffers.begin());
+    }
+}
+
+void Context::pruneRetiredBuffers() {
+    constexpr uint64_t maxIdleFrames = 60;
+    for (std::size_t i = 0; i < retiredBuffers.size();) {
+        if (frameSerial > retiredBuffers[i].retiredAtFrame + maxIdleFrames &&
+            retiredBuffers[i].lastUsedFrame <= completedSerial) {
+            retiredBytes -= retiredBuffers[i].size;
+            retiredBuffers[i] = std::move(retiredBuffers.back());
+            retiredBuffers.pop_back();
+        } else {
+            ++i;
+        }
+    }
 }
 
 bool Context::supportsGpuTimers() {
