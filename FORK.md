@@ -1151,7 +1151,8 @@ render thread hands it the drawn tiles, the view, the feature cache and the `Gat
 gather's objects, and places and arranges again when it answers (a new tile's own placements wait for it too). A gather
 asked for while one runs is run after it, and its answer placed at once. Still images and snapshots gather on the render
 thread, unchanged. Same Charlotte pan: map-thread allocations 9.4k to 7.75k a frame (p90 20.0k to 18.4k); render time
-p90 about 15 to 12 ms on a loaded machine.
+p90 about 15 to 12 ms on a loaded machine; with the landmarks' building keys kept per tile (see [3D landmarks](#3d-landmarks)),
+7.5k (p90 16.7k).
 
 **Terrain drapes** (measured at `terrain.41`, same path): with terrain the map thread takes 6.8–9 ms a frame against
 4.0 without (p90 15–17 against 6.5), and the GPU 2.6–4.7 ms against 1.3, of which the terrain depth pass is 0.3–0.5,
@@ -2413,7 +2414,9 @@ unpremultiplied) and uploaded in the next frame. Models no placement wants are d
 past 48 (the web's eviction). A model that will not load leaves its building standing and is not asked for again.
 
 **Replacing** (`findContained`, `report`): the web's footprint test (`insideFootprint` against the coverage grid,
-judged per id across every loaded piece, kept between gathers by tile), then the report: OSM refs of every placement
+judged per id across every loaded piece, kept between gathers by tile, as is each tile's list of building keys
+(`Judgement::keys`, `terrain.42`), so a pan reads the features only of tiles new to it or near a landmark), then the
+report: OSM refs of every placement
 whose model has parsed plus the refs and basemap ids found inside, held up to 1.5 s while the view's models load. The
 hold runs on the frames' clock: while it lasts each frame asks for the next, as no `util::Timer` can run on Android's
 render thread, whose scheduler is the `MapRenderer` rather than a `RunLoop`.

@@ -187,6 +187,8 @@ private:
     struct Judgement {
         std::set<std::string> judged;
         std::map<std::size_t, std::vector<std::string>> inside;
+        /// Each feature's building key (`#id` or its `id`), read once for the tile's data
+        std::optional<std::vector<std::optional<std::string>>> keys;
     };
     std::map<std::string, Judgement> tileJudgements;
     std::string containedKey;

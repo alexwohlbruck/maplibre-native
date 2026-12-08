@@ -865,8 +865,30 @@ void RenderLandmarkLayer::findContained() {
             }
             const std::size_t count = layer->featureCount();
             std::vector<std::unique_ptr<const GeometryTileFeature>> features;
-            features.reserve(count);
-            for (std::size_t i = 0; i < count; i++) features.push_back(layer->getFeature(i));
+            if (!near.empty() || !judgement.keys) {
+                features.reserve(count);
+                for (std::size_t i = 0; i < count; i++) features.push_back(layer->getFeature(i));
+            }
+            if (!judgement.keys) {
+                auto& keys = judgement.keys.emplace();
+                keys.reserve(count);
+                for (const auto& feature : features) {
+                    std::optional<std::string> key;
+                    if (basemap) {
+                        const auto id = feature->getID();
+                        if (id.is<uint64_t>()) {
+                            key = "#" + std::to_string(id.get<uint64_t>());
+                        } else if (id.is<int64_t>()) {
+                            key = "#" + std::to_string(id.get<int64_t>());
+                        } else if (id.is<double>()) {
+                            key = "#" + std::to_string(static_cast<uint64_t>(id.get<double>()));
+                        }
+                    } else if (const auto v = feature->getValue("id"); v && !v->is<NullValue>()) {
+                        key = objects::jsString(*v);
+                    }
+                    keys.push_back(std::move(key));
+                }
+            }
             if (!near.empty()) {
                 for (std::size_t i = 0; i < count; i++) {
                     const auto& feature = *features[i];
@@ -897,20 +919,7 @@ void RenderLandmarkLayer::findContained() {
             }
             for (const auto& r : reaches) judgement.judged.insert(r.id);
             for (std::size_t i = 0; i < count; i++) {
-                const auto& feature = *features[i];
-                std::optional<std::string> key;
-                if (basemap) {
-                    const auto id = feature.getID();
-                    if (id.is<uint64_t>()) {
-                        key = "#" + std::to_string(id.get<uint64_t>());
-                    } else if (id.is<int64_t>()) {
-                        key = "#" + std::to_string(id.get<int64_t>());
-                    } else if (id.is<double>()) {
-                        key = "#" + std::to_string(static_cast<uint64_t>(id.get<double>()));
-                    }
-                } else if (const auto v = feature.getValue("id"); v && !v->is<NullValue>()) {
-                    key = objects::jsString(*v);
-                }
+                const auto& key = (*judgement.keys)[i];
                 if (!key) continue;
                 if (const auto known = verdict.find(*key); known != verdict.end() && !known->second) continue;
                 std::size_t first = reaches.size();
