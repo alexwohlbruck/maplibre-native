@@ -24,6 +24,7 @@
 #include <rapidjson/writer.h>
 
 #include <chrono>
+#include <cmath>
 #include <thread>
 
 using namespace mln;
@@ -243,3 +244,27 @@ TEST(GpuTimings, MetalReportsEachPass) {
     EXPECT_NEAR(sum, stats.gpuFrameMs, 1e-9);
 }
 #endif
+
+// The objects' shadow casts are enabled by height as each shadow map is drawn, after the upload: one left out of an
+// upload while another drawable of its model grew their shared instance buffer drew from the freed buffer (Metal
+// crashed binding it). A camera zooming in and out over the woods grows and shrinks each model's instances.
+class ShadowCasts : public testing::TestWithParam<const char*> {};
+
+TEST_P(ShadowCasts, ZoomingOverObjectsDrawsEachCastFromALiveBuffer) {
+    ContinuousScene scene(GetParam());
+    scene.framesOver(4000ms);
+    const auto start = scene.map.getCameraOptions();
+    int frames = 0;
+    for (int i = 0; i < 120; i++) {
+        const double angle = i * 2 * M_PI / 40;
+        scene.map.jumpTo(CameraOptions()
+                             .withZoom(*start.zoom - 1.5 + 1.5 * std::sin(angle))
+                             .withBearing(start.bearing.value_or(0) + i * 3));
+        frames += scene.framesOver(16ms);
+    }
+    EXPECT_GE(frames, 60) << "the scene drew as the camera moved";
+}
+
+INSTANTIATE_TEST_SUITE_P(Scenes,
+                         ShadowCasts,
+                         testing::Values("objects/shadows-woods", "objects/shadows-street", "objects/lamplight-terrain"));

@@ -924,8 +924,12 @@ void RenderObjectLayer::drawCast(bool sun,
 }
 
 void RenderObjectLayer::uploadCasts(gfx::UploadPass& uploadPass) {
+    // drawCast enables each cast by its height after this upload, and an upload skips a disabled drawable: one left
+    // out while another drawable grew their shared instance buffer would draw from the freed buffer
     for (auto& group : castGroups) {
-        if (group) group->upload(uploadPass);
+        if (!group) continue;
+        static_cast<LayerGroup&>(*group).visitDrawables([](gfx::Drawable& drawable) { drawable.setEnabled(true); });
+        group->upload(uploadPass);
     }
     if (lightsGroup) lightsGroup->upload(uploadPass);
 }
