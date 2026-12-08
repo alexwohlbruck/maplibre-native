@@ -83,13 +83,14 @@ void VectorSource::querySourceFeaturesInBoundsAsync(jni::JNIEnv& env,
     using namespace mln::android::conversion;
     using namespace mln::android::geojson;
 
+    // Looked up here, on a thread Java called into: the answer runs on the native run loop, where FindClass only sees
+    // the boot class loader (the class itself is found at load, VectorSource::registerNative).
+    static auto onFeatures = jni::Class<OnFeaturesQueried>::Singleton(env)
+                                 .GetMethod<void(jni::Array<jni::Object<geojson::Feature>>)>(env, "onFeatures");
     auto callback = std::make_shared<jni::Global<jni::Object<OnFeaturesQueried>, jni::EnvAttachingDeleter>>(
         jni::NewGlobal<jni::EnvAttachingDeleter>(env, jcallback));
     const auto answer = [callback](std::vector<mln::Feature> features) {
         android::UniqueEnv attached = android::AttachEnv();
-        static auto& javaClass = jni::Class<OnFeaturesQueried>::Singleton(*attached);
-        static auto onFeatures = javaClass.GetMethod<void(jni::Array<jni::Object<geojson::Feature>>)>(*attached,
-                                                                                                      "onFeatures");
         callback->Call(*attached, onFeatures, Feature::convert(*attached, features));
     };
     if (!rendererFrontend) {
@@ -110,6 +111,8 @@ jni::Local<jni::Object<Source>> VectorSource::createJavaPeer(jni::JNIEnv& env) {
 }
 
 void VectorSource::registerNative(jni::JNIEnv& env) {
+    jni::Class<OnFeaturesQueried>::Singleton(env);
+
     // Lookup the class
     static auto& javaClass = jni::Class<VectorSource>::Singleton(env);
 
