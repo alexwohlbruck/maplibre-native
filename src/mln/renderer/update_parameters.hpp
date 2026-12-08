@@ -84,6 +84,8 @@ public:
     // when off, so it has no cost unless explicitly enabled (Map::setDebugAboveGroundLog).
     bool debugAboveGroundLog = false;
     RenderQuality renderQuality = RenderQuality::High;
+    // Minimum interval between consecutive symbol placements (Map::setPlacementInterval), or nullopt.
+    std::optional<Duration> placementInterval;
     // The center a running camera animation is headed for (Transform::getTransitionTargetCenter):
     // the renderer reports the ground there so the map can ease the center's height to it.
     std::optional<LatLng> transitionTargetCenter;

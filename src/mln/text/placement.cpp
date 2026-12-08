@@ -286,10 +286,15 @@ void PlacementController::setPlacement(Immutable<Placement> placement_) {
 bool PlacementController::placementIsRecent(TimePoint now,
                                             const float zoom,
                                             std::optional<Duration> periodOverride,
-                                            const int stretch) const {
+                                            const int stretch,
+                                            std::optional<Duration> minInterval) const {
     if (!placement->transitionsEnabled()) return false;
+    if (periodOverride && *periodOverride == Duration::zero()) return false;
 
     auto updatePeriod = periodOverride ? *periodOverride : placement->getUpdatePeriod(zoom) * std::max(stretch, 1);
+    if (minInterval && *minInterval > Duration::zero()) {
+        updatePeriod = std::max(updatePeriod, *minInterval);
+    }
 
     return placement->getCommitTime() + updatePeriod > now;
 }

@@ -466,6 +466,10 @@ public:
 
     jni::jint getRenderQuality(JNIEnv&);
 
+    void setPlacementInterval(JNIEnv&, jni::jlong intervalMs);
+
+    jni::jlong getPlacementInterval(JNIEnv&);
+
     void setTunnels(JNIEnv&,
                     jni::jboolean enabled,
                     const jni::String& tunnelCutsUrl,

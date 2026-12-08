@@ -111,7 +111,8 @@ public:
     bool placementIsRecent(TimePoint now,
                            float zoom,
                            std::optional<Duration> periodOverride = std::nullopt,
-                           int stretch = 1) const;
+                           int stretch = 1,
+                           std::optional<Duration> minInterval = std::nullopt) const;
     bool hasTransitions(TimePoint now) const;
 
 private:

@@ -1218,6 +1218,22 @@ final class NativeMapView implements NativeMap {
   }
 
   @Override
+  public void setPlacementInterval(long intervalMs) {
+    if (checkState("setPlacementInterval")) {
+      return;
+    }
+    nativeSetPlacementInterval(intervalMs);
+  }
+
+  @Override
+  public long getPlacementInterval() {
+    if (checkState("getPlacementInterval")) {
+      return 0;
+    }
+    return nativeGetPlacementInterval();
+  }
+
+  @Override
   public void setTunnels(@Nullable TunnelOptions tunnels) {
     if (checkState("setTunnels")) {
       return;
@@ -2470,6 +2486,12 @@ final class NativeMapView implements NativeMap {
 
   @Keep
   private native int nativeGetRenderQuality();
+
+  @Keep
+  private native void nativeSetPlacementInterval(long intervalMs);
+
+  @Keep
+  private native long nativeGetPlacementInterval();
 
   private native void nativeSetTunnels(boolean enabled, String tunnelCutsUrl, String beforeLayerId,
                                        int colorsSet, int surfaceColor, int concreteColor, int parapetColor,
