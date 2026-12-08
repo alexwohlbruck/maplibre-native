@@ -108,10 +108,7 @@ TEST(TileCache, Issue15926) {
 TEST(TileCache, KeptAcrossLayerRelayout) {
     util::RunLoop loop;
     HeadlessFrontend frontend({256, 256}, 1.0f);
-    struct RenderObserver : MapObserver {
-        int frames = 0;
-        void onDidFinishRenderingFrame(const RenderFrameStatus&) override { ++frames; }
-    } observer;
+    MapObserver observer;
     auto fileSource = std::make_shared<StubFileSource>(ResourceOptions::Default(), ClientOptions());
 
     const auto tileBytes = std::make_shared<const std::string>(util::read_file("test/fixtures/resources/vector.tile"));
@@ -151,10 +148,10 @@ TEST(TileCache, KeptAcrossLayerRelayout) {
     })JSON");
 
     const auto settle = [&] {
-        const int before = observer.frames;
-        map.triggerRepaint();
-        while (observer.frames == before || !map.isFullyLoaded()) {
+        frontend.renderOnce(map);
+        while (!map.isFullyLoaded()) {
             loop.runOnce();
+            frontend.renderOnce(map);
         }
     };
     // Load tile at center A.
