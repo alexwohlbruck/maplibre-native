@@ -41,11 +41,12 @@ release; after an upstream sync, restart at `-transit.1-terrain.1` on the new up
 
 ## Distribution
 
-- **iOS:** a GitHub release on this repo carries `MapLibre.xcframework.zip`. The app consumes it as an SPM
-  `.binaryTarget(url:checksum:)`; in development it points at the local
-  `dist-parchment/ios/MapLibre.xcframework` with `.binaryTarget(path:)` instead.
-- **Android:** a Maven repository (`org.maplibre.gl:android-sdk-opengl:<version>`), published to GitHub Packages on
-  release; in development the app lists `dist-parchment/android/maven` as its first repository. The POM brings the
+- **iOS:** the app links the prebuilt `dist-parchment/ios/MapLibre.xcframework` directly: Parchment's `ios/project.yml`
+  names it by relative path (`../../maplibre-native/dist-parchment/ios/MapLibre.xcframework`, embedded), so this repo
+  is checked out beside the app's. There is no Swift package or binary target, and no release asset is published yet.
+- **Android:** a local Maven repository (`org.maplibre.gl:android-sdk-opengl:<version>`), nothing published yet.
+  Parchment's `android/settings.gradle.kts` lists `~/Documents/code/maplibre-native/dist-parchment/android/maven` as
+  its first repository (override with `-Pparchment.maplibreMaven=<dir>`). The POM brings the
   SDK's transitive dependencies, which a bare AAR would not. The AAR's consumer rules (`proguard-rules.pro`) keep
   every native method in `org.maplibre.android` and the Java members native code calls by name, so an app's R8
   release build does not strip a fork entry point the app never calls (`terrain.32`; before, `RegisterNatives` threw
@@ -274,21 +275,21 @@ done (iOS/Android). Done features have a section under [Ported features](#ported
 | Transit lines | [Variable `line-offset` along `line-progress`](https://github.com/alexwohlbruck/maplibre-gl-js/blob/v6.20.0-transit.1-terrain.7/FORK.md#variable-line-offset-along-line-progress) | done (iOS/Android; see [Line ext buffer](#line-ext-buffer-variable-offset-eased-offset-on-vector-tiles-clipped-lines-rounded-corners)) |
 | Transit lines | [Eased `line-offset` on vector tiles, and lines clipped rather than clamped](https://github.com/alexwohlbruck/maplibre-gl-js/blob/v6.20.0-transit.1-terrain.7/FORK.md#eased-line-offset-on-vector-tiles-and-lines-clipped-rather-than-clamped) | done (iOS/Android; see [Line ext buffer](#line-ext-buffer-variable-offset-eased-offset-on-vector-tiles-clipped-lines-rounded-corners)) |
 | Transit lines | [`line-rounded-corner-distance`](https://github.com/alexwohlbruck/maplibre-gl-js/blob/v6.20.0-transit.1-terrain.7/FORK.md#line-rounded-corner-distance) | done (iOS/Android; see [Line ext buffer](#line-ext-buffer-variable-offset-eased-offset-on-vector-tiles-clipped-lines-rounded-corners)) |
-| Transit lines | [`symbol-anchor-offset` and `symbol-anchor-offset-alignment`](https://github.com/alexwohlbruck/maplibre-gl-js/blob/v6.20.0-transit.1-terrain.7/FORK.md#symbol-anchor-offset-and-symbol-anchor-offset-alignment) | done (iOS; see [Symbol attributes](#symbol-attributes)) |
+| Transit lines | [`symbol-anchor-offset` and `symbol-anchor-offset-alignment`](https://github.com/alexwohlbruck/maplibre-gl-js/blob/v6.20.0-transit.1-terrain.7/FORK.md#symbol-anchor-offset-and-symbol-anchor-offset-alignment) | done (iOS/Android; see [Symbol attributes](#symbol-attributes)) |
 | Transit lines | [Isolated collision layers](https://github.com/alexwohlbruck/maplibre-gl-js/blob/v6.20.0-transit.1-terrain.7/FORK.md#isolated-collision-layers) | done (iOS/Android; see [Hiding without reload](#hiding-without-reload)) |
-| Line elevation | [Elevation profiles (`line-elevation-profile`)](https://github.com/alexwohlbruck/maplibre-gl-js/blob/v6.20.0-transit.1-terrain.7/FORK.md#elevation-profiles-line-elevation-profile) | done (iOS; see [Line elevation](#line-elevation)) |
-| Line elevation | [Datum heights and `line-pitch-alignment`](https://github.com/alexwohlbruck/maplibre-gl-js/blob/v6.20.0-transit.1-terrain.7/FORK.md#datum-heights-and-line-pitch-alignment) | done (iOS; see [Line elevation](#line-elevation)) |
-| Line elevation | [Draw order: underground in place, overground after the last 3D layer](https://github.com/alexwohlbruck/maplibre-gl-js/blob/v6.20.0-transit.1-terrain.7/FORK.md#draw-order-underground-in-place-overground-after-the-last-3d-layer) | done (iOS; see [Line elevation](#line-elevation)) |
+| Line elevation | [Elevation profiles (`line-elevation-profile`)](https://github.com/alexwohlbruck/maplibre-gl-js/blob/v6.20.0-transit.1-terrain.7/FORK.md#elevation-profiles-line-elevation-profile) | done (iOS/Android; see [Line elevation](#line-elevation)) |
+| Line elevation | [Datum heights and `line-pitch-alignment`](https://github.com/alexwohlbruck/maplibre-gl-js/blob/v6.20.0-transit.1-terrain.7/FORK.md#datum-heights-and-line-pitch-alignment) | done (iOS/Android; see [Line elevation](#line-elevation)) |
+| Line elevation | [Draw order: underground in place, overground after the last 3D layer](https://github.com/alexwohlbruck/maplibre-gl-js/blob/v6.20.0-transit.1-terrain.7/FORK.md#draw-order-underground-in-place-overground-after-the-last-3d-layer) | done (iOS/Android; see [Line elevation](#line-elevation)) |
 | Line elevation | [`line-occlusion-opacity`](https://github.com/alexwohlbruck/maplibre-gl-js/blob/v6.21.0-transit.1-terrain.1/FORK.md#line-occlusion-opacity) | done (iOS/Android; Metal render-tested against the web; see [Line occlusion opacity](#line-occlusion-opacity)) |
-| Line elevation | [Profile point snapping and run paths](https://github.com/alexwohlbruck/maplibre-gl-js/blob/v6.20.0-transit.1-terrain.7/FORK.md#profile-point-snapping-and-run-paths) | done (iOS; see [Line elevation](#line-elevation)) |
-| Line elevation | Upstream GL JS `symbol-height-offset` and `symbol-height-anchor` ([#7827](https://github.com/maplibre/maplibre-gl-js/pull/7827)) | done (iOS; see [Symbol attributes](#symbol-attributes)) |
-| Line elevation | [symbol-height-anchor per feature](https://github.com/alexwohlbruck/maplibre-gl-js/blob/v6.20.0-transit.1-terrain.7/FORK.md#symbol-height-anchor-per-feature) | done (iOS; see [Symbol attributes](#symbol-attributes)) |
-| Line elevation | [Symbol elevation profiles (`symbol-elevation-profile`)](https://github.com/alexwohlbruck/maplibre-gl-js/blob/v6.20.0-transit.1-terrain.7/FORK.md#symbol-elevation-profiles-symbol-elevation-profile) | done (iOS; see [Symbol attributes](#symbol-attributes)) |
-| Symbols and fading | [Distant label gamma precision](https://github.com/alexwohlbruck/maplibre-gl-js/blob/v6.20.0-transit.1-terrain.7/FORK.md#distant-label-gamma-precision) | done (iOS; the GLSL is written but no Android render checked; see [Plan view](#plan-view-field-of-view-and-clip-distances)) |
-| Symbols and fading | [Decal icons (`parchment:decal`)](https://github.com/alexwohlbruck/maplibre-gl-js/blob/v6.20.0-transit.1-terrain.7/FORK.md#decal-icons-parchmentdecal) | done (iOS; see [Symbols and fading](#symbols-and-fading)) |
-| Symbols and fading | [Horizon fade for lines, symbols and circles (`parchment:horizon-fade`)](https://github.com/alexwohlbruck/maplibre-gl-js/blob/v6.20.0-transit.1-terrain.7/FORK.md#horizon-fade-for-lines-symbols-and-circles-parchmenthorizon-fade) | done (iOS; see [Symbols and fading](#symbols-and-fading)) |
-| Symbols and fading | [Tile fade-in (`parchment:tile-fade`)](https://github.com/alexwohlbruck/maplibre-gl-js/blob/v6.20.0-transit.1-terrain.7/FORK.md#tile-fade-in-parchmenttile-fade) | done without terrain (iOS); with terrain on, tiles draw whole until the drape cache carries the fade (B4). See [Symbols and fading](#symbols-and-fading) |
-| Symbols and fading | [Terrain haze over the horizon-fade band](https://github.com/alexwohlbruck/maplibre-gl-js/blob/v6.20.0-transit.1-terrain.7/FORK.md#terrain-haze-over-the-horizon-fade-band) | done (iOS; see [Symbols and fading](#symbols-and-fading)) |
+| Line elevation | [Profile point snapping and run paths](https://github.com/alexwohlbruck/maplibre-gl-js/blob/v6.20.0-transit.1-terrain.7/FORK.md#profile-point-snapping-and-run-paths) | done (iOS/Android; see [Line elevation](#line-elevation)) |
+| Line elevation | Upstream GL JS `symbol-height-offset` and `symbol-height-anchor` ([#7827](https://github.com/maplibre/maplibre-gl-js/pull/7827)) | done (iOS/Android; see [Symbol attributes](#symbol-attributes)) |
+| Line elevation | [symbol-height-anchor per feature](https://github.com/alexwohlbruck/maplibre-gl-js/blob/v6.20.0-transit.1-terrain.7/FORK.md#symbol-height-anchor-per-feature) | done (iOS/Android; see [Symbol attributes](#symbol-attributes)) |
+| Line elevation | [Symbol elevation profiles (`symbol-elevation-profile`)](https://github.com/alexwohlbruck/maplibre-gl-js/blob/v6.20.0-transit.1-terrain.7/FORK.md#symbol-elevation-profiles-symbol-elevation-profile) | done (iOS/Android; see [Symbol attributes](#symbol-attributes)) |
+| Symbols and fading | [Distant label gamma precision](https://github.com/alexwohlbruck/maplibre-gl-js/blob/v6.20.0-transit.1-terrain.7/FORK.md#distant-label-gamma-precision) | done (iOS/Android; see [Plan view](#plan-view-field-of-view-and-clip-distances)) |
+| Symbols and fading | [Decal icons (`parchment:decal`)](https://github.com/alexwohlbruck/maplibre-gl-js/blob/v6.20.0-transit.1-terrain.7/FORK.md#decal-icons-parchmentdecal) | done (iOS/Android; see [Symbols and fading](#symbols-and-fading)) |
+| Symbols and fading | [Horizon fade for lines, symbols and circles (`parchment:horizon-fade`)](https://github.com/alexwohlbruck/maplibre-gl-js/blob/v6.20.0-transit.1-terrain.7/FORK.md#horizon-fade-for-lines-symbols-and-circles-parchmenthorizon-fade) | done (iOS/Android; see [Symbols and fading](#symbols-and-fading)) |
+| Symbols and fading | [Tile fade-in (`parchment:tile-fade`)](https://github.com/alexwohlbruck/maplibre-gl-js/blob/v6.20.0-transit.1-terrain.7/FORK.md#tile-fade-in-parchmenttile-fade) | done without terrain (iOS/Android); with terrain on, tiles draw whole until the drape cache carries the fade (B4). See [Symbols and fading](#symbols-and-fading) |
+| Symbols and fading | [Terrain haze over the horizon-fade band](https://github.com/alexwohlbruck/maplibre-gl-js/blob/v6.20.0-transit.1-terrain.7/FORK.md#terrain-haze-over-the-horizon-fade-band) | done (iOS/Android; see [Symbols and fading](#symbols-and-fading)) |
 | Label placement | Line-label anchors measured with `text-size` at zoom 18, and layout sizes at zoom + 1, for zoom functions too (upstream GL JS's `textMaxSize`, `layoutTextSize`; a Native bug) | done (iOS/Android; see [Label placement](#label-placement)) |
 | Label placement | Symbols further than 5 times the camera-to-centre distance not placed (upstream GL JS's `perspectiveRatioCutoff`) | done (iOS/Android; see [Label placement](#label-placement)) |
 | Label placement | Vector sources on GL JS's per-tile cover under terrain, with DEM tiles loaded for their far, shallow tiles | done (iOS/Android; see [Label placement](#label-placement)) |
@@ -299,7 +300,7 @@ done (iOS/Android). Done features have a section under [Ported features](#ported
 | Terrain and draping | [Drape beneath (`drapeBeneath` map option)](https://github.com/alexwohlbruck/maplibre-gl-js/blob/v6.20.0-transit.1-terrain.7/FORK.md#drape-beneath-drapebeneath-map-option) | not started |
 | Terrain and draping | [Terrain worker (DEM decodes on a dedicated worker)](https://github.com/alexwohlbruck/maplibre-gl-js/blob/v6.20.0-transit.1-terrain.7/FORK.md#terrain-worker-dem-decodes-on-a-dedicated-worker) | not started |
 | Terrain and draping | [Per-frame elevation-range cache](https://github.com/alexwohlbruck/maplibre-gl-js/blob/v6.20.0-transit.1-terrain.7/FORK.md#per-frame-elevation-range-cache) | not started |
-| Terrain and draping | [Building ground elevation from a CPU-computed buffer, at a tile-agreed anchor](https://github.com/alexwohlbruck/maplibre-gl-js/blob/v6.20.0-transit.1-terrain.7/FORK.md#building-ground-elevation-from-a-cpu-computed-buffer-at-a-tile-agreed-anchor) | done (Metal render-tested; GL ES compiled and validated, not yet run on Android; see [Building ground](#building-ground)) |
+| Terrain and draping | [Building ground elevation from a CPU-computed buffer, at a tile-agreed anchor](https://github.com/alexwohlbruck/maplibre-gl-js/blob/v6.20.0-transit.1-terrain.7/FORK.md#building-ground-elevation-from-a-cpu-computed-buffer-at-a-tile-agreed-anchor) | done (Metal render-tested; GL ES matches Metal in the ANGLE render tests, `terrain.32`; see [Building ground](#building-ground)) |
 | Terrain and draping | [`fill-extrusion-ground`: standing at the anchor instead of the footprint](https://github.com/alexwohlbruck/maplibre-gl-js/blob/v6.20.0-transit.1-terrain.7/FORK.md#fill-extrusion-ground-standing-at-the-anchor-instead-of-the-footprint) | done (as above; see [Building ground](#building-ground)) |
 | Terrain and draping | [Anchors kept on the GPU for custom layers](https://github.com/alexwohlbruck/maplibre-gl-js/blob/v6.20.0-transit.1-terrain.7/FORK.md#anchors-kept-on-the-gpu-for-custom-layers) | not taken: Native's custom layers never see buckets, and the objects and landmarks (core layers) read the ground from the terrain's height index, as the web's do |
 | Terrain and draping | [Whole depth range under terrain](https://github.com/alexwohlbruck/maplibre-gl-js/blob/v6.20.0-transit.1-terrain.7/FORK.md#whole-depth-range-under-terrain) | done (iOS/Android; see [Renderer prerequisites for decks and tunnels](#renderer-prerequisites-for-decks-and-tunnels)) |
@@ -435,9 +436,9 @@ against `shader_info.cpp`, but are not render-tested until Android runs them.
 ### Symbol attributes
 
 Upstream GL JS's `symbol-height-offset` and `symbol-height-anchor` (#7827), with the web fork's per-feature
-`symbol-height-anchor`, its `symbol-elevation-profile` and its `symbol-anchor-offset` (+ `-alignment`). "done (iOS)":
-Metal is run by the render tests; the OpenGL ES shaders are written alongside and pass `glslc`, but no Android render
-has been checked yet.
+`symbol-height-anchor`, its `symbol-elevation-profile` and its `symbol-anchor-offset` (+ `-alignment`). Metal and
+OpenGL ES are both run by the render tests (GL ES through ANGLE on the Mac, matching Metal's images; see
+"OpenGL ES on the Mac" under [Frame time](#frame-time)), and the apps run it on Android devices.
 
 **Layout.** `SymbolLayout::addFeature` evaluates per feature, at the tile zoom: `symbol-height-offset`,
 `symbol-height-anchor` (`ground` → 1, `absolute` → 0), `symbol-anchor-offset` and `symbol-elevation-profile`. A profile
@@ -524,9 +525,8 @@ follows the bearing but not pitch foreshortening.
 ### Line elevation
 
 The web doc's four line elevation features: profiles, datum heights and `line-pitch-alignment`, the draw order, and
-profile point snapping with run paths. "done (iOS)": Metal is run by the render tests; the OpenGL ES shaders are written
-alongside, and every permutation compiles and links in WebGL2 with its attribute locations checked against
-`shader_info.cpp`, but no Android render has been checked yet. With terrain off, or for a layer without a profile, the
+profile point snapping with run paths. Metal and OpenGL ES are both run by the render tests (GL ES through ANGLE on the
+Mac, matching Metal's images), and the apps run it on Android devices. With terrain off, or for a layer without a profile, the
 line is built and drawn exactly as before.
 
 **Layout** (`LineBucket`, `util/elevation_profile.cpp`). A bucket is elevated when `line-elevation-profile` is an
@@ -752,8 +752,8 @@ draw those walls as the fork does but sample patterns differently, 3 to 5% on ev
 ### Symbols and fading
 
 The web doc's horizon fade, terrain haze, decal icons and tile fade-in (its fourth, distant label gamma precision, is
-under [Plan view](#plan-view-field-of-view-and-clip-distances)). "done (iOS)": Metal is run by the render tests; the
-OpenGL ES shaders are written alongside and pass `check-glsl-ubo.mjs`, but no Android render has been checked yet.
+under [Plan view](#plan-view-field-of-view-and-clip-distances)). Metal and OpenGL ES are both run by the render tests
+(GL ES through ANGLE on the Mac, matching Metal's images), and the apps run it on Android devices.
 
 **Metadata.** Native dropped a layer's `metadata`. The layer conversion now passes it to `Layer::setProperty("metadata",
 …)`, which keeps the three keys as `style::LayerMetadata` (`include/mln/style/layer_metadata.hpp`) on `Layer::Impl`;
@@ -2466,7 +2466,7 @@ layers, none for an equal one), `.DrawsOverTheMapAndClears`; iOS `MLNMapViewVehi
 `MapLibreMapTest.testSetVehiclePuckForwardsEachPose`. Render tests `render-tests/vehicle-puck/{hatchback, suv,
 pickup-far, bike, plan, through-building, terrain}`, their `expected.png` the web's `VehicleLayer`
 (`node scripts/parchment/render-web-reference.mjs --bundle scripts/parchment/reference/vehicle.ts <tests>`), allowed
-0.2% for silhouette pixels. GL ES compiled and validated, not yet run on Android.
+0.2% for silhouette pixels. GL ES matches Metal in the ANGLE render tests (`terrain.32`), and the Android app draws it in guidance.
 
 ### Globe
 
