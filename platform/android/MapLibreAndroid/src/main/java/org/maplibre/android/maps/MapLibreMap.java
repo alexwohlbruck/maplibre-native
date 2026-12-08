@@ -879,6 +879,31 @@ public final class MapLibreMap {
     return shading;
   }
 
+  /** Draws everything, as the web app does; the default. */
+  public static final int RENDER_QUALITY_HIGH = 0;
+  /** Sun shadows at most 1024 px, half the full-size terrain drapes, a nearer limit on detailed objects and landmarks. */
+  public static final int RENDER_QUALITY_BALANCED = 1;
+  /** No sun shadows or ground occlusion, half-size terrain drapes, the simpler object and landmark models only. */
+  public static final int RENDER_QUALITY_BATTERY = 2;
+
+  /**
+   * How much the map spends on shadows, terrain drapes, objects and landmarks, for a low-end device or battery saver.
+   * Labels, roads and the shape of the ground are the same in every tier. It may be changed at any time.
+   *
+   * @param quality {@link #RENDER_QUALITY_HIGH} (the default), {@link #RENDER_QUALITY_BALANCED} or
+   *                {@link #RENDER_QUALITY_BATTERY}
+   */
+  public void setRenderQuality(int quality) {
+    nativeMapView.setRenderQuality(quality);
+  }
+
+  /**
+   * @return the quality set with {@link #setRenderQuality(int)}
+   */
+  public int getRenderQuality() {
+    return nativeMapView.getRenderQuality();
+  }
+
   /**
    * Puts the camera at an eye position and points it at a point, without animation.
    * <p>

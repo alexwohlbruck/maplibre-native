@@ -66,6 +66,8 @@ public:
 
     void beginFrame() override;
     void endFrame() override;
+    void beginGpuPass(gfx::GpuPass) override;
+    void endGpuPass() override;
 
     void initializeExtensions(const std::function<gl::ProcAddress(const char*)>&);
 
@@ -221,6 +223,16 @@ private:
     bool cleanupOnDestruction = true;
 
     std::unique_ptr<extension::Debugging> debugging;
+    /// GL_EXT_disjoint_timer_query's queries, a set per frame for the last few frames, read once the GPU has them
+    struct GpuTimers {
+        std::array<platform::GLuint, gfx::gpuPassCount> queries{};
+        std::array<bool, gfx::gpuPassCount> used{};
+    };
+    bool gpuTimersSupported = false;
+    std::array<GpuTimers, 3> gpuTimers;
+    std::size_t gpuTimerFrame = 0;
+    bool gpuPassOpen = false;
+    void readGpuTimers();
     std::shared_ptr<gl::Fence> frameInFlightFence;
     std::unique_ptr<gl::UniformBufferAllocator> uboAllocator;
     size_t frameNum = 0;

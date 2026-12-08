@@ -136,6 +136,11 @@ Context::~Context() noexcept {
 
         globeClipMaskDrawables.clear();
         globeClipMaskShader.reset();
+        for (auto& timers : gpuTimers) {
+            for (auto& query : timers.queries) {
+                if (query) MBGL_CHECK_ERROR(glDeleteQueries(1, &query));
+            }
+        }
 
         glUseProgram(0);
 
@@ -177,11 +182,66 @@ void Context::beginFrame() {
 void Context::endFrame() {
     MLN_TRACE_FUNC();
 
+    readGpuTimers();
+
     if (!frameInFlightFence) {
         return;
     }
 
     frameInFlightFence->insert();
+}
+
+namespace {
+constexpr platform::GLenum timeElapsed = 0x88BF;     // GL_TIME_ELAPSED_EXT
+constexpr platform::GLenum gpuDisjoint = 0x8FBB;     // GL_GPU_DISJOINT_EXT
+constexpr platform::GLenum resultAvailable = 0x8867; // GL_QUERY_RESULT_AVAILABLE
+constexpr platform::GLenum queryResult = 0x8866;     // GL_QUERY_RESULT
+} // namespace
+
+void Context::beginGpuPass(gfx::GpuPass pass) {
+    if (!gpuTimersSupported || gpuPassOpen) return;
+    auto& timers = gpuTimers[gpuTimerFrame % gpuTimers.size()];
+    const auto index = static_cast<std::size_t>(pass);
+    if (!timers.queries[index]) MBGL_CHECK_ERROR(glGenQueries(1, &timers.queries[index]));
+    MBGL_CHECK_ERROR(glBeginQuery(timeElapsed, timers.queries[index]));
+    timers.used[index] = true;
+    gpuPassOpen = true;
+}
+
+void Context::endGpuPass() {
+    if (!gpuPassOpen) return;
+    MBGL_CHECK_ERROR(glEndQuery(timeElapsed));
+    gpuPassOpen = false;
+}
+
+void Context::readGpuTimers() {
+    if (!gpuTimersSupported) return;
+    // The oldest set, which the GPU has most likely finished
+    gpuTimerFrame++;
+    auto& timers = gpuTimers[gpuTimerFrame % gpuTimers.size()];
+    platform::GLint disjoint = 0;
+    MBGL_CHECK_ERROR(glGetIntegerv(gpuDisjoint, &disjoint));
+    double frame = 0;
+    bool any = false;
+    for (std::size_t i = 0; i < gfx::gpuPassCount; i++) {
+        if (!timers.used[i]) {
+            stats.gpuPassMs[i] = -1;
+            continue;
+        }
+        timers.used[i] = false;
+        platform::GLuint available = 0;
+        MBGL_CHECK_ERROR(glGetQueryObjectuiv(timers.queries[i], resultAvailable, &available));
+        if (!available || disjoint) {
+            stats.gpuPassMs[i] = -1;
+            continue;
+        }
+        platform::GLuint nanoseconds = 0;
+        MBGL_CHECK_ERROR(glGetQueryObjectuiv(timers.queries[i], queryResult, &nanoseconds));
+        stats.gpuPassMs[i] = nanoseconds / 1e6;
+        frame += stats.gpuPassMs[i];
+        any = true;
+    }
+    stats.gpuFrameMs = any ? frame : -1;
 }
 
 void Context::initializeExtensions(const std::function<gl::ProcAddress(const char*)>& getProcAddress) {
@@ -211,6 +271,8 @@ void Context::initializeExtensions(const std::function<gl::ProcAddress(const cha
         if (renderer.find("ANGLE") == std::string::npos || renderer.find("Direct3D") == std::string::npos) {
             debugging = std::make_unique<extension::Debugging>(fn);
         }
+
+        gpuTimersSupported = extensions.find("GL_EXT_disjoint_timer_query") != std::string::npos;
 
 // Currently GL timestamp queries are only used when Tracy profiling is enabled
 #ifdef MLN_TRACY_ENABLE

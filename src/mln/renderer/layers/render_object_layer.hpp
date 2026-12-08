@@ -1,5 +1,6 @@
 #pragma once
 
+#include <mln/map/render_quality.hpp>
 #include <mln/objects/births.hpp>
 #include <mln/objects/flutter.hpp>
 #include <mln/objects/object_specs.hpp>
@@ -186,6 +187,7 @@ private:
     std::string gatheredKey;
     bool stale = true;
 
+    RenderQuality quality = RenderQuality::High;
     std::array<double, 2> origin{0, 0};
     double arrangedZoom = -1;
     std::vector<Batch> batches;

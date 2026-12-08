@@ -157,6 +157,7 @@ public:
     std::shared_ptr<const std::set<std::string>> isolatedCollisionLayers = std::make_shared<std::set<std::string>>();
     tunnels::TunnelController tunnels;
     std::optional<ShadingOptions> shading;
+    RenderQuality renderQuality = RenderQuality::High;
     std::shared_ptr<const ShadingOptions> shadingForRenderer;
     /// Off by default. Opt in with Map::setCenterClampedToGround. A gesture holds the center's
     /// height, and its end anchors the center on the ground keeping the view, the way GL JS's

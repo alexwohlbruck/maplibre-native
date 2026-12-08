@@ -30,6 +30,12 @@ MLN_EXPORT
 MLN_EXPORT
 @interface MLNRenderingStats : NSObject
 
+/// GPU milliseconds of the last frame the GPU finished; -1 where the backend cannot tell (Metal, for now)
+@property (readonly, nonatomic) double gpuFrameMs;
+/// The same per pass: 3D depth, terrain depth, shading maps, render targets, opaque, translucent; -1 for a pass not
+/// timed
+@property (readonly, nonatomic) NSArray<NSNumber *> *gpuPassMs;
+
 /// Frame CPU encoding time (seconds)
 @property (readonly, nonatomic) double encodingTime;
 /// Frame CPU rendering time (seconds)

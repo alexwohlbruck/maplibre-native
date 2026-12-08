@@ -1,6 +1,7 @@
 #pragma once
 
 #include <mln/landmarks/landmarks.hpp>
+#include <mln/map/render_quality.hpp>
 #include <mln/renderer/render_layer.hpp>
 #include <mln/renderer/render_shading.hpp>
 #include <mln/shaders/landmark_layer_ubo.hpp>
@@ -171,6 +172,7 @@ private:
     uint64_t version = 0;
     uint64_t modelVersion = 0;
     bool stale = true;
+    RenderQuality quality = RenderQuality::High;
     bool moving = false;
 
     /// Building keys hidden, and the landmark each is hidden for; numbers are basemap ids, written `#<id>`.

@@ -7,6 +7,15 @@ import java.util.Map;
 import java.util.Set;
 
 public class RenderingStats {
+  /// GPU milliseconds of the last frame the GPU finished, a frame or two behind; -1 where the device has no
+  /// GL_EXT_disjoint_timer_query
+  public double gpuFrameMs = -1;
+  /// The same per pass: 3D depth, terrain depth, shading maps, render targets (terrain drapes, hillshade, heatmaps),
+  /// opaque, translucent; -1 for a pass not drawn
+  public double[] gpuPassMs = new double[] {-1, -1, -1, -1, -1, -1};
+  /// Vertex array objects made, in all; a frame over tiles already drawn should make none
+  public long numVertexArraysCreated = 0;
+
   /// Frame CPU encoding time (seconds)
   public double encodingTime = 0.0;
   /// Frame CPU rendering time (seconds)

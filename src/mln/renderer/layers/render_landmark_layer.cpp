@@ -723,7 +723,10 @@ void RenderLandmarkLayer::gather(const TransformState& state, const PaintParamet
     const auto detailed = [&](const Landmark& l) {
         if (!l.detail) return false;
         const auto was = previous.find(l.id);
-        return zoom >= l.detail->zoom - (was != previous.end() && was->second->detailed ? minzoomHysteresis : 0);
+        if (quality == RenderQuality::Battery) return false;
+        const double later = quality == RenderQuality::Balanced ? 0.5 : 0;
+        return zoom >=
+               l.detail->zoom + later - (was != previous.end() && was->second->detailed ? minzoomHysteresis : 0);
     };
     const auto& indoors = impl().options->indoorBuildings;
     const auto showsIndoors = [&](const Landmark& l) {
@@ -1472,8 +1475,9 @@ void RenderLandmarkLayer::update(gfx::ShaderRegistry& shaders,
                                     "|" + std::to_string(bareRevision)
                               : "flat";
     for (const auto& [id, bucket] : buckets) key += "#" + std::to_string(reinterpret_cast<uintptr_t>(bucket.get()));
-    key += "@" + std::to_string(std::lround(state.getZoom() * 20)) + "/" + std::to_string(modelVersion) + "/" +
-           std::to_string(reinterpret_cast<uintptr_t>(options.get()));
+    quality = parameters->renderQuality;
+    key += "@" + std::to_string(static_cast<int>(quality)) + "/" + std::to_string(std::lround(state.getZoom() * 20)) +
+           "/" + std::to_string(modelVersion) + "/" + std::to_string(reinterpret_cast<uintptr_t>(options.get()));
     {
         // Parsed models change the footprint the ground is read over.
         std::size_t parsedCount = 0;

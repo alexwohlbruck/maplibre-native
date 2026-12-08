@@ -3,6 +3,7 @@
 #include <mln/map/globe_sky.hpp>
 #include <mln/map/vehicle_puck.hpp>
 #include <mln/map/mode.hpp>
+#include <mln/map/render_quality.hpp>
 #include <mln/util/subdivision_granularity.hpp>
 #include <mln/map/shading_options.hpp>
 #include <mln/map/transform_state.hpp>
@@ -82,6 +83,7 @@ public:
     // (ABOVE-GROUND ...). Off by default; the per-frame elevation sampling is skipped entirely
     // when off, so it has no cost unless explicitly enabled (Map::setDebugAboveGroundLog).
     bool debugAboveGroundLog = false;
+    RenderQuality renderQuality = RenderQuality::High;
     // The center a running camera animation is headed for (Transform::getTransitionTargetCenter):
     // the renderer reports the ground there so the map can ease the center's height to it.
     std::optional<LatLng> transitionTargetCenter;

@@ -43,7 +43,11 @@ namespace {
 
 constexpr double pi = std::numbers::pi;
 /// Ground pixels from the centre past which an object takes its far model, and the zoom below which all do.
+/// At RenderQuality::High; Balanced draws the near models out to 500 px, Battery only the far ones.
 constexpr double nearPixels = 850;
+double nearPixelsAt(RenderQuality quality) {
+    return quality == RenderQuality::High ? nearPixels : quality == RenderQuality::Balanced ? 500 : 0;
+}
 constexpr double farBelowZoom = 17;
 /// Least room under a deck, in metres, for an object that keeps clear of decks.
 constexpr double deckClearance = 3;
@@ -519,7 +523,7 @@ void RenderObjectLayer::arrange(gfx::Context& context, const TransformState& sta
     std::erase_if(placed, [&](const Placed& p) { return p.died && clockNow - *p.died >= objects::growSeconds; });
     const auto centre = state.getLatLng();
     origin = mercator(centre.longitude(), centre.latitude());
-    const double nearLimit = nearPixels * mercatorPerPixel(zoom);
+    const double nearLimit = nearPixelsAt(quality) * mercatorPerPixel(zoom);
     const double nearSquared = zoom < farBelowZoom ? 0 : nearLimit * nearLimit;
     const auto& specs = objects::objectSpecs();
     const double year = options.seasons ? options.year : objects::midsummer;
@@ -1145,9 +1149,10 @@ void RenderObjectLayer::update(gfx::ShaderRegistry& shaders,
     bool crossedRange = crossed(farBelowZoom);
     for (const auto& spec : objects::objectSpecs()) crossedRange = crossedRange || crossed(spec.minzoom);
     if (arrangedZoom < 0 || crossedRange || std::abs(zoom - arrangedZoom) >= 0.25 ||
-        std::hypot(now[0] - origin[0], now[1] - origin[1]) > nearLimit * 0.25) {
+        std::hypot(now[0] - origin[0], now[1] - origin[1]) > nearLimit * 0.25 || parameters->renderQuality != quality) {
         rearrange = true;
     }
+    quality = parameters->renderQuality;
     if (rearrange || (layerGroup->empty() && !placed.empty())) {
         // Drawables cleared from under the kept models are built again
         arrange(context, state, stale || (layerGroup->empty() && !modelDraws.empty()));

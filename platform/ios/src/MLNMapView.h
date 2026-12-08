@@ -53,6 +53,22 @@ FOUNDATION_EXTERN MLN_EXPORT const MLNMapViewDecelerationRate MLNMapViewDecelera
  The vertical alignment of an annotation within a map view. Used with
  ``MLNMapView/userLocationVerticalAlignment``.
  */
+/**
+ How much the map spends on its costliest drawing: shadows, terrain drapes, 3D
+ objects and landmarks. Labels, roads and the shape of the ground are the same
+ in every tier.
+ */
+typedef NS_ENUM(NSUInteger, MLNRenderQuality) {
+  /** Everything, as the web app draws it. The default. */
+  MLNRenderQualityHigh = 0,
+  /** Sun shadows at most 1024 px, half the full-size terrain drapes, a
+      nearer limit on detailed objects and landmarks. */
+  MLNRenderQualityBalanced,
+  /** No sun shadows or ground occlusion, half-size terrain drapes, the
+      simpler object and landmark models only. */
+  MLNRenderQualityBattery,
+};
+
 typedef NS_ENUM(NSUInteger, MLNAnnotationVerticalAlignment) {
   /** Aligns the annotation vertically in the center of the map view. */
   MLNAnnotationVerticalAlignmentCenter = 0,
@@ -619,6 +635,14 @@ MLN_EXPORT
  This property is experimental and subject to change.
  */
 @property (nonatomic, assign, getter=isCenterClampedToGround) BOOL centerClampedToGround;
+
+/**
+ How much the map spends on shadows, terrain drapes, objects and landmarks, for
+ a low-end device or Low Power Mode. It may be changed at any time.
+
+ The default value of this property is `MLNRenderQualityHigh`.
+ */
+@property (nonatomic, assign) MLNRenderQuality renderQuality;
 
 /**
  The rendered 3D terrain's height under a coordinate, in meters with the style's

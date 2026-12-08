@@ -56,6 +56,10 @@
 @implementation MLNRenderingStats
 
 - (void)setCoreData:(const mln::gfx::RenderingStats&)stats {
+  _gpuFrameMs = stats.gpuFrameMs;
+  NSMutableArray<NSNumber*>* passes = [NSMutableArray arrayWithCapacity:stats.gpuPassMs.size()];
+  for (const double ms : stats.gpuPassMs) [passes addObject:@(ms)];
+  _gpuPassMs = passes;
   _encodingTime = stats.encodingTime;
   _renderingTime = stats.renderingTime;
   _numFrames = stats.numFrames;

@@ -106,6 +106,14 @@ void RenderingStats::Update(JNIEnv& env, Object<RenderingStats>& renderingStatsO
     static const auto name##Field = renderingStatsClass.GetField<type>(env, #name); \
     renderingStatsObj.Set(env, name##Field, static_cast<type>(stats.name))
 
+    SetField(gpuFrameMs, jdouble);
+    SetField(numVertexArraysCreated, jlong);
+    {
+        static const auto passesField = renderingStatsClass.GetField<Array<jdouble>>(env, "gpuPassMs");
+        auto passes = Array<jdouble>::New(env, stats.gpuPassMs.size());
+        for (std::size_t i = 0; i < stats.gpuPassMs.size(); i++) passes.Set(env, i, stats.gpuPassMs[i]);
+        renderingStatsObj.Set(env, passesField, passes);
+    }
     SetField(encodingTime, jdouble);
     SetField(renderingTime, jdouble);
     SetField(numFrames, jint);

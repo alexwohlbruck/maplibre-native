@@ -1754,6 +1754,14 @@ jni::Local<jni::Array<jni::String>> NativeMapView::getLandmarkCredits(JNIEnv& en
     return result;
 }
 
+void NativeMapView::setRenderQuality(JNIEnv&, jni::jint quality) {
+    map->setRenderQuality(static_cast<RenderQuality>(std::clamp(quality, 0, 2)));
+}
+
+jni::jint NativeMapView::getRenderQuality(JNIEnv&) {
+    return static_cast<jni::jint>(map->getRenderQuality());
+}
+
 void NativeMapView::setShading(JNIEnv& env, const jni::Array<jni::jfloat>& shading) {
     if (!shading) {
         map->setShading(std::nullopt);
@@ -2150,6 +2158,8 @@ void NativeMapView::registerNative(jni::JNIEnv& env) {
         METHOD(&NativeMapView::getLandmarkCredits, "nativeGetLandmarkCredits"),
         METHOD(&NativeMapView::setTunnels, "nativeSetTunnels"),
         METHOD(&NativeMapView::setShading, "nativeSetShading"),
+        METHOD(&NativeMapView::setRenderQuality, "nativeSetRenderQuality"),
+        METHOD(&NativeMapView::getRenderQuality, "nativeGetRenderQuality"),
         METHOD(&NativeMapView::setCenterFromEye, "nativeSetCenterFromEye"),
         METHOD(&NativeMapView::getTerrainElevation, "nativeGetTerrainElevation"),
         METHOD(&NativeMapView::setTerrainSkirtLength, "nativeSetTerrainSkirtLength"),

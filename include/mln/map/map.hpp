@@ -11,6 +11,7 @@
 #include <mln/map/map_observer.hpp>
 #include <mln/map/map_options.hpp>
 #include <mln/map/mode.hpp>
+#include <mln/map/render_quality.hpp>
 #include <mln/map/shading_options.hpp>
 #include <mln/map/tunnel_options.hpp>
 #include <mln/map/projection_mode.hpp>
@@ -376,6 +377,11 @@ public:
     /// nullopt, the default, turns the shading off.
     void setShading(std::optional<ShadingOptions> options);
     const std::optional<ShadingOptions>& getShading() const;
+
+    /// How much the map spends on shadows, terrain drapes, objects and landmarks; `RenderQuality::High` by default.
+    /// See RenderQuality for what each tier gives up. It may be changed at any time.
+    void setRenderQuality(RenderQuality);
+    RenderQuality getRenderQuality() const;
 
     /// Draws the globe sky over every style layer while the map is a globe (projection transition at 1) below zoom
     /// 6, fading out from zoom 4; nullopt, the default, draws none. See GlobeSkyOptions.

@@ -75,6 +75,11 @@ public:
     virtual void beginFrame() = 0;
     virtual void endFrame() = 0;
 
+    /// Times the GPU work between these, one pass at a time, into RenderingStats::gpuPassMs; backends without timers
+    /// ignore them.
+    virtual void beginGpuPass(GpuPass) {}
+    virtual void endGpuPass() {}
+
     /// Called at the end of a frame.
     virtual void performCleanup() = 0;
 

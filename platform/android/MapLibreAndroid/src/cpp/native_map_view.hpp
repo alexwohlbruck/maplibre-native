@@ -462,6 +462,10 @@ public:
 
     void setShading(JNIEnv&, const jni::Array<jni::jfloat>& shading);
 
+    void setRenderQuality(JNIEnv&, jni::jint quality);
+
+    jni::jint getRenderQuality(JNIEnv&);
+
     void setTunnels(JNIEnv&,
                     jni::jboolean enabled,
                     const jni::String& tunnelCutsUrl,

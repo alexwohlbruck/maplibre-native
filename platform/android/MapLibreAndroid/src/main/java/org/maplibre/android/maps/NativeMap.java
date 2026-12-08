@@ -361,6 +361,10 @@ interface NativeMap {
 
   void setShading(@Nullable ShadingOptions shading);
 
+  void setRenderQuality(int quality);
+
+  int getRenderQuality();
+
   void setCenterFromEye(double centerLatitude, double centerLongitude, double centerAltitude,
                         double eyeLatitude, double eyeLongitude, double eyeAltitude);
 

@@ -1202,6 +1202,22 @@ final class NativeMapView implements NativeMap {
   }
 
   @Override
+  public void setRenderQuality(int quality) {
+    if (checkState("setRenderQuality")) {
+      return;
+    }
+    nativeSetRenderQuality(quality);
+  }
+
+  @Override
+  public int getRenderQuality() {
+    if (checkState("getRenderQuality")) {
+      return 0;
+    }
+    return nativeGetRenderQuality();
+  }
+
+  @Override
   public void setTunnels(@Nullable TunnelOptions tunnels) {
     if (checkState("setTunnels")) {
       return;
@@ -2448,6 +2464,12 @@ final class NativeMapView implements NativeMap {
 
   @Keep
   private native void nativeSetShading(@Nullable float[] shading);
+
+  @Keep
+  private native void nativeSetRenderQuality(int quality);
+
+  @Keep
+  private native int nativeGetRenderQuality();
 
   private native void nativeSetTunnels(boolean enabled, String tunnelCutsUrl, String beforeLayerId,
                                        int colorsSet, int surfaceColor, int concreteColor, int parapetColor,

@@ -1,6 +1,7 @@
 #pragma once
 
 #include <mln/map/mode.hpp>
+#include <mln/map/render_quality.hpp>
 #include <mln/style/terrain_impl.hpp>
 #include <mln/util/immutable.hpp>
 #include <mln/tile/tile_id.hpp>
@@ -129,7 +130,8 @@ public:
     static std::set<UnwrappedTileID> fullSizeDrapeTilesOf(const std::set<UnwrappedTileID>& cover,
                                                           const std::array<double, 2>& origin,
                                                           const std::set<UnwrappedTileID>& hadFullSize,
-                                                          size_t nearest = fullSizeDrapeNearest);
+                                                          size_t nearest = fullSizeDrapeNearest,
+                                                          size_t most = fullSizeDrapeMax);
 
     /// What the drape pool is asked for in a frame.
     struct DrapeSizes {
@@ -146,11 +148,13 @@ public:
     /// map) has no earlier frame to keep steady and no later one to finish deferred swaps, even on
     /// a renderer that drew other views before: it is decided from scratch, the nearest
     /// `fullSizeDrapeMax` tiles of the finest zoom at once, and every swap is made in the frame.
+    /// A lower RenderQuality gives fewer tiles full-size targets: half as many at `Balanced`, none at `Battery`.
     static DrapeSizes drapeSizesFor(MapMode mode,
                                     int drapeCap,
                                     const std::set<UnwrappedTileID>& cover,
                                     const std::array<double, 2>& origin,
-                                    const std::set<UnwrappedTileID>& hadFullSize);
+                                    const std::set<UnwrappedTileID>& hadFullSize,
+                                    RenderQuality quality = RenderQuality::High);
 
     /// Whether a source leaves out the tiles that build none of its layers (on by default); a test
     /// turns it off to compare what it leaves out.
