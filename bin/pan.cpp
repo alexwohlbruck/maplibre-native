@@ -22,7 +22,6 @@
 #include <mln/storage/network_status.hpp>
 #include <mln/storage/resource_options.hpp>
 #include <mln/style/style.hpp>
-#include <mln/util/io.hpp>
 #include <mln/util/run_loop.hpp>
 
 #include <args.hxx>
@@ -33,6 +32,7 @@
 #include <algorithm>
 #include <chrono>
 #include <cmath>
+#include <fstream>
 #include <iostream>
 #include <numeric>
 
@@ -46,6 +46,11 @@ struct Frames : MapObserver {
     void onDidFinishRenderingFrame(const RenderFrameStatus&) override { drawn++; }
     void onDidFinishLoadingMap() override { loaded = true; }
 };
+
+std::string readFile(const std::string& path) {
+    std::ifstream file(path, std::ios::binary);
+    return {std::istreambuf_iterator<char>(file), std::istreambuf_iterator<char>()};
+}
 
 std::string compact(const rapidjson::Value& value) {
     rapidjson::StringBuffer buffer;
@@ -85,7 +90,7 @@ int main(int argc, char* argv[]) {
     util::RunLoop loop;
     NetworkStatus::Set(NetworkStatus::Status::Offline);
     rapidjson::Document style;
-    style.Parse(util::read_file(args::get(testValue)).c_str());
+    style.Parse(readFile(args::get(testValue)).c_str());
     const auto& test = style["metadata"]["test"];
     const Size size{test["width"].GetUint(), test["height"].GetUint()};
     const auto ratio = test.HasMember("pixelRatio") ? test["pixelRatio"].GetFloat() : 1.0f;
@@ -103,7 +108,7 @@ int main(int argc, char* argv[]) {
             map.setCenterClampedToGround(op[1].GetBool());
         } else if (name == "setObjects" && modelsValue) {
             ObjectOptions options;
-            options.models = std::make_shared<std::string>(util::read_file(args::get(modelsValue)));
+            options.models = std::make_shared<std::string>(readFile(args::get(modelsValue)));
             map.setObjects(options);
         } else if (name == "setLandmarks") {
             LandmarkOptions options;

@@ -39,6 +39,10 @@ struct SymbolDrawableData : public DrawableData {
     const style::SymbolPlacementType placement;
     const style::IconTextFitType textFit;
     const bool isOffset;
+    /// The bucket and evaluated layer properties the attributes were last set from: the attributes share the bucket's
+    /// vectors, which change in place, so they are set again only when either is another
+    const void* attributesBucket = nullptr;
+    const void* attributesProperties = nullptr;
 };
 
 using UniqueSymbolDrawableData = std::unique_ptr<SymbolDrawableData>;

@@ -1022,6 +1022,23 @@ Pixel was most of the render thread at z15 to z19. The bucket now keeps the symb
 (`SymbolBucket::indexedInView`) and is indexed again only when that set changes; the IDs are those a fresh index would
 give it. Test: `CrossTileSymbolLayerIndex.anOverscaledBucketIsIndexedAgainOnlyWhenWhatIsInViewChanges`.
 
+Testing every anchor against the viewport still cost a projection per symbol per frame. The test keeps a whole viewport
+of margin on each side, so an overscaled bucket is now tested again only once the view has moved a quarter of the
+viewport, or the zoom by 0.1, the bearing or pitch by 3°, or the terrain's heights have changed (`SymbolIndexView`,
+`terrain.35`). The terrain's height samplers are made once per tile for all symbol layers and kept while the heights
+stay (`CrossTileSymbolIndex::prepare`, `elevationOf`); each was a scan of the loaded DEM tiles per layer per tile per
+frame.
+
+**Symbol drawables while panning** (`terrain.35`). `RenderSymbolLayer::update` set every symbol drawable's attributes
+again on every frame (upstream's "TODO: detect whether anything has actually changed"), allocating new attribute objects
+that, on OpenGL, rebuilt each drawable's bindings every frame. The attributes share the bucket's vectors, which
+placement changes in place, so they are set again only when the bucket or the evaluated layer properties are another
+(`SymbolDrawableData::attributesBucket`, `attributesProperties`). A layer with `symbol-sort-key` inserted each of its
+sort-key ranges into a sorted list, a walk of the list each; it is now sorted once (`std::list::sort` is stable, so
+equal keys keep their tile order, as the insertions did). A Metal drawable moves its attribute time mark only when it
+rebuilt its attributes, rather than reading the clock on every upload. (On OpenGL the same change lost the decks' and
+tunnels' sun shadows in the ANGLE run, so there the mark still moves on every upload.)
+
 **The camera update on the UI thread** (`terrain.33`). `Map::Impl::onUpdate` runs on every camera change, and the
 decks, tunnels, objects and landmarks controllers each scanned the style there (`Style::getLayer` is a linear search,
 which also copied each id it compared). `Style::Impl` now counts its changes (`getRevision`, bumped with every update it

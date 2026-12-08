@@ -1,5 +1,6 @@
 #pragma once
 
+#include <mln/text/cross_tile_symbol_index.hpp>
 #include <mln/gfx/index_buffer.hpp>
 #include <mln/gfx/vertex_buffer.hpp>
 #include <mln/layout/symbol_feature.hpp>
@@ -447,6 +448,7 @@ public:
     uint64_t anchorElevationKey = 0;
     /// An overscaled bucket's symbols in view when it was last indexed (CrossTileSymbolLayerIndex::addBucket)
     std::vector<bool> indexedInView;
+    std::optional<SymbolIndexView> indexedView;
 
     struct PaintProperties {
         SymbolIconBinders iconBinders;
