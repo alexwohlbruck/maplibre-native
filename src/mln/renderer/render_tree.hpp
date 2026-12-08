@@ -47,7 +47,7 @@ public:
 
     std::reference_wrapper<RenderLayer> layer;
     RenderSource* source;
-    const uint32_t index;
+    uint32_t index;
 
 private:
     bool hasRenderPass(RenderPass pass) const override;
@@ -90,7 +90,7 @@ public:
     virtual ~RenderTree() = default;
     virtual void prepare() {}
     // Render items
-    virtual const std::set<LayerRenderItem>& getLayerRenderItemMap() const noexcept = 0;
+    virtual const std::vector<LayerRenderItem>& getLayerRenderItemMap() const noexcept = 0;
     virtual RenderItems getLayerRenderItems() const = 0;
     virtual RenderItems getSourceRenderItems() const = 0;
     // Resources

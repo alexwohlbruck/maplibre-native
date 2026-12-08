@@ -57,6 +57,8 @@ public:
         double gx, gy;
         /// Metres it stands over the ground, on a landmark's lawn
         double raised = 0;
+        /// Hash of the mesh and DEM tiles sampled for this point (0 when uncacheable)
+        uint64_t terrainSampleKey = 0;
         /// A plant that grows in: where it stands, and when it was born and started to leave, on the layer's clock
         std::optional<int64_t> key;
         std::optional<double> born, died, missingSince;

@@ -63,6 +63,10 @@ public:
     /// Elsewhere, sampled from the deepest DEM tile that covers it, as
     /// RenderTerrain::getElevationForLatLng. Nullopt where no DEM tile is loaded.
     std::optional<double> getElevation(const LatLng& latLng) const;
+    /// Non-zero hash of the mesh and DEM tiles governing `latLng`, or 0 if uncovered.
+    uint64_t elevationKeyAt(const LatLng& latLng) const;
+    /// Non-zero hash of every mesh and DEM tile overlapping the Mercator [0, 1] box, or 0 if not fully covered.
+    uint64_t elevationKeyForBox(const Point<double>& minWorld, const Point<double>& maxWorld) const;
 
     float getExaggeration() const { return exaggeration; }
     /// Exaggerated height in metres of the highest point in any of the tiles; where the terrain

@@ -4,6 +4,7 @@
 #include <mln/tile/tile_id.hpp>
 #include <mln/util/bitmask_operations.hpp>
 #include <mln/util/constants.hpp>
+#include <mln/util/containers.hpp>
 #include <mln/util/geometry.hpp>
 #include <mln/util/mat4.hpp>
 
@@ -127,7 +128,8 @@ private:
     uint32_t maxCrossTileID = 0;
     const RenderTerrain* samplersTerrain = nullptr;
     uint64_t samplersKey = 0;
-    std::unordered_map<UnwrappedTileID, TileElevation> samplers;
+    mln::unordered_map<UnwrappedTileID, TileElevation> samplers;
+    mln::unordered_map<UnwrappedTileID, uint64_t> frameTileElevationKeys;
 };
 
 } // namespace mln

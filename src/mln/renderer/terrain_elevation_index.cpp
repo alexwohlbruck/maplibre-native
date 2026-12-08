@@ -6,6 +6,7 @@
 #include <mln/util/projection.hpp>
 
 #include <algorithm>
+#include <bit>
 #include <cmath>
 #include <limits>
 
@@ -151,6 +152,90 @@ std::optional<double> TerrainElevationIndex::getElevation(const LatLng& latLng) 
         return std::nullopt;
     }
     return sampleGrid(*tile->grid, inTile.x, inTile.y) * exaggeration;
+}
+
+uint64_t TerrainElevationIndex::elevationKeyAt(const LatLng& latLng) const {
+    const Point<double> world = Projection::project(latLng, 0);
+    uint64_t h = 0x9e3779b97f4a7c15ULL;
+    const auto mix = [&h](uint64_t v) {
+        h ^= v + 0x9e3779b97f4a7c15ULL + (h << 6) + (h >> 2);
+    };
+    mix(std::bit_cast<uint32_t>(exaggeration));
+    for (const auto& level : meshLevels) {
+        const Point<double> w = world * static_cast<double>(1u << level.z);
+        const uint64_t mk = key(static_cast<int64_t>(std::floor(w.x)), static_cast<int64_t>(std::floor(w.y)));
+        if (!level.tiles.contains(mk)) continue;
+        Point<double> inDEM;
+        const Tile* dem = findTile(world, level.z, inDEM);
+        if (!dem) return 0;
+        mix(1);
+        mix(level.z);
+        mix(mk);
+        mix(reinterpret_cast<uintptr_t>(dem->grid.get()));
+        return h ? h : 1;
+    }
+    Point<double> inTile;
+    const Tile* tile = findTile(world, std::numeric_limits<uint8_t>::max(), inTile);
+    if (!tile) return 0;
+    mix(2);
+    mix(tile->id.canonical.z);
+    mix(reinterpret_cast<uintptr_t>(tile->grid.get()));
+    return h ? h : 1;
+}
+
+uint64_t TerrainElevationIndex::elevationKeyForBox(const Point<double>& minWorld,
+                                                   const Point<double>& maxWorld) const {
+    if (levels.empty()) return 0;
+    uint64_t h = 0x9e3779b97f4a7c15ULL;
+    const auto mix = [&h](uint64_t v) {
+        h ^= v + 0x9e3779b97f4a7c15ULL + (h << 6) + (h >> 2);
+    };
+    mix(std::bit_cast<uint32_t>(exaggeration));
+    for (const auto& level : meshLevels) {
+        const double scale = static_cast<double>(1u << level.z);
+        const auto x0 = static_cast<int64_t>(std::floor(minWorld.x * scale));
+        const auto x1 = static_cast<int64_t>(std::floor(maxWorld.x * scale));
+        const auto y0 = static_cast<int64_t>(std::floor(minWorld.y * scale));
+        const auto y1 = static_cast<int64_t>(std::floor(maxWorld.y * scale));
+        if ((x1 - x0 + 1) * (y1 - y0 + 1) > 16) return 0;
+        for (int64_t tx = x0; tx <= x1; ++tx) {
+            for (int64_t ty = y0; ty <= y1; ++ty) {
+                const uint64_t mk = key(tx, ty);
+                if (level.tiles.contains(mk)) {
+                    mix(1);
+                    mix(level.z);
+                    mix(mk);
+                }
+            }
+        }
+    }
+    bool fullCover = false;
+    for (const auto& level : levels) {
+        const double scale = static_cast<double>(1u << level.z);
+        const auto x0 = static_cast<int64_t>(std::floor(minWorld.x * scale));
+        const auto x1 = static_cast<int64_t>(std::floor(maxWorld.x * scale));
+        const auto y0 = static_cast<int64_t>(std::floor(minWorld.y * scale));
+        const auto y1 = static_cast<int64_t>(std::floor(maxWorld.y * scale));
+        if ((x1 - x0 + 1) * (y1 - y0 + 1) > 16) return 0;
+        bool levelCoversAll = true;
+        for (int64_t tx = x0; tx <= x1; ++tx) {
+            for (int64_t ty = y0; ty <= y1; ++ty) {
+                const uint64_t tk = key(tx, ty);
+                const auto found = level.tiles.find(tk);
+                if (found != level.tiles.end()) {
+                    mix(2);
+                    mix(level.z);
+                    mix(tk);
+                    mix(reinterpret_cast<uintptr_t>(found->second->grid.get()));
+                } else {
+                    levelCoversAll = false;
+                }
+            }
+        }
+        fullCover = fullCover || levelCoversAll;
+    }
+    if (!fullCover) return 0;
+    return h ? h : 1;
 }
 
 std::optional<LatLng> pickTerrainSurface(const TransformState& state,

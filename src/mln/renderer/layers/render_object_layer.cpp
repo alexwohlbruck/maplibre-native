@@ -318,6 +318,7 @@ bool RenderObjectLayer::stand(Placed& p, const PaintParameters& paint) const {
     p.gx = 0;
     p.gy = 0;
     p.raised = 0;
+    p.terrainSampleKey = 0;
     const auto* lawns = paint.landmarkGround && !paint.landmarkGround->entries.empty() ? paint.landmarkGround : nullptr;
     const auto* deckIndex = paint.deckSurfaces ? paint.deckSurfaces->get() : nullptr;
     const auto* terrain = paint.terrain;
@@ -398,6 +399,9 @@ bool RenderObjectLayer::stand(Placed& p, const PaintParameters& paint) const {
         p.gx += run * std::cos(instance.heading);
         p.gy += run * std::sin(instance.heading);
     }
+    if (terrain && index && !instance.conform && (!instance.length || meets != objects::DeckMeeting::Clear)) {
+        p.terrainSampleKey = index->elevationKeyAt({instance.lat, instance.lng});
+    }
     return true;
 }
 
@@ -439,8 +443,13 @@ void RenderObjectLayer::gatherInBackground(objects::Gather gather) {
 }
 
 RenderObjectLayer::RestandResult RenderObjectLayer::restand(const PaintParameters& paint) {
+    const auto index = paint.terrain ? paint.terrain->getElevationIndex() : nullptr;
     bool moved = false;
     for (auto& p : placed) {
+        if (index && p.terrainSampleKey != 0 &&
+            index->elevationKeyAt({p.placement->instance.lat, p.placement->instance.lng}) == p.terrainSampleKey) {
+            continue;
+        }
         const double oldZ = p.z, oldGx = p.gx, oldGy = p.gy, oldRaised = p.raised;
         if (!stand(p, paint)) return RestandResult::Rejected;
         if (p.z != oldZ || p.gx != oldGx || p.gy != oldGy || p.raised != oldRaised) moved = true;
