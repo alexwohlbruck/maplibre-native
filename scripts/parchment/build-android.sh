@@ -24,7 +24,7 @@ while [[ $# -gt 0 ]]; do
     --renderer) renderer="$2"; shift 2 ;;
     --release) abis=all; lto=true; shift ;;
     --abis) abis="$2"; shift 2 ;;
-    --out) out="$(cd "$(dirname "$2")" && pwd)/$(basename "$2")"; shift 2 ;;
+    --out) mkdir -p "$2" && out="$(cd "$2" && pwd)"; shift 2 ;;
     --debug) buildtype=Debug; shift ;;
     *) echo "usage: $0 [--release] [--renderer opengl|vulkan|multiBackend] [--abis arm64-v8a|all|...] [--debug] [--out DIR]" >&2; exit 1 ;;
   esac
