@@ -61,6 +61,17 @@ void RenderCircleLayer::evaluate(const PropertyEvaluationParameters& parameters)
                  ? RenderPass::Translucent
                  : RenderPass::None;
     properties->renderPasses = mln::underlying_type(passes);
+    const bool zeroFill =
+        evaluated.get<style::CircleOpacity>().constantOr(1.0f) <= 0.0f &&
+        !(unevaluated.get<style::CircleOpacity>().getValue().getDependencies() & style::expression::Dependency::Zoom);
+    const bool zeroStroke =
+        (evaluated.get<style::CircleStrokeOpacity>().constantOr(1.0f) <= 0.0f &&
+         !(unevaluated.get<style::CircleStrokeOpacity>().getValue().getDependencies() &
+           style::expression::Dependency::Zoom)) ||
+        (evaluated.get<style::CircleStrokeWidth>().constantOr(1.0f) <= 0.0f &&
+         !(unevaluated.get<style::CircleStrokeWidth>().getValue().getDependencies() &
+           style::expression::Dependency::Zoom));
+    properties->skipBucketGeometry = passes == RenderPass::None && !hasTransition() && zeroFill && zeroStroke;
     evaluatedProperties = std::move(properties);
 
     if (layerTweaker) {

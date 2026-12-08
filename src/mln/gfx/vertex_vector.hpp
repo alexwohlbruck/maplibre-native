@@ -133,6 +133,8 @@ public:
 
     void reserve(std::size_t count) { v.reserve(count); }
 
+    void shrinkToFit() { v.shrink_to_fit(); }
+
     /// Indicate that this shared vertex vector instance will no longer be updated.
     void release() {
         released = true;

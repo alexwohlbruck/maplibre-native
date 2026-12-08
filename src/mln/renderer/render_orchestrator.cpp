@@ -556,6 +556,7 @@ std::unique_ptr<RenderTree> RenderOrchestrator::createRenderTree(
         if (layerAddedOrChanged || zoomChangedAndMatters || globalStateChangedAndMatters ||
             evaluationParameters.hasCrossfade || layer.hasTransition()) {
             const auto previousMask = layer.evaluatedProperties->constantsMask();
+            const bool previousSkip = layer.evaluatedProperties->skipBucketGeometry;
             const bool wasInTransition = layer.hasTransition();
             layer.evaluate(evaluationParameters);
             // A drape over terrain bakes a layer once per revision of its style
@@ -570,7 +571,8 @@ std::unique_ptr<RenderTree> RenderOrchestrator::createRenderTree(
                 layer.baseImpl->getTypeInfo() == style::RasterLayer::Impl::staticTypeInfo()) {
                 ++layer.styleRevision;
             }
-            if (previousMask != layer.evaluatedProperties->constantsMask()) {
+            if (previousMask != layer.evaluatedProperties->constantsMask() ||
+                previousSkip != layer.evaluatedProperties->skipBucketGeometry) {
                 constantsMaskChanged.insert(id);
             }
         }

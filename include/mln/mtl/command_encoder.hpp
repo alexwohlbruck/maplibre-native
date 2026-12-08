@@ -65,6 +65,7 @@ protected:
     };
 
 protected:
+    NS::AutoreleasePool* autoreleasePool = nullptr;
     mtl::Context& context;
     std::vector<GroupEntry> debugGroupNames;
     std::vector<gfx::DebugGroup<gfx::RenderPass>> renderDebugGroups;

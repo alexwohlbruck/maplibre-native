@@ -90,6 +90,10 @@ void RenderFillLayer::evaluate(const PropertyEvaluationParameters& parameters) {
         passes |= RenderPass::Opaque;
     }
     properties->renderPasses = mln::underlying_type(passes);
+    const bool zeroOpacity =
+        evaluated.get<style::FillOpacity>().constantOr(1.0f) <= 0.0f &&
+        !(unevaluated.get<style::FillOpacity>().getValue().getDependencies() & style::expression::Dependency::Zoom);
+    properties->skipBucketGeometry = !hasTransition() && zeroOpacity;
     evaluatedProperties = std::move(properties);
 
     if (layerTweaker) {

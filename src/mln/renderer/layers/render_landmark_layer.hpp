@@ -9,6 +9,7 @@
 #include <mln/style/layers/landmark_layer_impl.hpp>
 #include <mln/terrain/ground_fill.hpp>
 #include <mln/util/chrono.hpp>
+#include <mln/util/containers.hpp>
 #include <mln/util/feature.hpp>
 
 #include <functional>
@@ -225,6 +226,8 @@ private:
     std::vector<double> groundContacts;
     /// By placement key, oldest first: the order `rememberedFills` drops them in
     std::vector<std::pair<std::string, terrain::GroundFill>> fills;
+    /// Placement keys already evaluated for ground fill under the current bare DEM and needing none.
+    mln::unordered_set<std::string> fillsChecked;
     std::string carvedKey;
     landmarks::GroundSurfaces* ground = nullptr;
     /// A fill waits on the bare ground round its landmark

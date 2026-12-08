@@ -94,6 +94,13 @@ void RenderLineLayer::evaluate(const PropertyEvaluationParameters& parameters) {
                  ? RenderPass::Translucent
                  : RenderPass::None;
     properties->renderPasses = mln::underlying_type(passes);
+    const bool zeroOpacity =
+        evaluated.get<style::LineOpacity>().constantOr(1.0f) <= 0.0f &&
+        !(unevaluated.get<style::LineOpacity>().getValue().getDependencies() & style::expression::Dependency::Zoom);
+    const bool zeroWidth =
+        evaluated.get<style::LineWidth>().constantOr(1.0f) <= 0.0f &&
+        !(unevaluated.get<style::LineWidth>().getValue().getDependencies() & style::expression::Dependency::Zoom);
+    properties->skipBucketGeometry = passes == RenderPass::None && !hasTransition() && (zeroOpacity || zeroWidth);
     evaluatedProperties = std::move(properties);
 
     if (auto* tweaker = static_cast<LineLayerTweaker*>(layerTweaker.get())) {

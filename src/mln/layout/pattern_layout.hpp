@@ -191,6 +191,17 @@ public:
                       const bool /*firstLoad*/,
                       const bool /*showCollisionBoxes*/,
                       const CanonicalTileID& canonical) override {
+        const bool allSkipped = std::all_of(
+            layerPropertiesMap.begin(), layerPropertiesMap.end(), [](const auto& pair) {
+                return pair.second->skipBucketGeometry;
+            });
+        if (allSkipped) {
+            for (auto& patternFeature : features) {
+                featureIndex->insert(
+                    patternFeature.feature->getGeometries(), patternFeature.i, sourceLayerID, bucketLeaderID);
+            }
+            return;
+        }
         auto bucket = std::make_shared<BucketType>(layout, layerPropertiesMap, zoom, overscaling);
         if constexpr (requires(BucketType& b) { b.setSubdivisionGranularity(subdivisionGranularity); }) {
             bucket->setSubdivisionGranularity(subdivisionGranularity);
