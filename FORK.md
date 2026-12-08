@@ -2353,10 +2353,13 @@ still camera and moves the per-view work to the GPU:
   cheap; their budgets (nearest N to the centre) would become a per-tile distance sort with a prefix count, as above.
   The hysteresis between gathers has no GPU equivalent; a static render does not use it, so the render tests' images
   should not move.
-- *Cost to check before building it.* Instances drawn as degenerates still run every vertex of their model, so the
-  prefix must stay close to what is kept: measure the overdraw ratio (instances drawn ÷ kept) on the Charlotte and NYC
-  scenes; above about 1.5 split each tile into the planting's 16-cell blocks with one count each. GL ES 3.0 has no
-  compute or indirect draws, so the counts stay on the CPU.
+- *Cost.* Instances drawn as degenerates still run every vertex of their model, so the prefix must stay close to what
+  is kept. Measured on the Charlotte path (pitch 60, the planted specs, per gather): at z15 5,000 cells at full density,
+  3,900 in the per-tile prefix, 2,900 in a per-block prefix (the planting's 16-cell blocks) and 1,900 kept (2.0× per
+  tile, 1.5× per block); at z16 3,600 / 1,600 / 1,150 / 560 (2.9×, 2.1×); at z17 650 / 580 / 550 / 215 (2.7×, 2.5×).
+  "Kept" counts only what the view's padded bounds keep, so part of the ratio is tile area out of view. A few thousand
+  low-polygon instances at 2–3× is a small vertex load on any phone GPU; per-block counts are worth it only if NYC's
+  scenes show far larger counts. GL ES 3.0 has no compute or indirect draws, so the counts stay on the CPU.
 
 ### 3D landmarks
 
