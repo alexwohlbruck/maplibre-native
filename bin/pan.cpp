@@ -72,6 +72,8 @@ int main(int argc, char* argv[]) {
     args::ValueFlag<double> pitchValue(parser, "degrees", "Pitch", {"pitch"});
     args::ValueFlag<int> framesValue(parser, "number", "Frames to pan", {"frames"});
     args::ValueFlag<double> stepValue(parser, "pixels", "Pixels panned a frame", {"step"});
+    args::ValueFlag<std::string> samplesValue(
+        parser, "file", "Write the stacks of every 97th map-thread allocation while panning", {"allocation-samples"});
     try {
         parser.ParseCLI(argc, argv);
     } catch (const args::Help&) {
@@ -146,6 +148,8 @@ int main(int argc, char* argv[]) {
     allocations.reserve(frames);
     std::array<double, gfx::gpuPassCount> passes{};
     int timedFrames = 0;
+    std::FILE* samples = samplesValue ? std::fopen(args::get(samplesValue).c_str(), "w") : nullptr;
+    test::sampleThreadAllocations(samples, 97);
     const auto start = std::chrono::steady_clock::now();
     for (int i = 0; i < frames; i++) {
         // East, then back west, so the pan stays over the cached tiles
@@ -164,6 +168,8 @@ int main(int argc, char* argv[]) {
             timedFrames++;
         }
     }
+    test::sampleThreadAllocations(nullptr, 0);
+    if (samples) std::fclose(samples);
     const double wall = std::chrono::duration<double, std::milli>(std::chrono::steady_clock::now() - start).count();
 
     std::vector<double> sorted = times;
