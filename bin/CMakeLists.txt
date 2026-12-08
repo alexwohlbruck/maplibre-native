@@ -39,6 +39,12 @@ target_link_libraries(
 add_executable(
     mbgl-pan
     ${PROJECT_SOURCE_DIR}/bin/pan.cpp
+    ${PROJECT_SOURCE_DIR}/test/src/mln/test/allocation_counter.cpp
+)
+
+target_include_directories(
+    mbgl-pan
+    PRIVATE ${PROJECT_SOURCE_DIR}/test/src
 )
 
 target_link_libraries(

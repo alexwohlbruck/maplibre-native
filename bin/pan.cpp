@@ -5,7 +5,7 @@
 //            --models /tmp/frame-path/objects.pack --zoom 17 --frames 300
 //
 // The style is a render test's (scripts/parchment/frame-path.mjs writes one), its 3D layers set as its operations
-// set them; tiles come from the cache only.
+// set them; tiles come from the cache only. It also counts the heap allocations the map thread makes per frame.
 
 #include <mln/gfx/backend_scope.hpp>
 #include <mln/gfx/context.hpp>
@@ -23,6 +23,7 @@
 #include <mln/storage/resource_options.hpp>
 #include <mln/style/style.hpp>
 #include <mln/util/run_loop.hpp>
+#include <mln/test/allocation_counter.hpp>
 
 #include <args.hxx>
 #include <rapidjson/document.h>
@@ -140,15 +141,20 @@ int main(int argc, char* argv[]) {
 
     std::vector<double> times, gpu;
     times.reserve(frames);
+    gpu.reserve(frames);
+    std::vector<uint64_t> allocations;
+    allocations.reserve(frames);
     std::array<double, gfx::gpuPassCount> passes{};
     int timedFrames = 0;
     const auto start = std::chrono::steady_clock::now();
     for (int i = 0; i < frames; i++) {
         // East, then back west, so the pan stays over the cached tiles
         const double dx = (i / 100) % 2 ? step : -step;
+        const auto allocationsBefore = test::threadAllocations();
         map.moveBy({dx, 0});
         const int before = observer.drawn;
         while (observer.drawn == before) loop.runOnce();
+        allocations.push_back(test::threadAllocations() - allocationsBefore);
         times.push_back(frontend.getFrameTime() * 1000);
         gfx::BackendScope scope{*frontend.getBackend()};
         const auto& stats = frontend.getBackend()->getContext().renderingStats();
@@ -174,6 +180,11 @@ int main(int argc, char* argv[]) {
                 at(0.99),
                 sorted.back(),
                 wall / frames);
+    std::ranges::sort(allocations);
+    std::printf("allocations a frame (map thread): mean %.0f  p50 %llu  p90 %llu\n",
+                std::accumulate(allocations.begin(), allocations.end(), 0.0) / allocations.size(),
+                static_cast<unsigned long long>(allocations[allocations.size() / 2]),
+                static_cast<unsigned long long>(allocations[allocations.size() * 9 / 10]));
     if (timedFrames) {
         const char* names[] = {"3d", "terrain-depth", "shading", "targets", "opaque", "translucent"};
         std::printf("gpu ms: mean %.2f |", std::accumulate(gpu.begin(), gpu.end(), 0.0) / gpu.size());
