@@ -191,8 +191,8 @@ void GeoJSONSource::setAsync(Update::Converter converterFn) {
                 // conversion from Java features to core ones finished
                 android::UniqueEnv _env = android::AttachEnv();
 
-                // Update the core source
-                source.as<mln::style::GeoJSONSource>()->setGeoJSONData(std::move(geoJSONData));
+                // Update the core source; no data when the conversion failed
+                if (geoJSONData) source.as<mln::style::GeoJSONSource>()->setGeoJSONData(std::move(geoJSONData));
 
                 // if there is an awaiting update, execute it, otherwise, release resources
                 if (awaitingUpdate) {
@@ -258,6 +258,8 @@ void FeatureConverter::convertJson(std::shared_ptr<std::string> json, ActorRef<G
     std::optional<GeoJSON> converted = parseGeoJSON(*json, error);
     if (!converted) {
         mln::Log::Error(mln::Event::JNI, "Error setting geo json: " + error.message);
+        // Still answered, so the updates queued behind it run
+        callback.invoke(&GeoJSONDataCallback::operator(), nullptr);
         return;
     }
 
