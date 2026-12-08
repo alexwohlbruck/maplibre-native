@@ -727,7 +727,7 @@ std::optional<ModelGround> RenderLandmarkLayer::knownGround(const Landmark& land
 
 void RenderLandmarkLayer::fill(const Landmark& landmark) {
     const auto key = placementKey(landmark);
-    if (!carver || !bare || landmark.elevation > 0 ||
+    if (!carver || !bare || landmark.elevation > 0 || fillsChecked.contains(key) ||
         std::ranges::find(fills, key, &decltype(fills)::value_type::first) != fills.end()) {
         return;
     }
@@ -744,7 +744,11 @@ void RenderLandmarkLayer::fill(const Landmark& landmark) {
     }
     // Not under one built on the DEM, whose feet stand on that ground; that waits until its ground is known.
     const auto known = knownGround(landmark, *parsed);
-    if (!known || known->follows) return;
+    if (!known) return;
+    if (known->follows) {
+        fillsChecked.insert(key);
+        return;
+    }
     const auto& c = parsed->coverage;
     const terrain::Coverage coverage{.minX = c.bounds.minX,
                                      .maxX = c.bounds.maxX,
@@ -754,6 +758,7 @@ void RenderLandmarkLayer::fill(const Landmark& landmark) {
                                      .cols = c.cols,
                                      .rows = c.rows,
                                      .sums = c.sums};
+    bool missing = false;
     auto made = terrain::groundFill(
         coverage,
         [&](double x, double z) {
@@ -764,10 +769,17 @@ void RenderLandmarkLayer::fill(const Landmark& landmark) {
         landmark.scale,
         [&](const terrain::Point& point) {
             const auto h = bare->at(point);
-            if (!h) fillsPending = true;
+            if (!h) {
+                missing = true;
+                fillsPending = true;
+            }
             return h;
         });
-    if (made) fills.emplace_back(key, std::move(*made));
+    if (made) {
+        fills.emplace_back(key, std::move(*made));
+    } else if (!missing) {
+        fillsChecked.insert(key);
+    }
 }
 
 void RenderLandmarkLayer::carveFills() {
@@ -815,6 +827,7 @@ void RenderLandmarkLayer::publishGround() {
 void RenderLandmarkLayer::releaseCarver() {
     if (carver) carver->clear(carverOwner);
     fills.clear();
+    fillsChecked.clear();
     carvedKey.clear();
     grounds.clear();
     bare.reset();
@@ -946,10 +959,10 @@ void RenderLandmarkLayer::findContained() {
         containedIds.clear();
         return;
     }
-    std::map<std::string, std::size_t> rank;
+    mln::unordered_map<std::string_view, std::size_t> rank;
+    rank.reserve(reaches.size());
     for (std::size_t i = 0; i < reaches.size(); i++) rank.emplace(reaches[i].id, i);
     auto previous = std::exchange(tileJudgements, {});
-    std::map<std::string, std::optional<std::string>> verdict;
     const auto& scene = *impl().scene;
     for (const auto& sourceLayer : impl().buildings) {
         const auto found = scene.buildings.find(sourceLayer);
@@ -1030,31 +1043,79 @@ void RenderLandmarkLayer::findContained() {
                 }
             }
             for (const auto& r : reaches) judgement.judged.insert(r.id);
-            for (std::size_t i = 0; i < count; i++) {
-                const auto& key = (*judgement.keys)[i];
+            tileJudgements.emplace(tileKey, std::move(judgement));
+        }
+    }
+    // Only buildings inside at least one landmark need a verdict; any piece of such a building outside clears it.
+    mln::unordered_map<std::string_view, std::size_t> candidateRank;
+    for (const auto& [tileKey, judgement] : tileJudgements) {
+        if (!judgement.keys) continue;
+        const auto& keys = *judgement.keys;
+        for (const auto& [i, ids] : judgement.inside) {
+            if (i >= keys.size() || !keys[i]) continue;
+            std::size_t first = reaches.size();
+            for (const auto& id : ids) {
+                if (const auto at = rank.find(id); at != rank.end()) first = std::min(first, at->second);
+            }
+            if (first < reaches.size()) {
+                candidateRank[*keys[i]] = first;
+            }
+        }
+    }
+    mln::unordered_set<std::string_view> rejected;
+    if (!candidateRank.empty()) {
+        for (const auto& [tileKey, judgement] : tileJudgements) {
+            if (!judgement.keys) continue;
+            const auto& keys = *judgement.keys;
+            for (std::size_t i = 0; i < keys.size(); i++) {
+                const auto& key = keys[i];
                 if (!key) continue;
-                if (const auto known = verdict.find(*key); known != verdict.end() && !known->second) continue;
+                const std::string_view sv = *key;
+                if (!candidateRank.contains(sv) || rejected.contains(sv)) continue;
                 std::size_t first = reaches.size();
                 if (const auto in = judgement.inside.find(i); in != judgement.inside.end()) {
                     for (const auto& id : in->second) {
                         if (const auto at = rank.find(id); at != rank.end()) first = std::min(first, at->second);
                     }
                 }
-                verdict[*key] = first < reaches.size() ? std::optional(reaches[first].p->landmark.id) : std::nullopt;
+                if (first < reaches.size()) {
+                    candidateRank[sv] = first;
+                } else {
+                    rejected.insert(sv);
+                }
             }
-            tileJudgements.emplace(tileKey, std::move(judgement));
         }
     }
-    std::set<std::string> placed;
+    mln::unordered_set<std::string_view> placed;
+    placed.reserve(reaches.size());
     for (const auto& r : reaches) placed.insert(r.p->landmark.id);
-    for (const auto& [key, landmark] : verdict) {
-        if (landmark) {
-            hiddenFor[key] = *landmark;
+    // Clear any previously hidden building that is no longer inside (or has a piece outside in a current tile).
+    for (auto it = hiddenFor.begin(); it != hiddenFor.end();) {
+        if (!placed.contains(it->second) || rejected.contains(it->first)) {
+            it = hiddenFor.erase(it);
+        } else if (const auto cand = candidateRank.find(it->first); cand != candidateRank.end()) {
+            it->second = reaches[cand->second].p->landmark.id;
+            ++it;
         } else {
-            hiddenFor.erase(key);
+            // Check if this key appears in any current tile (outside any landmark) -> must be unhidden.
+            ++it;
         }
     }
-    std::erase_if(hiddenFor, [&](const auto& entry) { return !placed.contains(entry.second); });
+    if (!hiddenFor.empty()) {
+        for (const auto& [tileKey, judgement] : tileJudgements) {
+            if (!judgement.keys) continue;
+            for (const auto& key : *judgement.keys) {
+                if (key && !candidateRank.contains(*key)) {
+                    hiddenFor.erase(*key);
+                }
+            }
+        }
+    }
+    for (const auto& [sv, idx] : candidateRank) {
+        if (!rejected.contains(sv)) {
+            hiddenFor[std::string(sv)] = reaches[idx].p->landmark.id;
+        }
+    }
     containedRefs.clear();
     containedIds.clear();
     for (const auto& [key, landmark] : hiddenFor) {

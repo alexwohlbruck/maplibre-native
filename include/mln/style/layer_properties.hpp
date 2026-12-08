@@ -23,6 +23,9 @@ public:
     Immutable<Layer::Impl> baseImpl;
     /// Contains render passes used by the renderer, see `mln::RenderPass`.
     uint8_t renderPasses = 0u;
+    /// True when the layer is constant-zero opacity (no zoom dependency or active transition), so workers can index
+    /// its features for queries without allocating or tessellating render buckets until it becomes visible.
+    bool skipBucketGeometry = false;
 
     virtual expression::Dependency getDependencies() const noexcept = 0;
 

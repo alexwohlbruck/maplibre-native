@@ -1169,6 +1169,20 @@ buffers reused once the frame that last bound them has completed would remove it
 every command buffer that draws (the view's, each offscreen target's, the headless backend's). The landmarks could
 stand on new ground without gathering again, as the objects now do. Draw encoding falls only with fewer draws.
 
+**Zero-opacity bucket skipping, landmark containment/fill caching and Metal per-frame autorelease pool** (`terrain.43`).
+Constant-zero-opacity `line`, `fill` and `circle` layers (no zoom dependency on opacity and no active transition, e.g.
+`Building roof edge` outside plan view and `Keep *` source-keepalive layers) set `LayerProperties::skipBucketGeometry`;
+`PatternLayout::createBucket` and `GeometryTileWorker::parse` still index their features in `FeatureIndex` (keeping
+`queryRenderedFeatures` intact) while skipping bucket allocation and tessellation, and `RenderOrchestrator` relayouts
+the source if `skipBucketGeometry` flips. `PaintPropertyBinders::release` shrinks retained feature-state vertex vectors
+to fit. `RenderLandmarkLayer::findContained` now evaluates verdicts only for the small candidate set of buildings inside
+at least one landmark using dense `std::string_view` hash maps instead of inserting every building feature in drawn
+tiles into a `std::map`, and `RenderLandmarkLayer::fill` caches `fillsChecked` so landmarks needing no ground fill do
+not re-run `terrain::groundFill` on subsequent gathers or restands. `mtl::CommandEncoder` wraps each frame in an
+`NS::AutoreleasePool` so temporary `MTLCommandBuffer`s and evicted textures drain every frame even outside UIKit run
+loops. NYC Midtown z16.5 pitch 65 on Metal (1200 frames): render ms mean 5.49 ms, p99 20.1 to 16.4 ms, map-thread
+allocations 6.7k to 5.7k (400-frame run: 7.6k to 6.1k, peak memory 1.05 GB to 951 MB).
+
 **OpenGL ES UBO allocator defragmentation and pooling** (`terrain.43`). `gl::BufferAllocator` previously tracked
 unaligned byte sizes in `occupancyBytes` while aligning offsets to `GL_UNIFORM_BUFFER_OFFSET_ALIGNMENT` (256 B on
 modern mobile GPUs), so a 100%-full 8 KB page of small UBOs still fell below the 10% fragmentation threshold and

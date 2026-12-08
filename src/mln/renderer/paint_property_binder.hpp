@@ -785,6 +785,8 @@ public:
     void release() {
         if (!(false || ... || binders.template get<Ps>()->dependsOnFeatureState())) {
             interleavedVertexBuffer.sharedVertexVector->release();
+        } else {
+            interleavedVertexBuffer.sharedVertexVector->shrinkToFit();
         }
     }
 

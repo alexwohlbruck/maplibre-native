@@ -13,9 +13,15 @@ namespace mln {
 namespace mtl {
 
 CommandEncoder::CommandEncoder(Context& context_)
-    : context(context_) {}
+    : autoreleasePool(NS::AutoreleasePool::alloc()->init()),
+      context(context_) {}
 
-CommandEncoder::~CommandEncoder() {}
+CommandEncoder::~CommandEncoder() {
+    if (autoreleasePool) {
+        autoreleasePool->release();
+        autoreleasePool = nullptr;
+    }
+}
 
 std::unique_ptr<gfx::UploadPass> CommandEncoder::createUploadPass(const char* name, gfx::Renderable& renderable) {
     return std::make_unique<UploadPass>(renderable, *this, name);

@@ -11,6 +11,7 @@ class MetalLayer;
 } // namespace CA
 
 namespace NS {
+class AutoreleasePool;
 template <class T>
 class SharedPtr;
 using UInteger = std::uintptr_t;

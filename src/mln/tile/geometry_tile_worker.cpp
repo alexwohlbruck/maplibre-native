@@ -624,6 +624,21 @@ void GeometryTileWorker::parse() {
         } else {
             const Filter& filter = leaderImpl.filter;
             const std::string& sourceLayerID = leaderImpl.sourceLayer;
+            const bool allSkipped = std::all_of(
+                group.begin(), group.end(), [](const auto& layer) { return layer->skipBucketGeometry; });
+            if (allSkipped) {
+                for (std::size_t i = 0; !obsolete && i < geometryLayer->featureCount(); i++) {
+                    auto feature = geometryLayer->getFeature(i);
+                    const auto effectiveZ = static_cast<float>(id.overscaledZ);
+                    if (!filter(expression::EvaluationContext(effectiveZ, feature.get())
+                                    .withCanonicalTileID(&id.canonical)
+                                    .withGlobalState(globalState.get()))) {
+                        continue;
+                    }
+                    featureIndex->insert(feature->getGeometries(), i, sourceLayerID, leaderImpl.id);
+                }
+                continue;
+            }
             std::shared_ptr<Bucket> bucket = LayerManager::get()->createBucket(parameters, group);
 
             bucket->setRetainFeaturesById(captureRenderedFeatures);
