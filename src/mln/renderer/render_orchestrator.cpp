@@ -631,6 +631,10 @@ std::unique_ptr<RenderTree> RenderOrchestrator::createRenderTree(
         });
     });
 
+    TileParameters::TileCoverCache tileCoverCache;
+    tileCoverCache.reserve(8);
+    tileParameters.tileCoverCache = &tileCoverCache;
+
     // Update all sources and initialize renderItems.
     for (const auto& sourceImpl : *sourceImpls) {
         MLN_TRACE_ZONE(update source);
@@ -847,10 +851,13 @@ std::unique_ptr<RenderTree> RenderOrchestrator::createRenderTree(
             placementUpdatePeriodOverride = Duration::zero();
         }
 
+        const int movingStretch =
+            updateParameters->transformState.isChanging() && !updateParameters->transformState.isScaling() ? 2 : 1;
         renderTreeParameters->placementChanged = !placementController.placementIsRecent(
             updateParameters->timePoint,
             static_cast<float>(updateParameters->transformState.getZoom()),
-            placementUpdatePeriodOverride);
+            placementUpdatePeriodOverride,
+            movingStretch);
         symbolBucketsChanged |= renderTreeParameters->placementChanged;
         if (renderTreeParameters->placementChanged) {
             placedSymbolClip = updateParameters->symbolClip;

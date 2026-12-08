@@ -123,20 +123,15 @@ const gfx::UniqueVertexBufferResource& UploadPass::getBuffer(const gfx::VertexVe
     return noBuffer;
 }
 
-gfx::AttributeBindingArray UploadPass::buildAttributeBindings(
-    [[maybe_unused]] const std::size_t vertexCount,
-    [[maybe_unused]] const gfx::AttributeDataType vertexType,
-    [[maybe_unused]] const std::size_t vertexAttributeIndex,
-    [[maybe_unused]] const std::vector<std::uint8_t>& vertexData,
+const gfx::AttributeBindingArray& UploadPass::buildAttributeBindingsReused(
     const gfx::VertexAttributeArray& defaults,
     const gfx::VertexAttributeArray& overrides,
     const gfx::BufferUsageType usage,
-    const std::optional<std::chrono::duration<double>> lastUpdate,
-    /*out*/ std::vector<std::unique_ptr<gfx::VertexBufferResource>>&) {
+    const std::optional<std::chrono::duration<double>> lastUpdate) {
     MLN_TRACE_FUNC();
 
-    gfx::AttributeBindingArray bindings;
-    bindings.resize(defaults.allocatedSize());
+    scratchBindings.clear();
+    scratchBindings.resize(defaults.allocatedSize());
 
     // For each attribute in the program, with the corresponding default and optional override...
     const auto resolveAttr = [&]([[maybe_unused]] const size_t id, auto& default_, auto& override_) -> void {
@@ -145,13 +140,15 @@ gfx::AttributeBindingArray UploadPass::buildAttributeBindings(
         const auto index = static_cast<std::size_t>(defaultAttr.getIndex());
         const auto bufferIndex = static_cast<uint32_t>(defaultAttr.getBufferIndex());
 
-        bindings.resize(std::max(bindings.size(), index + 1));
+        if (index >= scratchBindings.size()) {
+            scratchBindings.resize(index + 1);
+        }
 
         if (!override_) {
             // No attribute was provided, this value will be used from a uniform, but we have to set
             // up a valid binding or the validation will complain when the shader code references the
             // attribute at compile time, regardless of whether it's ever used at runtime.
-            bindings[index] = {
+            scratchBindings[index] = {
                 .attribute = {.dataType = defaultAttr.getDataType(), /*offset=*/.offset = 0},
                 .vertexStride = static_cast<uint32_t>(VertexAttribute::getStrideOf(defaultAttr.getDataType())),
                 .vertexBufferResource = nullptr,
@@ -166,7 +163,7 @@ gfx::AttributeBindingArray UploadPass::buildAttributeBindings(
             assert(effectiveAttr.getSharedStride() * effectiveAttr.getSharedVertexOffset() <
                    effectiveAttr.getSharedRawData()->getRawSize() * effectiveAttr.getSharedRawData()->getRawCount());
 
-            bindings[index] = {
+            scratchBindings[index] = {
                 /*.attribute = */ {effectiveAttr.getSharedType(), effectiveAttr.getSharedOffset()},
                 /*.vertexStride = */ effectiveAttr.getSharedStride(),
                 /*.vertexBufferResource = */ buffer_.get(),
@@ -181,7 +178,7 @@ gfx::AttributeBindingArray UploadPass::buildAttributeBindings(
         // Otherwise, turn the data managed by the attribute into a buffer.
         if (const auto& buffer_ = VertexAttribute::getBuffer(
                 effectiveAttr, *this, gfx::BufferUsageType::StaticDraw, !lastUpdate)) {
-            bindings[index] = {
+            scratchBindings[index] = {
                 /*.attribute = */ {effectiveAttr.getDataType(), /*offset=*/0},
                 /*.vertexStride = */ static_cast<uint32_t>(effectiveAttr.getStride()),
                 /*.vertexBufferResource = */ buffer_.get(),
@@ -199,7 +196,20 @@ gfx::AttributeBindingArray UploadPass::buildAttributeBindings(
     };
     defaults.resolve(overrides, resolveAttr, missingAttr);
 
-    return bindings;
+    return scratchBindings;
+}
+
+gfx::AttributeBindingArray UploadPass::buildAttributeBindings(
+    [[maybe_unused]] const std::size_t vertexCount,
+    [[maybe_unused]] const gfx::AttributeDataType vertexType,
+    [[maybe_unused]] const std::size_t vertexAttributeIndex,
+    [[maybe_unused]] const std::vector<std::uint8_t>& vertexData,
+    const gfx::VertexAttributeArray& defaults,
+    const gfx::VertexAttributeArray& overrides,
+    const gfx::BufferUsageType usage,
+    const std::optional<std::chrono::duration<double>> lastUpdate,
+    /*out*/ std::vector<std::unique_ptr<gfx::VertexBufferResource>>&) {
+    return buildAttributeBindingsReused(defaults, overrides, usage, lastUpdate);
 }
 
 namespace {

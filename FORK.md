@@ -310,9 +310,9 @@ done (iOS/Android). Done features have a section under [Ported features](#ported
 | Performance | [Clipping-mask reuse across sources, redrawing only missing masks](https://github.com/alexwohlbruck/maplibre-gl-js/blob/v6.20.0-transit.1-terrain.7/FORK.md#clipping-mask-reuse-across-sources-redrawing-only-missing-masks) | not started |
 | Performance | [Tile cache kept through a layer change](https://github.com/alexwohlbruck/maplibre-gl-js/blob/v6.20.0-transit.1-terrain.7/FORK.md#tile-cache-kept-through-a-layer-change) | not started |
 | Performance | [Parse a tile's layers as they are read (main thread)](https://github.com/alexwohlbruck/maplibre-gl-js/blob/v6.20.0-transit.1-terrain.7/FORK.md#parse-a-tiles-layers-as-they-are-read-main-thread) | not started |
-| Performance | [Labels placed less often while the camera moves](https://github.com/alexwohlbruck/maplibre-gl-js/blob/v6.20.0-transit.1-terrain.7/FORK.md#labels-placed-less-often-while-the-camera-moves) | not started |
+| Performance | [Labels placed less often while the camera moves](https://github.com/alexwohlbruck/maplibre-gl-js/blob/v6.20.0-transit.1-terrain.7/FORK.md#labels-placed-less-often-while-the-camera-moves) | done (core; `PlacementController::placementIsRecent` doubles the update period when `isChanging() && !isScaling()`; Native's `getUpdatePeriod` already floors at 300 ms) |
 | Performance | [Placement interval floor (`setPlacementInterval`)](https://github.com/alexwohlbruck/maplibre-gl-js/blob/v6.20.0-transit.1-terrain.7/FORK.md#placement-interval-floor-setplacementinterval) | not started |
-| Performance | [Covering tiles shared between sources](https://github.com/alexwohlbruck/maplibre-gl-js/blob/v6.20.0-transit.1-terrain.7/FORK.md#covering-tiles-shared-between-sources) | not started |
+| Performance | [Covering tiles shared between sources](https://github.com/alexwohlbruck/maplibre-gl-js/blob/v6.20.0-transit.1-terrain.7/FORK.md#covering-tiles-shared-between-sources) | done (core; per-frame `TileParameters::tileCoverCache` shared across sources in `TilePyramid::update`) |
 | Performance | [Symbol layers indexed by source](https://github.com/alexwohlbruck/maplibre-gl-js/blob/v6.20.0-transit.1-terrain.7/FORK.md#symbol-layers-indexed-by-source) | not started |
 | Performance | [Source features read a range at a time](https://github.com/alexwohlbruck/maplibre-gl-js/blob/v6.20.0-transit.1-terrain.7/FORK.md#source-features-read-a-range-at-a-time) | not started |
 | Performance | [Layer programs link without blocking](https://github.com/alexwohlbruck/maplibre-gl-js/blob/v6.20.0-transit.1-terrain.7/FORK.md#layer-programs-link-without-blocking) | not started |
@@ -1168,6 +1168,19 @@ over 4 KB, because it cannot tell when the GPU is done with the old one, about 3
 buffers reused once the frame that last bound them has completed would remove it, but needs a completion handler on
 every command buffer that draws (the view's, each offscreen target's, the headless backend's). The landmarks could
 stand on new ground without gathering again, as the objects now do. Draw encoding falls only with fewer draws.
+
+**Frame allocations, shared tile covers and Metal upload descriptor caching** (`terrain.43`).
+`mtl::UploadPass::buildAttributeBindingsReused` populates a member scratch vector instead of allocating a binding vector
+per drawable upload, and `mtl::Drawable::upload` rebuilds its `MTL::VertexDescriptor` and resets its cached pipeline
+state only when the attribute or instance bindings actually change. `RenderTerrain::computeMeshCover` caches its result
+per frame so `Renderer::Impl::render` reuses the cover computed in `RenderOrchestrator::createRenderTree`.
+`TilePyramid::update` shares `util::tileCover` results across sources via `TileParameters::tileCoverCache`, reuses
+dense `mln::unordered_set` scratch members (`retainScratch`, `ancestorsScratch`, `nextRenderedScratch`,
+`drawnFromScratch`) instead of per-frame `std::set`s, and updates `renderedTiles` in place. `RenderObjectLayer::place`
+points `Placed::placement` directly into the held tile buckets and gathered vector instead of copying every placement
+and model name, and `PlacementController::placementIsRecent` doubles the update period while the camera moves without
+scaling (`stretch = 2`). Charlotte z17 terrain pan on Metal: map-thread allocations 7.5k to 5.75k a frame (p50 4.87k to
+4.48k, p90 16.6k to 9.28k), CPU frame time (`render − gpu`) 4.17 to 2.66 ms, render p90 12.07 to 8.56 ms.
 
 **Per-tile terrain elevation keys, lazy drape UBOs and in-place object restanding** (`terrain.43`).
 `CrossTileSymbolIndex` now keys each overscaled symbol tile on its own DEM tile (`RenderTerrain::elevationKeyForTile`)

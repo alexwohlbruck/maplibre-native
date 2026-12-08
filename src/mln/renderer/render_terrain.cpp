@@ -321,6 +321,15 @@ std::set<UnwrappedTileID> RenderTerrain::computeMeshCover(
         return out;
     }
 
+    const uint64_t currentDemKey = !meshCoverFilter && updateParameters ? demTilesKey() : 0;
+    if (currentDemKey != 0 && cachedMeshCover.params == updateParameters.get() &&
+        cachedMeshCover.demKey == currentDemKey && cachedMeshCover.zoom == state.getZoom() &&
+        cachedMeshCover.pitch == state.getPitch() && cachedMeshCover.bearing == state.getBearing() &&
+        cachedMeshCover.fov == state.getFieldOfView() && cachedMeshCover.center == state.getLatLng() &&
+        cachedMeshCover.size == state.getSize()) {
+        return cachedMeshCover.cover;
+    }
+
     // Elevation-aware visibility: terrain leaning towards the camera occupies
     // screen space its flat footprint does not, so the cover is tested against the
     // DEM height rather than the z=0 plane (as util::tileCover / gl-js do).
@@ -421,6 +430,16 @@ std::set<UnwrappedTileID> RenderTerrain::computeMeshCover(
     }
     if (meshCoverFilter) {
         std::erase_if(out, [](const UnwrappedTileID& id) { return !meshCoverFilter(id); });
+    } else if (currentDemKey != 0) {
+        cachedMeshCover = {.params = updateParameters.get(),
+                           .demKey = currentDemKey,
+                           .zoom = state.getZoom(),
+                           .pitch = state.getPitch(),
+                           .bearing = state.getBearing(),
+                           .fov = state.getFieldOfView(),
+                           .center = state.getLatLng(),
+                           .size = state.getSize(),
+                           .cover = out};
     }
     return out;
 }

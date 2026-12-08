@@ -169,6 +169,36 @@ void TilePyramid::update(const std::vector<Immutable<style::LayerProperties>>& l
         .tileLodOrigin = parameters.tileLodOrigin,
         .minZoomReach = parameters.coverMinZoomReach};
 
+    auto cachedTileCover = [&](const util::TileCoverParameters& coverParams,
+                               uint8_t z,
+                               Range<uint8_t> range,
+                               std::optional<uint8_t> overscaledZ = std::nullopt) -> std::vector<OverscaledTileID> {
+        if (!parameters.tileCoverCache) {
+            return util::tileCover(coverParams, z, range, overscaledZ);
+        }
+        const TileParameters::TileCoverCacheKey key{
+            .idealZoom = z,
+            .minZoom = range.min,
+            .maxZoom = range.max,
+            .tileZoom = overscaledZ ? static_cast<int32_t>(*overscaledZ) : -1,
+            .tileLodMode = static_cast<uint8_t>(coverParams.tileLodMode),
+            .hasRequestedZoom = coverParams.requestedZoom.has_value(),
+            .requestedZoom = coverParams.requestedZoom.value_or(0.0),
+            .roundZoom = coverParams.roundZoom,
+            .overscaledZoomPerTile = coverParams.overscaledZoomPerTile,
+            .hasElevationProvider = coverParams.elevationProvider != nullptr,
+            .hasMinZoomReach = coverParams.minZoomReach.has_value(),
+            .minZoomReach = coverParams.minZoomReach.value_or(0)};
+        for (const auto& entry : *parameters.tileCoverCache) {
+            if (entry.first == key) {
+                return entry.second;
+            }
+        }
+        auto result = util::tileCover(coverParams, z, range, overscaledZ);
+        parameters.tileCoverCache->emplace_back(key, result);
+        return result;
+    };
+
     if (std::cmp_greater_equal(overscaledZoom, zoomRange.min)) {
         int32_t idealZoom = std::min<int32_t>(zoomRange.max, overscaledZoom);
 
@@ -193,7 +223,7 @@ void TilePyramid::update(const std::vector<Immutable<style::LayerProperties>>& l
                 util::TileCoverParameters panParameters = tileCoverParameters;
                 panParameters.requestedZoom.reset();
                 panParameters.roundZoom = false;
-                panTiles = util::tileCover(panParameters, panZoom, zoomRange);
+                panTiles = cachedTileCover(panParameters, static_cast<uint8_t>(panZoom), zoomRange);
             }
         }
 
@@ -202,7 +232,8 @@ void TilePyramid::update(const std::vector<Immutable<style::LayerProperties>>& l
         const Range<uint8_t> coverRange = perTileZoom && terrainCover
                                               ? Range<uint8_t>{zoomRange.min, static_cast<uint8_t>(idealZoom)}
                                               : zoomRange;
-        idealTiles = util::tileCover(tileCoverParameters, idealZoom, coverRange, tileZoom);
+        idealTiles = cachedTileCover(
+            tileCoverParameters, static_cast<uint8_t>(idealZoom), coverRange, static_cast<uint8_t>(tileZoom));
         if (parameters.mode == MapMode::Tile && type != SourceType::Raster && type != SourceType::RasterDEM &&
             idealTiles.size() > 1) {
             mln::Log::Warning(mln::Event::General,
@@ -221,17 +252,18 @@ void TilePyramid::update(const std::vector<Immutable<style::LayerProperties>>& l
 
         // Only the tiles the terrain mesh draws from, where the source is the terrain's DEM
         if (parameters.meshTiles && !parameters.meshTiles->empty()) {
-            std::unordered_set<UnwrappedTileID> drawnFrom;
+            drawnFromScratch.clear();
             for (const auto& meshTile : *parameters.meshTiles) {
                 for (int32_t z = meshTile.canonical.z; z >= 0; --z) {
                     // The tile itself and every ancestor, the zoom steps down to the root
                     const UnwrappedTileID ancestor(meshTile.wrap, meshTile.canonical.scaledTo(static_cast<uint8_t>(z)));
-                    if (!drawnFrom.insert(ancestor).second) break;
+                    if (!drawnFromScratch.insert(ancestor).second) break;
                 }
             }
             for (auto* cover : {&idealTiles, &panTiles}) {
-                std::erase_if(*cover,
-                              [&](const OverscaledTileID& id) { return !drawnFrom.contains(id.toUnwrapped()); });
+                std::erase_if(*cover, [&](const OverscaledTileID& id) {
+                    return !drawnFromScratch.contains(id.toUnwrapped());
+                });
             }
         }
 
@@ -279,10 +311,10 @@ void TilePyramid::update(const std::vector<Immutable<style::LayerProperties>>& l
     // tile cover. They may not yet be in use because they're still loading. In
     // addition to that, we also need to retain all tiles that we're actively
     // using, e.g. as a replacement for tile that aren't loaded yet.
-    std::set<OverscaledTileID> retain;
+    retainScratch.clear();
 
     auto retainTileFn = [&](Tile& tile, TileNecessity necessity) -> void {
-        if (retain.emplace(tile.id).second) {
+        if (retainScratch.emplace(tile.id).second) {
             tile.setUpdateParameters({.minimumUpdateInterval = minimumUpdateInterval, .isVolatile = isVolatile});
             tile.setNecessity(necessity);
         }
@@ -356,7 +388,7 @@ void TilePyramid::update(const std::vector<Immutable<style::LayerProperties>>& l
     // levels and made still renders wait for them. As maplibre-gl-js does, only a parent that has
     // already loaded is bound.
     if (parameters.retainAncestorLevels > 0) {
-        std::set<OverscaledTileID> ancestors;
+        ancestorsScratch.clear();
         for (const auto& id : idealTiles) {
             const auto& c = id.canonical;
             for (uint8_t level = 1; level <= parameters.retainAncestorLevels && level <= c.z; ++level) {
@@ -364,10 +396,10 @@ void TilePyramid::update(const std::vector<Immutable<style::LayerProperties>>& l
                 if (az < zoomRange.min) {
                     break;
                 }
-                ancestors.emplace(az, id.wrap, CanonicalTileID(az, c.x >> level, c.y >> level));
+                ancestorsScratch.emplace(az, id.wrap, CanonicalTileID(az, c.x >> level, c.y >> level));
             }
         }
-        for (const auto& id : ancestors) {
+        for (const auto& id : ancestorsScratch) {
             Tile* tile = getTileFn(id);
             if (!tile) {
                 // Back from the cache only if it is complete: an incomplete one held as Optional
@@ -387,15 +419,17 @@ void TilePyramid::update(const std::vector<Immutable<style::LayerProperties>>& l
         moveTilesToWantedWraps(idealTiles, panTiles);
     }
 
-    auto previouslyRenderedTiles = std::move(renderedTiles);
+    nextRenderedScratch.clear();
 
     auto renderTileFn = [&](const UnwrappedTileID& tileID, Tile& tile) {
-        addRenderTile(tileID, tile);
-        previouslyRenderedTiles.erase(tileID); // Still rendering this tile, no need for special fading logic.
+        nextRenderedScratch.insert(tileID);
+        if (auto it = renderedTiles.find(tileID); it != renderedTiles.end()) {
+            it->second = tile;
+        } else {
+            addRenderTile(tileID, tile);
+        }
         tile.markRenderedIdeal();
     };
-
-    renderedTiles.clear();
 
     if (!panTiles.empty()) {
         algorithm::updateRenderables(
@@ -418,14 +452,20 @@ void TilePyramid::update(const std::vector<Immutable<style::LayerProperties>>& l
                                  zoomRange,
                                  maxParentTileOverscaleFactor);
 
-    for (auto previouslyRenderedTile : previouslyRenderedTiles) {
-        Tile& tile = previouslyRenderedTile.second;
+    for (auto it = renderedTiles.begin(); it != renderedTiles.end();) {
+        if (nextRenderedScratch.contains(it->first)) {
+            ++it;
+            continue;
+        }
+        Tile& tile = it->second;
         tile.markRenderedPreviously();
         if (tile.holdForFade()) {
             // Since it was rendered in the last frame, we know we have it
             // Don't mark the tile "Required" to avoid triggering a new network request
             retainTileFn(tile, TileNecessity::Optional);
-            addRenderTile(previouslyRenderedTile.first, tile);
+            ++it;
+        } else {
+            it = renderedTiles.erase(it);
         }
     }
 
@@ -439,31 +479,20 @@ void TilePyramid::update(const std::vector<Immutable<style::LayerProperties>>& l
         cache.setSize(0);
     }
 
-    // Remove stale tiles. This goes through the (sorted!) tiles map and retain
-    // set in lockstep and removes items from tiles that don't have the
-    // corresponding key in the retain set.
-    {
-        auto tilesIt = tiles.begin();
-        auto retainIt = retain.begin();
-        while (tilesIt != tiles.end()) {
-            if (retainIt == retain.end() || tilesIt->first < *retainIt) {
-                // Remove the tile from the map.
-                // If it requires re-layout, discard it asynchronously, otherwise keep it in the cache
-                const auto key = tilesIt->first;
-                if (std::unique_ptr<Tile> tile = std::move(tiles.extract(tilesIt++).mapped())) {
-                    if (relayout) {
-                        cache.deferredRelease(std::move(tile));
-                    } else {
-                        tile->setNecessity(TileNecessity::Optional);
-                        cache.add(key, std::move(tile));
-                    }
+    // Remove stale tiles not in retainScratch.
+    for (auto tilesIt = tiles.begin(); tilesIt != tiles.end();) {
+        if (!retainScratch.contains(tilesIt->first)) {
+            const auto key = tilesIt->first;
+            if (std::unique_ptr<Tile> tile = std::move(tiles.extract(tilesIt++).mapped())) {
+                if (relayout) {
+                    cache.deferredRelease(std::move(tile));
+                } else {
+                    tile->setNecessity(TileNecessity::Optional);
+                    cache.add(key, std::move(tile));
                 }
-            } else {
-                if (!(*retainIt < tilesIt->first)) {
-                    ++tilesIt;
-                }
-                ++retainIt;
             }
+        } else {
+            ++tilesIt;
         }
     }
 

@@ -26,7 +26,9 @@
 #include <mln/shaders/segment.hpp>
 #include <mln/actor/scheduler.hpp>
 #include <mln/util/constants.hpp>
+#include <mln/util/containers.hpp>
 #include <mln/util/convert.hpp>
+#include <mln/util/hash.hpp>
 #include <mln/util/mat4.hpp>
 #include <mln/util/projection.hpp>
 
@@ -229,10 +231,12 @@ bool RenderObjectLayer::place(const TransformState& state, const PaintParameters
     gatheredUnplaced = false;
     // The last gather's, kept while the plants it lost are carried over
     auto previous = std::move(placed);
-    const auto previousPlacements = std::move(placements);
+    const auto previousBuckets = std::move(placedBuckets);
+    const auto previousGathered = std::move(placedGathered);
     const auto previousLeaving = std::move(leavingPlacements);
     placed.clear();
-    placements.clear();
+    placedBuckets.clear();
+    placedGathered.reset();
     leavingPlacements.clear();
     const auto& specs = objects::objectSpecs();
     if (births.size() != specs.size()) births.assign(specs.size(), {});
@@ -250,48 +254,55 @@ bool RenderObjectLayer::place(const TransformState& state, const PaintParameters
     }
     const auto& scene = *impl().scene;
     const auto gather = makeGather(state);
+    if (regather) {
+        gathered = std::make_shared<const std::vector<objects::Placement>>(
+            objects::gatherSpecs(gather, memory, [&](const std::string& name) { return library->has(name); }));
+        featureCache->previous.reset();
+    }
+    placedGathered = gathered;
+    std::size_t estimate = placedGathered ? placedGathered->size() : 0;
+    for (const auto& [source, sourceBuckets] : scene.buckets) {
+        for (const auto& bucket : sourceBuckets) estimate += bucket->placements.size();
+    }
+    placed.reserve(estimate);
+    const auto standOne = [&](const objects::Placement& placement) {
+        const auto& instance = placement.instance;
+        const auto [x, y] = mercator(instance.lng, instance.lat);
+        Placed p{.placement = &placement,
+                 .x = x,
+                 .y = y,
+                 .z = 0,
+                 .perMetre = perMetreAt(instance.lat),
+                 .gx = 0,
+                 .gy = 0,
+                 .raised = 0,
+                 .key = std::nullopt,
+                 .born = std::nullopt,
+                 .died = std::nullopt,
+                 .missingSince = std::nullopt};
+        if (!stand(p, paint)) return;
+        if (specs[placement.spec].grows) {
+            p.key = std::llround(x * objects::keyCells) * static_cast<int64_t>(objects::keyCells) +
+                    std::llround(y * objects::keyCells);
+        }
+        placed.push_back(p);
+    };
     for (const auto& [source, tiles] : scene.tiles) {
-        std::unordered_map<std::string_view, CanonicalTileID> readFrom;
+        mln::unordered_map<std::string_view, CanonicalTileID> readFrom;
         const auto& sourceBuckets = scene.buckets.at(source);
         for (std::size_t t = 0; t < tiles.size(); t++) {
+            placedBuckets.push_back(sourceBuckets[t]);
             for (const auto& placement : sourceBuckets[t]->placements) {
                 if (!placement.key.empty()) {
                     const auto [at, first] = readFrom.try_emplace(placement.key, tiles[t].id);
                     if (!first && at->second != tiles[t].id) continue;
                 }
-                placements.push_back(placement);
+                standOne(placement);
             }
         }
     }
-    if (regather) {
-        gathered = objects::gatherSpecs(gather, memory, [&](const std::string& name) { return library->has(name); });
-        featureCache->previous.reset();
-    }
-    placements.insert(placements.end(), gathered.begin(), gathered.end());
-    placed.reserve(placements.size());
-    {
-        for (const auto& placement : placements) {
-            const auto& instance = placement.instance;
-            const auto [x, y] = mercator(instance.lng, instance.lat);
-            Placed p{.placement = &placement,
-                     .x = x,
-                     .y = y,
-                     .z = 0,
-                     .perMetre = perMetreAt(instance.lat),
-                     .gx = 0,
-                     .gy = 0,
-                     .raised = 0,
-                     .key = std::nullopt,
-                     .born = std::nullopt,
-                     .died = std::nullopt,
-                     .missingSince = std::nullopt};
-            if (!stand(p, paint)) continue;
-            if (specs[placement.spec].grows) {
-                p.key = std::llround(x * objects::keyCells) * static_cast<int64_t>(objects::keyCells) +
-                        std::llround(y * objects::keyCells);
-            }
-            placed.push_back(p);
-        }
+    if (placedGathered) {
+        for (const auto& placement : *placedGathered) standOne(placement);
     }
     birth(state);
     leave(previous, outOfRange, gather.view);
@@ -414,7 +425,7 @@ void RenderObjectLayer::gatherInBackground(objects::Gather gather) {
         [this, layer](const std::shared_ptr<Job>& done) {
             if (!layer.lock()) return;
             memory = std::move(done->memory);
-            gathered = std::move(done->placements);
+            gathered = std::make_shared<const std::vector<objects::Placement>>(std::move(done->placements));
             gatheredUnplaced = true;
             gathering = false;
             // Placed again with what the gather found; one asked for meanwhile runs from there
@@ -467,16 +478,18 @@ void RenderObjectLayer::leave(std::vector<Placed>& previous,
     leaveCheckAt.reset();
     if (impl().reducedMotion || !continuous) return;
     const double now = clock();
-    std::set<std::pair<std::size_t, int64_t>> standing;
+    std::vector<std::pair<std::size_t, int64_t>> standing;
+    standing.reserve(placed.size());
     for (const auto& p : placed) {
-        if (p.key) standing.emplace(p.placement->spec, *p.key);
+        if (p.key) standing.emplace_back(p.placement->spec, *p.key);
     }
+    std::ranges::sort(standing);
     bool lingering = false;
     std::vector<Placed> kept;
     for (auto& p : previous) {
         if (!p.key) continue;
         const std::size_t spec = p.placement->spec;
-        if (standing.contains({spec, *p.key})) continue;
+        if (std::ranges::binary_search(standing, std::make_pair(spec, *p.key))) continue;
         // One off screen is simply dropped
         if (view.bounds) {
             const auto [lng, lat] = unproject(p.x, p.y);

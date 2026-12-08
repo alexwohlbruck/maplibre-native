@@ -70,6 +70,13 @@ public:
         const std::optional<std::chrono::duration<double>> lastUpdate,
         /*out*/ std::vector<std::unique_ptr<gfx::VertexBufferResource>>& outBuffers) override;
 
+    /// Populates `scratchBindings` in place so repeated uploads across drawables avoid allocating a binding vector.
+    const gfx::AttributeBindingArray& buildAttributeBindingsReused(
+        const gfx::VertexAttributeArray& defaults,
+        const gfx::VertexAttributeArray& overrides,
+        gfx::BufferUsageType,
+        const std::optional<std::chrono::duration<double>> lastUpdate);
+
 private:
     void pushDebugGroup(const char* name) override;
     void popDebugGroup() override;
@@ -81,6 +88,7 @@ private:
     MTLCommandBufferPtr buffer;
     MTLBlitCommandEncoderPtr encoder;
     std::vector<gfx::DebugGroup<gfx::UploadPass>> debugGroups;
+    gfx::AttributeBindingArray scratchBindings;
 };
 
 } // namespace mtl

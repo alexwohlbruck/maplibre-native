@@ -639,6 +639,7 @@ void Drawable::upload(gfx::UploadPass& uploadPass_) {
 
     const bool buildVertexAttribs = !impl->vertexDesc || !vertexAttributes || !attributeUpdateTime ||
                                     vertexAttributes->isModifiedAfter(*attributeUpdateTime);
+    bool bindingsChanged = !impl->vertexDesc;
 
     if (buildVertexAttribs) {
 #if !defined(NDEBUG)
@@ -650,21 +651,14 @@ void Drawable::upload(gfx::UploadPass& uploadPass_) {
         }
 
         // Apply drawable values to shader defaults
-        std::vector<std::unique_ptr<gfx::VertexBufferResource>> vertexBuffers;
-        auto attributeBindings_ = uploadPass.buildAttributeBindings(impl->vertexCount,
-                                                                    impl->vertexType,
-                                                                    /*vertexAttributeIndex=*/-1,
-                                                                    /*vertexData=*/{},
-                                                                    shader->getVertexAttributes(),
-                                                                    *vertexAttributes,
-                                                                    usage,
-                                                                    attributeUpdateTime,
-                                                                    vertexBuffers);
+        const auto& attributeBindings_ = uploadPass.buildAttributeBindingsReused(
+            shader->getVertexAttributes(), *vertexAttributes, usage, attributeUpdateTime);
 
         vertexAttributes->visitAttributes([](gfx::VertexAttribute& attrib) { attrib.setDirty(false); });
 
         if (impl->attributeBindings != attributeBindings_) {
-            impl->attributeBindings = std::move(attributeBindings_);
+            impl->attributeBindings = attributeBindings_;
+            bindingsChanged = true;
         }
     }
 
@@ -673,26 +667,19 @@ void Drawable::upload(gfx::UploadPass& uploadPass_) {
 
     if (buildInstanceAttribs) {
         // Build instance attribute buffers
-        std::vector<std::unique_ptr<gfx::VertexBufferResource>> instanceBuffers;
-        auto instanceBindings_ = uploadPass.buildAttributeBindings(instanceAttributes->getMinCount(),
-                                                                   /*vertexType*/ gfx::AttributeDataType::Byte,
-                                                                   /*vertexAttributeIndex=*/-1,
-                                                                   /*vertexData=*/{},
-                                                                   shader->getInstanceAttributes(),
-                                                                   *instanceAttributes,
-                                                                   usage,
-                                                                   attributeUpdateTime,
-                                                                   instanceBuffers);
+        const auto& instanceBindings_ = uploadPass.buildAttributeBindingsReused(
+            shader->getInstanceAttributes(), *instanceAttributes, usage, attributeUpdateTime);
 
         // clear dirty flag
         instanceAttributes->visitAttributes([](gfx::VertexAttribute& attrib) { attrib.setDirty(false); });
 
         if (impl->instanceBindings != instanceBindings_) {
-            impl->instanceBindings = std::move(instanceBindings_);
+            impl->instanceBindings = instanceBindings_;
+            bindingsChanged = true;
         }
     }
 
-    if (buildVertexAttribs || buildInstanceAttribs) {
+    if (bindingsChanged) {
         // hash
         std::size_t hash{0};
 

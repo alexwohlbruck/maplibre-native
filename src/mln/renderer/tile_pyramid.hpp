@@ -9,6 +9,7 @@
 #include <mln/tile/tile_id.hpp>
 #include <mln/tile/tile_observer.hpp>
 
+#include <mln/util/containers.hpp>
 #include <mln/util/mat4.hpp>
 #include <mln/util/feature.hpp>
 #include <mln/util/range.hpp>
@@ -88,6 +89,10 @@ private:
     SubdivisionGranularitySetting lastSubdivisionGranularity = SubdivisionGranularitySetting::none();
 
     std::map<UnwrappedTileID, std::reference_wrapper<Tile>> renderedTiles; // Sorted by tile id.
+    mln::unordered_set<OverscaledTileID> retainScratch;
+    mln::unordered_set<OverscaledTileID> ancestorsScratch;
+    mln::unordered_set<UnwrappedTileID> nextRenderedScratch;
+    mln::unordered_set<UnwrappedTileID> drawnFromScratch;
     std::vector<UnwrappedTileID> emptyTileIDs;
     TileObserver* observer = nullptr;
 
