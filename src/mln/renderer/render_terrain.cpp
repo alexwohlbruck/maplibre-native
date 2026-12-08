@@ -131,12 +131,13 @@ struct LoadedDEMTile {
     const DEMData* data;
 };
 
-std::vector<LoadedDEMTile> loadedDEMTiles(const RenderSource* demSource) {
-    std::vector<LoadedDEMTile> out;
-    std::unordered_set<UnwrappedTileID> seen;
+/// Calls `visit` with each DEM tile the source holds with decoded data, in the pyramid's order, allocating nothing.
+/// Overscaled ids can share an unwrapped tile, so an unwrapped tile may come more than once.
+template <typename Visit>
+void forEachLoadedDEMTile(const RenderSource* demSource, Visit&& visit) {
     // Core builds without RTTI; a raster-dem render source is always a RenderTileSource.
     if (!demSource || demSource->baseImpl->type != style::SourceType::RasterDEM) {
-        return out;
+        return;
     }
     const auto* tileSource = static_cast<const RenderTileSource*>(demSource);
     for (const auto& [id, tile] : tileSource->getTilePyramid().getTiles()) {
@@ -152,14 +153,32 @@ std::vector<LoadedDEMTile> loadedDEMTiles(const RenderSource* demSource) {
         if (!demData.getImagePtr() || demData.getImagePtr()->size.isEmpty() || demData.dim <= 0) {
             continue;
         }
-        // Overscaled ids can share an unwrapped tile; the first one wins
-        const UnwrappedTileID unwrapped = id.toUnwrapped();
-        if (!seen.insert(unwrapped).second) {
-            continue;
-        }
-        out.push_back({.id = unwrapped, .data = &demData});
+        visit(LoadedDEMTile{.id = id.toUnwrapped(), .data = &demData});
     }
+}
+
+std::vector<LoadedDEMTile> loadedDEMTiles(const RenderSource* demSource) {
+    std::vector<LoadedDEMTile> out;
+    std::unordered_set<UnwrappedTileID> seen;
+    // The first of the overscaled ids sharing an unwrapped tile wins
+    forEachLoadedDEMTile(demSource, [&](const LoadedDEMTile& tile) {
+        if (seen.insert(tile.id).second) {
+            out.push_back(tile);
+        }
+    });
     return out;
+}
+
+/// The deepest loaded DEM tile that is `tileID` or an ancestor of it; the first of equals wins
+std::optional<LoadedDEMTile> deepestDEMTileOver(const RenderSource* demSource, const UnwrappedTileID& tileID) {
+    std::optional<LoadedDEMTile> best;
+    forEachLoadedDEMTile(demSource, [&](const LoadedDEMTile& candidate) {
+        if ((candidate.id == tileID || tileID.isChildOf(candidate.id)) &&
+            (!best || candidate.id.canonical.z > best->id.canonical.z)) {
+            best = candidate;
+        }
+    });
+    return best;
 }
 
 // Set by tests only (RenderTerrain::setLeaveOutEmptyTilesForTesting)
@@ -1134,15 +1153,7 @@ float RenderTerrain::getElevation(const UnwrappedTileID& tileID_, float x, float
         return 0.0f;
     }
 
-    // Deepest loaded DEM tile (with data) matching the requested tile or an ancestor of it
-    const LoadedDEMTile* best = nullptr;
-    const auto loaded = loadedDEMTiles(demSource);
-    for (const auto& candidate : loaded) {
-        if ((candidate.id == tileID || tileID.isChildOf(candidate.id)) &&
-            (!best || candidate.id.canonical.z > best->id.canonical.z)) {
-            best = &candidate;
-        }
-    }
+    const auto best = deepestDEMTileOver(demSource, tileID);
     if (!best) {
         return 0.0f;
     }
@@ -1159,14 +1170,7 @@ std::optional<std::function<float(const Point<float>&)>> RenderTerrain::elevatio
     if (!demSource || !isEnabled()) {
         return std::nullopt;
     }
-    const LoadedDEMTile* best = nullptr;
-    const auto loaded = loadedDEMTiles(demSource);
-    for (const auto& candidate : loaded) {
-        if ((candidate.id == tileID || tileID.isChildOf(candidate.id)) &&
-            (!best || candidate.id.canonical.z > best->id.canonical.z)) {
-            best = &candidate;
-        }
-    }
+    const auto best = deepestDEMTileOver(demSource, tileID);
     if (!best) {
         // No DEM tile covers the whole tile, as for a tile shallower than the DEM cover when no
         // ancestor has loaded: read the deepest loaded tile under each point from the height copy
@@ -1295,15 +1299,14 @@ std::optional<double> RenderTerrain::getElevationForLatLng(const LatLng& latLng,
         return std::nullopt;
     }
     // Deepest loaded DEM tile with data that contains the point
-    const LoadedDEMTile* best = nullptr;
+    std::optional<LoadedDEMTile> best;
     double bestX = 0;
     double bestY = 0;
-    const auto loaded = loadedDEMTiles(demSource);
-    for (const auto& candidate : loaded) {
+    forEachLoadedDEMTile(demSource, [&](const LoadedDEMTile& candidate) {
         const UnwrappedTileID& id = candidate.id;
         const auto z = static_cast<int32_t>(id.canonical.z);
         if (best && std::cmp_less_equal(z, best->id.canonical.z)) {
-            continue;
+            return;
         }
         // The integer-zoom overload projects into tile units (world size 2^z), not pixels.
         const Point<double> world = Projection::project(latLng, z);
@@ -1311,12 +1314,12 @@ std::optional<double> RenderTerrain::getElevationForLatLng(const LatLng& latLng,
         const double tx = world.x - (static_cast<double>(id.canonical.x) + static_cast<double>(id.wrap) * tilesAcross);
         const double ty = world.y - static_cast<double>(id.canonical.y);
         if (tx < 0.0 || tx >= 1.0 || ty < 0.0 || ty >= 1.0) {
-            continue;
+            return;
         }
-        best = &candidate;
+        best = candidate;
         bestX = tx * util::EXTENT;
         bestY = ty * util::EXTENT;
-    }
+    });
     if (!best) {
         return std::nullopt;
     }
