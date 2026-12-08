@@ -1146,6 +1146,14 @@ pan on Metal (terrain, 400 frames): map-thread allocations a frame 14.0k to 9.4k
 objects' gather 36% of them to 12%. The render suite is unchanged. Test:
 `ObjectGather.TilesStillDrawnKeepTheirFeaturesAcrossCaches`.
 
+In a continuous map the gather now runs on a worker (`terrain.42`, `RenderObjectLayer::gatherInBackground`): the
+render thread hands it the drawn tiles, the view, the feature cache and the `GatherMemory`, keeps drawing the last
+gather's objects, and places and arranges again when it answers (a new tile's own placements wait for it too). A gather
+asked for while one runs is run after it, and its answer placed at once. Still images and snapshots gather on the render
+thread, unchanged. Same Charlotte pan: map-thread allocations 9.4k to 7.75k a frame (p90 20.0k to 18.4k); render time
+p90 about 15 to 12 ms on a loaded machine; with the landmarks' building keys kept per tile (see [3D landmarks](#3d-landmarks)),
+7.5k (p90 16.7k).
+
 **Terrain drapes** (measured at `terrain.41`, same path): with terrain the map thread takes 6.8–9 ms a frame against
 4.0 without (p90 15–17 against 6.5), and the GPU 2.6–4.7 ms against 1.3, of which the terrain depth pass is 0.3–0.5,
 the shading maps 0.4–0.7 and the drape targets 0.02–0.04 (they are re-rendered only when their content changes), so
@@ -2301,7 +2309,8 @@ casting extrusions the flat ground is not shaded, as on the web; the objects sti
 - A lost plant's wait is counted on the frames' clock, so the map draws every frame for up to 1.5 s after a plant
   leaves; the web sets a timer.
 - Decks: objects neither stand on decks (`standOn`) nor keep clear of them.
-- Placement runs on the render thread when the inputs change, not sliced between frames.
+- In a continuous map the gather runs on a worker (`terrain.42`) and the objects it places appear a few frames after the
+  view has moved; still images and snapshots gather on the render thread, as the web's still renders do.
 
 **Render tests** `render-tests/objects/*` (20, Metal): street, park, park in autumn, dark, terrain, below min zoom,
 sports, golf, woods, woods from z15.2, garden, solar, lines, power, street and woods with the light flavour's
@@ -2405,7 +2414,9 @@ unpremultiplied) and uploaded in the next frame. Models no placement wants are d
 past 48 (the web's eviction). A model that will not load leaves its building standing and is not asked for again.
 
 **Replacing** (`findContained`, `report`): the web's footprint test (`insideFootprint` against the coverage grid,
-judged per id across every loaded piece, kept between gathers by tile), then the report: OSM refs of every placement
+judged per id across every loaded piece, kept between gathers by tile, as is each tile's list of building keys
+(`Judgement::keys`, `terrain.42`), so a pan reads the features only of tiles new to it or near a landmark), then the
+report: OSM refs of every placement
 whose model has parsed plus the refs and basemap ids found inside, held up to 1.5 s while the view's models load. The
 hold runs on the frames' clock: while it lasts each frame asks for the next, as no `util::Timer` can run on Android's
 render thread, whose scheduler is the `MapRenderer` rather than a `RunLoop`.
