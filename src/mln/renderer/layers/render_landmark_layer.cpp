@@ -220,6 +220,7 @@ struct RenderLandmarkLayer::Model {
 
 struct RenderLandmarkLayer::Placement {
     Landmark landmark;
+    std::string key;
     double x = 0, y = 0, z = 0, perMetre = 0;
     double origin = 0;
     std::array<float, 52> ground{};
@@ -229,6 +230,9 @@ struct RenderLandmarkLayer::Placement {
     const Parsed* gridParsed = nullptr;
     bool hasGrid = false;
     std::vector<std::array<double, 2>> gridPoints;
+    Point<double> sampleBoundsMin{0, 0};
+    Point<double> sampleBoundsMax{0, 0};
+    uint64_t standKey = 0;
     std::vector<double> bareRaw;
     uint64_t bareRawRevision = 0;
     uint64_t bareRawEpoch = 0;
@@ -506,6 +510,7 @@ bool RenderLandmarkLayer::stand(Placement& p, const PaintParameters& paint) {
     const auto* terrain = paint.terrain;
     double base = 0;
     std::array<float, 52> nextGround{};
+    uint64_t nextStandKey = 0;
     if (terrain) {
         constexpr double nan = std::numeric_limits<double>::quiet_NaN();
         const auto index = terrain->getElevationIndex();
@@ -520,9 +525,48 @@ bool RenderLandmarkLayer::stand(Placement& p, const PaintParameters& paint) {
         const double exaggeration = terrain->getExaggeration();
         const terrain::GroundFill* filling = nullptr;
         if (!fills.empty()) {
-            const auto key = placementKey(landmark);
-            const auto found = std::ranges::find(fills, key, &decltype(fills)::value_type::first);
+            const auto found = std::ranges::find(fills, p.key, &decltype(fills)::value_type::first);
             if (found != fills.end()) filling = &found->second;
+        }
+        if (!p.hasGrid || p.gridParsed != parsed) {
+            p.gridPoints = parsed ? groundGrid(landmark, parsed->footprint)
+                                  : std::vector<std::array<double, 2>>{{landmark.lng, landmark.lat}};
+            p.gridParsed = parsed;
+            p.hasGrid = true;
+            p.bareRaw.clear();
+            p.cachedOwn.reset();
+            p.standKey = 0;
+            double minX = std::numeric_limits<double>::infinity();
+            double minY = std::numeric_limits<double>::infinity();
+            double maxX = -std::numeric_limits<double>::infinity();
+            double maxY = -std::numeric_limits<double>::infinity();
+            const auto include = [&](const std::array<double, 2>& lngLat) {
+                const auto w = Projection::project(LatLng{lngLat[1], lngLat[0]}, 0);
+                minX = std::min(minX, w.x);
+                minY = std::min(minY, w.y);
+                maxX = std::max(maxX, w.x);
+                maxY = std::max(maxY, w.y);
+            };
+            for (const auto& pt : p.gridPoints) include(pt);
+            if (parsed) {
+                for (const auto& [cx, cy, cz] : parsed->contacts) include(modelToLngLat(landmark, cx, cz));
+            }
+            p.sampleBoundsMin = {minX, minY};
+            p.sampleBoundsMax = {maxX, maxY};
+        }
+        if (index && !p.gridPoints.empty()) {
+            if (const uint64_t ek = index->elevationKeyForBox(p.sampleBoundsMin, p.sampleBoundsMax); ek != 0) {
+                uint64_t h = ek;
+                const auto mix = [&h](uint64_t v) {
+                    h ^= v + 0x9e3779b97f4a7c15ULL + (h << 6) + (h >> 2);
+                };
+                mix(reinterpret_cast<uintptr_t>(filling));
+                mix(bareRevision);
+                mix(bareEpoch);
+                mix(reinterpret_cast<uintptr_t>(parsed));
+                nextStandKey = h ? h : 1;
+                if (nextStandKey == p.standKey) return false;
+            }
         }
         const auto filled = [&](const std::array<double, 2>& point) -> std::optional<double> {
             if (!filling) return std::nullopt;
@@ -541,14 +585,6 @@ bool RenderLandmarkLayer::stand(Placement& p, const PaintParameters& paint) {
             const double h = sample(point) / exaggeration;
             return h != 0 && !std::isnan(h) ? h : nan;
         };
-        if (!p.hasGrid || p.gridParsed != parsed) {
-            p.gridPoints = parsed ? groundGrid(landmark, parsed->footprint)
-                                  : std::vector<std::array<double, 2>>{{landmark.lng, landmark.lat}};
-            p.gridParsed = parsed;
-            p.hasGrid = true;
-            p.bareRaw.clear();
-            p.cachedOwn.reset();
-        }
         const bool bareStale = p.bareRaw.size() != p.gridPoints.size() || p.bareRawRevision != bareRevision ||
                                p.bareRawEpoch != bareEpoch;
         if (bareStale) {
@@ -600,6 +636,7 @@ bool RenderLandmarkLayer::stand(Placement& p, const PaintParameters& paint) {
     p.z = nextZ;
     p.ground = nextGround;
     p.elevated = nextElevated;
+    p.standKey = nextStandKey;
     return changed;
 }
 
@@ -608,6 +645,7 @@ RenderLandmarkLayer::Placement RenderLandmarkLayer::place(const Landmark& landma
                                                           bool detailed) {
     Placement p;
     p.landmark = landmark;
+    p.key = placementKey(landmark);
     p.detailed = detailed;
     const auto [x, y] = mercator(landmark.lng, landmark.lat);
     p.perMetre = perMetreAt(landmark.lat);

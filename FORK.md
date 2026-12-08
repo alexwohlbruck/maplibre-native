@@ -1169,6 +1169,19 @@ buffers reused once the frame that last bound them has completed would remove it
 every command buffer that draws (the view's, each offscreen target's, the headless backend's). The landmarks could
 stand on new ground without gathering again, as the objects now do. Draw encoding falls only with fewer draws.
 
+**Orchestrator renderability, cross-tile elevation key caching and per-location restand keys** (`terrain.43`).
+`RenderOrchestrator::createRenderTree` now updates `markLayerRenderable` once after all sources have populated
+`updateList` (previously it ran inside the source loop, toggling every later source's layers off and back on every
+frame) and stores `layerRenderItems` in a sorted `std::vector` instead of a per-frame `std::set`; `updateLayers` no
+longer pre-reserves empty `changes` and `allFeatures` containers. `CrossTileSymbolIndex` caches
+`RenderTerrain::elevationKeyForTile` per unique tile each frame so `deepestDEMTileOver` runs once per tile rather than
+once per symbol layer. `TerrainElevationIndex` adds `elevationKeyAt` and `elevationKeyForBox` (hashing exaggeration,
+covering mesh tiles and covering DEM `Grid*`s), which `RenderObjectLayer::restand` and `RenderLandmarkLayer::restand`
+use to skip unchanged placements when far-horizon mesh tiles change; `RenderLandmarkLayer::Placement` also caches its
+`placementKey` string. Charlotte z17 terrain pan on Metal: CPU (`render − gpu`) 2.66 to 2.24 ms (render p90 8.56 to
+7.97 ms), map-thread allocations 5.75k to 5.07k (p50 4.48k to 3.87k). NYC Midtown z16.5 pitch 65 on Metal: CPU 3.14 to
+2.60 ms, render p99 35.5 to 22.2 ms, p90 allocations 8.8k to 6.1k.
+
 **Frame allocations, shared tile covers and Metal upload descriptor caching** (`terrain.43`).
 `mtl::UploadPass::buildAttributeBindingsReused` populates a member scratch vector instead of allocating a binding vector
 per drawable upload, and `mtl::Drawable::upload` rebuilds its `MTL::VertexDescriptor` and resets its cached pipeline

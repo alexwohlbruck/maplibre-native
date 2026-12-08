@@ -326,7 +326,11 @@ auto CrossTileSymbolIndex::addLayer(const RenderLayer& layer,
         // Only an overscaled tile's symbols are tested against the viewport, keyed to that tile's own DEM state.
         const std::optional<SymbolElevationFn>* elevation = nullptr;
         if (terrain && renderTile.getOverscaledTileID().overscaleFactor() > 1u) {
-            const uint64_t tileKey = terrain->elevationKeyForTile(renderTile.id);
+            auto [it, inserted] = frameTileElevationKeys.try_emplace(renderTile.id, 0);
+            if (inserted) {
+                it->second = terrain->elevationKeyForTile(renderTile.id);
+            }
+            const uint64_t tileKey = it->second;
             layerIndex.setElevationKey(tileKey);
             elevation = &elevationOf(*terrain, renderTile.id, tileKey);
         } else {
@@ -345,6 +349,7 @@ auto CrossTileSymbolIndex::addLayer(const RenderLayer& layer,
 }
 
 void CrossTileSymbolIndex::prepare(const RenderTerrain* terrain) {
+    frameTileElevationKeys.clear();
     const uint64_t key = terrain ? terrain->demTilesKey() : 0;
     if (terrain != samplersTerrain || key != samplersKey) {
         samplers.clear();

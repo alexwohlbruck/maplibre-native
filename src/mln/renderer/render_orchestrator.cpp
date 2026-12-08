@@ -122,7 +122,7 @@ std::set<std::string> diffGlobalStateKeys(const GlobalStateMap& previous, const 
 class RenderTreeImpl final : public RenderTree {
 public:
     RenderTreeImpl(std::unique_ptr<RenderTreeParameters> parameters_,
-                   std::set<LayerRenderItem> layerRenderItems_,
+                   std::vector<LayerRenderItem> layerRenderItems_,
                    std::vector<std::unique_ptr<RenderItem>> sourceRenderItems_,
                    LineAtlas& lineAtlas_,
                    PatternAtlas& patternAtlas_,
@@ -154,7 +154,7 @@ public:
         }
     }
 
-    const std::set<LayerRenderItem>& getLayerRenderItemMap() const noexcept override { return layerRenderItems; }
+    const std::vector<LayerRenderItem>& getLayerRenderItemMap() const noexcept override { return layerRenderItems; }
     RenderItems getLayerRenderItems() const override { return {layerRenderItems.begin(), layerRenderItems.end()}; }
     RenderItems getSourceRenderItems() const override {
         RenderItems result;
@@ -165,7 +165,7 @@ public:
     LineAtlas& getLineAtlas() const override { return lineAtlas; }
     PatternAtlas& getPatternAtlas() const override { return patternAtlas; }
 
-    std::set<LayerRenderItem> layerRenderItems;
+    std::vector<LayerRenderItem> layerRenderItems;
     std::vector<std::unique_ptr<RenderItem>> sourceRenderItems;
     std::reference_wrapper<LineAtlas> lineAtlas;
     std::reference_wrapper<PatternAtlas> patternAtlas;
@@ -198,7 +198,7 @@ RenderOrchestrator::RenderOrchestrator(bool backgroundLayerAsColor_,
     terrainCarver.setChangeCallback([this] { observer->onInvalidate(); });
 }
 
-void RenderOrchestrator::raiseDeckLabels(const std::set<LayerRenderItem>& items) {
+void RenderOrchestrator::raiseDeckLabels(const std::vector<LayerRenderItem>& items) {
     std::string labelSource;
     for (const auto& item : items) {
         const auto& layer = item.layer.get();
@@ -603,10 +603,10 @@ std::unique_ptr<RenderTree> RenderOrchestrator::createRenderTree(
                                                                        updateParameters->timePoint,
                                                                        renderLight.getEvaluated());
 
-    std::set<LayerRenderItem> layerRenderItems;
+    std::vector<LayerRenderItem> layerRenderItems;
+    layerRenderItems.reserve(orderedLayers.size());
     layersNeedPlacement.clear();
     layersFollowingPlacement.clear();
-    auto renderItemsEmplaceHint = layerRenderItems.begin();
 
     // Reserve size for filteredLayersForSource if there are sources.
     if (!sourceImpls->empty()) {
@@ -681,8 +681,7 @@ std::unique_ptr<RenderTree> RenderOrchestrator::createRenderTree(
                         filteredLayersForSource.push_back(layer.evaluatedProperties);
                         if (zoomFitsLayer) {
                             sourceNeedsRendering = true;
-                            renderItemsEmplaceHint = layerRenderItems.emplace_hint(
-                                renderItemsEmplaceHint, layer, source, static_cast<uint32_t>(index));
+                            layerRenderItems.emplace_back(layer, source, static_cast<uint32_t>(index));
                             updateList[index] = !layer.isMuted();
                         }
                     }
@@ -702,8 +701,7 @@ std::unique_ptr<RenderTree> RenderOrchestrator::createRenderTree(
                                   // and it shall not be added to render items.
                     }
                 }
-                renderItemsEmplaceHint = layerRenderItems.emplace_hint(
-                    renderItemsEmplaceHint, layer, nullptr, static_cast<uint32_t>(index));
+                layerRenderItems.emplace_back(layer, nullptr, static_cast<uint32_t>(index));
                 updateList[index] = !layer.isMuted();
             }
         }
@@ -746,15 +744,17 @@ std::unique_ptr<RenderTree> RenderOrchestrator::createRenderTree(
         tileParameters.retainAncestorLevels = isDemSource ? RenderTerrain::demAncestorLevels : 0;
         source->update(sourceImpl, filteredLayersForSource, sourceNeedsRendering, sourceNeedsRelayout, tileParameters);
         filteredLayersForSource.clear();
-
-        // Update all layers with their new renderability status, if it changed.
-        for (size_t i = 0; i < updateList.size(); i++) {
-            if (orderedLayers[i].get().isLayerRenderable() != updateList[i]) {
-                orderedLayers[i].get().markLayerRenderable(updateList[i], changes);
-            }
-        }
-        addChanges(changes);
     }
+
+    std::sort(layerRenderItems.begin(), layerRenderItems.end());
+
+    // Update all layers with their new renderability status once all sources have populated updateList.
+    for (size_t i = 0; i < updateList.size(); i++) {
+        if (orderedLayers[i].get().isLayerRenderable() != updateList[i]) {
+            orderedLayers[i].get().markLayerRenderable(updateList[i], changes);
+        }
+    }
+    addChanges(changes);
 
     // A tunnel layer that is not drawn is not updated either: it gives back the ground it carved here
     for (RenderLayer& layer : orderedLayers) {
@@ -1366,7 +1366,6 @@ void RenderOrchestrator::updateLayers(gfx::ShaderRegistry& shaders,
     const auto& items = renderTree.getLayerRenderItemMap();
 
     std::vector<std::unique_ptr<ChangeRequest>> changes;
-    changes.reserve(items.size() * 3);
 
     // Progressive tile build: cap how many new tiles construct their drawables this frame so
     // a burst of newly revealed tiles (tilt/pan/zoom-in) is spread over frames instead of
@@ -1377,7 +1376,6 @@ void RenderOrchestrator::updateLayers(gfx::ShaderRegistry& shaders,
 
     bool has3D = false;
     gfx::RenderingStats::FrameRenderedFeaturesMap allFeatures;
-    allFeatures.reserve(items.size());
 
     for (const auto& item : items) {
         auto& renderLayer = item.layer.get();
@@ -1406,6 +1404,9 @@ void RenderOrchestrator::updateLayers(gfx::ShaderRegistry& shaders,
 
         // Accumulate rendered features from each render layer, leaving each one empty.
         if (!renderLayer.stats.renderedFeatures.empty()) {
+            if (allFeatures.empty()) {
+                allFeatures.reserve(items.size());
+            }
             const auto& sourceId = item.source ? item.source->getId() : std::string{};
 
             // don't use insert to eliminate the double-lookup because it doesn't

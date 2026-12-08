@@ -167,7 +167,7 @@ public:
 
     void processChanges();
     /// Raises the label source's road names onto the decks drawn, telling the map when they change
-    void raiseDeckLabels(const std::set<LayerRenderItem>&);
+    void raiseDeckLabels(const std::vector<LayerRenderItem>&);
 
     bool addRenderTarget(RenderTargetPtr);
     bool removeRenderTarget(const RenderTargetPtr&);
