@@ -105,6 +105,7 @@ void Style::Impl::parse(const std::string& json_) {
     mutated = false;
     loaded = false;
     revision++;
+    structureRevision++;
     json = json_;
 
     sources.clear();
@@ -450,7 +451,7 @@ void Style::Impl::addImage(std::unique_ptr<style::Image> image) {
         newImages->insert(it, std::move(image->baseImpl));
     }
     images = std::move(newImages);
-    changed();
+    contentChanged();
 }
 
 void Style::Impl::removeImage(const std::string& id) {
@@ -463,7 +464,7 @@ void Style::Impl::removeImage(const std::string& id) {
     }
     newImages->erase(found);
     images = std::move(newImages);
-    changed();
+    contentChanged();
 }
 
 std::optional<Immutable<style::Image::Impl>> Style::Impl::getImage(const std::string& id) const {
@@ -485,7 +486,7 @@ void Style::Impl::onSourceLoaded(Source& source) {
 void Style::Impl::onSourceChanged(Source& source) {
     sources.update(source);
     observer->onSourceChanged(source);
-    changed();
+    contentChanged();
 }
 
 void Style::Impl::onSourceError(Source& source, std::exception_ptr error) {
@@ -552,9 +553,16 @@ void Style::Impl::onSpriteRequested(const std::optional<style::Sprite>& sprite) 
 }
 
 void Style::Impl::onLayerChanged(Layer& layer) {
+    const auto before = layers.getImpls();
     layer.reevaluateVisibility(*globalState);
     layers.update(layer);
-    changed();
+    const auto& id = layer.baseImpl->id;
+    const auto old = std::ranges::find_if(*before, [&](const auto& impl) { return impl->id == id; });
+    if (old != before->end() && !(*old)->hasStructureDifference(*layer.baseImpl)) {
+        contentChanged();
+    } else {
+        changed();
+    }
 }
 
 void Style::Impl::onLightChanged(const Light&) {
@@ -570,6 +578,11 @@ void Style::Impl::onProjectionChanged(const Projection&) {
 }
 
 void Style::Impl::changed() {
+    structureRevision++;
+    contentChanged();
+}
+
+void Style::Impl::contentChanged() {
     revision++;
     observer->onUpdate();
 }
