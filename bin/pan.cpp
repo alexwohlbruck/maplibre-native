@@ -22,6 +22,7 @@
 #include <mln/storage/network_status.hpp>
 #include <mln/storage/resource_options.hpp>
 #include <mln/style/style.hpp>
+#include <mln/util/image.hpp>
 #include <mln/util/run_loop.hpp>
 #include <mln/test/allocation_counter.hpp>
 
@@ -75,6 +76,12 @@ int main(int argc, char* argv[]) {
     args::ValueFlag<std::string> cameraValue(
         parser, "pan|follow|fly", "pan: drag east and west; follow: a jump every frame along a loop, turning to face "
         "its way, as guidance does; fly: a flight to the next point of the loop every two seconds", {"camera"});
+    args::Flag planFlag(parser, "plan", "Plan view: a 0.5° field of view and the plan clip planes", {"plan"});
+    args::ValueFlag<double> paddingValue(parser, "pixels", "Bottom padding", {"padding-bottom"});
+    args::ValueFlag<int> resizeValue(parser, "pixels", "Change the map's height after it has settled", {"resize-late"});
+    args::Flag padLateFlag(parser, "pad-late", "Set the padding after the map has settled", {"pad-late"});
+    args::ValueFlag<std::string> stillValue(parser, "file", "Write the settled frame as a PNG instead of panning",
+                                            {"still"});
     args::ValueFlag<std::string> samplesValue(
         parser, "file", "Write the stacks of every 97th map-thread allocation while panning", {"allocation-samples"});
     try {
@@ -140,6 +147,17 @@ int main(int argc, char* argv[]) {
     map.jumpTo(CameraOptions()
                    .withZoom(zoomValue ? args::get(zoomValue) : 17)
                    .withPitch(pitchValue ? args::get(pitchValue) : 60));
+    if (planFlag) {
+        // The web's plan-view.ts: the clip planes at half and twice the camera's distance at that field of view
+        constexpr double fov = 0.5;
+        const double distance = 0.5 * size.height / std::tan(fov * M_PI / 360);
+        map.setFieldOfView(fov);
+        map.setNearFarZ(NearFarZ{.nearZ = 0.5 * distance, .farZ = 2 * distance});
+    }
+    const auto pad = [&] {
+        if (paddingValue) map.jumpTo(CameraOptions().withPadding(EdgeInsets{0, 0, args::get(paddingValue), 0}));
+    };
+    if (!padLateFlag) pad();
 
     const auto runFor = [&](std::chrono::milliseconds duration) {
         const auto until = std::chrono::steady_clock::now() + duration;
@@ -148,6 +166,20 @@ int main(int argc, char* argv[]) {
     const auto settle = std::chrono::steady_clock::now() + std::chrono::seconds(30);
     while (!observer.loaded && std::chrono::steady_clock::now() < settle) loop.runOnce();
     runFor(std::chrono::seconds(3));
+    if (stillValue) {
+        if (padLateFlag) pad();
+        if (resizeValue) {
+            const Size resized{size.width, static_cast<uint32_t>(args::get(resizeValue))};
+            frontend.setSize(resized);
+            map.setSize(resized);
+        }
+        runFor(std::chrono::seconds(3));
+        map.triggerRepaint();
+        runFor(std::chrono::milliseconds(300));
+        gfx::BackendScope scope{*frontend.getBackend()};
+        std::ofstream(args::get(stillValue), std::ios::binary) << encodePNG(frontend.readStillImage());
+        return 0;
+    }
 
     std::vector<double> times, gpu;
     times.reserve(frames);
