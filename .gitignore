@@ -67,3 +67,4 @@ out.png
 
 # Parchment build output
 /dist-parchment/
+/dist-parchment-release/
