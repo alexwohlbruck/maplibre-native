@@ -431,17 +431,20 @@ std::array<float, 3> RenderTerrain::demTileMapping(const CanonicalTileID& tile, 
 
 std::set<UnwrappedTileID> RenderTerrain::dilateCover(const std::set<UnwrappedTileID>& cover) {
     std::set<UnwrappedTileID> dilated = cover;
-    // Every tile kept and every ancestor of one: a neighbour in this set lies over a tile kept.
-    std::set<UnwrappedTileID> overlapped;
+    // Every tile kept and every ancestor of one, sorted: a neighbour in it lies over a tile kept.
+    std::vector<UnwrappedTileID> overlapped;
+    overlapped.reserve(cover.size() * 24);
     const auto keep = [&](const UnwrappedTileID& id) {
         for (int z = id.canonical.z; z >= 0; --z) {
-            overlapped.emplace(id.wrap, id.canonical.scaledTo(static_cast<uint8_t>(z)));
+            const UnwrappedTileID tile(id.wrap, id.canonical.scaledTo(static_cast<uint8_t>(z)));
+            const auto at = std::lower_bound(overlapped.begin(), overlapped.end(), tile);
+            if (at == overlapped.end() || *at != tile) overlapped.insert(at, tile);
         }
     };
     for (const auto& id : cover) keep(id);
     // Whether a tile kept lies over this tile (an ancestor of it), or under it.
     const auto coveredAlready = [&](const UnwrappedTileID& tile) {
-        if (overlapped.contains(tile)) return true;
+        if (std::binary_search(overlapped.begin(), overlapped.end(), tile)) return true;
         for (int z = tile.canonical.z - 1; z >= 0; --z) {
             if (dilated.contains(UnwrappedTileID(tile.wrap, tile.canonical.scaledTo(static_cast<uint8_t>(z))))) {
                 return true;
