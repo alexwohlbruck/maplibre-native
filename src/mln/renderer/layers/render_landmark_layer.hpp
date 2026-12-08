@@ -130,7 +130,10 @@ private:
     void settle();
     void evict(TimePoint now);
     void uploadModels(gfx::Context&);
-    void build(gfx::Context&);
+    /// Builds the drawables of the landmarks shown: all of them when `full`, else those not built yet
+    void build(gfx::Context&, bool full);
+    /// Sets the glass drawables' priorities to the glass order, farthest first
+    void rankGlass();
     void updateUniforms(gfx::Context&, const TransformState&, const PaintParameters&);
     void writeDrawables(gfx::Context&);
 
@@ -156,7 +159,11 @@ private:
         enum class Kind { Main, Sun, Seed, Glow, Pool, LampGlow } kind;
         /// The batch's colours and emissions, as the drawable block carries them
         std::array<float, 128> materials;
+        /// The landmark and model it was built for
+        std::string key;
     };
+    /// The next opaque drawable's priority
+    gfx::DrawPriority opaquePriority = 0;
     std::vector<DrawItem> items;
     std::string builtKey;
     std::vector<std::size_t> glassOrder;

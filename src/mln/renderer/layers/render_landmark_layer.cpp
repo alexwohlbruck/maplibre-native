@@ -1,5 +1,8 @@
 #include <mln/renderer/layers/render_landmark_layer.hpp>
 
+#include <unordered_map>
+#include <unordered_set>
+
 #include <mln/actor/scheduler.hpp>
 #include <mln/gfx/context.hpp>
 #include <mln/gfx/cull_face_mode.hpp>
@@ -1075,26 +1078,60 @@ void RenderLandmarkLayer::uploadModels(gfx::Context& context) {
     }
 }
 
-void RenderLandmarkLayer::build(gfx::Context& context) {
-    RenderLayer::removeAllDrawables();
-    items.clear();
+void RenderLandmarkLayer::build(gfx::Context& context, bool full) {
+    const auto keyOf = [](const Placement& p, const Model* model) {
+        return p.landmark.id + ":" + std::to_string(reinterpret_cast<uintptr_t>(model)) + ":" +
+               std::to_string(p.landmark.entrances.size());
+    };
+    std::unordered_map<std::string, std::size_t> wanted;
+    for (std::size_t i = 0; i < shown.size(); i++) {
+        if (const auto* model = drawnModel(shown[i])) full |= !wanted.emplace(keyOf(shown[i], model), i).second;
+    }
     for (std::size_t pass = 0; pass < 2; pass++) {
         if (!castGroups[pass]) {
             castGroups[pass] = context.createLayerGroup(layerIndex, /*initialCapacity=*/16, getID() + "/cast", false);
         }
-        if (castGroups[pass]) castGroups[pass]->clearDrawables();
     }
     if (!lightsGroup) lightsGroup = context.createLayerGroup(layerIndex, /*initialCapacity=*/16, getID() + "/lights", false);
-    if (lightsGroup) lightsGroup->clearDrawables();
+    const std::array<std::shared_ptr<LayerGroupBase>*, 4> groups{&layerGroup, &castGroups[0], &castGroups[1], &lightsGroup};
+    if (full) {
+        items.clear();
+        for (auto* g : groups) {
+            if (*g) (*g)->clearDrawables();
+        }
+        opaquePriority = 0;
+    } else {
+        // Each landmark keeps its drawables while it is drawn with the same model: only those that left are dropped
+        std::unordered_set<const gfx::Drawable*> dropped;
+        std::erase_if(items, [&](DrawItem& item) {
+            const auto it = wanted.find(item.key);
+            if (it == wanted.end()) {
+                dropped.insert(item.drawable);
+                return true;
+            }
+            item.placement = it->second;
+            return false;
+        });
+        for (auto* g : groups) {
+            if (*g && !dropped.empty()) {
+                static_cast<LayerGroup&>(**g).removeDrawablesIf(
+                    [&](gfx::Drawable& drawable) { return dropped.contains(&drawable); });
+            }
+        }
+    }
+    std::unordered_set<std::string> held;
+    for (const auto& item : items) held.insert(item.key);
     auto& group = static_cast<LayerGroup&>(*layerGroup);
     const auto& options = *impl().options;
     const bool ghost = options.opacity < 1;
     const bool night = flavor.night > 0;
-    gfx::DrawPriority priority = 0;
+    auto& priority = opaquePriority;
     for (std::size_t pi_ = 0; pi_ < shown.size(); pi_++) {
         const auto& p = shown[pi_];
         const auto* model = drawnModel(p);
         if (!model) continue;
+        const auto key = keyOf(p, model);
+        if (held.contains(key)) continue;
         const auto& parsed = *model->parsed;
         const auto rank = static_cast<gfx::DrawPriority>(std::ranges::find(glassOrder, pi_) - glassOrder.begin());
         for (const auto& part : model->parts) {
@@ -1169,7 +1206,7 @@ void RenderLandmarkLayer::build(gfx::Context& context) {
                 for (auto& drawable : builder->clearDrawables()) {
                     // Glass after every opaque model, the farthest first; see `updateUniforms`.
                     drawable->setDrawPriority(glass ? glassPriority + rank * 1000 + static_cast<gfx::DrawPriority>(k) : priority++);
-                    items.push_back({drawable.get(), pi_, part.batch, DrawItem::Kind::Main, materials});
+                    items.push_back({drawable.get(), pi_, part.batch, DrawItem::Kind::Main, materials, key});
                     group.addDrawable(std::move(drawable));
                 }
             }
@@ -1202,7 +1239,7 @@ void RenderLandmarkLayer::build(gfx::Context& context) {
                         drawable->setDepthModeOverride(gfx::DepthMode{
                             .func = gfx::DepthFunctionType::Less, .mask = gfx::DepthMaskType::ReadWrite, .range = {0, 1}});
                     }
-                    items.push_back({drawable.get(), pi_, part.batch, sun ? DrawItem::Kind::Sun : DrawItem::Kind::Seed, materials});
+                    items.push_back({drawable.get(), pi_, part.batch, sun ? DrawItem::Kind::Sun : DrawItem::Kind::Seed, materials, key});
                     static_cast<LayerGroup&>(*castGroups[pass]).addDrawable(std::move(drawable));
                 }
             }
@@ -1211,12 +1248,12 @@ void RenderLandmarkLayer::build(gfx::Context& context) {
         // The pools its lamps and signs throw, into the lamplight; the glow round each bulb, after the models.
         if (auto pools = lightsGroup ? light_pools::build(context, poolShader, getID() + "/pools", model->pools, false)
                                      : nullptr) {
-            items.push_back({pools.get(), pi_, 0, DrawItem::Kind::Pool, {}});
+            items.push_back({pools.get(), pi_, 0, DrawItem::Kind::Pool, {}, key});
             static_cast<LayerGroup&>(*lightsGroup).addDrawable(std::move(pools));
         }
         if (auto glows = light_pools::build(context, poolShader, getID() + "/bulbs", model->glows, true)) {
             glows->setDrawPriority(2'000'000'000 + static_cast<gfx::DrawPriority>(pi_ * 3 + 2));
-            items.push_back({glows.get(), pi_, 0, DrawItem::Kind::LampGlow, {}});
+            items.push_back({glows.get(), pi_, 0, DrawItem::Kind::LampGlow, {}, key});
             group.addDrawable(std::move(glows));
         }
         // Door glows and sign halos at night, after the models; additive, tested against depth, never writing it.
@@ -1263,7 +1300,7 @@ void RenderLandmarkLayer::build(gfx::Context& context) {
             builder->flush(context);
             for (auto& drawable : builder->clearDrawables()) {
                 drawable->setDrawPriority(2'000'000'000 + static_cast<gfx::DrawPriority>(pi_ * 3 + mode));
-                items.push_back({drawable.get(), pi_, mode, DrawItem::Kind::Glow, {}});
+                items.push_back({drawable.get(), pi_, mode, DrawItem::Kind::Glow, {}, key});
                 group.addDrawable(std::move(drawable));
             }
         }
@@ -1514,7 +1551,8 @@ void RenderLandmarkLayer::update(gfx::ShaderRegistry& shaders,
     if (!changes.empty() && invalidate) invalidate();
 
 
-    // Glass is drawn farthest first, so a change in that order builds the drawables again.
+    // Glass is drawn farthest first: a change in that order ranks the glass drawables again, keeping them.
+    std::vector<std::size_t> previousGlassOrder = std::move(glassOrder);
     {
         const auto centre = state.getLatLng();
         std::vector<std::size_t> order;
@@ -1533,21 +1571,42 @@ void RenderLandmarkLayer::update(gfx::ShaderRegistry& shaders,
     }
     // The drawables hold each landmark's model and doors, and take where it stands from the uniforms each frame: a
     // gather that only stands the same landmarks on new ground builds none again.
-    std::string drawKey =
-        std::to_string(modelVersion) + "|" + std::to_string(reinterpret_cast<uintptr_t>(options.get())) + "|";
-    for (const auto i : glassOrder) drawKey += std::to_string(i) + ",";
+    // Each landmark's drawables are kept while it is drawn with the same model; other options build them all
+    std::string drawKey = std::to_string(reinterpret_cast<uintptr_t>(options.get())) + "|";
     for (const auto& p : shown) {
         const auto* model = drawnModel(p);
         drawKey += "#" + p.landmark.id + ":" + std::to_string(reinterpret_cast<uintptr_t>(model)) + ":" +
                    std::to_string(p.landmark.entrances.size());
     }
     if (drawKey != builtKey || stale) {
+        const bool full = stale || drawKey.substr(0, drawKey.find('|')) != builtKey.substr(0, builtKey.find('|'));
         builtKey = drawKey;
         stale = false;
-        build(context);
+        build(context, full);
+        rankGlass();
+    } else if (glassOrder != previousGlassOrder) {
+        rankGlass();
     }
     updateUniforms(context, state, paint);
     if (moving && invalidate) invalidate();
+}
+
+void RenderLandmarkLayer::rankGlass() {
+    if (!layerGroup) return;
+    std::unordered_map<const gfx::Drawable*, std::size_t> placementOf;
+    for (const auto& item : items) {
+        if (item.kind == DrawItem::Kind::Main) placementOf.emplace(item.drawable, item.placement);
+    }
+    // Taken out and put back in by priority, so each lands at its new rank
+    static_cast<LayerGroup&>(*layerGroup).removeDrawablesIf([&](gfx::Drawable& drawable) {
+        const auto priority = drawable.getDrawPriority();
+        const auto placement = placementOf.find(&drawable);
+        if (priority < glassPriority || priority >= 2'000'000'000 || placement == placementOf.end()) return false;
+        const auto rank = static_cast<gfx::DrawPriority>(std::ranges::find(glassOrder, placement->second) -
+                                                         glassOrder.begin());
+        drawable.setDrawPriority(glassPriority + rank * 1000 + (priority - glassPriority) % 1000);
+        return false;
+    });
 }
 
 bool RenderLandmarkLayer::hasCasts() const {
