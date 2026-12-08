@@ -318,16 +318,19 @@ auto CrossTileSymbolIndex::addLayer(const RenderLayer& layer,
 
     layerIndex.handleWrapJump(lng);
     if (terrain && terrain != samplersTerrain) prepare(terrain);
-    layerIndex.setElevationKey(terrain ? samplersKey : 0);
     layerIndex.setView(&state);
 
     for (const auto& item : layer.getPlacementData()) {
         const RenderTile& renderTile = item.tile;
         Bucket& bucket = item.bucket;
-        // Only an overscaled tile's symbols are tested against the viewport.
+        // Only an overscaled tile's symbols are tested against the viewport, keyed to that tile's own DEM state.
         const std::optional<SymbolElevationFn>* elevation = nullptr;
         if (terrain && renderTile.getOverscaledTileID().overscaleFactor() > 1u) {
-            elevation = &elevationOf(*terrain, renderTile.id);
+            const uint64_t tileKey = terrain->elevationKeyForTile(renderTile.id);
+            layerIndex.setElevationKey(tileKey);
+            elevation = &elevationOf(*terrain, renderTile.id, tileKey);
+        } else {
+            layerIndex.setElevationKey(0);
         }
         auto pair = bucket.registerAtCrossTileIndex(
             layerIndex, renderTile, state, elevation && *elevation ? &**elevation : nullptr);
@@ -342,7 +345,7 @@ auto CrossTileSymbolIndex::addLayer(const RenderLayer& layer,
 }
 
 void CrossTileSymbolIndex::prepare(const RenderTerrain* terrain) {
-    const uint64_t key = terrain ? terrain->elevationKey() : 0;
+    const uint64_t key = terrain ? terrain->demTilesKey() : 0;
     if (terrain != samplersTerrain || key != samplersKey) {
         samplers.clear();
         samplersTerrain = terrain;
@@ -351,10 +354,14 @@ void CrossTileSymbolIndex::prepare(const RenderTerrain* terrain) {
 }
 
 const std::optional<SymbolElevationFn>& CrossTileSymbolIndex::elevationOf(const RenderTerrain& terrain,
-                                                                          const UnwrappedTileID& tile) {
+                                                                          const UnwrappedTileID& tile,
+                                                                          uint64_t tileKey) {
     auto found = samplers.find(tile);
-    if (found == samplers.end()) found = samplers.emplace(tile, terrain.elevationSampler(tile)).first;
-    return found->second;
+    if (found == samplers.end() || found->second.key != tileKey) {
+        found = samplers.insert_or_assign(tile, TileElevation{.key = tileKey, .sampler = terrain.elevationSampler(tile)})
+                    .first;
+    }
+    return found->second.sampler;
 }
 
 void CrossTileSymbolIndex::pruneUnusedLayers(const std::set<std::string>& usedLayers) {

@@ -97,8 +97,9 @@ private:
     void gatherInBackground(objects::Gather);
     /// Stand a placed object on the ground, lawns and decks; false when a deck it must keep clear of is too close
     bool stand(Placed&, const PaintParameters&) const;
-    /// Stand the objects placed already on new ground; false, changing nothing, if one would now be left out
-    bool restand(const PaintParameters&);
+    enum class RestandResult { Unchanged, Moved, Rejected };
+    /// Stand the objects placed already on new ground in place; Rejected if one would now be left out
+    RestandResult restand(const PaintParameters&);
     /// Sort the placed objects into batches around the view and draw them: a model already drawn keeps its
     /// drawables and has its instances written again, unless `rebuild`.
     void arrange(gfx::Context&, const TransformState&, bool rebuild);

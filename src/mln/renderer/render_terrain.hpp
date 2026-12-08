@@ -365,6 +365,10 @@ public:
     /// Changes whenever what `elevationSampler` answers could: the loaded DEM tiles and their data, the height copy
     /// and the exaggeration. Never 0.
     uint64_t elevationKey() const;
+    /// Changes only when the loaded DEM tiles, their revisions or the exaggeration change (not the mesh cover).
+    uint64_t demTilesKey() const;
+    /// Changes only when the DEM tile covering `tileID` (or the fallback height copy when none covers it) changes.
+    uint64_t elevationKeyForTile(const UnwrappedTileID& tileID) const;
 
     /**
      * @brief Get the terrain exaggeration multiplier
@@ -667,6 +671,7 @@ private:
         bool isCopyOf(const DEMData* dem) const;
     };
     std::unordered_map<UnwrappedTileID, ElevationGridCopy> elevationGrids;
+    std::unordered_set<UnwrappedTileID> elevationCheckSeen;
     /// The tiles of the last mesh cover update() drew, whose ground elevationIndex answers
     std::vector<UnwrappedTileID> drawnMeshTiles;
     std::shared_ptr<const TerrainElevationIndex> elevationIndex;

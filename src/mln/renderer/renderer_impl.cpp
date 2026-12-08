@@ -589,14 +589,7 @@ void Renderer::Impl::render(const RenderTree& renderTree, const std::shared_ptr<
     };
     auto& globalUniforms = context.mutableGlobalUniformBuffers();
     globalUniforms.createOrUpdate(shaders::idGlobalPaintParamsUBO, &globalPaintParamsUBO, context);
-
-    // Refresh each terrain drape target's copy of the global paint params
-    // (same values plus the target tile in drape_tile)
-    if (orchestrator.getRenderTerrain()) {
-        texturePool.visitRenderTargets([&](std::shared_ptr<RenderTarget>& renderTarget) {
-            renderTarget->updateDrapeGlobalUBO(globalPaintParamsUBO, context);
-        });
-    }
+    parameters.globalPaintParams = &globalPaintParamsUBO;
 
     // - 3D PASS
     // -------------------------------------------------------------------------------------

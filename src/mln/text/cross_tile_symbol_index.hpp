@@ -116,14 +116,18 @@ public:
     const std::thread::id renderThreadID = std::this_thread::get_id();
 
 private:
-    /// The terrain's height sampler for a tile, kept while the terrain's heights stay the same
-    const std::optional<SymbolElevationFn>& elevationOf(const RenderTerrain&, const UnwrappedTileID&);
+    struct TileElevation {
+        uint64_t key = 0;
+        std::optional<SymbolElevationFn> sampler;
+    };
+    /// The terrain's height sampler for a tile, kept while that tile's DEM state stays the same
+    const std::optional<SymbolElevationFn>& elevationOf(const RenderTerrain&, const UnwrappedTileID&, uint64_t tileKey);
 
     std::map<std::string, CrossTileSymbolLayerIndex> layerIndexes;
     uint32_t maxCrossTileID = 0;
     const RenderTerrain* samplersTerrain = nullptr;
     uint64_t samplersKey = 0;
-    std::unordered_map<UnwrappedTileID, std::optional<SymbolElevationFn>> samplers;
+    std::unordered_map<UnwrappedTileID, TileElevation> samplers;
 };
 
 } // namespace mln

@@ -120,7 +120,7 @@ void RenderTarget::updateDrapeGlobalUBO(const shaders::GlobalPaintParamsUBO& par
     const Size targetSize = offscreenTexture->getSize();
     drapeParams.world_size = {static_cast<float>(targetSize.width), static_cast<float>(targetSize.height)};
     if (!drapeGlobalUniformBuffer) {
-        drapeGlobalUniformBuffer = context_.createUniformBuffer(&drapeParams, sizeof(drapeParams), true);
+        drapeGlobalUniformBuffer = context_.createUniformBuffer(&drapeParams, sizeof(drapeParams), false);
     } else {
         drapeGlobalUniformBuffer->update(&drapeParams, sizeof(drapeParams));
     }
@@ -418,8 +418,11 @@ RenderTarget::RenderResult RenderTarget::render(RenderOrchestrator& orchestrator
         parameters.invalidateTileClippingMasks();
     }
 
-    // For drape targets, swap in this target's copy of the global paint params,
+    // For drape targets, refresh and swap in this target's copy of the global paint params,
     // which carries the target tile in `drape_tile` for apply_drape_transform.
+    if (drapeTileID && parameters.globalPaintParams) {
+        updateDrapeGlobalUBO(*parameters.globalPaintParams, context);
+    }
     auto& globalUniforms = context.mutableGlobalUniformBuffers();
     gfx::UniformBufferPtr previousGlobalPaintParams;
     if (drapeTileID && drapeGlobalUniformBuffer) {
