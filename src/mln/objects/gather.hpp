@@ -57,6 +57,8 @@ struct SourceFeature {
     CanonicalTileID tile;
     /// The zoom the tile is drawn at; above the tile's own the web reads it cut into that zoom's tiles.
     uint8_t zoom = 0;
+    /// The tile data read, held so a later gather can tell the same tile from a new one at its address
+    std::shared_ptr<const GeometryTileData> data;
 
     FeatureType type() const { return feature->getType(); }
     std::optional<Value> value(const std::string& key) const { return feature->getValue(key); }
@@ -65,8 +67,8 @@ struct SourceFeature {
     std::optional<std::string> id() const;
     /// Its lines, or a polygon's rings, in lng/lat (the web's `linesOf`), read once.
     const std::vector<std::vector<LngLat>>& lines() const;
-    /// Its polygons as mercator rings (the web's `polygonsOf`).
-    std::vector<std::vector<Ring>> polygons() const;
+    /// Its polygons as mercator rings (the web's `polygonsOf`), read once.
+    const std::vector<std::vector<Ring>>& polygons() const;
     /// Its polygons as lng/lat rings.
     std::vector<std::vector<std::vector<LngLat>>> lngLatPolygons() const;
     /// A point feature's lng/lat.
@@ -91,6 +93,7 @@ struct SourceFeature {
     /// What `lines` and `pieces` read
     mutable std::shared_ptr<const std::vector<std::vector<LngLat>>> linesRead;
     mutable std::shared_ptr<const std::vector<Piece>> piecesRead;
+    mutable std::shared_ptr<const std::vector<std::vector<Ring>>> polygonsRead;
 };
 
 /// The camera over the ground in mercator units, its focal length and the target spacing in CSS pixels.
@@ -119,6 +122,8 @@ struct FeatureCache {
     /// Names the drawn tiles the features were read from.
     std::string tiles;
     std::map<std::pair<ObjectSource, std::string>, std::vector<SourceFeature>> layers;
+    /// The cache of the tiles drawn before: a tile still drawn takes its features from it, with what they read
+    std::shared_ptr<FeatureCache> previous;
 };
 
 /// Everything one gather reads: each source's drawn tiles in the web's tile order, and the view.

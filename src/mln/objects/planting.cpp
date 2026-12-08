@@ -212,8 +212,11 @@ Exclusions buildExclusions(const std::vector<SourceFeature>& ways, const std::ve
             }
         }
     }
+    std::vector<const std::vector<Ring>*> areaRings;
     for (const auto* area : areas) {
-        for (auto& rings : area->polygons()) {
+        area->polygons();
+        ex.polygons.push_back(area->polygonsRead);
+        for (const auto& rings : *area->polygonsRead) {
             if (rings.empty()) continue;
             double minX = inf, minY = inf, maxX = -inf, maxY = -inf;
             for (const auto& [x, y] : rings[0]) {
@@ -225,14 +228,14 @@ Exclusions buildExclusions(const std::vector<SourceFeature>& ways, const std::ve
             const auto i0 = static_cast<int64_t>(std::floor(minX / cell)), i1 = static_cast<int64_t>(std::floor(maxX / cell));
             const auto j0 = static_cast<int64_t>(std::floor(minY / cell)), j1 = static_cast<int64_t>(std::floor(maxY / cell));
             if ((i1 - i0) * (j1 - j0) > 2500) continue;
-            const auto index = static_cast<uint32_t>(ex.polygons.size());
+            const auto index = static_cast<uint32_t>(areaRings.size());
             for (auto i = i0; i <= i1; i++) {
                 for (auto j = j0; j <= j1; j++) areaCells.emplace_back(cellKey(i, j), index);
             }
-            ex.polygons.push_back(std::move(rings));
+            areaRings.push_back(&rings);
         }
     }
-    const auto bucket = [](auto& index, auto& cells, const auto& owned) {
+    const auto bucket = [](auto& index, auto& cells, const auto& itemAt) {
         std::ranges::stable_sort(cells, {}, &std::pair<uint64_t, uint32_t>::first);
         index.items.reserve(cells.size());
         for (const auto& [key, item] : cells) {
@@ -240,12 +243,12 @@ Exclusions buildExclusions(const std::vector<SourceFeature>& ways, const std::ve
                 index.keys.push_back(key);
                 index.starts.push_back(static_cast<uint32_t>(index.items.size()));
             }
-            index.items.push_back(&owned[item]);
+            index.items.push_back(itemAt(item));
         }
         index.starts.push_back(static_cast<uint32_t>(index.items.size()));
     };
-    bucket(ex.segments, segmentCells, ex.ways);
-    bucket(ex.areas, areaCells, ex.polygons);
+    bucket(ex.segments, segmentCells, [&](uint32_t item) { return &ex.ways[item]; });
+    bucket(ex.areas, areaCells, [&](uint32_t item) { return areaRings[item]; });
     return ex;
 }
 

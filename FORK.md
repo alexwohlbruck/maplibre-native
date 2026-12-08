@@ -1134,6 +1134,23 @@ It read every feature of the drawn tiles again each time and built the ways, bui
 layer and handed to the gather in `Gather::cache`) and the exclusions with them (`GatherMemory::open`/`built`, keyed by
 the same tiles), so a gather over the same tiles plants without reading or indexing anything again.
 
+**The objects' gather over new tiles and new ground** (`terrain.41`). At z17 a pan brings a new overscaled tile into
+view every few frames, and each new tile set made a new feature cache, so every drawn tile's features were read and
+their geometry converted again, and the exclusions built from them anew; under terrain each change of the drawn mesh
+tiles also ran `place` again, copying every placement. Now a new `objects::FeatureCache` takes the features of each tile
+still drawn from the last one (`FeatureCache::previous`; a tile is the same when its data, id and zoom are), with the
+lines, pieces and polygons they have read (`SourceFeature::polygons` is read once, like `lines`); the exclusions point
+into those polygons instead of copying them; and new ground alone stands the objects already placed again
+(`RenderObjectLayer::restand`, falling back to `place` if a plant would now come too close to a deck). Charlotte z17
+pan on Metal (terrain, 400 frames): map-thread allocations a frame 14.0k to 9.4k mean (p90 23.3k to 20.0k), the
+objects' gather 36% of them to 12%. The render suite is unchanged. Test:
+`ObjectGather.TilesStillDrawnKeepTheirFeaturesAcrossCaches`.
+
+**Terrain drapes** (measured at `terrain.41`, same path): with terrain the map thread takes 6.8–9 ms a frame against
+4.0 without (p90 15–17 against 6.5), and the GPU 2.6–4.7 ms against 1.3, of which the terrain depth pass is 0.3–0.5,
+the shading maps 0.4–0.7 and the drape targets 0.02–0.04 (they are re-rendered only when their content changes), so
+the drapes' GPU cost is small; the CPU difference is not yet split by cause.
+
 **Frame cap on Android** (`terrain.33`). `MapView.setMaximumFps(fps)` slept the render thread for the rest of the frame
 interval after each frame. A frame asked for inside the interval is now held and asked for again when it ends
 (`MapRenderer.holdForMaximumFps`), so the render thread never sleeps; `0` or less removes the cap, and it may be changed
@@ -2298,6 +2315,40 @@ references: `node scripts/parchment/render-web-reference.mjs --bundle scripts/pa
 Unit tests `Object*` (`test/objects/`), `ObjectBirths.*` (the web's `births.test.ts`). Android rendering is unverified
 on a device.
 
+**Planned: planting on the GPU.** Not built yet. Today a pan regathers on the render thread whenever the view moves a
+tenth of its span: it reads the drawn tiles' features, builds exclusions, plants, stands every plant on the ground and
+uploads the instances again. On a Charlotte z17 pan (`mbgl-pan`, Metal) the objects make about 30% of the map thread's
+allocations (`buildExclusions`, `getGeometries`, `classifyRings`, `plant`, `powerNetwork`, `place`, `leave`), and the
+regathers are what push a frame's allocations from a p50 of 5k to a p90 of 36k. The plan keeps the web's output for a
+still camera and moves the per-view work to the GPU:
+- *Per tile, once.* A worker plants each planted spec's polygons over the tile at full density (stride 1, no view
+  bounds), with the exclusions, and stands each plant on the ground (the height index; again only when the tile's
+  ground signature changes, as `FillExtrusionBucket::updateGround` does). Each plant keeps its cell's lattice level
+  (`latticeLevel(i, j)`), its dither (`cellHash(i, j, 10)`), interior and its cell size. Instances are written into one
+  buffer per tile and model, **sorted by lattice level, highest first**, so that the plants a coarser planting keeps are
+  a prefix of the buffer.
+- *Per frame, on the CPU: only counts.* For each tile and model, the lowest level any point of the tile can need
+  (`plantingLevel` at the tile's point nearest the camera and nearest the centre, less the dither's half and the
+  hysteresis, as `strideOf` does per block today) picks the prefix to draw: one instanced draw with that instance count.
+  Nothing is re-uploaded while the camera moves.
+- *Per instance, in the vertex shader.* The exact keep test, `latticeLevel >= max(floor, floor(level + (dither − 0.5) ×
+  dither range))`, with `level` from the web's `screenSpacing`/`falloff`/`near` formulas on the camera uniforms
+  (focal, altitude, spacing, centre, reach); a dropped plant collapses to a degenerate position. The near/far model
+  swap at 850 ground px is the same test on two models' buffers (each instance in both, each culling the other's
+  range). `PlantedPlace::sparse` and `level`, which `forestTree` and `areaObject` read, come from the same `level`.
+- *Growth and fade.* A plant's birth is the frame its keep test first passes, which the shader cannot remember;
+  instead it grows over a band of `level` (the keep threshold eased over a quarter level), so thinning and filling
+  fade rather than pop, and new tiles grow in from the tile's arrival time and each plant's distance, as `Births`
+  staggers them now. Reduced motion and still images skip both.
+- *What stays on the CPU.* Point specs (street trees, furniture, golf, lines, solar rows) are per tile already and
+  cheap; their budgets (nearest N to the centre) would become a per-tile distance sort with a prefix count, as above.
+  The hysteresis between gathers has no GPU equivalent; a static render does not use it, so the render tests' images
+  should not move.
+- *Cost to check before building it.* Instances drawn as degenerates still run every vertex of their model, so the
+  prefix must stay close to what is kept: measure the overdraw ratio (instances drawn ÷ kept) on the Charlotte and NYC
+  scenes; above about 1.5 split each tile into the planting's 16-cell blocks with one count each. GL ES 3.0 has no
+  compute or indirect draws, so the counts stay on the CPU.
+
 ### 3D landmarks
 
 Step B9 of Parchment's `docs/native/features/04-basemap-engine.md`. The web app draws its landmarks as one custom layer
@@ -2678,6 +2729,71 @@ on Metal and the Android emulator's OpenGL ES, set with the render-test operatio
 
 **Day & night on the globe.** With the sky lighting the dark side, the apps switch the Day & Night overlay to
 `dayNightOpacity(true)` (the web's `globe` argument), which leaves the globe's low zooms to the sky.
+
+### Photorealistic 3D (planned)
+
+Not built. The design for step 16b of the app's `docs/native/features/16b-photorealistic-3d.md` ("Renderer → Engine API").
+The web draws Google's Photorealistic 3D Tiles with `3d-tiles-renderer` in a custom layer; Native draws them as a style
+source and layer, with [Cesium Native](https://github.com/CesiumGS/cesium-native) (Apache 2.0) for the 3D Tiles
+traversal, the glTF, Draco, meshopt and KTX2 decoding and the screen-space-error selection, and the fork's own Metal and
+OpenGL ES drawables for the drawing.
+
+**Style spec** (behind `MLN_WITH_3D_TILES`, CMake option and Bazel `--//:3d_tiles`, off until it ships):
+- Source `{"type": "3d-tiles", "url": <root tileset>, "minzoom": 12}` (`style::Tiles3DSource`). The app adds the bearer
+  token through the request hooks it already has (`MLNNetworkConfiguration`, the OkHttp interceptor), so the engine
+  learns no secret.
+- Layer `{"type": "mesh-3d", "source": <id>, "paint": {"mesh-3d-opacity": 1}}` (`style::Mesh3DLayer`), placed by
+  `before` like any layer: the app puts it directly above the imagery, as the web does.
+- Without the flag both parse to a warning and are left out, so a style that names them still loads.
+- Credits: a new `MapObserver::onSourceAttributionChanged(sourceID, credits)`, read by the attribution views on both platforms.
+
+**Engine plumbing (Cesium Native's interfaces):**
+- `IAssetAccessor` over the map's `FileSource` (`Resource::Kind::Source`, so the platform HTTP stack, its headers and
+  the HTTP cache apply). Google requires `Cache-Control`, `ETag`/`If-None-Match` and `Expires` to be honoured and
+  forbids other storage: no offline packs, no `cache-style.db`-style persistence beyond the headers.
+- `ITaskProcessor` over the map's worker `Scheduler`; Cesium's main-thread continuations run on the render thread, at
+  the start of `RenderLayer::update`.
+- `IPrepareRendererResources`: `prepareInLoadThread` turns each glTF primitive into CPU vertex and index vectors in a
+  tile-local frame (see below) and decodes its base-colour image; `prepareInMainThread` makes the drawables and
+  `gfx::Texture2D`s; `free` drops them. One drawable per primitive, `is3D`, the translucent pass.
+- Selection each frame from the map's camera: eye position, direction, up, the vertical field of view and the viewport
+  from `TransformState` (the web's `splitViewProjection`), maximum screen-space error 16 px at `high`, 24 at
+  `balanced`, 32 at `battery`; tiles out of view unloaded (`UnloadTilesPlugin`); a byte budget for loaded tiles (256 MB
+  `high`, 128 below).
+
+**Placing and depth** (the web's `enuToMercator`, `measureGround`, its depth clears):
+- Each tile's content is written relative to an origin in Mercator at the tile's centre, in metres east, north and up
+  (ECEF → geodetic → ENU in double precision on the worker, stored as floats), and drawn with one matrix per tile:
+  the layer's 3D projection × translate(origin) × scale(per-metre at the origin's latitude). That is the web's ENU frame
+  per tile instead of one re-anchored every 2 km, so nothing re-anchors.
+- Ground: every 30 frames, nine downward rays at −150, 0 and 150 m about the centre against the loaded tiles' triangles
+  (Cesium's `Tileset::sampleHeightMostDetailed` or a ray cast over the selected tiles), the lowest hit shifted onto the
+  map's ground there (terrain height, else 0), shifts over 150 m ignored, as the web does.
+- Depth: drawn with the extrusions' projection and depth range; the depth is cleared before the mesh (its streets do not
+  sink under the terrain) and after it (labels draw over towers), as the web's two clears. The decks' source stays
+  loaded and their drawing off on Hybrid (the app's `labelsOnMesh`).
+- The objects, landmarks and 3D buildings are the app's to turn off over imagery, as now.
+
+**Shaders:** `Mesh3DShader` (GLSL in `shaders/mesh_3d.*.glsl`, MSL in `mtl/mesh_3d.hpp`): position, uv, base colour
+texture × factor, unlit (the photogrammetry has its light baked in), the terrain haze and the horizon fade as the other
+3D layers; no shading receive at first.
+
+**Build and size:** Cesium Native and its dependencies (glm, Draco, KTX-Software (Basis transcoder), meshoptimizer,
+s2geometry, spdlog, async++, tinyxml2, uriparser, ada) come in through CMake `FetchContent` for Android and the macOS
+runners, and as a prebuilt static `xcframework` for the Bazel iOS build (Bazel rules for its whole dependency tree are
+the largest part of the work). Expect several MB a slice in the release binaries; measure before turning the flag on.
+
+**Errors:** a 403, 429 or 501 on the root or a tile stops the source's requests until the style is loaded again (the
+rasters stay); other failures follow Cesium's retry.
+
+**Tests:** a small fixture tileset (two levels, Draco and plain glTF, a KTX2 texture) under
+`metrics/integration/tiles/3dtiles/`, read through `local://`; render tests `mesh-3d/{plain, draco, ktx2, terrain,
+labels-over, depth-clears}` on Metal and ANGLE; unit tests for the ENU-to-Mercator frame (the web's
+`photorealistic-camera.test.ts`), the camera conversion and the error stop.
+
+**Order of work:** the flag and the parse path with a layer that draws nothing; Cesium Native in the CMake builds and
+the asset accessor and task processor; drawables for untextured meshes; textures and KTX2; ground alignment and depth
+clears; credits; the iOS Bazel build; then render tests and the size check before the flag is turned on.
 
 ## GLSL uniform block check
 

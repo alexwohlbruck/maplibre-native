@@ -227,26 +227,14 @@ void RenderObjectLayer::place(const TransformState& state, const PaintParameters
             births[s].begin(now);
         }
     }
-    const auto* lawns = paint.landmarkGround && !paint.landmarkGround->entries.empty() ? paint.landmarkGround : nullptr;
-    const auto* deckIndex = paint.deckSurfaces ? paint.deckSurfaces->get() : nullptr;
-    const auto* terrain = paint.terrain;
-    const auto index = terrain ? terrain->getElevationIndex() : nullptr;
-    const auto heightAt = [&](double lng, double lat) -> double {
-        const LatLng at{lat, lng};
-        if (index) {
-            if (const auto h = index->getElevation(at)) return *h;
-        }
-        if (terrain) {
-            if (const auto h = terrain->getElevationForLatLng(at)) return *h;
-        }
-        return 0;
-    };
     const auto& scene = *impl().scene;
     std::string drawnTiles;
     for (const auto& [source, sourceKey] : scene.keys) drawnTiles += "#" + sourceKey;
     if (!featureCache || featureCache->tiles != drawnTiles) {
+        auto previousCache = std::move(featureCache);
         featureCache = std::make_shared<objects::FeatureCache>();
         featureCache->tiles = std::move(drawnTiles);
+        featureCache->previous = std::move(previousCache);
     }
     objects::Gather gather{.tiles = scene.tiles, .view = viewOf(state), .cache = featureCache, .read = nullptr};
     for (const auto& [source, tiles] : scene.tiles) {
@@ -265,6 +253,7 @@ void RenderObjectLayer::place(const TransformState& state, const PaintParameters
     if (regather) {
         gathered = objects::gatherSpecs(gather, memory, [&](const std::string& name) { return library->has(name); });
     }
+    featureCache->previous.reset();
     placements.insert(placements.end(), gathered.begin(), gathered.end());
     placed.reserve(placements.size());
     {
@@ -283,72 +272,7 @@ void RenderObjectLayer::place(const TransformState& state, const PaintParameters
                      .born = std::nullopt,
                      .died = std::nullopt,
                      .missingSince = std::nullopt};
-            const auto meets = terrain && specs[placement.spec].deck ? specs[placement.spec].deck(instance)
-                                                                     : objects::DeckMeeting::None;
-            if (meets == objects::DeckMeeting::Clear && deckIndex) {
-                // A span is tested at both ends as well as its middle: one lying beside a deck can reach under it
-                const double half = instance.length.value_or(0) / 2 * p.perMetre;
-                const double dx = std::cos(instance.heading) * half;
-                const double dy = std::sin(instance.heading) * half;
-                const bool close = std::ranges::any_of(
-                    std::array<std::array<double, 2>, 3>{{{0, 0}, {dx, dy}, {-dx, -dy}}}, [&](const auto& end) {
-                        const auto [lng, lat] = unproject(x + end[0], y + end[1]);
-                        const auto over = deckIndex->surfaceAt(lng, lat);
-                        return over && *over - heightAt(lng, lat) < deckClearance;
-                    });
-                if (close) continue;
-            }
-            const bool onDeck = deckIndex &&
-                                (meets == objects::DeckMeeting::Along || meets == objects::DeckMeeting::Point);
-            const auto along = meets == objects::DeckMeeting::Along
-                                   ? std::optional<std::array<double, 2>>{{std::cos(instance.heading),
-                                                                           std::sin(instance.heading)}}
-                                   : std::nullopt;
-            const auto deckAt = [&](double lng, double lat) -> std::optional<double> {
-                return onDeck ? deckIndex->standOn(lng, lat, along) : std::nullopt;
-            };
-            if (terrain && instance.conform && instance.length) {
-                int on = 0;
-                int off = 0;
-                bool high = false;
-                const auto ground = [&](double east, double south) {
-                    const auto [lng, lat] = unproject(x + east * p.perMetre, y + south * p.perMetre);
-                    return heightAt(lng, lat);
-                };
-                const auto decked = groundPlane(
-                    instance.heading, *instance.length, instance.conformAcross, [&](double east, double south) {
-                        const auto [lng, lat] = unproject(x + east * p.perMetre, y + south * p.perMetre);
-                        const auto deck = deckAt(lng, lat);
-                        if (!deck) {
-                            off++;
-                            return heightAt(lng, lat);
-                        }
-                        on++;
-                        high = high || *deck - heightAt(lng, lat) > deckClearance;
-                        return *deck;
-                    });
-                // Half on a deck high over the ground is a span running in under it, not along it
-                const auto plane = on && off && high
-                                       ? groundPlane(instance.heading, *instance.length, instance.conformAcross, ground)
-                                       : decked;
-                p.z = plane.elevation * p.perMetre;
-                p.gx = plane.gx;
-                p.gy = plane.gy;
-            } else if (const auto lifted = !instance.length && lawns ? lawns->standOn(instance.lng, instance.lat)
-                                                                     : std::nullopt) {
-                // On a landmark's lawn: a park built over the water has only the river under it in the terrain
-                p.raised = *lifted - (terrain ? heightAt(instance.lng, instance.lat) : 0);
-                p.z = *lifted * p.perMetre;
-            } else if (terrain) {
-                const auto deck = deckAt(instance.lng, instance.lat);
-                if (deck) p.raised = *deck - heightAt(instance.lng, instance.lat);
-                p.z = deck.value_or(heightAt(instance.lng, instance.lat)) * p.perMetre;
-            }
-            if (instance.rise != 0 && instance.length) {
-                const double run = instance.rise / *instance.length;
-                p.gx += run * std::cos(instance.heading);
-                p.gy += run * std::sin(instance.heading);
-            }
+            if (!stand(p, paint)) continue;
             if (specs[placement.spec].grows) {
                 p.key = std::llround(x * objects::keyCells) * static_cast<int64_t>(objects::keyCells) +
                         std::llround(y * objects::keyCells);
@@ -358,6 +282,107 @@ void RenderObjectLayer::place(const TransformState& state, const PaintParameters
     }
     birth(state);
     leave(previous, outOfRange, gather.view);
+}
+
+bool RenderObjectLayer::stand(Placed& p, const PaintParameters& paint) const {
+    const auto& specs = objects::objectSpecs();
+    const auto& placement = *p.placement;
+    const auto& instance = placement.instance;
+    const double x = p.x, y = p.y;
+    p.z = 0;
+    p.gx = 0;
+    p.gy = 0;
+    p.raised = 0;
+    const auto* lawns = paint.landmarkGround && !paint.landmarkGround->entries.empty() ? paint.landmarkGround : nullptr;
+    const auto* deckIndex = paint.deckSurfaces ? paint.deckSurfaces->get() : nullptr;
+    const auto* terrain = paint.terrain;
+    const auto index = terrain ? terrain->getElevationIndex() : nullptr;
+    const auto heightAt = [&](double lng, double lat) -> double {
+        const LatLng at{lat, lng};
+        if (index) {
+            if (const auto h = index->getElevation(at)) return *h;
+        }
+        if (terrain) {
+            if (const auto h = terrain->getElevationForLatLng(at)) return *h;
+        }
+        return 0;
+    };
+    const auto meets = terrain && specs[placement.spec].deck ? specs[placement.spec].deck(instance)
+                                                             : objects::DeckMeeting::None;
+    if (meets == objects::DeckMeeting::Clear && deckIndex) {
+        // A span is tested at both ends as well as its middle: one lying beside a deck can reach under it
+        const double half = instance.length.value_or(0) / 2 * p.perMetre;
+        const double dx = std::cos(instance.heading) * half;
+        const double dy = std::sin(instance.heading) * half;
+        const bool close = std::ranges::any_of(
+            std::array<std::array<double, 2>, 3>{{{0, 0}, {dx, dy}, {-dx, -dy}}}, [&](const auto& end) {
+                const auto [lng, lat] = unproject(x + end[0], y + end[1]);
+                const auto over = deckIndex->surfaceAt(lng, lat);
+                return over && *over - heightAt(lng, lat) < deckClearance;
+            });
+        if (close) return false;
+    }
+    const bool onDeck = deckIndex &&
+                        (meets == objects::DeckMeeting::Along || meets == objects::DeckMeeting::Point);
+    const auto along = meets == objects::DeckMeeting::Along
+                           ? std::optional<std::array<double, 2>>{{std::cos(instance.heading),
+                                                                   std::sin(instance.heading)}}
+                           : std::nullopt;
+    const auto deckAt = [&](double lng, double lat) -> std::optional<double> {
+        return onDeck ? deckIndex->standOn(lng, lat, along) : std::nullopt;
+    };
+    if (terrain && instance.conform && instance.length) {
+        int on = 0;
+        int off = 0;
+        bool high = false;
+        const auto ground = [&](double east, double south) {
+            const auto [lng, lat] = unproject(x + east * p.perMetre, y + south * p.perMetre);
+            return heightAt(lng, lat);
+        };
+        const auto decked = groundPlane(
+            instance.heading, *instance.length, instance.conformAcross, [&](double east, double south) {
+                const auto [lng, lat] = unproject(x + east * p.perMetre, y + south * p.perMetre);
+                const auto deck = deckAt(lng, lat);
+                if (!deck) {
+                    off++;
+                    return heightAt(lng, lat);
+                }
+                on++;
+                high = high || *deck - heightAt(lng, lat) > deckClearance;
+                return *deck;
+            });
+        // Half on a deck high over the ground is a span running in under it, not along it
+        const auto plane = on && off && high
+                               ? groundPlane(instance.heading, *instance.length, instance.conformAcross, ground)
+                               : decked;
+        p.z = plane.elevation * p.perMetre;
+        p.gx = plane.gx;
+        p.gy = plane.gy;
+    } else if (const auto lifted = !instance.length && lawns ? lawns->standOn(instance.lng, instance.lat)
+                                                             : std::nullopt) {
+        // On a landmark's lawn: a park built over the water has only the river under it in the terrain
+        p.raised = *lifted - (terrain ? heightAt(instance.lng, instance.lat) : 0);
+        p.z = *lifted * p.perMetre;
+    } else if (terrain) {
+        const auto deck = deckAt(instance.lng, instance.lat);
+        if (deck) p.raised = *deck - heightAt(instance.lng, instance.lat);
+        p.z = deck.value_or(heightAt(instance.lng, instance.lat)) * p.perMetre;
+    }
+    if (instance.rise != 0 && instance.length) {
+        const double run = instance.rise / *instance.length;
+        p.gx += run * std::cos(instance.heading);
+        p.gy += run * std::sin(instance.heading);
+    }
+    return true;
+}
+
+bool RenderObjectLayer::restand(const PaintParameters& paint) {
+    std::vector<Placed> stood = placed;
+    for (auto& p : stood) {
+        if (!stand(p, paint)) return false;
+    }
+    placed = std::move(stood);
+    return true;
 }
 
 double RenderObjectLayer::clock() const {
@@ -1149,9 +1174,10 @@ void RenderObjectLayer::update(gfx::ShaderRegistry& shaders,
                      std::to_string(state.getSize().width) + "x" + std::to_string(state.getSize().height);
     }
     const auto* terrain = paint.terrain;
-    std::string key = terrain ? "terrain|" + std::to_string(terrain->getExaggeration()) + "|" +
-                                    std::to_string(reinterpret_cast<uintptr_t>(terrain->getElevationIndex().get()))
-                              : "flat";
+    std::string ground = terrain ? "terrain|" + std::to_string(terrain->getExaggeration()) + "|" +
+                                       std::to_string(reinterpret_cast<uintptr_t>(terrain->getElevationIndex().get()))
+                                 : "flat";
+    std::string key;
     if (paint.landmarkGround) key += "|lawns:" + paint.landmarkGround->key;
     if (paint.deckSurfaces && *paint.deckSurfaces)
         key += "|decks:" + std::to_string((*paint.deckSurfaces)->getVersion());
@@ -1160,9 +1186,15 @@ void RenderObjectLayer::update(gfx::ShaderRegistry& shaders,
     if (leaveCheckAt && clock() >= *leaveCheckAt) placedKey.clear();
     if (key != placedKey) {
         placedKey = key;
+        groundKey = ground;
         const bool regather = gatherKey != gatheredKey;
         gatheredKey = gatherKey;
         place(state, paint, regather);
+        rearrange = true;
+    } else if (ground != groundKey) {
+        // New ground under the same objects (the drawn terrain tiles change as the camera moves): stand them again
+        groundKey = ground;
+        if (!restand(paint)) place(state, paint, false);
         rearrange = true;
     }
 
