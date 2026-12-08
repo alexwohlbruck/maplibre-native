@@ -7,7 +7,10 @@ std::shared_ptr<ObjectBucket> ObjectBucket::create(objects::ObjectSource source,
                                                    const CanonicalTileID& tile) {
     std::shared_ptr<ObjectBucket> bucket(new ObjectBucket());
     bucket->placements = objects::placeTile(source, data, tile);
-    bucket->data = data.clone();
+    // Furniture specs run entirely per tile; gatherSpecs only reads Detail and Basemap tiles.
+    if (source != objects::ObjectSource::Furniture) {
+        bucket->data = data.clone();
+    }
     return bucket;
 }
 

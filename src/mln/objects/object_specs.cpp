@@ -554,15 +554,36 @@ std::vector<Placement> gatherSpecs(const Gather& gather,
     }
     auto& open = memory.open;
     auto& built = memory.built;
-    const auto waysOf = [&]() -> const std::vector<SourceFeature>& {
-        return gather.features(ObjectSource::Basemap, "transportation");
+    const auto tileBoundsOf = [](const CanonicalTileID& id) -> Bounds {
+        const double inv = 1.0 / std::pow(2.0, id.z);
+        return {id.x * inv, id.y * inv, (id.x + 1) * inv, (id.y + 1) * inv};
     };
-    const auto collect = [&](ObjectSource source, const char* layer, const std::function<bool(const SourceFeature&)>& keep) {
-        std::vector<const SourceFeature*> kept;
-        for (const auto& f : gather.features(source, layer)) {
-            if (keep(f)) kept.push_back(&f);
+    const auto overlapsAny = [](const Bounds& b, const std::vector<Bounds>& regions) {
+        if (regions.empty()) return false;
+        return std::ranges::any_of(regions, [&](const Bounds& r) {
+            return b.maxX >= r.minX && b.minX <= r.maxX && b.maxY >= r.minY && b.minY <= r.maxY;
+        });
+    };
+    const auto readRegion = [&](ObjectSource source,
+                                const char* layerName,
+                                const std::vector<Bounds>& regions,
+                                const std::function<bool(const SourceFeature&)>& keep,
+                                std::vector<SourceFeature>& storage) {
+        const auto it = gather.tiles.find(source);
+        if (it == gather.tiles.end()) return;
+        for (const auto& tile : it->second) {
+            if (!tile.data || !overlapsAny(tileBoundsOf(tile.id), regions)) continue;
+            std::shared_ptr<const GeometryTileLayer> layer = tile.data->getLayer(layerName);
+            if (!layer) continue;
+            for (std::size_t i = 0; i < layer->featureCount(); i++) {
+                SourceFeature f{layer, layer->getFeature(i), tile.id, tile.zoom, tile.data, nullptr, nullptr, nullptr};
+                if (keep(f)) storage.push_back(std::move(f));
+            }
         }
-        return kept;
+    };
+    const auto padRegion = [&](Bounds b) -> Bounds {
+        const double pad = 64 * mercatorMetre;
+        return {b.minX - pad, b.minY - pad, b.maxX + pad, b.maxY + pad};
     };
     const auto all = [](const SourceFeature&) {
         return true;
@@ -570,38 +591,71 @@ std::vector<Placement> gatherSpecs(const Gather& gather,
     ExclusionSource exclusions{
         .open = [&]() -> const Exclusions& {
             if (!open) {
-                std::vector<const SourceFeature*> areas;
-                for (const auto* f : collect(ObjectSource::Basemap, "building", all)) areas.push_back(f);
-                for (const auto* f : collect(ObjectSource::Basemap, "water", all)) areas.push_back(f);
+                // Only decode exclusion layers on tiles overlapping planted wood/scrub areas.
+                std::vector<Bounds> regions;
+                if (zoom >= 14) {
+                    for (const auto& f : gather.features(ObjectSource::Basemap, "landcover")) {
+                        if (f.string("class") == "wood") regions.push_back(padRegion(f.tileBounds()));
+                    }
+                }
+                if (zoom >= 16) {
+                    for (const auto& f : gather.features(ObjectSource::Detail, "object_areas")) {
+                        if (f.string("kind") == "scrub") regions.push_back(padRegion(f.tileBounds()));
+                    }
+                }
+                std::vector<SourceFeature> ways;
+                readRegion(ObjectSource::Basemap, "transportation", regions, all, ways);
+                std::vector<SourceFeature> areaStorage;
+                readRegion(ObjectSource::Basemap, "building", regions, all, areaStorage);
+                readRegion(ObjectSource::Basemap, "water", regions, all, areaStorage);
                 static const std::set<std::string> openLanduse{
                     "pitch", "stadium", "playground", "track", "parking", "cemetery"};
-                for (const auto* f : collect(ObjectSource::Basemap, "landuse", [](const SourceFeature& f) {
-                         const auto c = f.string("class");
-                         return c && openLanduse.contains(*c);
-                     })) {
-                    areas.push_back(f);
-                }
-                for (const auto* f : collect(ObjectSource::Detail, "object_areas", [](const SourceFeature& f) {
-                         return f.string("kind") == "solar";
-                     })) {
-                    areas.push_back(f);
-                }
-                for (const auto* f : collect(ObjectSource::Detail, "sport_pitches", [](const SourceFeature& f) {
-                         return f.string("kind") == "surface";
-                     })) {
-                    areas.push_back(f);
-                }
-                for (const auto* f : collect(ObjectSource::Detail, "parking_areas", all)) areas.push_back(f);
-                open = buildExclusions(waysOf(), areas);
+                readRegion(
+                    ObjectSource::Basemap,
+                    "landuse",
+                    regions,
+                    [](const SourceFeature& f) {
+                        const auto c = f.string("class");
+                        return c && openLanduse.contains(*c);
+                    },
+                    areaStorage);
+                readRegion(
+                    ObjectSource::Detail,
+                    "object_areas",
+                    regions,
+                    [](const SourceFeature& f) { return f.string("kind") == "solar"; },
+                    areaStorage);
+                readRegion(
+                    ObjectSource::Detail,
+                    "sport_pitches",
+                    regions,
+                    [](const SourceFeature& f) { return f.string("kind") == "surface"; },
+                    areaStorage);
+                readRegion(ObjectSource::Detail, "parking_areas", regions, all, areaStorage);
+                std::vector<const SourceFeature*> areas;
+                areas.reserve(areaStorage.size());
+                for (const auto& f : areaStorage) areas.push_back(&f);
+                open = buildExclusions(ways, areas);
             }
             return *open;
         },
         .built = [&]() -> const Exclusions& {
             if (!built) {
+                std::vector<Bounds> regions;
+                if (zoom >= 17) {
+                    for (const auto& f : gather.features(ObjectSource::Detail, "object_areas")) {
+                        if (f.string("kind") == "solar") regions.push_back(padRegion(f.tileBounds()));
+                    }
+                }
+                std::vector<SourceFeature> ways;
+                readRegion(ObjectSource::Basemap, "transportation", regions, all, ways);
+                std::vector<SourceFeature> areaStorage;
+                readRegion(ObjectSource::Basemap, "building", regions, all, areaStorage);
+                readRegion(ObjectSource::Basemap, "water", regions, all, areaStorage);
                 std::vector<const SourceFeature*> areas;
-                for (const auto* f : collect(ObjectSource::Basemap, "building", all)) areas.push_back(f);
-                for (const auto* f : collect(ObjectSource::Basemap, "water", all)) areas.push_back(f);
-                built = buildExclusions(waysOf(), areas);
+                areas.reserve(areaStorage.size());
+                for (const auto& f : areaStorage) areas.push_back(&f);
+                built = buildExclusions(ways, areas);
             }
             return *built;
         },

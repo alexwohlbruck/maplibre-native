@@ -198,6 +198,8 @@ private:
         std::map<std::size_t, std::vector<std::string>> inside;
         /// Each feature's building key (`#id` or its `id`), read once for the tile's data
         std::optional<std::vector<std::optional<std::string>>> keys;
+        /// First vertex (lng, lat) of each polygon feature, or NaN for non-polygons; cached on first near check
+        std::optional<std::vector<std::array<float, 2>>> firstPoint;
     };
     std::map<std::string, Judgement> tileJudgements;
     std::string containedKey;

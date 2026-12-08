@@ -969,8 +969,6 @@ void RenderLandmarkLayer::findContained() {
         if (found == scene.buildings.end()) continue;
         const bool basemap = sourceLayer.second == "building";
         for (const auto& tile : found->second) {
-            const auto layer = tile.data->getLayer(sourceLayer.second);
-            if (!layer) continue;
             const std::string tileKey = sourceLayer.first + "/" + sourceLayer.second + "/" + util::toString(tile.id.z) +
                                         "/" + util::toString(tile.id.x) + "/" + util::toString(tile.id.y) + "@" +
                                         std::to_string(reinterpret_cast<uintptr_t>(tile.data.get()));
@@ -988,16 +986,19 @@ void RenderLandmarkLayer::findContained() {
                     near.push_back(&r);
                 }
             }
-            const std::size_t count = layer->featureCount();
-            std::vector<std::unique_ptr<const GeometryTileFeature>> features;
-            if (!near.empty() || !judgement.keys) {
-                features.reserve(count);
-                for (std::size_t i = 0; i < count; i++) features.push_back(layer->getFeature(i));
+            if (near.empty() && judgement.keys) {
+                for (const auto& r : reaches) judgement.judged.insert(r.id);
+                tileJudgements.emplace(tileKey, std::move(judgement));
+                continue;
             }
+            const auto layer = tile.data->getLayer(sourceLayer.second);
+            if (!layer) continue;
+            const std::size_t count = layer->featureCount();
             if (!judgement.keys) {
                 auto& keys = judgement.keys.emplace();
                 keys.reserve(count);
-                for (const auto& feature : features) {
+                for (std::size_t i = 0; i < count; i++) {
+                    const auto feature = layer->getFeature(i);
                     std::optional<std::string> key;
                     if (basemap) {
                         const auto id = feature->getID();
@@ -1015,13 +1016,27 @@ void RenderLandmarkLayer::findContained() {
                 }
             }
             if (!near.empty()) {
+                constexpr float kNoPoint = std::numeric_limits<float>::quiet_NaN();
+                const bool buildPoints = !judgement.firstPoint;
+                if (buildPoints) {
+                    judgement.firstPoint.emplace(count, std::array<float, 2>{kNoPoint, kNoPoint});
+                }
+                auto& firstPoints = *judgement.firstPoint;
                 for (std::size_t i = 0; i < count; i++) {
-                    const auto& feature = *features[i];
-                    if (feature.getType() != FeatureType::Polygon) continue;
-                    const auto& geometries = feature.getGeometries();
-                    if (geometries.empty() || geometries[0].empty()) continue;
-                    const objects::TileFeature f{feature, tile.id};
-                    const auto first = f.lngLat(geometries[0][0]);
+                    std::unique_ptr<const GeometryTileFeature> feature;
+                    std::array<double, 2> first{};
+                    if (buildPoints) {
+                        feature = layer->getFeature(i);
+                        if (feature->getType() != FeatureType::Polygon) continue;
+                        const auto& geometries = feature->getGeometries();
+                        if (geometries.empty() || geometries[0].empty()) continue;
+                        const objects::TileFeature f{*feature, tile.id};
+                        first = f.lngLat(geometries[0][0]);
+                        firstPoints[i] = {static_cast<float>(first[0]), static_cast<float>(first[1])};
+                    } else {
+                        if (std::isnan(firstPoints[i][0])) continue;
+                        first = {firstPoints[i][0], firstPoints[i][1]};
+                    }
                     std::optional<std::vector<Ring>> rings;
                     for (const auto* r : near) {
                         const auto& l = r->p->landmark;
@@ -1030,6 +1045,9 @@ void RenderLandmarkLayer::findContained() {
                             continue;
                         }
                         if (!rings) {
+                            if (!feature) feature = layer->getFeature(i);
+                            const auto& geometries = feature->getGeometries();
+                            const objects::TileFeature f{*feature, tile.id};
                             rings.emplace();
                             for (const auto& ring : geometries) {
                                 Ring out;
