@@ -2730,6 +2730,71 @@ on Metal and the Android emulator's OpenGL ES, set with the render-test operatio
 **Day & night on the globe.** With the sky lighting the dark side, the apps switch the Day & Night overlay to
 `dayNightOpacity(true)` (the web's `globe` argument), which leaves the globe's low zooms to the sky.
 
+### Photorealistic 3D (planned)
+
+Not built. The design for step 16b of the app's `docs/native/features/16b-photorealistic-3d.md` ("Renderer → Engine API").
+The web draws Google's Photorealistic 3D Tiles with `3d-tiles-renderer` in a custom layer; Native draws them as a style
+source and layer, with [Cesium Native](https://github.com/CesiumGS/cesium-native) (Apache 2.0) for the 3D Tiles
+traversal, the glTF, Draco, meshopt and KTX2 decoding and the screen-space-error selection, and the fork's own Metal and
+OpenGL ES drawables for the drawing.
+
+**Style spec** (behind `MLN_WITH_3D_TILES`, CMake option and Bazel `--//:3d_tiles`, off until it ships):
+- Source `{"type": "3d-tiles", "url": <root tileset>, "minzoom": 12}` (`style::Tiles3DSource`). The app adds the bearer
+  token through the request hooks it already has (`MLNNetworkConfiguration`, the OkHttp interceptor), so the engine
+  learns no secret.
+- Layer `{"type": "mesh-3d", "source": <id>, "paint": {"mesh-3d-opacity": 1}}` (`style::Mesh3DLayer`), placed by
+  `before` like any layer: the app puts it directly above the imagery, as the web does.
+- Without the flag both parse to a warning and are left out, so a style that names them still loads.
+- Credits: a new `MapObserver::onSourceAttributionChanged(sourceID, credits)`, read by the attribution views on both platforms.
+
+**Engine plumbing (Cesium Native's interfaces):**
+- `IAssetAccessor` over the map's `FileSource` (`Resource::Kind::Source`, so the platform HTTP stack, its headers and
+  the HTTP cache apply). Google requires `Cache-Control`, `ETag`/`If-None-Match` and `Expires` to be honoured and
+  forbids other storage: no offline packs, no `cache-style.db`-style persistence beyond the headers.
+- `ITaskProcessor` over the map's worker `Scheduler`; Cesium's main-thread continuations run on the render thread, at
+  the start of `RenderLayer::update`.
+- `IPrepareRendererResources`: `prepareInLoadThread` turns each glTF primitive into CPU vertex and index vectors in a
+  tile-local frame (see below) and decodes its base-colour image; `prepareInMainThread` makes the drawables and
+  `gfx::Texture2D`s; `free` drops them. One drawable per primitive, `is3D`, the translucent pass.
+- Selection each frame from the map's camera: eye position, direction, up, the vertical field of view and the viewport
+  from `TransformState` (the web's `splitViewProjection`), maximum screen-space error 16 px at `high`, 24 at
+  `balanced`, 32 at `battery`; tiles out of view unloaded (`UnloadTilesPlugin`); a byte budget for loaded tiles (256 MB
+  `high`, 128 below).
+
+**Placing and depth** (the web's `enuToMercator`, `measureGround`, its depth clears):
+- Each tile's content is written relative to an origin in Mercator at the tile's centre, in metres east, north and up
+  (ECEF → geodetic → ENU in double precision on the worker, stored as floats), and drawn with one matrix per tile:
+  the layer's 3D projection × translate(origin) × scale(per-metre at the origin's latitude). That is the web's ENU frame
+  per tile instead of one re-anchored every 2 km, so nothing re-anchors.
+- Ground: every 30 frames, nine downward rays at −150, 0 and 150 m about the centre against the loaded tiles' triangles
+  (Cesium's `Tileset::sampleHeightMostDetailed` or a ray cast over the selected tiles), the lowest hit shifted onto the
+  map's ground there (terrain height, else 0), shifts over 150 m ignored, as the web does.
+- Depth: drawn with the extrusions' projection and depth range; the depth is cleared before the mesh (its streets do not
+  sink under the terrain) and after it (labels draw over towers), as the web's two clears. The decks' source stays
+  loaded and their drawing off on Hybrid (the app's `labelsOnMesh`).
+- The objects, landmarks and 3D buildings are the app's to turn off over imagery, as now.
+
+**Shaders:** `Mesh3DShader` (GLSL in `shaders/mesh_3d.*.glsl`, MSL in `mtl/mesh_3d.hpp`): position, uv, base colour
+texture × factor, unlit (the photogrammetry has its light baked in), the terrain haze and the horizon fade as the other
+3D layers; no shading receive at first.
+
+**Build and size:** Cesium Native and its dependencies (glm, Draco, KTX-Software (Basis transcoder), meshoptimizer,
+s2geometry, spdlog, async++, tinyxml2, uriparser, ada) come in through CMake `FetchContent` for Android and the macOS
+runners, and as a prebuilt static `xcframework` for the Bazel iOS build (Bazel rules for its whole dependency tree are
+the largest part of the work). Expect several MB a slice in the release binaries; measure before turning the flag on.
+
+**Errors:** a 403, 429 or 501 on the root or a tile stops the source's requests until the style is loaded again (the
+rasters stay); other failures follow Cesium's retry.
+
+**Tests:** a small fixture tileset (two levels, Draco and plain glTF, a KTX2 texture) under
+`metrics/integration/tiles/3dtiles/`, read through `local://`; render tests `mesh-3d/{plain, draco, ktx2, terrain,
+labels-over, depth-clears}` on Metal and ANGLE; unit tests for the ENU-to-Mercator frame (the web's
+`photorealistic-camera.test.ts`), the camera conversion and the error stop.
+
+**Order of work:** the flag and the parse path with a layer that draws nothing; Cesium Native in the CMake builds and
+the asset accessor and task processor; drawables for untextured meshes; textures and KTX2; ground alignment and depth
+clears; credits; the iOS Bazel build; then render tests and the size check before the flag is turned on.
+
 ## GLSL uniform block check
 
 OpenGL ES refuses shaders that Metal and desktop GL accept, so these mistakes only show on Android:
