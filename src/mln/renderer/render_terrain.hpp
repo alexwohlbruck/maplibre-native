@@ -676,6 +676,19 @@ private:
     std::vector<UnwrappedTileID> drawnMeshTiles;
     std::shared_ptr<const TerrainElevationIndex> elevationIndex;
 
+    struct CachedMeshCover {
+        const UpdateParameters* params = nullptr;
+        uint64_t demKey = 0;
+        double zoom = 0;
+        double pitch = 0;
+        double bearing = 0;
+        double fov = 0;
+        LatLng center{};
+        Size size{};
+        std::set<UnwrappedTileID> cover;
+    };
+    mutable CachedMeshCover cachedMeshCover;
+
 #if MLN_RENDER_BACKEND_OPENGL
     // OpenGL-only: the same DEM tiles packed into one GL_TEXTURE_2D_ARRAY so the
     // depth pass (and later the surface pass) can sample a per-instance layer in a

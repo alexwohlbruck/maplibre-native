@@ -108,6 +108,25 @@ public:
 
     // Shared by the tiles of a map. A tile without one makes its own.
     std::shared_ptr<LayoutResourceManager> layoutResourceManager = nullptr;
+
+    /// Per-frame cache of `util::tileCover` results shared across sources with matching cover parameters.
+    struct TileCoverCacheKey {
+        int32_t idealZoom = 0;
+        uint8_t minZoom = 0;
+        uint8_t maxZoom = 0;
+        int32_t tileZoom = 0;
+        uint8_t tileLodMode = 0;
+        bool hasRequestedZoom = false;
+        double requestedZoom = 0;
+        bool roundZoom = false;
+        bool overscaledZoomPerTile = false;
+        bool hasElevationProvider = false;
+        bool hasMinZoomReach = false;
+        uint8_t minZoomReach = 0;
+        bool operator==(const TileCoverCacheKey&) const = default;
+    };
+    using TileCoverCache = std::vector<std::pair<TileCoverCacheKey, std::vector<OverscaledTileID>>>;
+    mutable TileCoverCache* tileCoverCache = nullptr;
 };
 
 } // namespace mln

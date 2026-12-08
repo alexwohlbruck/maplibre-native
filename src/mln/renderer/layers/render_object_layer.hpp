@@ -167,9 +167,11 @@ private:
     std::map<CanonicalTileID, std::shared_ptr<const ObjectBucket>> buckets;
     /// The lowest zoom each drawn tile is read at, which leads the web's tile order.
     std::map<CanonicalTileID, uint8_t> readZoom;
-    std::vector<objects::Placement> placements;
+    /// Buckets and gathered placements backing `Placed::placement` pointers without copying each placement.
+    std::vector<std::shared_ptr<const ObjectBucket>> placedBuckets;
+    std::shared_ptr<const std::vector<objects::Placement>> placedGathered;
     /// What the specs placed at the last gather, kept for placing again when only the ground has changed
-    std::vector<objects::Placement> gathered;
+    std::shared_ptr<const std::vector<objects::Placement>> gathered;
     std::map<std::string, ModelDraw> modelDraws;
     /// The features read from the drawn tiles, kept until they change
     std::shared_ptr<objects::FeatureCache> featureCache;

@@ -108,7 +108,10 @@ public:
     void setPlacement(Immutable<Placement>);
     const Immutable<Placement>& getPlacement() const { return placement; }
     void setPlacementStale() { stale = true; }
-    bool placementIsRecent(TimePoint now, float zoom, std::optional<Duration> periodOverride = std::nullopt) const;
+    bool placementIsRecent(TimePoint now,
+                           float zoom,
+                           std::optional<Duration> periodOverride = std::nullopt,
+                           int stretch = 1) const;
     bool hasTransitions(TimePoint now) const;
 
 private:
