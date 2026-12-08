@@ -1039,6 +1039,37 @@ equal keys keep their tile order, as the insertions did). A Metal drawable moves
 rebuilt its attributes, rather than reading the clock on every upload. (On OpenGL the same change lost the decks' and
 tunnels' sun shadows in the ANGLE run, so there the mark still moves on every upload.)
 
+**A camera moving every frame** (`terrain.39`). Guidance's following camera moves every frame, and on the emulator vertex
+arrays made climbed from 15k to 67k over a drive. On ANGLE, `mbgl-pan --camera follow` (a jump every frame round a
+600 m loop, turning to face its way) made 8.7 a frame; now 4.6, what is left being drawables for tiles coming into view.
+- The landmarks built every landmark's drawables again whenever one entered or left the view (about 150 shadow casts
+  each time). Each landmark now keeps its drawables while it is drawn with the same model (`DrawItem::key`: id, model,
+  door count); `build(context, full)` drops those that left and builds those that arrived, and a change of options,
+  flavour or an evicted model still builds them all. A change in the glass's farthest-first order re-ranks the glass
+  drawables' priorities in place (`rankGlass`) rather than building anything.
+- An object model gone from the arrangement (a near model swapping with its far variant as the camera moves) keeps its
+  drawables switched off (`ModelDraw::idleSince`), its casts below every shadow map's height; the 24 most recently idle
+  are kept, each for at most 10 s.
+- A terrain tile whose drape target the pool replaced takes the new texture in place instead of being built again, and
+  OpenGL's one instanced depth drawable takes new instance indices when the tile set changes instead of being remade.
+- `mbgl-pan --camera follow|fly` drives the camera, and prints the vertex arrays made a frame and per 1,000 frames;
+  `--plan`, `--padding-bottom`, `--pad-late`, `--resize-late` and `--still <png>` render a settled frame for viewport
+  checks. Tests: `SteadyFrames.AMovingCameraRebuildsNothing` (two laps of a small loop after a first: at most 8 vertex
+  arrays, for terrain tiles crossing the view's edge; 26 to 724 before), `ViewportChanges.*` (new padding or size draws
+  as a map that started with it).
+
+**Style changes that leave the layers alone** (`terrain.39`). Every style change sent the decks, tunnels, objects and
+landmarks controllers through every layer, copying ids; during guidance the route gradient's paint (about 12 a second)
+and GeoJSON updates kept Android's main thread busy in that walk. `Style::Impl::getStructureRevision` counts only what
+the controllers read (sources and layers held, their order, sources, source layers, filters, zoom range, visibility,
+metadata and muting, the terrain); source data, paint and images move `getRevision` alone
+(`Layer::Impl::hasStructureDifference`), and the controllers sync on the structure revision. A deck route, its colours
+or the metres travelled update only the deck layer (one lookup). A GeoJSON source skips data identical to what it holds:
+`GeoJSONData::create` keeps a 64-bit hash of the GeoJSON (`util::hashGeoJSON`: geometry, ids and properties in any
+order), and `setGeoJSONData` returns early when it matches, so neither an update nor a relayout follows. Android's
+asynchronous GeoJSON conversion now answers a failed conversion, so the updates queued behind it still run. Test:
+`Map.DataAndPaintChangesLeaveTheControllersAlone`.
+
 **Object casts and uploads** (`terrain.38`). A layer group's upload skips disabled drawables, and the objects' shadow
 casts are enabled by height (`tallest >= least`) in `drawCast`, after the upload. A cast left disabled in one frame
 missed the upload in which another drawable of its model outgrew their shared instance vector, which frees the old GPU
