@@ -276,7 +276,8 @@ TEST(GpuTimings, MetalReportsEachPass) {
 
 // The objects' shadow casts are enabled by height as each shadow map is drawn, after the upload: one left out of an
 // upload while another drawable of its model grew their shared instance buffer drew from the freed buffer (Metal
-// crashed binding it). A camera zooming in and out over the woods grows and shrinks each model's instances.
+// crashed binding it). A camera zooming in and out over the woods grows and shrinks each model's instances. An attribute
+// a building cast reads from a uniform (its ground, flat) still needs a buffer at its index under Metal's validation.
 class ShadowCasts : public testing::TestWithParam<const char*> {};
 
 TEST_P(ShadowCasts, ZoomingOverObjectsDrawsEachCastFromALiveBuffer) {
@@ -292,6 +293,7 @@ TEST_P(ShadowCasts, ZoomingOverObjectsDrawsEachCastFromALiveBuffer) {
         frames += scene.framesOver(16ms);
     }
     EXPECT_GE(frames, 60) << "the scene drew as the camera moved";
+    EXPECT_EQ(scene.stats().numUnboundVertexReads, 0u) << "every attribute a draw reads has a buffer bound";
 }
 
 INSTANTIATE_TEST_SUITE_P(Scenes,

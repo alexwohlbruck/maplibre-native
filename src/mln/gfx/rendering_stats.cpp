@@ -68,6 +68,7 @@ RenderingStats& RenderingStats::operator+=(const RenderingStats& r) {
     numMipmapChainsBuilt += r.numMipmapChainsBuilt;
     numShadingMapsDrawn += r.numShadingMapsDrawn;
     numVertexArraysCreated += r.numVertexArraysCreated;
+    numUnboundVertexReads += r.numUnboundVertexReads;
     numDrapeCoverageScans += r.numDrapeCoverageScans;
     numDrapeMasksDrawn += r.numDrapeMasksDrawn;
     numDrapeMasksSkipped += r.numDrapeMasksSkipped;
@@ -136,6 +137,7 @@ std::string RenderingStats::toString(std::string_view sep) const {
     optionalStatLine(ss, numMipmapChainsBuilt, "numMipmapChainsBuilt", sep);
     optionalStatLine(ss, numShadingMapsDrawn, "numShadingMapsDrawn", sep);
     optionalStatLine(ss, numVertexArraysCreated, "numVertexArraysCreated", sep);
+    optionalStatLine(ss, numUnboundVertexReads, "numUnboundVertexReads", sep);
     optionalStatLine(ss, numDrapeCoverageScans, "numDrapeCoverageScans", sep);
     optionalStatLine(ss, numDrapeMasksDrawn, "numDrapeMasksDrawn", sep);
     optionalStatLine(ss, numDrapeMasksSkipped, "numDrapeMasksSkipped", sep);

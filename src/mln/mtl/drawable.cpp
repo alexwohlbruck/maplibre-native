@@ -24,6 +24,7 @@
 
 #include <simd/simd.h>
 
+#include <algorithm>
 #include <cassert>
 #if !defined(NDEBUG)
 #include <sstream>
@@ -232,6 +233,13 @@ void Drawable::draw(PaintParameters& parameters) const {
 
     bindAttributes(renderPass);
     bindInstanceAttributes(renderPass);
+    const auto unbound = [&](const auto& bindings) {
+        return std::ranges::any_of(
+            bindings, [&](const auto& binding) { return binding && !renderPass.isVertexBound(binding->bufferIndex); });
+    };
+    if (unbound(impl->attributeBindings) || unbound(impl->instanceBindings)) {
+        context.renderingStats().numUnboundVertexReads++;
+    }
     bindTextures(renderPass);
     impl->uniformBuffers.bind(renderPass);
 
@@ -451,6 +459,18 @@ void Drawable::setVertexAttrId(const size_t id) {
 }
 
 void Drawable::bindAttributes(RenderPass& renderPass) const {
+    // An attribute read from a uniform still needs a buffer at its index, or Metal reads whatever the last draw left
+    if (impl->noBindingBuffer && impl->noBindingBuffer->get()) {
+        const auto bindEmpty = [&](const auto& bindings) {
+            for (const auto& binding : bindings) {
+                if (binding && !binding->vertexBufferResource) {
+                    renderPass.bindVertex(impl->noBindingBuffer->get(), 0, binding->bufferIndex);
+                }
+            }
+        };
+        bindEmpty(impl->attributeBindings);
+        bindEmpty(impl->instanceBindings);
+    }
     for (const auto& binding : impl->attributeBindings) {
         const auto* buffer = static_cast<const mtl::VertexBufferResource*>(binding ? binding->vertexBufferResource
                                                                                    : nullptr);
