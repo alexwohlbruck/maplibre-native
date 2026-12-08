@@ -3323,6 +3323,15 @@ static void *windowScreenContext = &windowScreenContext;
   return NSEdgeInsetsFromMLNEdgeInsets(_mbglMap->getFrustumOffset());
 }
 
+- (void)setRenderQuality:(MLNRenderQuality)renderQuality {
+  _mbglMap->setRenderQuality(
+      static_cast<mln::RenderQuality>(MIN(renderQuality, MLNRenderQualityBattery)));
+}
+
+- (MLNRenderQuality)renderQuality {
+  return static_cast<MLNRenderQuality>(_mbglMap->getRenderQuality());
+}
+
 - (void)setCenterClampedToGround:(BOOL)centerClampedToGround {
   _mbglMap->setCenterClampedToGround(centerClampedToGround);
 }
