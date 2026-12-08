@@ -1091,6 +1091,9 @@ buffer; enabled again, it bound the freed buffer (iOS crashed in `BufferResource
 buffer). `RenderObjectLayer::uploadCasts` now enables every cast before uploading, and `drawCast` still picks which
 draw. Rule for any layer: a drawable enabled after the upload pass must have been uploaded in it. Test:
 `ShadowCasts.ZoomingOverObjectsDrawsEachCastFromALiveBuffer` (crashed on Metal under `MallocScribble` before).
+Since `terrain.43` the casts are uploaded only in a frame after an arrangement (`castsChanged`), the only place their
+shared instances are written or casts added; in other frames no buffer can have been replaced under them. A steady
+Charlotte z17 pan spent 2.4% of the render thread uploading casts that had not changed; now 1.0%.
 
 **Attributes read from uniforms on Metal** (`terrain.40`). A shader attribute whose value comes from a uniform (a
 constant paint property, or an extrusion cast's ground with no terrain) still has a vertex descriptor entry, and Metal
