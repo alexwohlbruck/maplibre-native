@@ -568,6 +568,7 @@ void RenderObjectLayer::publish() {
 }
 
 void RenderObjectLayer::arrange(gfx::Context& context, const TransformState& state, bool rebuild) {
+    castsChanged = true;
     const auto& options = impl();
     const bool ghost = options.opacity < 1;
     const auto flavor = options.dark ? objects::ObjectFlavor::Dark : objects::ObjectFlavor::Light;
@@ -1024,6 +1025,10 @@ void RenderObjectLayer::drawCast(bool sun,
 }
 
 void RenderObjectLayer::uploadCasts(gfx::UploadPass& uploadPass) {
+    if (lightsGroup) lightsGroup->upload(uploadPass);
+    // Only an arrangement writes the instances the casts share, or adds casts
+    if (!castsChanged) return;
+    castsChanged = false;
     // drawCast enables each cast by its height after this upload, and an upload skips a disabled drawable: one left
     // out while another drawable grew their shared instance buffer would draw from the freed buffer
     for (auto& group : castGroups) {
@@ -1031,7 +1036,6 @@ void RenderObjectLayer::uploadCasts(gfx::UploadPass& uploadPass) {
         static_cast<LayerGroup&>(*group).visitDrawables([](gfx::Drawable& drawable) { drawable.setEnabled(true); });
         group->upload(uploadPass);
     }
-    if (lightsGroup) lightsGroup->upload(uploadPass);
 }
 
 void RenderObjectLayer::drawLights(RenderOrchestrator& orchestrator,

@@ -153,6 +153,8 @@ private:
     std::array<std::shared_ptr<LayerGroupBase>, 2> castGroups;
     std::array<std::vector<std::pair<gfx::Drawable*, double>>, 2> castHeights;
     uint64_t castVersion = 0;
+    /// Whether an arrangement has written the casts' instances or added casts since they were last uploaded
+    bool castsChanged = true;
     shaders::ObjectPropsUBO props{};
     std::shared_ptr<gfx::Texture2D> ramps;
     const objects::SeasonRamps* uploadedRamps = nullptr;
