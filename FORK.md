@@ -1169,6 +1169,16 @@ buffers reused once the frame that last bound them has completed would remove it
 every command buffer that draws (the view's, each offscreen target's, the headless backend's). The landmarks could
 stand on new ground without gathering again, as the objects now do. Draw encoding falls only with fewer draws.
 
+**Per-tile terrain elevation keys, lazy drape UBOs and in-place object restanding** (`terrain.43`).
+`CrossTileSymbolIndex` now keys each overscaled symbol tile on its own DEM tile (`RenderTerrain::elevationKeyForTile`)
+and clears its sampler cache only when the loaded DEM tiles change (`demTilesKey`), so far-horizon mesh cover changes no
+longer invalidate every symbol bucket's elevations and viewport test. `RenderTarget::updateDrapeGlobalUBO` now runs only
+when a drape target actually renders (instead of for every target on every frame) and drops `persistent = true`.
+`RenderObjectLayer::restand` stands objects in place without copying `placed` and skips `arrange` (and its cast upload
+and shadow-map invalidation) when no object's ground moved. `RenderTerrain::updateElevationIndex` checks loaded DEM
+tiles without allocating when unchanged, and `dilateCover` uses a dense hash set. Charlotte z17 terrain pan on ANGLE:
+render ms mean 8.73 to 7.05 ms (p50 5.78 to 4.70, p90 14.04 to 11.27), p90 allocations 20.4k to 15.4k.
+
 **Metal buffer reuse and bind-version caching** (`terrain.43`). `mtl::Context::trackCommandBuffer` attaches a
 completion handler to every command buffer a `RenderPass` encodes (view, offscreen targets and headless), advancing
 `completedFrameSerial` once a frame's command buffers finish on the GPU. `mtl::BufferResource::update` writes in place

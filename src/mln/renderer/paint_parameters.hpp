@@ -42,6 +42,10 @@ namespace decks {
 class DeckSurfaceIndex;
 } // namespace decks
 
+namespace shaders {
+struct GlobalPaintParamsUBO;
+} // namespace shaders
+
 namespace gfx {
 class Context;
 class Drawable;
@@ -140,6 +144,8 @@ public:
     /// Layer id -> revision of its style (RenderLayer::styleRevision), for drape targets to tell
     /// an app-animated layer (a line-gradient reveal) from unchanged content.
     const std::unordered_map<std::string, std::uintptr_t>* drapeLayerRevisions = nullptr;
+    /// Frame's global paint params, read lazily by drape targets only when they actually re-render.
+    const shaders::GlobalPaintParamsUBO* globalPaintParams = nullptr;
 
     RenderPass pass = RenderPass::Opaque;
     MapMode mapMode;

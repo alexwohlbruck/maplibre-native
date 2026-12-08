@@ -38,6 +38,7 @@
 #include <mln/shaders/shader_defines.hpp>
 #include <mln/shaders/segment.hpp>
 #include <mln/util/constants.hpp>
+#include <mln/util/containers.hpp>
 #include <mln/util/geo.hpp>
 #include <mln/util/projection.hpp>
 #include <mln/math/angles.hpp>
@@ -431,20 +432,18 @@ std::array<float, 3> RenderTerrain::demTileMapping(const CanonicalTileID& tile, 
 
 std::set<UnwrappedTileID> RenderTerrain::dilateCover(const std::set<UnwrappedTileID>& cover) {
     std::set<UnwrappedTileID> dilated = cover;
-    // Every tile kept and every ancestor of one, sorted: a neighbour in it lies over a tile kept.
-    std::vector<UnwrappedTileID> overlapped;
+    // Every tile kept and every ancestor of one: a neighbour in it lies over a tile kept.
+    mln::unordered_set<UnwrappedTileID> overlapped;
     overlapped.reserve(cover.size() * 24);
     const auto keep = [&](const UnwrappedTileID& id) {
         for (int z = id.canonical.z; z >= 0; --z) {
-            const UnwrappedTileID tile(id.wrap, id.canonical.scaledTo(static_cast<uint8_t>(z)));
-            const auto at = std::lower_bound(overlapped.begin(), overlapped.end(), tile);
-            if (at == overlapped.end() || *at != tile) overlapped.insert(at, tile);
+            overlapped.emplace(id.wrap, id.canonical.scaledTo(static_cast<uint8_t>(z)));
         }
     };
     for (const auto& id : cover) keep(id);
     // Whether a tile kept lies over this tile (an ancestor of it), or under it.
     const auto coveredAlready = [&](const UnwrappedTileID& tile) {
-        if (std::binary_search(overlapped.begin(), overlapped.end(), tile)) return true;
+        if (overlapped.contains(tile)) return true;
         for (int z = tile.canonical.z - 1; z >= 0; --z) {
             if (dilated.contains(UnwrappedTileID(tile.wrap, tile.canonical.scaledTo(static_cast<uint8_t>(z))))) {
                 return true;
@@ -1233,20 +1232,48 @@ std::optional<LatLng> RenderTerrain::pickLatLng(const TransformState& state, con
 }
 
 uint64_t RenderTerrain::elevationKey() const {
-    uint64_t key = 0x9e3779b97f4a7c15ULL;
+    uint64_t key = demTilesKey();
     const auto mix = [&key](uint64_t value) {
         key ^= value + 0x9e3779b97f4a7c15ULL + (key << 6) + (key >> 2);
     };
     mix(reinterpret_cast<uintptr_t>(elevationIndex.get()));
+    return key ? key : 1;
+}
+
+uint64_t RenderTerrain::demTilesKey() const {
+    uint64_t key = 0x9e3779b97f4a7c15ULL;
+    const auto mix = [&key](uint64_t value) {
+        key ^= value + 0x9e3779b97f4a7c15ULL + (key << 6) + (key >> 2);
+    };
     mix(std::bit_cast<uint32_t>(getExaggeration()));
     mix(isEnabled() ? 1 : 0);
     if (demSource) {
-        for (const auto& tile : loadedDEMTiles(demSource)) {
+        forEachLoadedDEMTile(demSource, [&](const LoadedDEMTile& tile) {
             mix(std::hash<UnwrappedTileID>{}(tile.id));
             mix(reinterpret_cast<uintptr_t>(tile.data));
             mix(tile.data->getContentRevision());
             mix(tile.data->getBorderRevision());
-        }
+        });
+    }
+    return key ? key : 1;
+}
+
+uint64_t RenderTerrain::elevationKeyForTile(const UnwrappedTileID& tileID) const {
+    if (!demSource || !isEnabled()) {
+        return 0;
+    }
+    uint64_t key = 0x9e3779b97f4a7c15ULL;
+    const auto mix = [&key](uint64_t value) {
+        key ^= value + 0x9e3779b97f4a7c15ULL + (key << 6) + (key >> 2);
+    };
+    mix(std::bit_cast<uint32_t>(getExaggeration()));
+    if (const auto best = deepestDEMTileOver(demSource, tileID)) {
+        mix(std::hash<UnwrappedTileID>{}(best->id));
+        mix(reinterpret_cast<uintptr_t>(best->data));
+        mix(best->data->getContentRevision());
+        mix(best->data->getBorderRevision());
+    } else {
+        mix(reinterpret_cast<uintptr_t>(elevationIndex.get()));
     }
     return key ? key : 1;
 }
@@ -1262,22 +1289,28 @@ bool RenderTerrain::updateElevationIndex() {
         elevationIndex.reset();
         return changed;
     }
-    const auto loaded = loadedDEMTiles(demSource);
     const float exaggeration = getExaggeration();
     bool changed = !elevationIndex || elevationIndex->getExaggeration() != exaggeration ||
-                   loaded.size() != elevationGrids.size() || elevationIndex->getMeshTiles() != drawnMeshTiles;
+                   elevationIndex->getMeshTiles() != drawnMeshTiles;
     if (!changed) {
-        for (const auto& tile : loaded) {
+        elevationCheckSeen.clear();
+        forEachLoadedDEMTile(demSource, [&](const LoadedDEMTile& tile) {
+            if (changed || !elevationCheckSeen.insert(tile.id).second) {
+                return;
+            }
             const auto found = elevationGrids.find(tile.id);
             if (found == elevationGrids.end() || !found->second.isCopyOf(tile.data)) {
                 changed = true;
-                break;
             }
+        });
+        if (!changed && elevationCheckSeen.size() != elevationGrids.size()) {
+            changed = true;
         }
     }
     if (!changed) {
         return false;
     }
+    const auto loaded = loadedDEMTiles(demSource);
     std::unordered_map<UnwrappedTileID, ElevationGridCopy> grids;
     std::vector<TerrainElevationIndex::Tile> tiles;
     tiles.reserve(loaded.size());

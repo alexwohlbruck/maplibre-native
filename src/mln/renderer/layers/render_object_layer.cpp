@@ -427,13 +427,14 @@ void RenderObjectLayer::gatherInBackground(objects::Gather gather) {
         });
 }
 
-bool RenderObjectLayer::restand(const PaintParameters& paint) {
-    std::vector<Placed> stood = placed;
-    for (auto& p : stood) {
-        if (!stand(p, paint)) return false;
+RenderObjectLayer::RestandResult RenderObjectLayer::restand(const PaintParameters& paint) {
+    bool moved = false;
+    for (auto& p : placed) {
+        const double oldZ = p.z, oldGx = p.gx, oldGy = p.gy, oldRaised = p.raised;
+        if (!stand(p, paint)) return RestandResult::Rejected;
+        if (p.z != oldZ || p.gx != oldGx || p.gy != oldGy || p.raised != oldRaised) moved = true;
     }
-    placed = std::move(stood);
-    return true;
+    return moved ? RestandResult::Moved : RestandResult::Unchanged;
 }
 
 double RenderObjectLayer::clock() const {
@@ -1248,8 +1249,12 @@ void RenderObjectLayer::update(gfx::ShaderRegistry& shaders,
     } else if (ground != groundKey) {
         // New ground under the same objects (the drawn terrain tiles change as the camera moves): stand them again
         groundKey = ground;
-        if (!restand(paint)) place(state, paint, false);
-        rearrange = true;
+        const auto res = restand(paint);
+        if (res == RestandResult::Rejected) {
+            rearrange = place(state, paint, false) || rearrange;
+        } else if (res == RestandResult::Moved) {
+            rearrange = true;
+        }
     }
 
     // Arranged again when the view has moved far enough to change a model's level of detail or a spec's range.
