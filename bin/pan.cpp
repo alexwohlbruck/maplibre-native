@@ -76,6 +76,8 @@ int main(int argc, char* argv[]) {
     args::ValueFlag<std::string> cameraValue(
         parser, "pan|follow|fly", "pan: drag east and west; follow: a jump every frame along a loop, turning to face "
         "its way, as guidance does; fly: a flight to the next point of the loop every two seconds", {"camera"});
+    args::ValueFlag<double> yearValue(parser, "0-1", "Plants follow the year, standing at this point of it", {"year"});
+    args::Flag noShadingFlag(parser, "no-shading", "Leave the scene's shading off", {"no-shading"});
     args::Flag planFlag(parser, "plan", "Plan view: a 0.5° field of view and the plan clip planes", {"plan"});
     args::ValueFlag<double> paddingValue(parser, "pixels", "Bottom padding", {"padding-bottom"});
     args::ValueFlag<int> resizeValue(parser, "pixels", "Change the map's height after it has settled", {"resize-late"});
@@ -127,6 +129,10 @@ int main(int argc, char* argv[]) {
         } else if (name == "setObjects" && modelsValue) {
             ObjectOptions options;
             options.models = std::make_shared<std::string>(readFile(args::get(modelsValue)));
+            if (yearValue) {
+                options.seasons = true;
+                options.year = args::get(yearValue);
+            }
             map.setObjects(options);
         } else if (name == "setLandmarks") {
             LandmarkOptions options;
@@ -138,7 +144,7 @@ int main(int argc, char* argv[]) {
             options.detailSourceID = op[1]["detailSourceID"].GetString();
             options.deckSourceLayer = op[1]["deckSourceLayer"].GetString();
             map.setDecks(options);
-        } else if (name == "setShading") {
+        } else if (name == "setShading" && !noShadingFlag) {
             map.setShading(shading::shadingFromJSON(compact(op[1])));
         }
     }
