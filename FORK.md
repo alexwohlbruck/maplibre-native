@@ -2422,12 +2422,12 @@ references: `node scripts/parchment/render-web-reference.mjs --bundle scripts/pa
 Unit tests `Object*` (`test/objects/`), `ObjectBirths.*` (the web's `births.test.ts`). Android rendering is unverified
 on a device.
 
-**Planned: planting on the GPU.** Not built yet. Today a pan regathers on the render thread whenever the view moves a
-tenth of its span: it reads the drawn tiles' features, builds exclusions, plants, stands every plant on the ground and
-uploads the instances again. On a Charlotte z17 pan (`mbgl-pan`, Metal) the objects make about 30% of the map thread's
-allocations (`buildExclusions`, `getGeometries`, `classifyRings`, `plant`, `powerNetwork`, `place`, `leave`), and the
-regathers are what push a frame's allocations from a p50 of 5k to a p90 of 36k. The plan keeps the web's output for a
-still camera and moves the per-view work to the GPU:
+**Planned: planting on the GPU.** Deferred after `terrain.43`. Originally motivated when CPU regathering ran on the
+render thread and pushed Charlotte z17 p90 map-thread allocations from 5k to 36k; with worker gathers (`terrain.42`),
+zero-copy `place`, unchanged-placement `restand` skips, and exclusions scoped to tiles overlapping planted areas
+(`terrain.43`), p90 map-thread allocations are down to ~6k on Charlotte and ~5.5k on NYC Midtown (~1.9–2.5 ms CPU)
+without paying the 2–3× degenerate vertex-shader GPU cost below. Keeping the design notes in case a denser scene ever
+needs it:
 - *Per tile, once.* A worker plants each planted spec's polygons over the tile at full density (stride 1, no view
   bounds), with the exclusions, and stands each plant on the ground (the height index; again only when the tile's
   ground signature changes, as `FillExtrusionBucket::updateGround` does). Each plant keeps its cell's lattice level
