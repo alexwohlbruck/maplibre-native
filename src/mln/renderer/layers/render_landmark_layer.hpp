@@ -183,6 +183,8 @@ private:
     };
     std::map<std::string, Judgement> tileJudgements;
     std::string containedKey;
+    /// What the last report read: the contained key, the models held and how many are parsed
+    std::string reportedKey;
     std::vector<std::string> containedRefs;
     std::vector<uint64_t> containedIds;
     std::string replaced;

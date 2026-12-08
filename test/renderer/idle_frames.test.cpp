@@ -60,7 +60,10 @@ struct ContinuousScene {
         }
     }
 
-    explicit ContinuousScene(const std::string& test) {
+    explicit ContinuousScene(const std::string& test)
+        : ContinuousScene(util::read_file("metrics/integration/render-tests/" + test + "/style.json"), true) {}
+
+    ContinuousScene(const std::string& styleJSON, bool) {
         fileSource->response = [](const Resource& resource) -> std::optional<Response> {
             Response response;
             if (auto data = fixture(resource.url)) {
@@ -71,7 +74,7 @@ struct ContinuousScene {
             return response;
         };
         rapidjson::Document style;
-        style.Parse(util::read_file("metrics/integration/render-tests/" + test + "/style.json").c_str());
+        style.Parse(styleJSON.c_str());
         rapidjson::Value none(rapidjson::kArrayType);
         const auto& metadata = style["metadata"]["test"];
         for (const auto& op : (metadata.HasMember("operations") ? metadata["operations"] : none).GetArray()) {
@@ -197,3 +200,46 @@ INSTANTIATE_TEST_SUITE_P(Scenes,
                                          "shading/terrain",
                                          "terrain/fill-extrusion-occluded",
                                          "landmarks/terrain-fill"));
+
+// A symbol drawable whose symbols are all hidden draws nothing, so it is left out: of six labels at one point, each its
+// own sort key and so its own drawables, only the one placed is drawn, its halo and its fill.
+TEST(HiddenSymbols, OnlyDrawablesWithASymbolShowingAreDrawn) {
+    std::string features;
+    for (int key = 0; key < 6; key++) {
+        features += (key ? "," : "") + std::string(R"({"type":"Feature","properties":{"key":)") + std::to_string(key) +
+                    R"(},"geometry":{"type":"Point","coordinates":[0,0]}})";
+    }
+    ContinuousScene scene(R"({"version":8,"metadata":{"test":{}},"center":[0,0],"zoom":2,
+        "glyphs":"local://../../test/fixtures/resources/glyphs.pbf?{fontstack}{range}",
+        "sources":{"points":{"type":"geojson","data":{"type":"FeatureCollection","features":[)" +
+                              features + R"(]}}},
+        "layers":[{"id":"labels","type":"symbol","source":"points","layout":{"symbol-sort-key":["get","key"],
+            "text-field":["to-string",["get","key"]],"text-font":["Open Sans Semibold","Arial Unicode MS Bold"]},
+            "paint":{"text-halo-width":2,"text-halo-color":"white"}}]})",
+                          true);
+    scene.framesOver(3000ms);
+    scene.map.triggerRepaint();
+    scene.framesOver(100ms);
+    EXPECT_EQ(2, scene.stats().numDrawCalls);
+}
+
+#if MLN_RENDER_BACKEND_METAL
+// Metal times each render pass with stage-boundary timestamps (`MTLCounterSampleBuffer`), as OpenGL ES does with timer
+// queries: a redrawn scene reports its translucent pass, and a frame that is the sum of its passes.
+TEST(GpuTimings, MetalReportsEachPass) {
+    ContinuousScene scene("objects/terrain");
+    scene.framesOver(3000ms);
+    for (int i = 0; i < 4; i++) {
+        scene.map.triggerRepaint();
+        scene.framesOver(60ms);
+    }
+    const auto stats = scene.stats();
+    const auto pass = [&](gfx::GpuPass p) {
+        return stats.gpuPassMs[static_cast<std::size_t>(p)];
+    };
+    EXPECT_GT(pass(gfx::GpuPass::Translucent), 0);
+    double sum = 0;
+    for (const auto ms : stats.gpuPassMs) sum += std::max(ms, 0.0);
+    EXPECT_NEAR(sum, stats.gpuFrameMs, 1e-9);
+}
+#endif

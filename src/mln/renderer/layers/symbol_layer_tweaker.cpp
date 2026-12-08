@@ -126,7 +126,7 @@ void SymbolLayerTweaker::execute(LayerGroupBase& layerGroup, const PaintParamete
     const auto pitchedScale = static_cast<float>(state.getProjection().circleRadiusCorrection(state));
 
     visitLayerGroupDrawables(layerGroup, [&](gfx::Drawable& drawable) {
-        if (!drawable.getTileID() || !drawable.getData()) {
+        if (!drawable.getEnabled() || !drawable.getTileID() || !drawable.getData()) {
             return;
         }
 

@@ -7,7 +7,6 @@
 #include <cmath>
 #include <limits>
 #include <numbers>
-#include <set>
 #include <unordered_map>
 
 namespace mln {
@@ -70,9 +69,7 @@ bool nearWay(const Exclusions& ex, double x, double y) {
     const auto cj = static_cast<int64_t>(std::floor(y / ex.cell));
     for (int di = -1; di <= 1; di++) {
         for (int dj = -1; dj <= 1; dj++) {
-            const auto it = ex.segments.find(cellKey(ci + di, cj + dj));
-            if (it == ex.segments.end()) continue;
-            for (const auto* s : it->second) {
+            for (const auto* s : ex.segments.find(cellKey(ci + di, cj + dj))) {
                 if (segmentDistanceSquared(x, y, *s) < (*s)[4] * (*s)[4]) return true;
             }
         }
@@ -81,10 +78,9 @@ bool nearWay(const Exclusions& ex, double x, double y) {
 }
 
 bool inArea(const Exclusions& ex, double x, double y) {
-    const auto it = ex.areas.find(
-        cellKey(static_cast<int64_t>(std::floor(x / ex.cell)), static_cast<int64_t>(std::floor(y / ex.cell))));
-    return it != ex.areas.end() &&
-           std::ranges::any_of(it->second, [&](const auto* rings) { return inside(*rings, x, y); });
+    const auto cell = cellKey(static_cast<int64_t>(std::floor(x / ex.cell)),
+                              static_cast<int64_t>(std::floor(y / ex.cell)));
+    return std::ranges::any_of(ex.areas.find(cell), [&](const auto* rings) { return inside(*rings, x, y); });
 }
 
 bool excluded(const Exclusions* ex, double x, double y) {
@@ -162,22 +158,24 @@ std::vector<std::array<double, 2>> spansAt(const std::vector<Ring>& rings, doubl
 
 std::vector<std::array<double, 2>> blockedAlong(const Exclusions& ex, double y, double x0, double x1, double pad) {
     std::vector<std::array<double, 2>> blocked;
-    std::set<const void*> seen;
+    std::vector<const void*> seen;
+    const auto firstSight = [&](const void* item) {
+        const auto at = std::ranges::lower_bound(seen, item);
+        if (at != seen.end() && *at == item) return false;
+        seen.insert(at, item);
+        return true;
+    };
     const auto j = static_cast<int64_t>(std::floor(y / ex.cell));
     for (auto i = static_cast<int64_t>(std::floor(x0 / ex.cell)) - 1; i <= static_cast<int64_t>(std::floor(x1 / ex.cell)) + 1;
          i++) {
         for (int dj = -1; dj <= 1; dj++) {
-            if (const auto it = ex.segments.find(cellKey(i, j + dj)); it != ex.segments.end()) {
-                for (const auto* s : it->second) {
-                    if (!seen.insert(s).second) continue;
-                    if (const auto span = wayCrossing(*s, y, pad)) blocked.push_back(*span);
-                }
+            for (const auto* s : ex.segments.find(cellKey(i, j + dj))) {
+                if (!firstSight(s)) continue;
+                if (const auto span = wayCrossing(*s, y, pad)) blocked.push_back(*span);
             }
-            if (const auto it = ex.areas.find(cellKey(i, j + dj)); it != ex.areas.end()) {
-                for (const auto* rings : it->second) {
-                    if (!seen.insert(rings).second) continue;
-                    for (const auto& [a, b] : spansAt(*rings, y)) blocked.push_back({a - pad, b + pad});
-                }
+            for (const auto* rings : ex.areas.find(cellKey(i, j + dj))) {
+                if (!firstSight(rings)) continue;
+                for (const auto& [a, b] : spansAt(*rings, y)) blocked.push_back({a - pad, b + pad});
             }
         }
     }
@@ -190,6 +188,8 @@ Exclusions buildExclusions(const std::vector<SourceFeature>& ways, const std::ve
     const double metre = mercatorMetre;
     ex.cell = 32 * metre;
     const double cell = ex.cell;
+    // Each item's cells, as (cell, item) in the order added; bucketed once every item is held
+    std::vector<std::pair<uint64_t, uint32_t>> segmentCells, areaCells;
     for (const auto& way : ways) {
         const auto brunnel = way.string("brunnel");
         if (brunnel == "tunnel" || brunnel == "bridge") continue;
@@ -197,18 +197,18 @@ Exclusions buildExclusions(const std::vector<SourceFeature>& ways, const std::ve
         const double clearance = clearanceOf(way.string("class")) * metre;
         for (const auto& line : way.lines()) {
             for (std::size_t k = 1; k < line.size(); k++) {
-                auto s = std::make_unique<std::array<double, 5>>(std::array<double, 5>{
-                    mercX(line[k - 1][0]), mercY(line[k - 1][1]), mercX(line[k][0]), mercY(line[k][1]), clearance});
-                const auto& v = *s;
+                const std::array<double, 5> v{
+                    mercX(line[k - 1][0]), mercY(line[k - 1][1]), mercX(line[k][0]), mercY(line[k][1]), clearance};
                 const auto i0 = static_cast<int64_t>(std::floor((std::min(v[0], v[2]) - clearance) / cell));
                 const auto i1 = static_cast<int64_t>(std::floor((std::max(v[0], v[2]) + clearance) / cell));
                 const auto j0 = static_cast<int64_t>(std::floor((std::min(v[1], v[3]) - clearance) / cell));
                 const auto j1 = static_cast<int64_t>(std::floor((std::max(v[1], v[3]) + clearance) / cell));
                 if ((i1 - i0) * (j1 - j0) > 400) continue;
+                const auto index = static_cast<uint32_t>(ex.ways.size());
                 for (auto i = i0; i <= i1; i++) {
-                    for (auto j = j0; j <= j1; j++) ex.segments[cellKey(i, j)].push_back(s.get());
+                    for (auto j = j0; j <= j1; j++) segmentCells.emplace_back(cellKey(i, j), index);
                 }
-                ex.ways.push_back(std::move(s));
+                ex.ways.push_back(v);
             }
         }
     }
@@ -225,13 +225,27 @@ Exclusions buildExclusions(const std::vector<SourceFeature>& ways, const std::ve
             const auto i0 = static_cast<int64_t>(std::floor(minX / cell)), i1 = static_cast<int64_t>(std::floor(maxX / cell));
             const auto j0 = static_cast<int64_t>(std::floor(minY / cell)), j1 = static_cast<int64_t>(std::floor(maxY / cell));
             if ((i1 - i0) * (j1 - j0) > 2500) continue;
-            auto held = std::make_unique<std::vector<Ring>>(std::move(rings));
+            const auto index = static_cast<uint32_t>(ex.polygons.size());
             for (auto i = i0; i <= i1; i++) {
-                for (auto j = j0; j <= j1; j++) ex.areas[cellKey(i, j)].push_back(held.get());
+                for (auto j = j0; j <= j1; j++) areaCells.emplace_back(cellKey(i, j), index);
             }
-            ex.polygons.push_back(std::move(held));
+            ex.polygons.push_back(std::move(rings));
         }
     }
+    const auto bucket = [](auto& index, auto& cells, const auto& owned) {
+        std::ranges::stable_sort(cells, {}, &std::pair<uint64_t, uint32_t>::first);
+        index.items.reserve(cells.size());
+        for (const auto& [key, item] : cells) {
+            if (index.keys.empty() || index.keys.back() != key) {
+                index.keys.push_back(key);
+                index.starts.push_back(static_cast<uint32_t>(index.items.size()));
+            }
+            index.items.push_back(&owned[item]);
+        }
+        index.starts.push_back(static_cast<uint32_t>(index.items.size()));
+    };
+    bucket(ex.segments, segmentCells, ex.ways);
+    bucket(ex.areas, areaCells, ex.polygons);
     return ex;
 }
 

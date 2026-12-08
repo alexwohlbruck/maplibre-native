@@ -1503,7 +1503,14 @@ void RenderLandmarkLayer::update(gfx::ShaderRegistry& shaders,
         containedKey = contained;
         findContained();
     }
-    report();
+    // What is reported changes only with the placements, what they contain and the models parsed
+    const auto parsedModels = std::ranges::count_if(models,
+                                                    [](const auto& model) { return model.second->parsed != nullptr; });
+    contained += "|" + std::to_string(models.size()) + "/" + std::to_string(parsedModels);
+    if (holding || contained != reportedKey) {
+        reportedKey = std::move(contained);
+        report();
+    }
     if (!changes.empty() && invalidate) invalidate();
 
 

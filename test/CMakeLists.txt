@@ -92,6 +92,7 @@ add_library(
     $<$<BOOL:${MLN_WITH_WEBGPU}>:${PROJECT_SOURCE_DIR}/test/renderer/wgsl_preprocessor.test.cpp>
     ${PROJECT_SOURCE_DIR}/test/sprite/sprite_loader.test.cpp
     ${PROJECT_SOURCE_DIR}/test/sprite/sprite_parser.test.cpp
+    ${PROJECT_SOURCE_DIR}/test/src/mln/test/allocation_counter.cpp
     ${PROJECT_SOURCE_DIR}/test/src/mln/test/fixture_log_observer.cpp
     ${PROJECT_SOURCE_DIR}/test/src/mln/test/getrss.cpp
     ${PROJECT_SOURCE_DIR}/test/src/mln/test/sqlite3_test_fs.cpp

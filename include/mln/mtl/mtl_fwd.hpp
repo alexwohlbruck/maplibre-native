@@ -22,6 +22,7 @@ class BlitPassDescriptor;
 class Buffer;
 class CaptureScope;
 class CommandBuffer;
+class CounterSampleBuffer;
 class CommandQueue;
 class Device;
 class DepthStencilState;

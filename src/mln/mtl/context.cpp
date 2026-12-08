@@ -36,6 +36,9 @@
 
 #include <array>
 
+#include <objc/message.h>
+#include <objc/runtime.h>
+
 namespace mln {
 namespace mtl {
 
@@ -93,7 +96,120 @@ void Context::beginFrame() {
     backend.getThreadPool().runRenderJobs();
 }
 
-void Context::endFrame() {}
+void Context::endFrame() {
+    readGpuTimers();
+}
+
+bool Context::supportsGpuTimers() {
+    if (gpuTimersSupported) return *gpuTimersSupported;
+    gpuTimersSupported = false;
+    const auto& device = backend.getDevice();
+    if (!device->supportsCounterSampling(MTL::CounterSamplingPointAtStageBoundary)) return false;
+    MTL::CounterSet* timestamps = nullptr;
+    const auto* sets = device->counterSets();
+    for (NS::UInteger i = 0; sets && i < sets->count(); i++) {
+        auto* set = sets->object<MTL::CounterSet>(i);
+        if (set->name()->isEqualToString(MTL::CommonCounterSetTimestamp)) timestamps = set;
+    }
+    if (!timestamps) return false;
+    for (auto& frame : gpuTimerFrames) {
+        auto descriptor = NS::TransferPtr(MTL::CounterSampleBufferDescriptor::alloc()->init());
+        descriptor->setCounterSet(timestamps);
+        descriptor->setStorageMode(MTL::StorageModeShared);
+        descriptor->setSampleCount(gpuTimersPerFrame * 2);
+        NS::Error* error = nullptr;
+        frame.samples = NS::TransferPtr(device->newCounterSampleBuffer(descriptor.get(), &error));
+        if (!frame.samples) return false;
+    }
+    gpuTimersSupported = true;
+    return true;
+}
+
+void Context::beginGpuPass(gfx::GpuPass pass) {
+    openGpuPass = pass;
+    // A render pass spanning several timed passes counts as the last
+    auto& frame = gpuTimerFrames[gpuTimerFrame % gpuTimerFrames.size()];
+    for (const auto timer : openGpuTimers) frame.passes[timer] = pass;
+}
+
+void Context::endGpuPass() {
+    openGpuPass.reset();
+}
+
+int Context::beginGpuTimer(MTLRenderPassDescriptorPtr& descriptor, MTL::CommandBuffer& buffer) {
+    if (!supportsGpuTimers()) return -1;
+    auto& frame = gpuTimerFrames[gpuTimerFrame % gpuTimerFrames.size()];
+    if (frame.busy || frame.passes.size() >= gpuTimersPerFrame) return -1;
+    auto copy = NS::TransferPtr(descriptor->copy());
+    if (!copy) return -1;
+    descriptor = std::move(copy);
+    const auto timer = static_cast<int>(frame.passes.size());
+    frame.passes.push_back(openGpuPass.value_or(gfx::GpuPass::Translucent));
+    auto* attachment = descriptor->sampleBufferAttachments()->object(0);
+    attachment->setSampleBuffer(frame.samples.get());
+    attachment->setStartOfVertexSampleIndex(timer * 2);
+    attachment->setEndOfVertexSampleIndex(MTL::CounterDontSample);
+    attachment->setStartOfFragmentSampleIndex(MTL::CounterDontSample);
+    attachment->setEndOfFragmentSampleIndex(timer * 2 + 1);
+    if (std::ranges::find(frame.buffers, &buffer) == frame.buffers.end()) {
+        frame.buffers.push_back(&buffer);
+        frame.pending->fetch_add(1);
+        buffer.addCompletedHandler([pending = frame.pending](MTL::CommandBuffer*) { pending->fetch_sub(1); });
+    }
+    openGpuTimers.push_back(timer);
+    return timer;
+}
+
+void Context::endGpuTimer(int timer) {
+    std::erase(openGpuTimers, timer);
+}
+
+void Context::readGpuTimers() {
+    if (!gpuTimersSupported.value_or(false)) return;
+    const auto& device = backend.getDevice();
+    MTL::Timestamp cpu = 0, gpu = 0;
+    device->sampleTimestamps(&cpu, &gpu);
+    const auto now = std::chrono::steady_clock::now();
+    if (!gpuClockOrigin) {
+        gpuClockOrigin = {gpu, now};
+    } else if (gpu > gpuClockOrigin->first) {
+        gpuTickNanoseconds = std::chrono::duration<double, std::nano>(now - gpuClockOrigin->second).count() /
+                             static_cast<double>(gpu - gpuClockOrigin->first);
+    }
+
+    gpuTimerFrame++;
+    openGpuTimers.clear();
+    // The oldest frame, which the GPU has most likely finished
+    auto& frame = gpuTimerFrames[gpuTimerFrame % gpuTimerFrames.size()];
+    frame.busy = frame.pending->load() > 0;
+    if (frame.busy || frame.passes.empty()) {
+        stats.gpuPassMs.fill(-1);
+        stats.gpuFrameMs = -1;
+        return;
+    }
+    std::array<double, gfx::gpuPassCount> passMs;
+    passMs.fill(-1);
+    double frameMs = -1;
+    if (gpuTickNanoseconds > 0) {
+        const NS::Range range(0, frame.passes.size() * 2);
+        if (auto* data = frame.samples->resolveCounterRange(range); data && data->length() >= range.length * 8) {
+            // metal-cpp's NS::Data has no `bytes`
+            const auto* results = static_cast<const MTL::CounterResultTimestamp*>(
+                reinterpret_cast<const void* (*)(const void*, SEL)>(objc_msgSend)(data, sel_registerName("bytes")));
+            for (std::size_t i = 0; i < frame.passes.size(); i++) {
+                const auto start = results[i * 2].timestamp, end = results[i * 2 + 1].timestamp;
+                if (start == MTL::CounterErrorValue || end == MTL::CounterErrorValue || end < start) continue;
+                auto& ms = passMs[static_cast<std::size_t>(frame.passes[i])];
+                ms = std::max(ms, 0.0) + static_cast<double>(end - start) * gpuTickNanoseconds / 1e6;
+                frameMs = std::max(frameMs, 0.0) + static_cast<double>(end - start) * gpuTickNanoseconds / 1e6;
+            }
+        }
+    }
+    stats.gpuPassMs = passMs;
+    stats.gpuFrameMs = frameMs;
+    frame.passes.clear();
+    frame.buffers.clear();
+}
 
 std::unique_ptr<gfx::CommandEncoder> Context::createCommandEncoder() {
     return std::make_unique<CommandEncoder>(*this);

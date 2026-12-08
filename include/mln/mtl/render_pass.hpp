@@ -83,6 +83,8 @@ private:
     mtl::CommandEncoder& commandEncoder;
     MTLCommandBufferPtr commandBuffer;
     MTLRenderCommandEncoderPtr encoder;
+    /// Its GPU timer (Context::beginGpuTimer), or -1
+    int gpuTimer = -1;
     MTLDepthStencilStatePtr currentDepthStencilState;
     MTLRenderPipelineStatePtr currentPipelineState;
 

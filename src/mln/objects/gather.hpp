@@ -63,8 +63,8 @@ struct SourceFeature {
     std::optional<std::string> string(const std::string& key) const;
     /// `feature.id`, as JavaScript prints it.
     std::optional<std::string> id() const;
-    /// Its lines, or a polygon's rings, in lng/lat (the web's `linesOf`).
-    std::vector<std::vector<LngLat>> lines() const;
+    /// Its lines, or a polygon's rings, in lng/lat (the web's `linesOf`), read once.
+    const std::vector<std::vector<LngLat>>& lines() const;
     /// Its polygons as mercator rings (the web's `polygonsOf`).
     std::vector<std::vector<Ring>> polygons() const;
     /// Its polygons as lng/lat rings.
@@ -85,7 +85,12 @@ struct SourceFeature {
         Bounds bounds;
         std::array<double, 4> degrees;
     };
-    std::vector<Piece> pieces() const;
+    /// Read once: a gather over the same tiles plants the same features again.
+    const std::vector<Piece>& pieces() const;
+
+    /// What `lines` and `pieces` read
+    mutable std::shared_ptr<const std::vector<std::vector<LngLat>>> linesRead;
+    mutable std::shared_ptr<const std::vector<Piece>> piecesRead;
 };
 
 /// The camera over the ground in mercator units, its focal length and the target spacing in CSS pixels.
