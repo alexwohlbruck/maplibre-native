@@ -14,6 +14,9 @@
 #include <mln/util/noncopyable.hpp>
 #include <mln/util/containers.hpp>
 
+#include <array>
+#include <atomic>
+#include <chrono>
 #include <map>
 #include <memory>
 #include <optional>
@@ -56,6 +59,13 @@ public:
 
     void beginFrame() override;
     void endFrame() override;
+
+    void beginGpuPass(gfx::GpuPass) override;
+    void endGpuPass() override;
+    /// Times the render pass about to be encoded with `descriptor` on `buffer`: stage-boundary timestamps at the
+    /// start of its vertex work and the end of its fragment work. Returns the timer, or -1 for none.
+    int beginGpuTimer(MTLRenderPassDescriptorPtr& descriptor, MTL::CommandBuffer& buffer);
+    void endGpuTimer(int timer);
 
     std::unique_ptr<gfx::CommandEncoder> createCommandEncoder() override;
 
@@ -226,6 +236,29 @@ private:
     const gfx::Renderable* stencilStateRenderable = nullptr;
 
     UniformBufferArray globalUniformBuffers;
+
+    /// A frame's render pass timestamps, read once the GPU has finished every command buffer they were taken in.
+    /// Opaque and translucent layers share one render pass, which Apple GPUs time only as a whole: it counts as
+    /// translucent, the pass begun last while it was open.
+    struct GpuTimerFrame {
+        NS::SharedPtr<MTL::CounterSampleBuffer> samples;
+        std::vector<gfx::GpuPass> passes;
+        std::vector<const MTL::CommandBuffer*> buffers;
+        std::shared_ptr<std::atomic<int>> pending = std::make_shared<std::atomic<int>>(0);
+        /// Still in the GPU's hands when its turn came again: this frame goes untimed
+        bool busy = false;
+    };
+    static constexpr std::size_t gpuTimersPerFrame = 32;
+    std::optional<bool> gpuTimersSupported;
+    std::array<GpuTimerFrame, 3> gpuTimerFrames;
+    std::size_t gpuTimerFrame = 0;
+    std::optional<gfx::GpuPass> openGpuPass;
+    std::vector<int> openGpuTimers;
+    /// A GPU timestamp and the steady clock at one moment, to turn the GPU's ticks into time
+    std::optional<std::pair<uint64_t, std::chrono::steady_clock::time_point>> gpuClockOrigin;
+    double gpuTickNanoseconds = 0;
+    bool supportsGpuTimers();
+    void readGpuTimers();
 };
 
 } // namespace mtl

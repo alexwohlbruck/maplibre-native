@@ -222,3 +222,24 @@ TEST(HiddenSymbols, OnlyDrawablesWithASymbolShowingAreDrawn) {
     scene.framesOver(100ms);
     EXPECT_EQ(2, scene.stats().numDrawCalls);
 }
+
+#if MLN_RENDER_BACKEND_METAL
+// Metal times each render pass with stage-boundary timestamps (`MTLCounterSampleBuffer`), as OpenGL ES does with timer
+// queries: a redrawn scene reports its translucent pass, and a frame that is the sum of its passes.
+TEST(GpuTimings, MetalReportsEachPass) {
+    ContinuousScene scene("objects/terrain");
+    scene.framesOver(3000ms);
+    for (int i = 0; i < 4; i++) {
+        scene.map.triggerRepaint();
+        scene.framesOver(60ms);
+    }
+    const auto stats = scene.stats();
+    const auto pass = [&](gfx::GpuPass p) {
+        return stats.gpuPassMs[static_cast<std::size_t>(p)];
+    };
+    EXPECT_GT(pass(gfx::GpuPass::Translucent), 0);
+    double sum = 0;
+    for (const auto ms : stats.gpuPassMs) sum += std::max(ms, 0.0);
+    EXPECT_NEAR(sum, stats.gpuFrameMs, 1e-9);
+}
+#endif

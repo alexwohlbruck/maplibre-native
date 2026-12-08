@@ -40,6 +40,7 @@ RenderPass::RenderPass(CommandEncoder& commandEncoder_, const char* name, const 
                     rpd = std::move(copy);
                 }
             }
+            gpuTimer = commandEncoder.context.beginGpuTimer(rpd, *cmdBuff.get());
             encoder = NS::RetainPtr(cmdBuff->renderCommandEncoder(rpd.get()));
 
             const auto& texture = rpd->colorAttachments()->object(0)->texture();
@@ -75,6 +76,10 @@ void RenderPass::endEncoding() {
     if (encoder) {
         encoder->endEncoding();
         encoder.reset();
+    }
+    if (gpuTimer >= 0) {
+        commandEncoder.context.endGpuTimer(gpuTimer);
+        gpuTimer = -1;
     }
 
     resetState();
