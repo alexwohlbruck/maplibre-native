@@ -8,6 +8,7 @@
 
 #include <map>
 #include <memory>
+#include <optional>
 #include <utility>
 
 namespace mln {
@@ -55,6 +56,9 @@ public:
     virtual Features getChildren(std::uint32_t) = 0;
     virtual Features getLeaves(std::uint32_t, std::uint32_t limit, std::uint32_t offset) = 0;
     virtual std::uint8_t getClusterExpansionZoom(std::uint32_t) = 0;
+
+    /// `util::hashGeoJSON` of the data it was created from, so a source can skip data identical to what it holds
+    std::optional<uint64_t> contentHash;
 };
 
 // NOTE: Any derived class must invalidate `weakFactory` in the destructor

@@ -51,6 +51,11 @@ void GeoJSONSource::setGeoJSON(const mapbox::geojson::geojson& geoJSON) {
 }
 
 void GeoJSONSource::setGeoJSONData(std::shared_ptr<GeoJSONData> geoJSONData) {
+    // Data identical to what it holds would only lay the same tiles out again
+    if (const auto held = impl().getData().lock(); !req && held && geoJSONData && held->contentHash &&
+                                                   held->contentHash == geoJSONData->contentHash) {
+        return;
+    }
     req.reset();
     baseImpl = makeMutable<Impl>(impl(), std::move(geoJSONData));
     observer->onSourceChanged(*this);
