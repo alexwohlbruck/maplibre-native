@@ -5,7 +5,9 @@
 #include <mln/util/containers.hpp>
 #include <mln/util/hash.hpp>
 
+#include <array>
 #include <cstddef>
+#include <cstdint>
 #include <string>
 
 namespace mln {
@@ -17,8 +19,29 @@ class SymbolLayer;
 
 namespace gfx {
 
+/// The passes of a frame whose GPU time RenderingStats::gpuPassMs gives
+enum class GpuPass : uint8_t {
+    /// Fill extrusions, objects and landmarks into the 3D depth
+    Draw3D,
+    /// The terrain's depth, for occlusion
+    TerrainDepth,
+    /// The shading's sun shadow, ground occlusion and lamplight maps
+    ShadingMaps,
+    /// Layers drawn into textures: the terrain's drapes, heatmaps, hillshade
+    Targets,
+    Opaque,
+    Translucent,
+};
+inline constexpr std::size_t gpuPassCount = 6;
+
 struct RenderingStats {
     bool isZero() const;
+
+    /// GPU milliseconds of each pass of the most recent frame the GPU has finished (a frame or two behind), and of
+    /// the whole frame; -1 where the backend cannot tell. OpenGL needs GL_EXT_disjoint_timer_query and gives every
+    /// pass; Metal gives the frame only.
+    std::array<double, gpuPassCount> gpuPassMs{-1, -1, -1, -1, -1, -1};
+    double gpuFrameMs = -1;
 
     /// Frame CPU encoding time (seconds)
     double encodingTime = 0.0;

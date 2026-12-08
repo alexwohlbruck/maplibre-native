@@ -295,7 +295,8 @@ void Renderer::Impl::render(const RenderTree& renderTree, const std::shared_ptr<
                                                         drapeCap,
                                                         demTileIDs,
                                                         RenderTerrain::meshTileCapOrigin(state),
-                                                        texturePool.tilesAtFullSize());
+                                                        texturePool.tilesAtFullSize(),
+                                                        updateParameters->renderQuality);
         // A tile that changes size gets a new target, which bakes at once whatever the drape budget
         // below says, so the cap limits how many change in a frame and the drape pass has the rest.
         auto resizes = texturePool.createRenderTargets(
@@ -901,21 +902,28 @@ void Renderer::Impl::render(const RenderTree& renderTree, const std::shared_ptr<
         }
     };
 
+    const auto timed = [&](gfx::GpuPass pass, const auto& draw) {
+        context.beginGpuPass(pass);
+        draw();
+        context.endGpuPass();
+    };
     if (parameters.staticData.has3D) {
-        common3DPass();
-        drawable3DPass();
+        timed(gfx::GpuPass::Draw3D, [&] {
+            common3DPass();
+            drawable3DPass();
+        });
     }
     // Terrain depth pass for occlusion (sampled by calculate_visibility). It comes before the render
     // targets because a heatmap kernel is drawn into one of them and hides itself behind terrain.
     if (auto* terrain = orchestrator.getRenderTerrain()) {
-        terrain->renderDepth(orchestrator, renderTree, parameters);
+        timed(gfx::GpuPass::TerrainDepth, [&] { terrain->renderDepth(orchestrator, renderTree, parameters); });
     }
-    orchestrator.getRenderShading().renderMaps(orchestrator, parameters);
-    drawableTargetsPass();
+    timed(gfx::GpuPass::ShadingMaps, [&] { orchestrator.getRenderShading().renderMaps(orchestrator, parameters); });
+    timed(gfx::GpuPass::Targets, drawableTargetsPass);
     commonClearPass();
     context.bindGlobalUniformBuffers(*parameters.renderPass);
-    drawableOpaquePass();
-    drawableTranslucentPass();
+    timed(gfx::GpuPass::Opaque, drawableOpaquePass);
+    timed(gfx::GpuPass::Translucent, drawableTranslucentPass);
     drawableDebugOverlays();
 
     // Give the layers a chance to do cleanup

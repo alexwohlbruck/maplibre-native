@@ -138,8 +138,10 @@ int main(int argc, char* argv[]) {
     while (!observer.loaded && std::chrono::steady_clock::now() < settle) loop.runOnce();
     runFor(std::chrono::seconds(3));
 
-    std::vector<double> times;
+    std::vector<double> times, gpu;
     times.reserve(frames);
+    std::array<double, gfx::gpuPassCount> passes{};
+    int timedFrames = 0;
     const auto start = std::chrono::steady_clock::now();
     for (int i = 0; i < frames; i++) {
         // East, then back west, so the pan stays over the cached tiles
@@ -148,6 +150,13 @@ int main(int argc, char* argv[]) {
         const int before = observer.drawn;
         while (observer.drawn == before) loop.runOnce();
         times.push_back(frontend.getFrameTime() * 1000);
+        gfx::BackendScope scope{*frontend.getBackend()};
+        const auto& stats = frontend.getBackend()->getContext().renderingStats();
+        if (stats.gpuFrameMs >= 0) {
+            gpu.push_back(stats.gpuFrameMs);
+            for (std::size_t p = 0; p < passes.size(); p++) passes[p] += std::max(0.0, stats.gpuPassMs[p]);
+            timedFrames++;
+        }
     }
     const double wall = std::chrono::duration<double, std::milli>(std::chrono::steady_clock::now() - start).count();
 
@@ -165,5 +174,11 @@ int main(int argc, char* argv[]) {
                 at(0.99),
                 sorted.back(),
                 wall / frames);
+    if (timedFrames) {
+        const char* names[] = {"3d", "terrain-depth", "shading", "targets", "opaque", "translucent"};
+        std::printf("gpu ms: mean %.2f |", std::accumulate(gpu.begin(), gpu.end(), 0.0) / gpu.size());
+        for (std::size_t p = 0; p < passes.size(); p++) std::printf(" %s %.2f", names[p], passes[p] / timedFrames);
+        std::printf("\n");
+    }
     return 0;
 }
