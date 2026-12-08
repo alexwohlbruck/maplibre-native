@@ -2298,6 +2298,40 @@ references: `node scripts/parchment/render-web-reference.mjs --bundle scripts/pa
 Unit tests `Object*` (`test/objects/`), `ObjectBirths.*` (the web's `births.test.ts`). Android rendering is unverified
 on a device.
 
+**Planned: planting on the GPU.** Not built yet. Today a pan regathers on the render thread whenever the view moves a
+tenth of its span: it reads the drawn tiles' features, builds exclusions, plants, stands every plant on the ground and
+uploads the instances again. On a Charlotte z17 pan (`mbgl-pan`, Metal) the objects make about 30% of the map thread's
+allocations (`buildExclusions`, `getGeometries`, `classifyRings`, `plant`, `powerNetwork`, `place`, `leave`), and the
+regathers are what push a frame's allocations from a p50 of 5k to a p90 of 36k. The plan keeps the web's output for a
+still camera and moves the per-view work to the GPU:
+- *Per tile, once.* A worker plants each planted spec's polygons over the tile at full density (stride 1, no view
+  bounds), with the exclusions, and stands each plant on the ground (the height index; again only when the tile's
+  ground signature changes, as `FillExtrusionBucket::updateGround` does). Each plant keeps its cell's lattice level
+  (`latticeLevel(i, j)`), its dither (`cellHash(i, j, 10)`), interior and its cell size. Instances are written into one
+  buffer per tile and model, **sorted by lattice level, highest first**, so that the plants a coarser planting keeps are
+  a prefix of the buffer.
+- *Per frame, on the CPU: only counts.* For each tile and model, the lowest level any point of the tile can need
+  (`plantingLevel` at the tile's point nearest the camera and nearest the centre, less the dither's half and the
+  hysteresis, as `strideOf` does per block today) picks the prefix to draw: one instanced draw with that instance count.
+  Nothing is re-uploaded while the camera moves.
+- *Per instance, in the vertex shader.* The exact keep test, `latticeLevel >= max(floor, floor(level + (dither − 0.5) ×
+  dither range))`, with `level` from the web's `screenSpacing`/`falloff`/`near` formulas on the camera uniforms
+  (focal, altitude, spacing, centre, reach); a dropped plant collapses to a degenerate position. The near/far model
+  swap at 850 ground px is the same test on two models' buffers (each instance in both, each culling the other's
+  range). `PlantedPlace::sparse` and `level`, which `forestTree` and `areaObject` read, come from the same `level`.
+- *Growth and fade.* A plant's birth is the frame its keep test first passes, which the shader cannot remember;
+  instead it grows over a band of `level` (the keep threshold eased over a quarter level), so thinning and filling
+  fade rather than pop, and new tiles grow in from the tile's arrival time and each plant's distance, as `Births`
+  staggers them now. Reduced motion and still images skip both.
+- *What stays on the CPU.* Point specs (street trees, furniture, golf, lines, solar rows) are per tile already and
+  cheap; their budgets (nearest N to the centre) would become a per-tile distance sort with a prefix count, as above.
+  The hysteresis between gathers has no GPU equivalent; a static render does not use it, so the render tests' images
+  should not move.
+- *Cost to check before building it.* Instances drawn as degenerates still run every vertex of their model, so the
+  prefix must stay close to what is kept: measure the overdraw ratio (instances drawn ÷ kept) on the Charlotte and NYC
+  scenes; above about 1.5 split each tile into the planting's 16-cell blocks with one count each. GL ES 3.0 has no
+  compute or indirect draws, so the counts stay on the CPU.
+
 ### 3D landmarks
 
 Step B9 of Parchment's `docs/native/features/04-basemap-engine.md`. The web app draws its landmarks as one custom layer
