@@ -1082,11 +1082,44 @@ const std::vector<std::string>& Map::getLandmarkCredits() const {
     return impl->landmarks.getCredits();
 }
 
+namespace {
+
+/// The shading as a quality tier draws it
+std::shared_ptr<const ShadingOptions> shadingAt(const std::optional<ShadingOptions>& options, RenderQuality quality) {
+    if (!options) return nullptr;
+    auto drawn = *options;
+    switch (quality) {
+        case RenderQuality::High:
+            break;
+        case RenderQuality::Balanced:
+            drawn.shadowMapSize = std::min<uint32_t>(drawn.shadowMapSize, 1024);
+            break;
+        case RenderQuality::Battery:
+            drawn.sunShadows = false;
+            drawn.groundOcclusion = false;
+            break;
+    }
+    return std::make_shared<const ShadingOptions>(std::move(drawn));
+}
+
+} // namespace
+
 void Map::setShading(std::optional<ShadingOptions> options) {
     if (options == impl->shading) return;
     impl->shading = std::move(options);
-    impl->shadingForRenderer = impl->shading ? std::make_shared<const ShadingOptions>(*impl->shading) : nullptr;
+    impl->shadingForRenderer = shadingAt(impl->shading, impl->renderQuality);
     impl->onUpdate();
+}
+
+void Map::setRenderQuality(RenderQuality quality) {
+    if (quality == impl->renderQuality) return;
+    impl->renderQuality = quality;
+    impl->shadingForRenderer = shadingAt(impl->shading, quality);
+    impl->onUpdate();
+}
+
+RenderQuality Map::getRenderQuality() const {
+    return impl->renderQuality;
 }
 
 const std::optional<ShadingOptions>& Map::getShading() const {

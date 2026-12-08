@@ -328,6 +328,21 @@ TEST(TerrainMeshCover, AStillOnAReusedRendererIsDecidedFromScratch) {
     }
 }
 
+TEST(TerrainMeshCover, ALowerRenderQualityGivesFewerFullSizeDrapes) {
+    // Balanced gives half as many of the nearest tiles full-size targets, and keeps half as many at most; Battery none.
+    const auto cover = z17Block();
+    const auto origin = z17Point(4, 4);
+    const auto sizes = [&](RenderQuality quality, MapMode mode) {
+        return RenderTerrain::drapeSizesFor(mode, 16, cover, origin, {}, quality).fullSizeTiles.size();
+    };
+    EXPECT_EQ(16u, sizes(RenderQuality::High, MapMode::Continuous));
+    EXPECT_EQ(8u, sizes(RenderQuality::Balanced, MapMode::Continuous));
+    EXPECT_EQ(0u, sizes(RenderQuality::Battery, MapMode::Continuous));
+    EXPECT_EQ(24u, sizes(RenderQuality::High, MapMode::Static));
+    EXPECT_EQ(12u, sizes(RenderQuality::Balanced, MapMode::Static));
+    EXPECT_EQ(0u, sizes(RenderQuality::Battery, MapMode::Static));
+}
+
 TEST(TerrainMeshCover, AMovingMapKeepsItsSizesSteadyAndPacesTheSwaps) {
     // The same pool in a map that keeps moving: the earlier sizes count, and the drape cap paces
     // the swaps (Quality's 0 stays unlimited).

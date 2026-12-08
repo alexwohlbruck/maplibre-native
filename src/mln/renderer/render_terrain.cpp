@@ -182,7 +182,8 @@ RenderTerrain::~RenderTerrain() = default;
 std::set<UnwrappedTileID> RenderTerrain::fullSizeDrapeTilesOf(const std::set<UnwrappedTileID>& cover,
                                                               const std::array<double, 2>& origin,
                                                               const std::set<UnwrappedTileID>& hadFullSize,
-                                                              size_t nearest) {
+                                                              size_t nearest,
+                                                              size_t most) {
     uint8_t finestZoom = 0;
     for (const auto& id : cover) finestZoom = std::max(finestZoom, id.canonical.z);
     const auto isFinest = [&](const UnwrappedTileID& id) {
@@ -206,7 +207,7 @@ std::set<UnwrappedTileID> RenderTerrain::fullSizeDrapeTilesOf(const std::set<Unw
         }
     }
     for (const auto& id : candidates) {
-        if (full.size() >= fullSizeDrapeMax) break;
+        if (full.size() >= most) break;
         if (hadFullSize.contains(id)) full.insert(id);
     }
     return full;
@@ -216,12 +217,16 @@ RenderTerrain::DrapeSizes RenderTerrain::drapeSizesFor(MapMode mode,
                                                        int drapeCap,
                                                        const std::set<UnwrappedTileID>& cover,
                                                        const std::array<double, 2>& origin,
-                                                       const std::set<UnwrappedTileID>& hadFullSize) {
+                                                       const std::set<UnwrappedTileID>& hadFullSize,
+                                                       RenderQuality quality) {
+    const size_t share = quality == RenderQuality::High ? 2 : quality == RenderQuality::Balanced ? 1 : 0;
+    const size_t nearest = fullSizeDrapeNearest * share / 2;
+    const size_t most = fullSizeDrapeMax * share / 2;
     if (mode == MapMode::Continuous) {
-        return {.fullSizeTiles = fullSizeDrapeTilesOf(cover, origin, hadFullSize),
+        return {.fullSizeTiles = fullSizeDrapeTilesOf(cover, origin, hadFullSize, nearest, most),
                 .maxResizes = static_cast<size_t>(std::max(drapeCap, 0))};
     }
-    return {.fullSizeTiles = fullSizeDrapeTilesOf(cover, origin, {}, fullSizeDrapeMax), .maxResizes = 0};
+    return {.fullSizeTiles = fullSizeDrapeTilesOf(cover, origin, {}, most, most), .maxResizes = 0};
 }
 
 void RenderTerrain::setLeaveOutEmptyTilesForTesting(bool leaveOut) {

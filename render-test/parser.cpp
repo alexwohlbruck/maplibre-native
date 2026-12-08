@@ -675,6 +675,7 @@ const std::string setDeckRouteColorsOp("setDeckRouteColors");
 const std::string setObjectsOp("setObjects");
 const std::string setLandmarksOp("setLandmarks");
 const std::string setShadingOp("setShading");
+const std::string setRenderQualityOp("setRenderQuality");
 const std::string setGlobeSkyOp("setGlobeSky");
 const std::string setVehiclePuckOp("setVehiclePuck");
 const std::string setSymbolClipOp("setSymbolClip");
@@ -1191,6 +1192,17 @@ TestOperations parseTestOperations(TestMetadata& metadata) {
             }
             result.emplace_back([options](TestContext& ctx) {
                 ctx.getMap().setShading(options);
+                return true;
+            });
+        } else if (operationArray[0].GetString() == setRenderQualityOp) {
+            // setRenderQuality, with "high", "balanced" or "battery"
+            assert(operationArray.Size() >= 2u);
+            const std::string name = operationArray[1].GetString();
+            const auto quality = name == "battery"    ? mln::RenderQuality::Battery
+                                 : name == "balanced" ? mln::RenderQuality::Balanced
+                                                      : mln::RenderQuality::High;
+            result.emplace_back([quality](TestContext& ctx) {
+                ctx.getMap().setRenderQuality(quality);
                 return true;
             });
         } else if (operationArray[0].GetString() == setSymbolClipOp) {
