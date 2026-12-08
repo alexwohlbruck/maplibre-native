@@ -14,6 +14,7 @@
 #include <string>
 #include <memory>
 #include <thread>
+#include <unordered_map>
 #include <unordered_set>
 
 namespace mln {
@@ -51,6 +52,17 @@ public:
     std::map<std::u16string, std::vector<IndexedSymbolInstance>> indexedSymbolInstances;
 };
 
+/// The view an overscaled bucket's symbols were tested against. The test keeps a whole viewport of margin on every
+/// side, so a view a quarter of the viewport away, at about the same zoom, angle and terrain, needs no new test.
+struct SymbolIndexView {
+    double x = 0, y = 0;
+    double zoom = 0, bearing = 0, pitch = 0;
+    uint64_t elevation = 0;
+
+    static SymbolIndexView of(const TransformState&, uint64_t elevationKey);
+    bool closeTo(const SymbolIndexView&, const TransformState&) const;
+};
+
 class CrossTileSymbolLayerIndex {
 public:
     CrossTileSymbolLayerIndex(uint32_t& maxCrossTileID);
@@ -64,6 +76,8 @@ public:
     void handleWrapJump(float newLng);
     /// The terrain state the elevations `addBucket` reads come from; 0 reads them afresh every time.
     void setElevationKey(uint64_t key) { elevationKey = key; }
+    /// The view `addBucket` tests overscaled buckets in; unset tests them every time.
+    void setView(const TransformState* state_) { state = state_; }
 
 private:
     void removeBucketCrossTileIDs(uint8_t zoom, const TileLayerIndex& removedBucket);
@@ -72,6 +86,7 @@ private:
     std::map<uint8_t, std::set<uint32_t>> usedCrossTileIDs;
     float lng = 0;
     uint64_t elevationKey = 0;
+    const TransformState* state = nullptr;
     uint32_t& maxCrossTileID;
 };
 
@@ -84,6 +99,9 @@ public:
         BucketsAdded = 1 << 0,
         BucketsRemoved = 1 << 1
     };
+
+    /// Reads the terrain's state once for the layers added next (addLayer): call before adding them.
+    void prepare(const RenderTerrain* terrain);
 
     /// With terrain, the symbols of overscaled tiles are tested against the viewport at the
     /// terrain's height under them.
@@ -98,8 +116,14 @@ public:
     const std::thread::id renderThreadID = std::this_thread::get_id();
 
 private:
+    /// The terrain's height sampler for a tile, kept while the terrain's heights stay the same
+    const std::optional<SymbolElevationFn>& elevationOf(const RenderTerrain&, const UnwrappedTileID&);
+
     std::map<std::string, CrossTileSymbolLayerIndex> layerIndexes;
     uint32_t maxCrossTileID = 0;
+    const RenderTerrain* samplersTerrain = nullptr;
+    uint64_t samplersKey = 0;
+    std::unordered_map<UnwrappedTileID, std::optional<SymbolElevationFn>> samplers;
 };
 
 } // namespace mln
