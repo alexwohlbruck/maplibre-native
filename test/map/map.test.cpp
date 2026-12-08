@@ -1108,6 +1108,61 @@ TEST(Map, CameraUpdatesLookUpNoLayers) {
     EXPECT_NE("undefined", lineOpacity(map.getStyle(), "Late tunnel"));
 }
 
+// A route redrawn with new data or a new colour leaves the style's layers as they were: the decks, tunnels, objects and
+// landmarks controllers look nothing up, data identical to what the source holds sends no update, and a filter
+// change is still seen.
+TEST(Map, DataAndPaintChangesLeaveTheControllersAlone) {
+    MapTest<> test;
+    test.map.getStyle().loadJSON(R"STYLE({
+      "version": 8,
+      "sources": {
+        "dem": {"type": "raster-dem", "tiles": ["http://example.com/{z}-{x}-{y}.png"], "encoding": "terrarium"},
+        "detail": {"type": "vector", "tiles": ["http://example.com/detail/{z}/{x}/{y}.mvt"]},
+        "basemap": {"type": "vector", "tiles": ["http://example.com/{z}/{x}/{y}.mvt"]},
+        "route": {"type": "geojson", "data": {"type": "FeatureCollection", "features": []}}
+      },
+      "terrain": {"source": "dem"},
+      "layers": [
+        {"id": "Tunnel", "type": "line", "source": "basemap", "source-layer": "transportation",
+         "filter": ["==", "brunnel", "tunnel"]},
+        {"id": "Route", "type": "line", "source": "route"}
+      ]
+    })STYLE");
+    auto& map = test.map;
+    map.setDecks(DeckOptions{.detailSourceID = "detail"});
+    map.setTunnels(TunnelOptions{.tunnelCutsURL = "http://example.com/cuts/{z}/{x}/{y}", .objects = true});
+    map.jumpTo(CameraOptions().withZoom(16));
+    auto& style = *map.getStyle().impl;
+    auto& source = static_cast<GeoJSONSource&>(*map.getStyle().getSource("route"));
+    auto& route = static_cast<LineLayer&>(*map.getStyle().getLayer("Route"));
+    const auto line = [](double end) {
+        return GeoJSON{mapbox::feature::feature<double>{
+            mapbox::geometry::line_string<double>{{0, 0}, {end, 0}}, {{"name", std::string("route")}, {"lanes", 2.0}}}};
+    };
+    const auto lookups = style.getLayerLookups();
+    const auto structure = style.getStructureRevision();
+    for (int i = 1; i <= 12; i++) {
+        source.setGeoJSON(line(i * 0.001));
+        route.setLineColor(Color(i / 12.0f, 0, 0, 1));
+        map.setDeckRouteTravelled(i * 10.0);
+    }
+    EXPECT_EQ(structure, style.getStructureRevision());
+    EXPECT_EQ(lookups + 12, style.getLayerLookups()) << "the deck layer alone, for the metres travelled";
+
+    const auto revision = style.getRevision();
+    source.setGeoJSON(line(12 * 0.001));
+    EXPECT_EQ(revision, style.getRevision()) << "identical data";
+    source.setGeoJSON(GeoJSON{mapbox::feature::feature<double>{
+        mapbox::geometry::line_string<double>{{0, 0}, {0.012, 0}}, {{"lanes", 2.0}, {"name", std::string("route")}}}});
+    EXPECT_EQ(revision, style.getRevision()) << "the same properties in another order";
+    source.setGeoJSON(line(0.5));
+    EXPECT_LT(revision, style.getRevision());
+
+    conversion::Error error;
+    route.setFilter(*conversion::convertJSON<Filter>(R"(["==", "brunnel", "tunnel"])", error));
+    EXPECT_LT(structure, style.getStructureRevision());
+}
+
 TEST(Map, MutedSymbolsAreStillPlaced) {
     MapTest<> test;
     loadIconStyle(test);
