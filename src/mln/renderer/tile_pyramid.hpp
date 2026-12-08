@@ -87,6 +87,7 @@ private:
     std::map<OverscaledTileID, std::unique_ptr<Tile>> tiles;
     TileCache cache;
     SubdivisionGranularitySetting lastSubdivisionGranularity = SubdivisionGranularitySetting::none();
+    uint64_t layoutGeneration = 0;
 
     std::map<UnwrappedTileID, std::reference_wrapper<Tile>> renderedTiles; // Sorted by tile id.
     mln::unordered_set<OverscaledTileID> retainScratch;
