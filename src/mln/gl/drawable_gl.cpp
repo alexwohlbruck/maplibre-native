@@ -136,22 +136,14 @@ void DrawableGL::draw(PaintParameters& parameters) const {
         MBGL_CHECK_ERROR(glPolygonOffset(0, 0));
         MBGL_CHECK_ERROR(glDisable(GL_POLYGON_OFFSET_FILL));
     }
-    // Unbind the VAO so that future buffer commands outside Drawable do not change the current VAO state
-    context.bindVertexArray = value::BindVertexArray::Default;
-
-    // Deliberately do NOT unbind textures / uniform buffers here. Unbinding after
-    // every drawable only resets the binding points to 0, which the very next
-    // drawable's bind() immediately overwrites - pure per-draw GL-call churn (a
-    // glBindBufferBase(0) per UBO, a texture unbind per unit, for all ~hundreds of
-    // draws a frame). Leaving the previous bindings in place is correct: each
-    // drawable binds everything it needs before drawing, and a stale binding is only
-    // ever read by a drawable that failed to bind its own (a pre-existing bug that
-    // unbinding would turn into a "no buffer bound" the driver likes even less).
+    // Callers (TileLayerGroupGL::render, LayerGroupGL::render, renderTileClippingMasks)
+    // unbind the VAO once after their draw loop rather than paying glBindVertexArray(0) per draw.
 }
 
 void DrawableGL::setIndexData(gfx::IndexVectorBasePtr indexes, std::vector<UniqueDrawSegment> segments) {
     impl->indexes = std::move(indexes);
     impl->segments = std::move(segments);
+    impl->uploadedIndexSerial = 0;
 }
 
 void DrawableGL::updateVertexAttributes(gfx::VertexAttributeArrayPtr vertices,
@@ -188,6 +180,7 @@ void DrawableGL::updateVertexAttributes(gfx::VertexAttributeArrayPtr vertices,
 
     impl->indexes = std::move(indexes);
     impl->segments = std::move(drawSegs);
+    impl->uploadedIndexSerial = 0;
 }
 
 void DrawableGL::setVertices(std::vector<uint8_t>&& data, std::size_t count, gfx::AttributeDataType type_) {
@@ -318,54 +311,56 @@ void DrawableGL::upload(gfx::UploadPass& uploadPass) {
         }
     }
 
-    // Bind a VAO for each group of vertexes described by a segment
-    for (const auto& seg : impl->segments) {
-        MLN_TRACE_ZONE(segment);
-        auto& glSeg = static_cast<DrawSegmentGL&>(*seg);
-        const auto& mlSeg = glSeg.getSegment();
-
-        if (mlSeg.indexLength == 0) {
-            continue;
-        }
-
-        for (auto& binding : impl->attributeBindings) {
-            // Per-instance bindings (divisor != 0) are indexed by instance, not by the
-            // segment's vertex offset, so leave their offset untouched.
-            if (binding && binding->divisor == 0) {
-                binding->vertexOffset = static_cast<uint32_t>(mlSeg.vertexOffset);
-            }
-        }
-
-        if (!impl->indexes) {
-            continue;
-        }
-
-        // The vertex array keeps the index buffer and attribute buffers it was bound with, so bind them again when
-        // the index vector has replaced its buffer (a symbol bucket sorting) or the bindings were rebuilt. Binding
-        // an existing array sends only what changed; a new one is made only for a segment that has none.
+    // Bind a VAO for each segment when bindings or the index buffer changed.
+    if (impl->indexes) {
         const auto& indexBuffer = static_cast<IndexBufferGL&>(*impl->indexes->getBuffer());
-        if (!glSeg.getVertexArray().isValid()) {
-            auto vertexArray = glContext.createVertexArray();
-            vertexArray.bind(glContext, *indexBuffer.buffer, impl->attributeBindings);
-            assert(vertexArray.isValid());
-            if (vertexArray.isValid()) {
-                glSeg.setVertexArray(std::move(vertexArray));
-                glSeg.setIndexBufferSerial(indexBuffer.serial);
+        if (bindingsRebuilt || impl->uploadedIndexSerial != indexBuffer.serial) {
+            bool allBound = true;
+            for (const auto& seg : impl->segments) {
+                MLN_TRACE_ZONE(segment);
+                auto& glSeg = static_cast<DrawSegmentGL&>(*seg);
+                const auto& mlSeg = glSeg.getSegment();
+
+                if (mlSeg.indexLength == 0) {
+                    continue;
+                }
+
+                for (auto& binding : impl->attributeBindings) {
+                    // Per-instance bindings (divisor != 0) are indexed by instance, not by the
+                    // segment's vertex offset, so leave their offset untouched.
+                    if (binding && binding->divisor == 0) {
+                        binding->vertexOffset = static_cast<uint32_t>(mlSeg.vertexOffset);
+                    }
+                }
+
+                if (!glSeg.getVertexArray().isValid()) {
+                    auto vertexArray = glContext.createVertexArray();
+                    vertexArray.bind(glContext, *indexBuffer.buffer, impl->attributeBindings);
+                    assert(vertexArray.isValid());
+                    if (vertexArray.isValid()) {
+                        glSeg.setVertexArray(std::move(vertexArray));
+                        glSeg.setIndexBufferSerial(indexBuffer.serial);
+                    } else {
+                        allBound = false;
+                    }
+                } else if (bindingsRebuilt || glSeg.getIndexBufferSerial() != indexBuffer.serial) {
+                    glSeg.getVertexArray().bind(glContext, *indexBuffer.buffer, impl->attributeBindings);
+                    glSeg.setIndexBufferSerial(indexBuffer.serial);
+                }
             }
-        } else if (bindingsRebuilt || glSeg.getIndexBufferSerial() != indexBuffer.serial) {
-            glSeg.getVertexArray().bind(glContext, *indexBuffer.buffer, impl->attributeBindings);
-            glSeg.setIndexBufferSerial(indexBuffer.serial);
+            impl->uploadedIndexSerial = allBound ? indexBuffer.serial : 0;
         }
     }
 
-    const auto needsUpload = [](const auto& texture) {
-        return texture && texture->needsUpload();
-    };
-    if (std::any_of(textures.begin(), textures.end(), needsUpload)) {
-        uploadTextures();
+    for (const auto& texture : textures) {
+        if (texture && texture->needsUpload()) {
+            texture->upload();
+        }
     }
 
-    attributeUpdateTime = util::MonotonicTimer::now();
+    if (bindingsRebuilt || !attributeUpdateTime) {
+        attributeUpdateTime = util::MonotonicTimer::now();
+    }
 }
 
 gfx::StencilMode DrawableGL::makeStencilMode(PaintParameters& parameters) const {

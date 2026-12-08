@@ -64,18 +64,23 @@ void TileLayerGroup::render(RenderOrchestrator&, PaintParameters& parameters) {
     // tiles or their own when it does not
     const bool hasStencilTiles = stencilTiles && !stencilTiles->empty();
     std::unordered_map<const gfx::Drawable*, gfx::StencilMode> ownStencilModes;
-    visitDrawables([&](const gfx::Drawable& drawable) {
-        if (drawable.getEnabled() && drawable.getIs3D() && drawable.hasRenderPass(parameters.pass)) {
-            features3d = true;
-            if (drawable.getEnableStencil()) {
-                stencil3d = true;
-                if (!hasStencilTiles) {
-                    ownStencilModes.emplace(&drawable, gfx::StencilMode{});
+    bool ownStencilModesTaken = true;
+    if (has3DDrawables()) {
+        visitDrawables([&](const gfx::Drawable& drawable) {
+            if (drawable.getEnabled() && drawable.getIs3D() && drawable.hasRenderPass(parameters.pass)) {
+                features3d = true;
+                if (drawable.getEnableStencil()) {
+                    stencil3d = true;
+                    if (!hasStencilTiles) {
+                        ownStencilModes.emplace(&drawable, gfx::StencilMode{});
+                    }
                 }
             }
+        });
+        if (!ownStencilModes.empty()) {
+            ownStencilModesTaken = parameters.stencilModesFor3D(ownStencilModes);
         }
-    });
-    const bool ownStencilModesTaken = parameters.stencilModesFor3D(ownStencilModes);
+    }
 
 #if !defined(NDEBUG)
     const auto debugGroupRender = parameters.encoder->createDebugGroup(getName() + "-render");

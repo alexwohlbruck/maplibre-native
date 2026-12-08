@@ -81,6 +81,7 @@ bool ImageManager::updateImage(Immutable<style::Image::Impl> image_) {
     } else {
         updatedImageVersions[image_->id]++;
     }
+    ++imageUpdateRevision;
 
     oldImage->second = std::move(image_);
 
@@ -103,6 +104,7 @@ void ImageManager::removeImage(const std::string& id) {
     images.erase(it);
     mutate(availableImages, [&](auto& ids) { ids.erase(id); });
     updatedImageVersions.erase(id);
+    ++imageUpdateRevision;
 }
 
 const style::Image::Impl* ImageManager::getImage(const std::string& id) const {
@@ -216,6 +218,7 @@ void ImageManager::clear() {
     images.clear();
     availableImages = makeMutable<std::set<std::string>>();
     updatedImageVersions.clear();
+    ++imageUpdateRevision;
     requestedImages.clear();
     loaded = false;
 }

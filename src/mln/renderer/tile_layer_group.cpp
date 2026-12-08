@@ -34,6 +34,7 @@ TileLayerGroup::TileLayerGroup(int32_t layerIndex_,
                                bool renderToTerrain_)
     : LayerGroupBase(layerIndex_, std::move(name_), LayerGroupBase::Type::TileLayerGroup, renderToTerrain_) {
     drawablesByTile.reserve(initialCapacity);
+    sortedDrawables.reserve(initialCapacity);
 }
 
 TileLayerGroup::~TileLayerGroup() = default;
@@ -53,19 +54,19 @@ std::size_t TileLayerGroup::getDrawableCount(mln::RenderPass pass, const Oversca
 std::vector<gfx::UniqueDrawable> TileLayerGroup::removeDrawables(mln::RenderPass pass, const OverscaledTileID& id) {
     assert(drawablesByTile.size() == sortedDrawables.size());
     const auto range = drawablesByTile.equal_range({.renderPass = pass, .tileID = id});
+    if (range.first == range.second) {
+        return {};
+    }
     std::vector<gfx::UniqueDrawable> result(std::distance(range.first, range.second));
-    std::transform(
-        std::make_move_iterator(range.first), std::make_move_iterator(range.second), result.begin(), [](auto&& pair) {
-            return std::move(pair.second);
-        });
-    drawablesByTile.erase(range.first, range.second);
-    std::ranges::for_each(result, [&](const auto& item) {
-        const auto hit = sortedDrawables.find(item.get());
-        assert(hit != sortedDrawables.end());
-        if (hit != sortedDrawables.end()) {
-            sortedDrawables.erase(hit);
+    std::size_t idx = 0;
+    for (auto it = range.first; it != range.second; ++it) {
+        if (it->second->getIs3D() && num3DDrawables > 0) {
+            --num3DDrawables;
         }
-    });
+        result[idx++] = std::move(it->second);
+    }
+    drawablesByTile.erase(range.first, range.second);
+    rebuildSorted();
     return result;
 }
 
@@ -73,8 +74,11 @@ void TileLayerGroup::addDrawable(mln::RenderPass pass, const OverscaledTileID& i
     assert(drawablesByTile.size() == sortedDrawables.size());
     if (drawable) {
         LayerGroupBase::addDrawable(drawable);
-        [[maybe_unused]] const auto result = sortedDrawables.insert(drawable.get());
-        assert(result.second);
+        if (drawable->getIs3D()) {
+            ++num3DDrawables;
+        }
+        sortedDrawables.push_back(drawable.get());
+        sortedDirty = true;
         drawablesByTile.insert(
             std::make_pair(TileLayerGroupTileKey{.renderPass = pass, .tileID = id}, std::move(drawable)));
     }
@@ -84,6 +88,8 @@ std::size_t TileLayerGroup::clearDrawables() {
     const auto count = drawablesByTile.size();
     assert(count == sortedDrawables.size());
     sortedDrawables.clear();
+    sortedDirty = false;
+    num3DDrawables = 0;
     drawablesByTile.clear();
     return count;
 }

@@ -47,6 +47,7 @@ public:
     GLfloat pointSize = 0.0f;
 
     size_t vertexAttrId = 0;
+    std::uint64_t uploadedIndexSerial = 0;
 };
 
 struct DrawableGL::DrawSegmentGL final : public gfx::Drawable::DrawSegment {

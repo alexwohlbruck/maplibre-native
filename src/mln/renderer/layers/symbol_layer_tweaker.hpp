@@ -27,6 +27,12 @@ private:
 #if MLN_UBO_CONSOLIDATION
     gfx::UniformBufferPtr drawableUniformBuffer;
     gfx::UniformBufferPtr tilePropsUniformBuffer;
+#else
+    struct TilePropsSlot {
+        gfx::UniformBufferPtr buffer;
+        float gammaScale = -1.0f;
+    };
+    std::array<TilePropsSlot, 8> tilePropsSlots;
 #endif
 };
 

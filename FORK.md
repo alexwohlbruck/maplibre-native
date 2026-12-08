@@ -1169,6 +1169,22 @@ buffers reused once the frame that last bound them has completed would remove it
 every command buffer that draws (the view's, each offscreen target's, the headless backend's). The landmarks could
 stand on new ground without gathering again, as the objects now do. Draw encoding falls only with fewer draws.
 
+**OpenGL ES & cross-platform render-thread hotpaths** (`terrain.43`). `TileLayerGroup` and `LayerGroup` replace their
+`std::set` drawable containers with lazily-sorted contiguous `std::vector`s, allocate `drawablesFailed` only on
+exception, and track `num3DDrawables` so `TileLayerGroupGL::render` and `mtl::TileLayerGroup::render` skip the 3D
+stencil pre-scan on 2D layers. `DrawableGL::draw` defers `glBindVertexArray(0)` from per-drawable to once per layer
+group (and globe clip-mask pass); `DrawableGL::upload` skips segment re-binding and `MonotonicTimer::now()` when
+bindings and index buffer serial are unchanged; `VertexAttributeArray::isModifiedAfter` scans only populated attribute
+bits via a `populatedMask`. `RenderSymbolLayer::update` caches per-tile sync state (skipping `removeDrawablesIf`,
+`updateTile` and `skipHiddenSymbols` when unchanged) and allocates `collisionBuilder` lazily; `hideGlyphs` bulk-appends
+via `VertexVector::extend`; `SymbolLayerTweaker::execute` caches per-tile projection, terrain and `SymbolDrawableUBO`
+data (sharing `UniformBufferPtr`s across sorted drawables of the same tile and caching up to 8 `SymbolTilePropsUBO`
+slots). `RenderFillExtrusionLayer::updateGround` samples `TerrainElevationIndex::WorldSampler` directly in Mercator
+world space with a single-tile cache (removing per-building `atan`/`sinh`/`log`/`tan` and hash lookups), and
+`TerrainElevationIndex::Grid` decodes `DEMData` rows directly from the image buffer. `ImageManager::imageUpdateRevision`
+lets `GeometryTileRenderData::prepare` skip `updateImages` in O(1) when no image was updated. `gl::Context` shares
+size-keyed `DepthStencil` renderbuffers via `weak_ptr` across sequential drape `OffscreenTexture` bakes.
+
 **Zero-opacity bucket skipping, landmark containment/fill caching and Metal per-frame autorelease pool** (`terrain.43`).
 Constant-zero-opacity `line`, `fill` and `circle` layers (no zoom dependency on opacity and no active transition, e.g.
 `Building roof edge` outside plan view and `Keep *` source-keepalive layers) set `LayerProperties::skipBucketGeometry`;
