@@ -485,6 +485,7 @@ list(APPEND INCLUDE_FILES
     ${PROJECT_SOURCE_DIR}/include/mln/util/font_stack.hpp
     ${PROJECT_SOURCE_DIR}/include/mln/util/geo.hpp
     ${PROJECT_SOURCE_DIR}/include/mln/util/geojson.hpp
+    ${PROJECT_SOURCE_DIR}/include/mln/util/geojson_hash.hpp
     ${PROJECT_SOURCE_DIR}/include/mln/util/geometry.hpp
     ${PROJECT_SOURCE_DIR}/include/mln/util/hash.hpp
     ${PROJECT_SOURCE_DIR}/include/mln/util/identity.hpp
@@ -1191,6 +1192,7 @@ list(APPEND SRC_FILES
     ${PROJECT_SOURCE_DIR}/src/mln/util/font_stack.cpp
     ${PROJECT_SOURCE_DIR}/src/mln/util/geo.cpp
     ${PROJECT_SOURCE_DIR}/src/mln/util/geojson_impl.cpp
+    ${PROJECT_SOURCE_DIR}/src/mln/util/geojson_hash.cpp
     ${PROJECT_SOURCE_DIR}/src/mln/util/geometry_util.cpp
     ${PROJECT_SOURCE_DIR}/src/mln/util/geometry_util.hpp
     ${PROJECT_SOURCE_DIR}/src/mln/util/grid_index.cpp

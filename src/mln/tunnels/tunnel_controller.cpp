@@ -68,7 +68,7 @@ void TunnelController::styleLoading() {
 
 void TunnelController::apply(style::Style& style) {
     // A camera update leaves the style as the last apply did
-    if (applying || !style.isLoaded() || appliedRevision == style.impl->getRevision()) return;
+    if (applying || !style.isLoaded() || appliedRevision == style.impl->getStructureRevision()) return;
     // Its own changes to the style come back through the map's update
     applying = true;
     const struct Done {
@@ -109,7 +109,7 @@ void TunnelController::apply(style::Style& style) {
         sourceURL.reset();
         restore(style);
     }
-    appliedRevision = style.impl->getRevision();
+    appliedRevision = style.impl->getStructureRevision();
 }
 
 void TunnelController::mute(style::Style& style) {

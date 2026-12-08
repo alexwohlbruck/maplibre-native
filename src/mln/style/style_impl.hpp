@@ -130,9 +130,12 @@ public:
     bool mutated = false;
     bool loaded = false;
 
-    /// Counts the style's changes. The map's controllers keep the style in step with their options and skip a camera
-    /// update that finds it at the revision they last left it at.
+    /// Counts the style's changes.
     uint64_t getRevision() const { return revision; }
+    /// Counts the changes to what the map's controllers read: the sources and layers held, their order, ids, sources,
+    /// filters, zoom range, visibility and metadata, and the terrain. Not source data, paint or images, so a controller
+    /// skips the updates those send.
+    uint64_t getStructureRevision() const { return structureRevision; }
     /// How many times a layer has been looked up by id, each a scan of every layer
     uint64_t getLayerLookups() const { return layerLookups; }
 
@@ -140,7 +143,10 @@ private:
     void parse(const std::string&);
     /// A change to the style: a new revision, and an update of the map
     void changed();
+    /// A change to source data, paint or images only, which leaves the structure revision as it was
+    void contentChanged();
     uint64_t revision = 0;
+    uint64_t structureRevision = 0;
     mutable uint64_t layerLookups = 0;
 
     std::shared_ptr<FileSource> fileSource;

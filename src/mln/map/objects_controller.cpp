@@ -50,7 +50,7 @@ void ObjectsController::setOptions(std::optional<ObjectOptions> options_) {
 
 void ObjectsController::sync(style::Style& style) {
     // A camera update leaves the style as the last sync did
-    if (syncing || syncedRevision == style.impl->getRevision()) return;
+    if (syncing || syncedRevision == style.impl->getStructureRevision()) return;
     syncing = true;
     // Fed in this order, so the detail layer, which draws, is updated last and gathers what the others fed this frame.
     const std::array<std::tuple<const char*, objects::ObjectSource, std::string>, 3> roles{{
@@ -114,7 +114,7 @@ void ObjectsController::sync(style::Style& style) {
         }
     }
     syncing = false;
-    syncedRevision = style.impl->getRevision();
+    syncedRevision = style.impl->getStructureRevision();
 }
 
 } // namespace mln

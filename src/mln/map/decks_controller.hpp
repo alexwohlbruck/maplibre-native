@@ -57,8 +57,12 @@ private:
     std::optional<DeckRouteColors> routeColors;
     bool covered = false;
     bool syncing = false;
-    /// The style's revision the last sync left it at; unset once an option changes
+    /// The style's structure revision the last sync left it at; unset once an option changes
     std::optional<uint64_t> syncedRevision;
+    /// Whether the last sync drew the decks
+    bool drawing = false;
+    /// A route, its colours or the metres travelled changed, which only the deck layer reads
+    bool layerStale = false;
     std::set<std::string> mutedBridges;
     std::set<std::string> raisedLines;
     std::shared_ptr<const decks::DeckLabels> labels;

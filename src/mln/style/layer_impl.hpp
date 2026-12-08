@@ -41,6 +41,14 @@ public:
     // filter, visibility, layout properties, or data-driven paint properties.
     virtual bool hasLayoutDifference(const Layer::Impl&) const = 0;
 
+    /// Whether the other differs in what the map's controllers read (`Style::Impl::getStructureRevision`): anything
+    /// but paint and layout properties.
+    bool hasStructureDifference(const Layer::Impl& other) const {
+        return source != other.source || sourceLayer != other.sourceLayer || filter != other.filter ||
+               minZoom != other.minZoom || maxZoom != other.maxZoom || visibility != other.visibility ||
+               !(metadata == other.metadata) || muted != other.muted;
+    }
+
     // Utility function for automatic layer grouping.
     virtual void stringifyLayout(rapidjson::Writer<rapidjson::StringBuffer>&) const = 0;
 

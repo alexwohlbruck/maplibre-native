@@ -60,7 +60,7 @@ bool LandmarksController::setCredits(const std::vector<std::string>& credits_) {
 
 void LandmarksController::sync(style::Style& style) {
     // A camera update leaves the style as the last sync did
-    if (syncing || syncedRevision == style.impl->getRevision()) return;
+    if (syncing || syncedRevision == style.impl->getStructureRevision()) return;
     syncing = true;
     const auto* source = options ? style.getSource(options->sourceID) : nullptr;
     std::vector<landmarks::SourceLayer> buildings, replaceable;
@@ -94,7 +94,7 @@ void LandmarksController::sync(style::Style& style) {
     }
     if (!source) {
         syncing = false;
-        syncedRevision = style.impl->getRevision();
+        syncedRevision = style.impl->getStructureRevision();
         return;
     }
     if (!resolved || (options->modelURL.empty() && resolved->modelURL.empty())) {
@@ -133,7 +133,7 @@ void LandmarksController::sync(style::Style& style) {
         });
     }
     syncing = false;
-    syncedRevision = style.impl->getRevision();
+    syncedRevision = style.impl->getStructureRevision();
 }
 
 } // namespace mln
