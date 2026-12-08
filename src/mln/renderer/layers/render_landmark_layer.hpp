@@ -105,7 +105,11 @@ private:
 
     void publishBuildings();
     void gather(const TransformState&, const PaintParameters&);
+    /// Stand the placements already gathered on new ground without regathering or re-running `findContained`.
+    void restand(const PaintParameters&, bool bareChanged);
     Placement place(const landmarks::Landmark&, const PaintParameters&, bool detailed);
+    /// Compute where `p` stands on the terrain; returns true if its origin, ground grid or elevation changed.
+    bool stand(Placement& p, const PaintParameters&);
     /// The terrain's own heights before any fill, at one zoom; NaN until its tile is in
     double bareAt(const std::array<double, 2>& lngLat);
     void updateBare(const UpdateParameters&, const PaintParameters&);
@@ -176,9 +180,13 @@ private:
     std::vector<Placement> shown;
     TimePoint leftAt{};
     std::string gatheredKey;
+    std::string groundKey;
+    std::string placementsIdentity;
     uint64_t version = 0;
+    uint64_t placementsVersion = 0;
     uint64_t modelVersion = 0;
     bool stale = true;
+    bool castsChanged = true;
     RenderQuality quality = RenderQuality::High;
     bool moving = false;
 
@@ -208,7 +216,13 @@ private:
     std::unique_ptr<terrain::GroundSampler> bare;
     std::string bareTemplate;
     uint64_t bareRevision = 0;
+    uint64_t lastBareRevision = 0;
+    uint64_t bareEpoch = 0;
     std::map<std::string, landmarks::ModelGround> grounds;
+    /// Reusable scratch buffers for `stand` so restanding on new terrain makes no heap allocations.
+    std::vector<double> groundHeights;
+    std::vector<double> groundUnder;
+    std::vector<double> groundContacts;
     /// By placement key, oldest first: the order `rememberedFills` drops them in
     std::vector<std::pair<std::string, terrain::GroundFill>> fills;
     std::string carvedKey;

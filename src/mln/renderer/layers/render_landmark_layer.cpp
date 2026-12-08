@@ -225,6 +225,15 @@ struct RenderLandmarkLayer::Placement {
     std::array<float, 52> ground{};
     ElevationGround elevated{};
     bool detailed = false;
+    /// Cached footprint grid and bare heights so restanding on new drawn terrain reuses them without allocations.
+    const Parsed* gridParsed = nullptr;
+    bool hasGrid = false;
+    std::vector<std::array<double, 2>> gridPoints;
+    std::vector<double> bareRaw;
+    uint64_t bareRawRevision = 0;
+    uint64_t bareRawEpoch = 0;
+    std::optional<ModelGround> cachedOwn;
+    uint64_t ownGroundEpoch = 0;
 };
 
 namespace {
@@ -354,6 +363,7 @@ void RenderLandmarkLayer::layerRemoved(UniqueChangeRequestVec& changes_) {
 std::size_t RenderLandmarkLayer::removeAllDrawables() {
     items.clear();
     builtKey.clear();
+    castsChanged = true;
     for (auto& group : castGroups) {
         if (group) group->clearDrawables();
     }
@@ -489,33 +499,31 @@ void RenderLandmarkLayer::load(const std::string& file, TimePoint now, const std
     });
 }
 
-RenderLandmarkLayer::Placement RenderLandmarkLayer::place(const Landmark& landmark,
-                                                          const PaintParameters& paint,
-                                                          bool detailed) {
+bool RenderLandmarkLayer::stand(Placement& p, const PaintParameters& paint) {
+    const auto& landmark = p.landmark;
     const auto it = models.find(landmark.model);
     const auto* parsed = it != models.end() ? it->second->parsed.get() : nullptr;
     const auto* terrain = paint.terrain;
-    const auto index = terrain ? terrain->getElevationIndex() : nullptr;
-    const auto sample = [&](const std::array<double, 2>& point) -> double {
-        const LatLng at{point[1], point[0]};
-        if (index) {
-            if (const auto h = index->getElevation(at)) return *h;
-        }
-        if (terrain) {
-            if (const auto h = terrain->getElevationForLatLng(at)) return *h;
-        }
-        return 0;
-    };
-    Placement p;
-    p.landmark = landmark;
-    p.detailed = detailed;
     double base = 0;
+    std::array<float, 52> nextGround{};
     if (terrain) {
         constexpr double nan = std::numeric_limits<double>::quiet_NaN();
+        const auto index = terrain->getElevationIndex();
+        const auto sample = [&](const std::array<double, 2>& point) -> double {
+            const LatLng at{point[1], point[0]};
+            if (index) {
+                if (const auto h = index->getElevation(at)) return *h;
+            }
+            if (const auto h = terrain->getElevationForLatLng(at)) return *h;
+            return 0;
+        };
         const double exaggeration = terrain->getExaggeration();
-        const auto key = placementKey(landmark);
-        const auto found = std::ranges::find(fills, key, &decltype(fills)::value_type::first);
-        const terrain::GroundFill* filling = found != fills.end() ? &found->second : nullptr;
+        const terrain::GroundFill* filling = nullptr;
+        if (!fills.empty()) {
+            const auto key = placementKey(landmark);
+            const auto found = std::ranges::find(fills, key, &decltype(fills)::value_type::first);
+            if (found != fills.end()) filling = &found->second;
+        }
         const auto filled = [&](const std::array<double, 2>& point) -> std::optional<double> {
             if (!filling) return std::nullopt;
             const auto [x, y] = mercator(point[0], point[1]);
@@ -525,45 +533,104 @@ RenderLandmarkLayer::Placement RenderLandmarkLayer::place(const Landmark& landma
         // the ground before the fill, raw, where the fill reaches.
         const auto drawnAt = [&](const std::array<double, 2>& point) {
             const double h = sample(point);
-            const auto f = h != 0 ? filled(point) : std::nullopt;
+            const auto f = h != 0 && filling ? filled(point) : std::nullopt;
             return f ? std::min(h, *f * exaggeration) : h;
         };
         const auto unfilled = [&](const std::array<double, 2>& point) {
-            if (filled(point)) return bareAt(point);
+            if (filling && filled(point)) return bareAt(point);
             const double h = sample(point) / exaggeration;
             return h != 0 && !std::isnan(h) ? h : nan;
         };
-        const auto points = parsed ? groundGrid(landmark, parsed->footprint)
-                                   : std::vector<std::array<double, 2>>{{landmark.lng, landmark.lat}};
-        std::vector<double> heights, raw, under;
-        for (const auto& point : points) {
-            heights.push_back(drawnAt(point));
-            raw.push_back(bareAt(point));
+        if (!p.hasGrid || p.gridParsed != parsed) {
+            p.gridPoints = parsed ? groundGrid(landmark, parsed->footprint)
+                                  : std::vector<std::array<double, 2>>{{landmark.lng, landmark.lat}};
+            p.gridParsed = parsed;
+            p.hasGrid = true;
+            p.bareRaw.clear();
+            p.cachedOwn.reset();
         }
+        const bool bareStale = p.bareRaw.size() != p.gridPoints.size() || p.bareRawRevision != bareRevision ||
+                               p.bareRawEpoch != bareEpoch;
+        if (bareStale) {
+            p.bareRaw.resize(p.gridPoints.size());
+            if (bare) {
+                for (std::size_t i = 0; i < p.gridPoints.size(); i++) p.bareRaw[i] = bareAt(p.gridPoints[i]);
+            } else {
+                std::ranges::fill(p.bareRaw, nan);
+            }
+            p.bareRawRevision = bareRevision;
+            p.bareRawEpoch = bareEpoch;
+        }
+        groundHeights.clear();
+        groundHeights.reserve(p.gridPoints.size());
+        for (const auto& point : p.gridPoints) groundHeights.push_back(drawnAt(point));
+        groundUnder.clear();
         ModelGround own;
         if (parsed) {
-            if (const auto known = knownGround(landmark, *parsed)) {
+            if (p.cachedOwn && p.ownGroundEpoch == bareEpoch) {
+                own = *p.cachedOwn;
+            } else if (const auto known = knownGround(landmark, *parsed)) {
                 own = *known;
+                p.cachedOwn = own;
+                p.ownGroundEpoch = bareEpoch;
             } else {
-                std::vector<double> contacts;
-                for (const auto& [x, y, z] : parsed->contacts) contacts.push_back(unfilled(modelToLngLat(landmark, x, z)));
-                own = modelGround(parsed->contacts, contacts, landmark.scale);
+                groundContacts.clear();
+                groundContacts.reserve(parsed->contacts.size());
+                for (const auto& [x, y, z] : parsed->contacts) {
+                    groundContacts.push_back(unfilled(modelToLngLat(landmark, x, z)));
+                }
+                own = modelGround(parsed->contacts, groundContacts, landmark.scale);
             }
-            for (const auto& [x, y, z] : parsed->contacts) under.push_back(drawnAt(modelToLngLat(landmark, x, z)));
+            groundUnder.reserve(parsed->contacts.size());
+            for (const auto& [x, y, z] : parsed->contacts) {
+                groundUnder.push_back(drawnAt(modelToLngLat(landmark, x, z)));
+            }
         }
         const double sink = groundSink(own, true);
-        const auto grounded = groundModel(heights, exaggeration, own, landmark.scale, sink, raw, under);
+        const auto grounded = groundModel(groundHeights, exaggeration, own, landmark.scale, sink, p.bareRaw, groundUnder);
         base = grounded.lowest + grounded.offset * landmark.scale - sink;
-        if (parsed) std::ranges::copy(grounded.ground, p.ground.begin());
+        if (parsed) std::ranges::copy(grounded.ground, nextGround.begin());
     }
+    const double nextOrigin = base + landmark.elevation;
+    const double nextZ = nextOrigin * p.perMetre;
+    const auto nextElevated = elevationGround(landmark.elevation, landmark.scale, terrain != nullptr);
+    const bool changed = nextOrigin != p.origin || nextZ != p.z || nextGround != p.ground ||
+                         nextElevated.groundAt != p.elevated.groundAt || nextElevated.floor != p.elevated.floor;
+    p.origin = nextOrigin;
+    p.z = nextZ;
+    p.ground = nextGround;
+    p.elevated = nextElevated;
+    return changed;
+}
+
+RenderLandmarkLayer::Placement RenderLandmarkLayer::place(const Landmark& landmark,
+                                                          const PaintParameters& paint,
+                                                          bool detailed) {
+    Placement p;
+    p.landmark = landmark;
+    p.detailed = detailed;
     const auto [x, y] = mercator(landmark.lng, landmark.lat);
     p.perMetre = perMetreAt(landmark.lat);
     p.x = x;
     p.y = y;
-    p.origin = base + landmark.elevation;
-    p.z = p.origin * p.perMetre;
-    p.elevated = elevationGround(landmark.elevation, landmark.scale, terrain != nullptr);
+    stand(p, paint);
     return p;
+}
+
+void RenderLandmarkLayer::restand(const PaintParameters& paint, bool bareChanged) {
+    if (paint.terrain && (bareChanged || fillsPending)) {
+        const std::size_t before = fills.size();
+        fillsPending = false;
+        for (const auto& p : placements) fill(p.landmark);
+        if (fills.size() != before) carveFills();
+    }
+    bool changed = false;
+    for (auto& p : placements) changed |= stand(p, paint);
+    for (auto& p : leaving) changed |= stand(p, paint);
+    if (changed) {
+        showLeaving();
+        version++;
+    }
 }
 
 double RenderLandmarkLayer::bareAt(const std::array<double, 2>& lngLat) {
@@ -714,6 +781,7 @@ void RenderLandmarkLayer::releaseCarver() {
     grounds.clear();
     bare.reset();
     bareTemplate.clear();
+    bareEpoch++;
 }
 
 void RenderLandmarkLayer::gather(const TransformState& state, const PaintParameters& paint) {
@@ -790,6 +858,12 @@ void RenderLandmarkLayer::gather(const TransformState& state, const PaintParamet
     showLeaving();
     carveFills();
     version++;
+    std::string identity;
+    for (const auto& p : placements) identity += placementKey(p.landmark) + "|";
+    if (identity != placementsIdentity) {
+        placementsIdentity = std::move(identity);
+        placementsVersion++;
+    }
 }
 
 void RenderLandmarkLayer::showLeaving() {
@@ -1088,6 +1162,7 @@ void RenderLandmarkLayer::uploadModels(gfx::Context& context) {
 }
 
 void RenderLandmarkLayer::build(gfx::Context& context, bool full) {
+    castsChanged = true;
     const auto keyOf = [](const Placement& p, const Model* model) {
         return p.landmark.id + ":" + std::to_string(reinterpret_cast<uintptr_t>(model)) + ":" +
                std::to_string(p.landmark.entrances.size());
@@ -1388,7 +1463,7 @@ void RenderLandmarkLayer::updateUniforms(gfx::Context& context, const TransformS
     }
     std::copy(camera.begin(), camera.end(), frameCamera.begin());
     billboard = light_pools::billboardScale(state.getZoom(), state.getFieldOfView(), size.width, size.height);
-    writeDrawables(context);
+    if (!paint.shading) writeDrawables(context);
     // Translucent drawables test the 3D layers' depth without writing it.
     const auto range = paint.depthModeFor3D().range;
     static_cast<LayerGroup&>(*layerGroup).visitDrawables([&](gfx::Drawable& drawable) {
@@ -1401,10 +1476,11 @@ void RenderLandmarkLayer::updateUniforms(gfx::Context& context, const TransformS
 
 void RenderLandmarkLayer::writeDrawables(gfx::Context& context) {
     for (const auto& item : items) {
+        if (item.kind == DrawItem::Kind::Sun || item.kind == DrawItem::Kind::Seed || item.kind == DrawItem::Kind::Pool) continue;
+        if (!item.drawable->getEnabled()) continue;
         const auto& p = shown[item.placement];
         const auto* model = drawnModel(p);
         if (!model) continue;
-        if (item.kind == DrawItem::Kind::Sun || item.kind == DrawItem::Kind::Seed || item.kind == DrawItem::Kind::Pool) continue;
         const auto anchored = anchorMatrix(frameCamera, p.x, p.y, p.z, p.perMetre);
         const auto local = localMatrix(p.landmark.bearing, p.landmark.scale);
         if (item.kind == DrawItem::Kind::LampGlow) {
@@ -1516,10 +1592,12 @@ void RenderLandmarkLayer::update(gfx::ShaderRegistry& shaders,
     const auto* terrain = paint.terrain;
     updateBare(*parameters, paint);
     ground = paint.landmarkGround;
-    std::string key = terrain ? "terrain|" + std::to_string(terrain->getExaggeration()) + "|" +
-                                    std::to_string(reinterpret_cast<uintptr_t>(terrain->getElevationIndex().get())) +
-                                    "|" + std::to_string(bareRevision)
-                              : "flat";
+    const std::string nextGround =
+        terrain ? std::to_string(terrain->getExaggeration()) + "|" +
+                      std::to_string(reinterpret_cast<uintptr_t>(terrain->getElevationIndex().get())) + "|" +
+                      std::to_string(bareRevision)
+                : "flat";
+    std::string key = terrain ? "terrain" : "flat";
     for (const auto& [id, bucket] : buckets) key += "#" + std::to_string(reinterpret_cast<uintptr_t>(bucket.get()));
     quality = parameters->renderQuality;
     key += "@" + std::to_string(static_cast<int>(quality)) + "/" + std::to_string(std::lround(state.getZoom() * 20)) +
@@ -1532,7 +1610,14 @@ void RenderLandmarkLayer::update(gfx::ShaderRegistry& shaders,
     }
     if (key != gatheredKey || stale) {
         gatheredKey = key;
+        groundKey = nextGround;
+        lastBareRevision = bareRevision;
         gather(state, paint);
+    } else if (nextGround != groundKey) {
+        groundKey = nextGround;
+        const bool bareChanged = bareRevision != lastBareRevision;
+        lastBareRevision = bareRevision;
+        restand(paint, bareChanged);
     }
     for (const auto& p : shown) {
         load(p.landmark.model, now, parameters->fileSource);
@@ -1543,7 +1628,7 @@ void RenderLandmarkLayer::update(gfx::ShaderRegistry& shaders,
     uploadModels(context);
     publishGround();
 
-    std::string contained = std::to_string(version) + "|" + std::to_string(modelVersion);
+    std::string contained = std::to_string(placementsVersion) + "|" + std::to_string(modelVersion);
     for (const auto& [sourceLayer, sourceKey] : impl().scene->keys) contained += "#" + sourceKey;
     if (contained != containedKey) {
         containedKey = contained;
@@ -1673,6 +1758,8 @@ void RenderLandmarkLayer::drawCast(
 }
 
 void RenderLandmarkLayer::uploadCasts(gfx::UploadPass& uploadPass) {
+    if (!castsChanged) return;
+    castsChanged = false;
     for (auto& group : castGroups) {
         if (group) group->upload(uploadPass);
     }

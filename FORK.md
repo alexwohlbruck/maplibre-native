@@ -1169,6 +1169,15 @@ buffers reused once the frame that last bound them has completed would remove it
 every command buffer that draws (the view's, each offscreen target's, the headless backend's). The landmarks could
 stand on new ground without gathering again, as the objects now do. Draw encoding falls only with fewer draws.
 
+**Landmarks on new ground** (`terrain.43`). When only the terrain's elevation index, exaggeration or bare DEM changes,
+`RenderLandmarkLayer::restand` stands the gathered placements again in place—reusing each placement's cached footprint
+grid, bare heights and fitted `ModelGround`, and bumping `version` only when a landmark's ground actually moves—without
+regathering or re-running `findContained` (which keys on `placementsVersion`, bumped only when the placement set
+changes). `uploadCasts` uploads only after `build` changes the casts, `writeDrawables` skips disabled off-screen
+drawables, and `updateUniforms` defers `writeDrawables` to `receive` when shading is present. Same Charlotte z17 pan on
+Metal: render ms p90 12.07 to 10.44 ms (mean 6.75 to 6.48 ms), map-thread allocations 7.5k to 6.8k a frame (p90 16.6k to
+10.8k).
+
 **Terrain drapes** (measured at `terrain.41`, same path): with terrain the map thread takes 6.8–9 ms a frame against
 4.0 without (p90 15–17 against 6.5), and the GPU 2.6–4.7 ms against 1.3, of which the terrain depth pass is 0.3–0.5,
 the shading maps 0.4–0.7 and the drape targets 0.02–0.04 (they are re-rendered only when their content changes), so
