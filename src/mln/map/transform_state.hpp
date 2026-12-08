@@ -148,10 +148,11 @@ public:
 
     // Matrix
     void matrixFor(mat4&, const UnwrappedTileID&) const;
-    /// The symbol occlusion ramp behind 3D terrain (calculate_visibility in the shader preludes)
-    /// is derived from this near plane of one pixel: change the default and rescale it there.
     /// A near/far override (setNearFarZ) replaces `nearZ` and the computed far plane.
     void getProjMatrix(mat4& matrix, double nearZ = 1, bool aligned = false) const;
+    /// GL JS's near plane, a fiftieth of the view's height: the drawn projection's, which the symbol occlusion ramp
+    /// behind 3D terrain (calculate_visibility in the shader preludes) assumes
+    double getDrawnNearZ() const { return size.height / 50.0; }
 
     /// Clip distances that replace the computed near and far planes; empty computes them again.
     void setNearFarZ(const std::optional<NearFarZ>&);

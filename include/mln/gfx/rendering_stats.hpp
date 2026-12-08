@@ -95,6 +95,9 @@ struct RenderingStats {
     /// Number of vertex array objects created (OpenGL only); a frame over tiles already drawn should create none
     std::size_t numVertexArraysCreated = 0;
 
+    /// Draws that read a vertex attribute with no buffer bound at its index (Metal only); should be none
+    std::size_t numUnboundVertexReads = 0;
+
     /// Number of active uniform buffers
     int numUniformBuffers = 0;
     /// Number of times a uniform buffer is updated

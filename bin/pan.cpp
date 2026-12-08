@@ -77,6 +77,9 @@ int main(int argc, char* argv[]) {
         parser, "pan|follow|fly", "pan: drag east and west; follow: a jump every frame along a loop, turning to face "
         "its way, as guidance does; fly: a flight to the next point of the loop every two seconds", {"camera"});
     args::ValueFlag<double> yearValue(parser, "0-1", "Plants follow the year, standing at this point of it", {"year"});
+    args::ValueFlag<double> latValue(parser, "degrees", "Centre latitude", {"lat"});
+    args::ValueFlag<double> lngValue(parser, "degrees", "Centre longitude", {"lng"});
+    args::Flag onlineFlag(parser, "online", "Fetch tiles the cache lacks", {"online"});
     args::Flag noShadingFlag(parser, "no-shading", "Leave the scene's shading off", {"no-shading"});
     args::Flag planFlag(parser, "plan", "Plan view: a 0.5° field of view and the plan clip planes", {"plan"});
     args::ValueFlag<double> paddingValue(parser, "pixels", "Bottom padding", {"padding-bottom"});
@@ -108,7 +111,7 @@ int main(int argc, char* argv[]) {
     }
 
     util::RunLoop loop;
-    NetworkStatus::Set(NetworkStatus::Status::Offline);
+    if (!onlineFlag) NetworkStatus::Set(NetworkStatus::Status::Offline);
     rapidjson::Document style;
     style.Parse(readFile(args::get(testValue)).c_str());
     const auto& test = style["metadata"]["test"];
@@ -153,6 +156,7 @@ int main(int argc, char* argv[]) {
     map.jumpTo(CameraOptions()
                    .withZoom(zoomValue ? args::get(zoomValue) : 17)
                    .withPitch(pitchValue ? args::get(pitchValue) : 60));
+    if (latValue && lngValue) map.jumpTo(CameraOptions().withCenter(LatLng{args::get(latValue), args::get(lngValue)}));
     if (planFlag) {
         // The web's plan-view.ts: the clip planes at half and twice the camera's distance at that field of view
         constexpr double fov = 0.5;

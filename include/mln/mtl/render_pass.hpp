@@ -65,6 +65,7 @@ public:
 
     void bindVertex(const BufferResource&, std::size_t offset, std::size_t index, std::size_t size = 0);
     void unbindVertex(std::size_t index);
+    bool isVertexBound(std::size_t index) const { return index < maxBinds && vertexBinds[index].has_value(); }
     void bindFragment(const BufferResource&, std::size_t offset, std::size_t index, std::size_t size = 0);
     void unbindFragment(std::size_t index);
 

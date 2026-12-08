@@ -685,6 +685,19 @@ cycle moved the camera further. `Map::Impl::returnCenterToSeaLevel` now keeps th
 which GL JS does not have). Test: `TerrainCamera.TerrainOffAndOnLeavesTheCameraWhereItWas` (three cycles, centre,
 zoom, pitch and bearing unchanged, the eye back where it started).
 
+**The near plane under terrain** (`terrain.40`). GL JS draws with a near plane of a fiftieth of the view's height
+(`transform.ts`: `nearZ = height / 50`); Native's drawn projection used one pixel. Off terrain the extrusions, objects
+and landmarks take the near-clipped matrix, but on terrain everything 3D takes the drawn one, which pressed the ground in
+view into the last 0.05% of the depth range (0.99954 at the centre of a pitched z17 view). Float rounding in two
+coplanar walls' vertices (a tower and its parts, each with its own facade) then outweighed their depth difference, and
+Metal's 32-bit float depth showed it as brown speckles across the windows (ANGLE's 24-bit buffer a few); shading made
+no difference. `TransformParameters::projMatrix` now uses `TransformState::getDrawnNearZ()` (height / 50); the
+coordinate and query matrices keep upstream's one pixel, since a query point on a tile edge otherwise picked the
+neighbouring tile's copy of a feature. The terrain symbol occlusion ramp, scaled for the one-pixel plane, is GL JS's own
+500 per NDC unit again (`calculate_visibility`, both preludes; the `units_to_pixels_y` argument is now unread). Test:
+`Transform.DrawnProjectionSpendsTheDepthRangeOnTheGroundInView` (the centre's depth under 0.995: 0.9922, from 0.99954). The render suites are
+unchanged.
+
 **Label differences that remain:** see [Label placement](#label-placement), which also covers the far-field cover
 and the curving waterways once listed here.
 
@@ -1078,6 +1091,16 @@ buffer; enabled again, it bound the freed buffer (iOS crashed in `BufferResource
 buffer). `RenderObjectLayer::uploadCasts` now enables every cast before uploading, and `drawCast` still picks which
 draw. Rule for any layer: a drawable enabled after the upload pass must have been uploaded in it. Test:
 `ShadowCasts.ZoomingOverObjectsDrawsEachCastFromALiveBuffer` (crashed on Metal under `MallocScribble` before).
+
+**Attributes read from uniforms on Metal** (`terrain.40`). A shader attribute whose value comes from a uniform (a
+constant paint property, or an extrusion cast's ground with no terrain) still has a vertex descriptor entry, and Metal
+needs a buffer bound at its index; upstream bound nothing, so the draw read whatever buffer an earlier draw had left
+there, and under API validation "Buildings 3D/cast" (index 9, the ground) and the extrusions' paint indices 10 and 11
+were reported unbound in each shadow pass, which starts a fresh encoder (about 6,300 errors over the cast scenes).
+`mtl::Drawable::bindAttributes` now binds the context's empty vertex buffer at the index of every binding without a
+buffer, before the real buffers, so a shared index keeps its real one. `RenderingStats::numUnboundVertexReads` counts
+draws that still read an index with nothing bound (Metal only). Test: `ShadowCasts.*` expects none (1,158 to 1,368 per
+scene before).
 
 **Faded-out symbols** (`terrain.37`). A symbol drawable covers a run of a tile's symbols (one sort key, one segment
 set), and at z17 most POI drawables hold only symbols that placement hid. Each drawable now keeps the range of opacity
