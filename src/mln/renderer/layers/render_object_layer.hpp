@@ -89,7 +89,12 @@ private:
     objects::View viewOf(const TransformState&) const;
     /// Gather every source's placements (again only when `regather`; else the last gather's) and stand each on the
     /// ground.
-    void place(const TransformState&, const PaintParameters&, bool regather);
+    /// False when the gather was handed to a worker and nothing was placed yet
+    bool place(const TransformState&, const PaintParameters&, bool regather);
+    /// The drawn tiles and the view for a gather, with the feature cache for those tiles
+    objects::Gather makeGather(const TransformState&);
+    /// Run the gather on a worker and place again with what it finds
+    void gatherInBackground(objects::Gather);
     /// Stand a placed object on the ground, lawns and decks; false when a deck it must keep clear of is too close
     bool stand(Placed&, const PaintParameters&) const;
     /// Stand the objects placed already on new ground; false, changing nothing, if one would now be left out
@@ -188,6 +193,13 @@ private:
     std::optional<double> leaveCheckAt;
     std::function<void()> invalidate;
     objects::GatherMemory memory;
+    /// While the map moves, a gather runs on a worker with the memory and feature cache handed to it, and the objects
+    /// keep the last gather's until it answers; a gather asked for meanwhile runs after it
+    bool gathering = false;
+    bool gatherAgain = false;
+    /// A background gather has answered and its objects are not placed yet
+    bool gatheredUnplaced = false;
+    std::shared_ptr<int> alive = std::make_shared<int>(0);
     std::vector<Placed> placed;
     std::string placedKey;
     /// The ground the placed objects stand on: the terrain's height index and exaggeration

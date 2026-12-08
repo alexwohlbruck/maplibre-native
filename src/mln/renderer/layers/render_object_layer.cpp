@@ -24,6 +24,7 @@
 #include <mln/renderer/update_parameters.hpp>
 #include <mln/shaders/object_layer_ubo.hpp>
 #include <mln/shaders/segment.hpp>
+#include <mln/actor/scheduler.hpp>
 #include <mln/util/constants.hpp>
 #include <mln/util/convert.hpp>
 #include <mln/util/mat4.hpp>
@@ -205,7 +206,27 @@ const std::vector<RenderObjectLayer::Primitive>& RenderObjectLayer::primitivesOf
     return primitives.emplace(name, std::move(out)).first->second;
 }
 
-void RenderObjectLayer::place(const TransformState& state, const PaintParameters& paint, bool regather) {
+objects::Gather RenderObjectLayer::makeGather(const TransformState& state) {
+    const auto& scene = *impl().scene;
+    std::string drawnTiles;
+    for (const auto& [source, sourceKey] : scene.keys) drawnTiles += "#" + sourceKey;
+    if (!featureCache || featureCache->tiles != drawnTiles) {
+        auto previousCache = std::move(featureCache);
+        featureCache = std::make_shared<objects::FeatureCache>();
+        featureCache->tiles = std::move(drawnTiles);
+        featureCache->previous = std::move(previousCache);
+    }
+    return {.tiles = scene.tiles, .view = viewOf(state), .cache = featureCache, .read = nullptr};
+}
+
+bool RenderObjectLayer::place(const TransformState& state, const PaintParameters& paint, bool regather) {
+    // While the map moves the gather runs on a worker, and the objects are placed again when it answers
+    if (regather && continuous) {
+        gatherInBackground(makeGather(state));
+        if (!gatheredUnplaced) return false;
+        regather = false;
+    }
+    gatheredUnplaced = false;
     // The last gather's, kept while the plants it lost are carried over
     auto previous = std::move(placed);
     const auto previousPlacements = std::move(placements);
@@ -228,15 +249,7 @@ void RenderObjectLayer::place(const TransformState& state, const PaintParameters
         }
     }
     const auto& scene = *impl().scene;
-    std::string drawnTiles;
-    for (const auto& [source, sourceKey] : scene.keys) drawnTiles += "#" + sourceKey;
-    if (!featureCache || featureCache->tiles != drawnTiles) {
-        auto previousCache = std::move(featureCache);
-        featureCache = std::make_shared<objects::FeatureCache>();
-        featureCache->tiles = std::move(drawnTiles);
-        featureCache->previous = std::move(previousCache);
-    }
-    objects::Gather gather{.tiles = scene.tiles, .view = viewOf(state), .cache = featureCache, .read = nullptr};
+    const auto gather = makeGather(state);
     for (const auto& [source, tiles] : scene.tiles) {
         std::unordered_map<std::string_view, CanonicalTileID> readFrom;
         const auto& sourceBuckets = scene.buckets.at(source);
@@ -252,8 +265,8 @@ void RenderObjectLayer::place(const TransformState& state, const PaintParameters
     }
     if (regather) {
         gathered = objects::gatherSpecs(gather, memory, [&](const std::string& name) { return library->has(name); });
+        featureCache->previous.reset();
     }
-    featureCache->previous.reset();
     placements.insert(placements.end(), gathered.begin(), gathered.end());
     placed.reserve(placements.size());
     {
@@ -282,6 +295,7 @@ void RenderObjectLayer::place(const TransformState& state, const PaintParameters
     }
     birth(state);
     leave(previous, outOfRange, gather.view);
+    return true;
 }
 
 bool RenderObjectLayer::stand(Placed& p, const PaintParameters& paint) const {
@@ -374,6 +388,43 @@ bool RenderObjectLayer::stand(Placed& p, const PaintParameters& paint) const {
         p.gy += run * std::sin(instance.heading);
     }
     return true;
+}
+
+void RenderObjectLayer::gatherInBackground(objects::Gather gather) {
+    if (gathering) {
+        gatherAgain = true;
+        return;
+    }
+    gathering = true;
+    struct Job {
+        objects::Gather gather;
+        objects::GatherMemory memory;
+        std::vector<objects::Placement> placements;
+    };
+    auto job = std::make_shared<Job>(Job{.gather = std::move(gather), .memory = std::move(memory), .placements = {}});
+    const std::weak_ptr<int> layer = alive;
+    Scheduler::GetBackground()->scheduleAndReplyValue(
+        util::SimpleIdentity::Empty,
+        [job, models = library]() {
+            job->placements = objects::gatherSpecs(
+                job->gather, job->memory, [&](const std::string& name) { return models->has(name); });
+            if (job->gather.cache) job->gather.cache->previous.reset();
+            return job;
+        },
+        [this, layer](const std::shared_ptr<Job>& done) {
+            if (!layer.lock()) return;
+            memory = std::move(done->memory);
+            gathered = std::move(done->placements);
+            gatheredUnplaced = true;
+            gathering = false;
+            // Placed again with what the gather found; one asked for meanwhile runs from there
+            placedKey.clear();
+            if (gatherAgain) {
+                gatherAgain = false;
+                gatheredKey.clear();
+            }
+            if (invalidate) invalidate();
+        });
 }
 
 bool RenderObjectLayer::restand(const PaintParameters& paint) {
@@ -1189,8 +1240,7 @@ void RenderObjectLayer::update(gfx::ShaderRegistry& shaders,
         groundKey = ground;
         const bool regather = gatherKey != gatheredKey;
         gatheredKey = gatherKey;
-        place(state, paint, regather);
-        rearrange = true;
+        rearrange = place(state, paint, regather) || rearrange;
     } else if (ground != groundKey) {
         // New ground under the same objects (the drawn terrain tiles change as the camera moves): stand them again
         groundKey = ground;
