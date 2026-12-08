@@ -109,11 +109,15 @@ std::optional<std::string> SourceFeature::id() const {
                     [](const auto&) -> std::optional<std::string> { return std::nullopt; });
 }
 
-std::vector<std::vector<LngLat>> SourceFeature::lines() const {
-    std::vector<std::vector<LngLat>> out;
-    if (type() == FeatureType::Point) return out;
-    for (const auto& line : feature->getGeometries()) out.push_back(toLngLat(tile, line));
-    return out;
+const std::vector<std::vector<LngLat>>& SourceFeature::lines() const {
+    if (!linesRead) {
+        std::vector<std::vector<LngLat>> out;
+        if (type() != FeatureType::Point) {
+            for (const auto& line : feature->getGeometries()) out.push_back(toLngLat(tile, line));
+        }
+        linesRead = std::make_shared<const std::vector<std::vector<LngLat>>>(std::move(out));
+    }
+    return *linesRead;
 }
 
 std::vector<std::vector<Ring>> SourceFeature::polygons() const {
@@ -166,7 +170,11 @@ std::array<double, 4> SourceFeature::tileDegrees() const {
     return {(tile.x / n) * 360 - 180, lat(tile.y + 1), ((tile.x + 1) / n) * 360 - 180, lat(tile.y)};
 }
 
-std::vector<SourceFeature::Piece> SourceFeature::pieces() const {
+namespace {
+
+/// GL JS's `sliceVectorTileLayer` for one feature
+std::vector<SourceFeature::Piece> slice(const SourceFeature& f) {
+    using Piece = SourceFeature::Piece;
     std::vector<Piece> out;
     const auto boundsOf = [](const CanonicalTileID& id) {
         const double n = std::pow(2.0, id.z);
@@ -179,19 +187,19 @@ std::vector<SourceFeature::Piece> SourceFeature::pieces() const {
         };
         return std::array<double, 4>{(id.x / n) * 360 - 180, lat(id.y + 1), ((id.x + 1) / n) * 360 - 180, lat(id.y)};
     };
-    if (type() == FeatureType::Point) return out;
-    if (zoom <= tile.z) {
-        out.push_back({tile, lines(), polygons(), boundsOf(tile), degreesOf(tile)});
+    if (f.type() == FeatureType::Point) return out;
+    if (f.zoom <= f.tile.z) {
+        out.push_back({f.tile, f.lines(), f.polygons(), boundsOf(f.tile), degreesOf(f.tile)});
         return out;
     }
-    const bool polygon = type() == FeatureType::Polygon;
-    const auto scale = static_cast<int64_t>(1) << (zoom - tile.z);
+    const bool polygon = f.type() == FeatureType::Polygon;
+    const auto scale = static_cast<int64_t>(1) << (f.zoom - f.tile.z);
     const double extent = util::EXTENT, buffer = 128;
     std::vector<GeometryCollection> groups;
     if (polygon) {
-        groups = classifyRings(feature->getGeometries());
+        groups = classifyRings(f.feature->getGeometries());
     } else {
-        for (const auto& line : feature->getGeometries()) groups.push_back(GeometryCollection{line});
+        for (const auto& line : f.feature->getGeometries()) groups.push_back(GeometryCollection{line});
     }
     double minX = INFINITY, minY = INFINITY, maxX = -INFINITY, maxY = -INFINITY;
     for (const auto& group : groups) {
@@ -213,9 +221,8 @@ std::vector<SourceFeature::Piece> SourceFeature::pieces() const {
     const auto [y0, y1] = range(minY, maxY);
     for (auto ty = y0; ty <= y1; ty++) {
         for (auto tx = x0; tx <= x1; tx++) {
-            const CanonicalTileID sub(zoom,
-                                      static_cast<uint32_t>(tile.x * scale + tx),
-                                      static_cast<uint32_t>(tile.y * scale + ty));
+            const CanonicalTileID sub(
+                f.zoom, static_cast<uint32_t>(f.tile.x * scale + tx), static_cast<uint32_t>(f.tile.y * scale + ty));
             const double offsetX = tx * extent, offsetY = ty * extent;
             Piece piece{sub, {}, {}, boundsOf(sub), degreesOf(sub)};
             for (const auto& group : groups) {
@@ -253,6 +260,13 @@ std::vector<SourceFeature::Piece> SourceFeature::pieces() const {
     return out;
 }
 
+} // namespace
+
+const std::vector<SourceFeature::Piece>& SourceFeature::pieces() const {
+    if (!piecesRead) piecesRead = std::make_shared<const std::vector<Piece>>(slice(*this));
+    return *piecesRead;
+}
+
 const std::vector<SourceFeature>& Gather::features(ObjectSource source, const std::string& sourceLayer) const {
     if (!cache && !read) read = std::make_shared<FeatureCache>();
     auto& layers = (cache ? cache : read)->layers;
@@ -266,7 +280,7 @@ const std::vector<SourceFeature>& Gather::features(ObjectSource source, const st
         std::shared_ptr<const GeometryTileLayer> layer = tile.data->getLayer(sourceLayer);
         if (!layer) continue;
         for (std::size_t i = 0; i < layer->featureCount(); i++) {
-            out.push_back({layer, layer->getFeature(i), tile.id, tile.zoom});
+            out.push_back({layer, layer->getFeature(i), tile.id, tile.zoom, nullptr, nullptr});
         }
     }
     return out;
