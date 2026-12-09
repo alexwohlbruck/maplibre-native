@@ -222,12 +222,29 @@ public:
     };
 
 public:
-    // Write a block of memory to the recording buffer
-    // Returns the base index of written memory in the buffer
+    void flush() noexcept override {
+        if (writeStage.empty() || writeStageBufferIndex < 0) {
+            writeStage.clear();
+            writeStageBufferIndex = -1;
+            return;
+        }
+        auto& buf = buffers[static_cast<size_t>(writeStageBufferIndex)];
+        if (buf.id != 0) {
+            MBGL_CHECK_ERROR(glBindBuffer(type, buf.id));
+            MBGL_CHECK_ERROR(glBufferSubData(type, writeStageStart, writeStage.size(), writeStage.data()));
+#ifndef NDEBUG
+            MBGL_CHECK_ERROR(glBindBuffer(type, 0));
+#endif
+        }
+        writeStage.clear();
+        writeStageBufferIndex = -1;
+        writeStageStart = 0;
+    }
+
+    // Write a block of memory to the recording buffer (staged on CPU until flush() or page rollover).
     bool write(const void* data, size_t size, BufferRef*& residentBuffer) noexcept override {
         Buffer* buffer = nullptr;
         if (buffers.size() == 0) {
-            // Query for the alignment we must use
             int32_t alignment = 0;
             MBGL_CHECK_ERROR(glGetIntegerv(GL_UNIFORM_BUFFER_OFFSET_ALIGNMENT, &alignment));
 
@@ -238,18 +255,15 @@ public:
 
         const auto alignedSize = Buffer::align(size, sharedBufferAlignment);
 
-        // Reached past the buffer range
-        if ((buffer->pointer + alignedSize) > PageSize) {
-            // Put the buffer in the pending list
+        if ((buffer->pointer + static_cast<ptrdiff_t>(alignedSize)) > static_cast<ptrdiff_t>(PageSize)) {
+            flush();
             buffer->markInFlight(recordingBuffer);
             buffer = nullptr;
 
-            // Look for a free buffer
             const auto freeIndex = getFreeBuffer();
             if (freeIndex != -1) {
                 recordingBuffer = freeIndex;
             } else {
-                // Otherwise, allocate a fresh buffer
                 recordingBuffer = newBuffer();
             }
             buffer = &buffers[recordingBuffer];
@@ -260,31 +274,19 @@ public:
             assert(0);
             return false;
         }
-        MBGL_CHECK_ERROR(glBindBuffer(type, buffer->id));
 
-        // Map the next available slice of memory
-        auto* buf = MBGL_CHECK_ERROR(
-            glMapBufferRange(type,
-                             buffer->pointer,
-                             alignedSize,
-                             GL_MAP_INVALIDATE_RANGE_BIT | GL_MAP_UNSYNCHRONIZED_BIT | GL_MAP_WRITE_BIT));
         const auto writtenIndex = buffer->pointer;
-
-        if (buf) {
-            std::memcpy(buf, data, size);
-            MBGL_CHECK_ERROR(glUnmapBuffer(type));
-
-            residentBuffer = buffer->addRef(nullptr, writtenIndex, size, alignedSize);
-            buffer->pointer += alignedSize;
-        } else {
-            assert(0);
-            return false;
+        if (writeStageBufferIndex != recordingBuffer) {
+            flush();
+            writeStageBufferIndex = recordingBuffer;
+            writeStageStart = writtenIndex;
         }
+        const size_t stagePos = writeStage.size();
+        writeStage.resize(stagePos + alignedSize);
+        std::memcpy(writeStage.data() + stagePos, data, size);
 
-#ifndef NDEBUG
-        MBGL_CHECK_ERROR(glBindBuffer(type, 0));
-#endif
-
+        residentBuffer = buffer->addRef(nullptr, writtenIndex, size, alignedSize);
+        buffer->pointer += static_cast<ptrdiff_t>(alignedSize);
         return true;
     }
 
@@ -302,6 +304,7 @@ public:
     // references. In the latter case, attempt to relocate these allocations to more utilized buffers.
     void defragment(const std::shared_ptr<gl::Fence>& fence) override {
         MLN_TRACE_FUNC();
+        flush();
         if (buffers.size() == 0) {
             return;
         }
@@ -325,19 +328,7 @@ public:
                 return true;
             }
             MBGL_CHECK_ERROR(glBindBuffer(type, buffers[recycleIndex].id));
-            auto* buf = MBGL_CHECK_ERROR(
-                glMapBufferRange(type,
-                                 stageStartOffset,
-                                 defragStage.size(),
-                                 GL_MAP_INVALIDATE_RANGE_BIT | GL_MAP_UNSYNCHRONIZED_BIT | GL_MAP_WRITE_BIT));
-            if (!buf) {
-                assert(0);
-                stageStartOffset = -1;
-                defragStage.clear();
-                return false;
-            }
-            std::memcpy(buf, defragStage.data(), defragStage.size());
-            MBGL_CHECK_ERROR(glUnmapBuffer(type));
+            MBGL_CHECK_ERROR(glBufferSubData(type, stageStartOffset, defragStage.size(), defragStage.data()));
             stageStartOffset = -1;
             defragStage.clear();
             return true;
@@ -487,6 +478,9 @@ private:
     // Buffers waiting for GPU fence before reuse
     std::list<InFlightBuffer> waitingFree;
     std::vector<std::byte> defragStage;
+    std::vector<std::byte> writeStage;
+    intptr_t writeStageBufferIndex = -1;
+    ptrdiff_t writeStageStart = 0;
 
 public:
     // All buffers allocated so far
@@ -509,6 +503,10 @@ bool UniformBufferAllocator::write(const void* data, size_t size, BufferRef*& re
 
 void UniformBufferAllocator::release(BufferRef* ref) noexcept {
     impl->release(ref);
+}
+
+void UniformBufferAllocator::flush() noexcept {
+    impl->flush();
 }
 
 void UniformBufferAllocator::defragment(const std::shared_ptr<gl::Fence>& fence) {

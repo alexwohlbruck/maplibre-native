@@ -837,7 +837,8 @@ void RenderLandmarkLayer::releaseCarver() {
 
 void RenderLandmarkLayer::gather(const TransformState& state, const PaintParameters& paint) {
     const double zoom = state.getZoom();
-    std::map<std::string, const Placement*> previous;
+    mln::unordered_map<std::string_view, const Placement*> previous;
+    previous.reserve(placements.size());
     for (const auto& p : placements) previous.emplace(p.landmark.id, &p);
     const auto minzoom = [&](const Landmark& l) {
         return l.minzoom - (previous.contains(l.id) ? minzoomHysteresis : 0);
@@ -854,7 +855,7 @@ void RenderLandmarkLayer::gather(const TransformState& state, const PaintParamet
     const auto showsIndoors = [&](const Landmark& l) {
         return std::ranges::any_of(l.replaces, [&](const std::string& r) { return std::ranges::find(indoors, r) != indoors.end(); });
     };
-    std::set<std::string> seen;
+    mln::unordered_set<std::string_view> seen;
     std::vector<Landmark> wanted;
     for (const auto& [id, bucket] : buckets) {
         for (const auto& l : bucket->placements) {
@@ -964,15 +965,15 @@ void RenderLandmarkLayer::findContained() {
     for (std::size_t i = 0; i < reaches.size(); i++) rank.emplace(reaches[i].id, i);
     auto previous = std::exchange(tileJudgements, {});
     const auto& scene = *impl().scene;
-    for (const auto& sourceLayer : impl().buildings) {
+    for (std::size_t sourceLayerIdx = 0; sourceLayerIdx < impl().buildings.size(); ++sourceLayerIdx) {
+        const auto& sourceLayer = impl().buildings[sourceLayerIdx];
         const auto found = scene.buildings.find(sourceLayer);
         if (found == scene.buildings.end()) continue;
         const bool basemap = sourceLayer.second == "building";
         for (const auto& tile : found->second) {
-            const std::string tileKey = sourceLayer.first + "/" + sourceLayer.second + "/" + util::toString(tile.id.z) +
-                                        "/" + util::toString(tile.id.x) + "/" + util::toString(tile.id.y) + "@" +
-                                        std::to_string(reinterpret_cast<uintptr_t>(tile.data.get()));
-            auto judgement = previous.contains(tileKey) ? std::move(previous[tileKey]) : Judgement{};
+            const TileJudgementKey tileKey{sourceLayerIdx, tile.id, tile.data.get()};
+            auto prevIt = previous.find(tileKey);
+            auto judgement = prevIt != previous.end() ? std::move(prevIt->second) : Judgement{};
             std::vector<const Reach*> near;
             const double n = std::pow(2.0, tile.id.z);
             const double minLng = tile.id.x / n * 360 - 180, maxLng = (tile.id.x + 1) / n * 360 - 180;
@@ -1108,6 +1109,7 @@ void RenderLandmarkLayer::findContained() {
     placed.reserve(reaches.size());
     for (const auto& r : reaches) placed.insert(r.p->landmark.id);
     // Clear any previously hidden building that is no longer inside (or has a piece outside in a current tile).
+    bool hasUncandidateHidden = false;
     for (auto it = hiddenFor.begin(); it != hiddenFor.end();) {
         if (!placed.contains(it->second) || rejected.contains(it->first)) {
             it = hiddenFor.erase(it);
@@ -1115,11 +1117,11 @@ void RenderLandmarkLayer::findContained() {
             it->second = reaches[cand->second].p->landmark.id;
             ++it;
         } else {
-            // Check if this key appears in any current tile (outside any landmark) -> must be unhidden.
+            hasUncandidateHidden = true;
             ++it;
         }
     }
-    if (!hiddenFor.empty()) {
+    if (hasUncandidateHidden) {
         for (const auto& [tileKey, judgement] : tileJudgements) {
             if (!judgement.keys) continue;
             for (const auto& key : *judgement.keys) {

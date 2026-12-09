@@ -1077,6 +1077,7 @@ bool Placement::updateBucketDynamicAttributeData(SymbolBucket& bucket,
     } else if (hasVariableAnchors) {
         auto& textPositions = positions(bucket.text);
         textPositions.clear();
+        textPositions.reserve(bucket.text.attributeData().elements());
         bool hasVariablePlacement = false;
 
         const auto partiallyEvaluatedSize = bucket.textSizeBinder->evaluateForZoom(static_cast<float>(state.getZoom()));
@@ -1189,8 +1190,14 @@ bool Placement::updateBucketDynamicAttributeData(SymbolBucket& bucket,
                                              std::pair<std::size_t, Point<float>>{i, shiftedAnchor});
                 }
 
-                for (std::size_t j = 0; j < symbol.glyphOffsets.size(); ++j) {
-                    addDynamicAttributes(shiftedAnchor, symbol.angle, textPositions);
+                if (!symbol.glyphOffsets.empty()) {
+#if MLN_USE_SYMBOL_INSTANCING
+                    constexpr std::size_t vertsPerGlyph = 1;
+#else
+                    constexpr std::size_t vertsPerGlyph = 4;
+#endif
+                    textPositions.extend(vertsPerGlyph * symbol.glyphOffsets.size(),
+                                         SymbolBucket::dynamicLayoutAttributes(shiftedAnchor, symbol.angle));
                 }
             }
         }
@@ -1202,6 +1209,12 @@ bool Placement::updateBucketDynamicAttributeData(SymbolBucket& bucket,
             auto updateIcon = [&](SymbolBucket::Buffer& iconBuffer) {
                 auto& iconPositions = positions(iconBuffer);
                 iconPositions.clear();
+                iconPositions.reserve(iconBuffer.attributeData().elements());
+#if MLN_USE_SYMBOL_INSTANCING
+                constexpr std::size_t vertsPerGlyph = 1;
+#else
+                constexpr std::size_t vertsPerGlyph = 4;
+#endif
                 for (std::size_t i = 0; i < iconBuffer.placedSymbols.size(); ++i) {
                     const PlacedSymbol& placedIcon = iconBuffer.placedSymbols[i];
                     if (placedIcon.hidden || (!placedIcon.placedOrientation && bucket.allowVerticalPlacement)) {
@@ -1210,10 +1223,10 @@ bool Placement::updateBucketDynamicAttributeData(SymbolBucket& bucket,
                         const auto& pair = placedTextShifts.find(i);
                         if (pair == placedTextShifts.end()) {
                             hideGlyphs(placedIcon.glyphOffsets.size(), iconPositions);
-                        } else {
-                            for (std::size_t j = 0; j < placedIcon.glyphOffsets.size(); ++j) {
-                                addDynamicAttributes(pair->second.second, placedIcon.angle, iconPositions);
-                            }
+                        } else if (!placedIcon.glyphOffsets.empty()) {
+                            iconPositions.extend(
+                                vertsPerGlyph * placedIcon.glyphOffsets.size(),
+                                SymbolBucket::dynamicLayoutAttributes(pair->second.second, placedIcon.angle));
                         }
                     }
                 }
@@ -1226,13 +1239,19 @@ bool Placement::updateBucketDynamicAttributeData(SymbolBucket& bucket,
     } else if (bucket.allowVerticalPlacement && bucket.hasTextData()) {
         const auto updateDynamicAttributeData = [](SymbolBucket::Buffer& buffer) {
             buffer.sharedDynamicAttributeData->clear();
+            buffer.sharedDynamicAttributeData->reserve(buffer.attributeData().elements());
+#if MLN_USE_SYMBOL_INSTANCING
+            constexpr std::size_t vertsPerGlyph = 1;
+#else
+            constexpr std::size_t vertsPerGlyph = 4;
+#endif
             for (const PlacedSymbol& symbol : buffer.placedSymbols) {
                 if (symbol.hidden || !symbol.placedOrientation) {
                     hideGlyphs(symbol.glyphOffsets.size(), buffer.dynamicAttributeData());
-                } else {
-                    for (std::size_t j = 0; j < symbol.glyphOffsets.size(); ++j) {
-                        addDynamicAttributes(symbol.anchorPoint, symbol.angle, buffer.dynamicAttributeData());
-                    }
+                } else if (!symbol.glyphOffsets.empty()) {
+                    buffer.dynamicAttributeData().extend(
+                        vertsPerGlyph * symbol.glyphOffsets.size(),
+                        SymbolBucket::dynamicLayoutAttributes(symbol.anchorPoint, symbol.angle));
                 }
             }
         };

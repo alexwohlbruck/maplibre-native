@@ -8,10 +8,15 @@ namespace gfx {
 std::shared_ptr<UniformBuffer> UniformBufferArray::nullref = nullptr;
 
 UniformBufferArray::UniformBufferArray(UniformBufferArray&& other)
-    : uniformBufferVector(std::move(other.uniformBufferVector)) {}
+    : uniformBufferVector(std::move(other.uniformBufferVector)),
+      populatedMask(other.populatedMask) {
+    other.populatedMask = 0;
+}
 
 UniformBufferArray& UniformBufferArray::operator=(UniformBufferArray&& other) {
     uniformBufferVector = std::move(other.uniformBufferVector);
+    populatedMask = other.populatedMask;
+    other.populatedMask = 0;
     return *this;
 }
 
@@ -22,6 +27,7 @@ UniformBufferArray& UniformBufferArray::operator=(const UniformBufferArray& othe
     for (size_t id = 0; id < other.uniformBufferVector.size(); id++) {
         uniformBufferVector[id] = other.uniformBufferVector[id];
     }
+    populatedMask = other.populatedMask;
     return *this;
 }
 
@@ -34,6 +40,12 @@ const std::shared_ptr<UniformBuffer>& UniformBufferArray::set(const size_t id,
     assert(id < uniformBufferVector.size());
     if (id >= uniformBufferVector.size()) {
         return nullref;
+    }
+    static_assert(shaders::maxUBOCountPerShader <= 64);
+    if (uniformBuffer) {
+        populatedMask |= (std::uint64_t{1} << id);
+    } else {
+        populatedMask &= ~(std::uint64_t{1} << id);
     }
     uniformBufferVector[id] = std::move(uniformBuffer);
     return uniformBufferVector[id];
@@ -51,7 +63,7 @@ void UniformBufferArray::createOrUpdate(
     if (auto& ubo = get(id); ubo && ubo->getSize() == size) {
         ubo->update(data, size);
     } else {
-        uniformBufferVector[id] = context.createUniformBuffer(data, size, persistent);
+        set(id, context.createUniformBuffer(data, size, persistent));
     }
 }
 

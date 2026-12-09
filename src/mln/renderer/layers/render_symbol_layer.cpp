@@ -1499,9 +1499,55 @@ void RenderSymbolLayer::update(gfx::ShaderRegistry& shaders,
     mln::unordered_map<UnwrappedTileID, TileInfo> tileCache;
     tileCache.reserve(renderTiles->size());
 
-    for (auto& group : renderableSegments) {
+    const auto copySeg = [](const SegmentBase& s) {
+        return SegmentBase{
+            s.vertexOffset, s.indexOffset, s.vertexLength, s.indexLength, s.baseInstance, s.instanceCount, s.sortKey};
+    };
+    std::vector<SegmentBase> coalescedSegments;
+    for (auto it = renderableSegments.begin(); it != renderableSegments.end();) {
+        const auto& group = *it;
         const auto& renderable = group.renderable;
-        const auto& segments = group.segments.get();
+        const auto& groupSegments = group.segments.get();
+
+        // Coalesce consecutive sorted segments from the same tile/bucket/type into a single drawable
+        // (and merge contiguous index ranges into one draw call) without changing draw order.
+        coalescedSegments.clear();
+        if (groupSegments.empty()) {
+            coalescedSegments.push_back(copySeg(renderable.segment.get()));
+            auto next = std::next(it);
+            while (next != renderableSegments.end() && next->segments.get().empty()) {
+                const auto& nr = next->renderable;
+                if (nr.tile.id != renderable.tile.id || nr.overscaledZ != renderable.overscaledZ ||
+                    nr.type != renderable.type || nr.renderData.bucket.get() != renderable.renderData.bucket.get() ||
+                    nr.renderData.layerProperties.get() != renderable.renderData.layerProperties.get()) {
+                    break;
+                }
+                const auto& seg = nr.segment.get();
+                auto& back = coalescedSegments.back();
+#if MLN_USE_SYMBOL_INSTANCING
+                if (seg.baseInstance == back.baseInstance + back.instanceCount) {
+                    back.instanceCount += seg.instanceCount;
+                } else {
+                    coalescedSegments.push_back(copySeg(seg));
+                }
+#else
+                if (seg.vertexOffset == back.vertexOffset && seg.indexOffset == back.indexOffset + back.indexLength) {
+                    back.indexLength += seg.indexLength;
+                    const auto endV = std::max(back.vertexOffset + back.vertexLength, seg.vertexOffset + seg.vertexLength);
+                    back.vertexLength = endV - back.vertexOffset;
+                } else {
+                    coalescedSegments.push_back(copySeg(seg));
+                }
+#endif
+                ++next;
+            }
+            it = next;
+        } else {
+            ++it;
+        }
+        const std::span<const SegmentBase> activeSegments = groupSegments.empty()
+                                                                ? std::span<const SegmentBase>(coalescedSegments)
+                                                                : std::span<const SegmentBase>(groupSegments);
 
         const auto isText = (renderable.type == SymbolType::Text);
         const auto sdfIcons = (renderable.type == SymbolType::IconSDF);
@@ -1636,11 +1682,7 @@ void RenderSymbolLayer::update(gfx::ShaderRegistry& shaders,
             auto& triangleIndices = buffer.sharedTriangles;
 #endif
 
-            if (segments.empty()) {
-                builder->setSegments(gfx::Triangles(), triangleIndices, &renderable.segment.get(), 1);
-            } else {
-                builder->setSegments(gfx::Triangles(), triangleIndices, segments.data(), segments.size());
-            }
+            builder->setSegments(gfx::Triangles(), triangleIndices, activeSegments.data(), activeSegments.size());
 
             builder->flush(context);
 
@@ -1663,8 +1705,7 @@ void RenderSymbolLayer::update(gfx::ShaderRegistry& shaders,
                     /*.placement=*/bucketLayout.get<SymbolPlacement>(),
                     /*.textFit=*/bucketLayout.get<IconTextFit>(),
                     /*.isOffset=*/isOffset);
-                std::tie(data->opacityBegin, data->opacityEnd) = opacityRange(
-                    segments.empty() ? std::span(&renderable.segment.get(), 1) : std::span(segments));
+                std::tie(data->opacityBegin, data->opacityEnd) = opacityRange(activeSegments);
                 drawable->setData(std::move(data));
 
                 tileLayerGroup->addDrawable(passes, tileID, std::move(drawable));

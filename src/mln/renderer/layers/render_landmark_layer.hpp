@@ -192,16 +192,30 @@ private:
     bool moving = false;
 
     /// Building keys hidden, and the landmark each is hidden for; numbers are basemap ids, written `#<id>`.
-    std::map<std::string, std::string> hiddenFor;
+    mln::unordered_map<std::string, std::string> hiddenFor;
+    struct TileJudgementKey {
+        std::size_t sourceLayerIndex = 0;
+        CanonicalTileID tileID{0, 0, 0};
+        const void* data = nullptr;
+        bool operator==(const TileJudgementKey&) const = default;
+    };
+    struct TileJudgementKeyHash {
+        std::size_t operator()(const TileJudgementKey& k) const noexcept {
+            std::size_t seed = std::hash<CanonicalTileID>{}(k.tileID);
+            util::hash_combine(seed, k.sourceLayerIndex);
+            util::hash_combine(seed, reinterpret_cast<std::uintptr_t>(k.data));
+            return seed;
+        }
+    };
     struct Judgement {
-        std::set<std::string> judged;
-        std::map<std::size_t, std::vector<std::string>> inside;
+        mln::unordered_set<std::string> judged;
+        mln::unordered_map<std::size_t, std::vector<std::string>> inside;
         /// Each feature's building key (`#id` or its `id`), read once for the tile's data
         std::optional<std::vector<std::optional<std::string>>> keys;
         /// First vertex (lng, lat) of each polygon feature, or NaN for non-polygons; cached on first near check
         std::optional<std::vector<std::array<float, 2>>> firstPoint;
     };
-    std::map<std::string, Judgement> tileJudgements;
+    mln::unordered_map<TileJudgementKey, Judgement, TileJudgementKeyHash> tileJudgements;
     std::string containedKey;
     /// What the last report read: the contained key, the models held and how many are parsed
     std::string reportedKey;
