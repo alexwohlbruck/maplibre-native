@@ -1,6 +1,7 @@
 #include <mln/test/util.hpp>
 
 #include <mln/text/get_anchors.hpp>
+#include <mln/layout/symbol_layout.hpp>
 
 #include <numbers>
 
@@ -174,4 +175,16 @@ TEST(getAnchors, GetCenterAnchorFailMaxAngle) {
     const auto anchor = getCenterAnchor(
         line, pi_v<float> / 4, textLeft, textRight, iconLeft, iconRight, glyphSize, boxScale);
     EXPECT_FALSE(anchor);
+}
+
+TEST(getAnchors, BoundedLineSpacingProtectsDenseOverzoomedTiles) {
+    // Non-overscaled and normal-zoom tiles stay untouched.
+    EXPECT_FLOAT_EQ(SymbolLayout::boundedLineSpacing(0.5f, 1.0f, 500000.0), 0.5f);
+    EXPECT_FLOAT_EQ(SymbolLayout::boundedLineSpacing(75.0f, 16.0f, 500000.0), 75.0f);
+    // Sparse GeoJSON tiles at extreme overzooming stay untouched (>= 1 tile unit floor).
+    EXPECT_FLOAT_EQ(SymbolLayout::boundedLineSpacing(4.0f, 1024.0f, 8000.0), 4.0f);
+    EXPECT_FLOAT_EQ(SymbolLayout::boundedLineSpacing(0.5f, 1024.0f, 8000.0), 1.0f);
+    // Dense overzoomed road tiles raise spacing so anchors per layer stay capped at 16,384.
+    const float bounded = SymbolLayout::boundedLineSpacing(0.58f, 2048.0f, 500000.0);
+    EXPECT_NEAR(500000.0 / bounded, 16384.0, 1.0);
 }

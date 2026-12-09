@@ -10,7 +10,11 @@
 #include <cstdint>
 
 #ifndef MLN_SYMBOL_GUARDS
+#ifdef NDEBUG
+#define MLN_SYMBOL_GUARDS 0
+#else
 #define MLN_SYMBOL_GUARDS 1
+#endif
 #endif
 
 #if MLN_SYMBOL_GUARDS
