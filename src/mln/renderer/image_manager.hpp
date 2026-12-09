@@ -8,6 +8,8 @@
 #include <mutex>
 #include <set>
 #include <string>
+#include <utility>
+#include <vector>
 
 namespace mln {
 
@@ -55,6 +57,11 @@ public:
 
     ImageVersionMap updatedImageVersions;
     std::uint64_t getImageUpdateRevision() const noexcept { return imageUpdateRevision; }
+    // Ring of recent (revision, imageId) updates for O(delta) tile atlas syncing.
+    const std::vector<std::pair<std::uint64_t, std::string>>& getRecentImageUpdates() const noexcept {
+        return recentImageUpdates;
+    }
+    std::uint64_t getOldestRecentImageRevision() const noexcept { return oldestRecentImageRevision; }
 
     void clear();
 
@@ -66,6 +73,8 @@ private:
 
     bool loaded = false;
     std::uint64_t imageUpdateRevision = 0;
+    std::uint64_t oldestRecentImageRevision = 0;
+    std::vector<std::pair<std::uint64_t, std::string>> recentImageUpdates;
 
     std::map<ImageRequestor*, ImageRequestPair> requestors;
     std::map<ImageRequestor*, ImageRequestPair> missingImageRequestors;

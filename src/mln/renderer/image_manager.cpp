@@ -70,6 +70,7 @@ bool ImageManager::updateImage(Immutable<style::Image::Impl> image_) {
     // the atlas allocates per image revision, so the relayout gets a freshly uploaded bin.
     const auto sdfChanged = oldImage->second->sdf != image_->sdf;
 
+    ++imageUpdateRevision;
     if (sizeChanged) {
         // Update cache size if requested image size has changed.
         if (requestedImages.contains(image_->id)) {
@@ -80,8 +81,15 @@ bool ImageManager::updateImage(Immutable<style::Image::Impl> image_) {
         updatedImageVersions.erase(image_->id);
     } else {
         updatedImageVersions[image_->id]++;
+        constexpr std::size_t maxRecentImageUpdates = 64;
+        if (recentImageUpdates.size() >= maxRecentImageUpdates) {
+            recentImageUpdates.erase(recentImageUpdates.begin());
+            oldestRecentImageRevision = recentImageUpdates.front().first;
+        } else if (recentImageUpdates.empty()) {
+            oldestRecentImageRevision = imageUpdateRevision;
+        }
+        recentImageUpdates.emplace_back(imageUpdateRevision, image_->id);
     }
-    ++imageUpdateRevision;
 
     oldImage->second = std::move(image_);
 
@@ -218,6 +226,8 @@ void ImageManager::clear() {
     images.clear();
     availableImages = makeMutable<std::set<std::string>>();
     updatedImageVersions.clear();
+    recentImageUpdates.clear();
+    oldestRecentImageRevision = 0;
     ++imageUpdateRevision;
     requestedImages.clear();
     loaded = false;
