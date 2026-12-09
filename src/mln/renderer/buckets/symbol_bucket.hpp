@@ -274,8 +274,8 @@ public:
                  bool iconsNeedLinear,
                  bool sortFeaturesByY,
                  std::string bucketName_,
-                 const std::vector<SymbolInstance>&&,
-                 const std::vector<SortKeyRange>&&,
+                 std::vector<SymbolInstance>&&,
+                 std::vector<SortKeyRange>&&,
                  float tilePixelRatio,
                  bool allowVerticalPlacement,
                  std::vector<style::TextWritingModeType> placementModes,
@@ -289,6 +289,7 @@ public:
 
     void upload(gfx::UploadPass&) override;
     bool hasData() const override;
+    bool isSymbolBucket() const override { return true; }
     void update(const FeatureStates&, const GeometryTileLayer&, const std::string&, const ImagePositions&) override;
     std::pair<uint32_t, bool> registerAtCrossTileIndex(CrossTileSymbolLayerIndex&,
                                                        const RenderTile&,

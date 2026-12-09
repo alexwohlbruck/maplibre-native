@@ -45,12 +45,12 @@ public:
                    std::string bucketLeaderId);
 
     Point<int64_t> getScaledCoordinates(const SymbolInstance&, const OverscaledTileID&) const;
-    void findMatches(SymbolBucket&, const OverscaledTileID&, std::set<uint32_t>&) const;
+    void findMatches(SymbolBucket&, const OverscaledTileID&, mln::unordered_set<uint32_t>&) const;
 
     OverscaledTileID coord;
     uint32_t bucketInstanceId;
     std::string bucketLeaderId;
-    std::map<std::u16string, std::vector<IndexedSymbolInstance>> indexedSymbolInstances;
+    mln::unordered_map<std::u16string, std::vector<IndexedSymbolInstance>> indexedSymbolInstances;
 };
 
 /// The view an overscaled bucket's symbols were tested against. The test keeps a whole viewport of margin on every
@@ -84,7 +84,7 @@ private:
     void removeBucketCrossTileIDs(uint8_t zoom, const TileLayerIndex& removedBucket);
 
     std::map<uint8_t, std::map<OverscaledTileID, TileLayerIndex>> indexes;
-    std::map<uint8_t, std::set<uint32_t>> usedCrossTileIDs;
+    std::map<uint8_t, mln::unordered_set<uint32_t>> usedCrossTileIDs;
     float lng = 0;
     uint64_t elevationKey = 0;
     const TransformState* state = nullptr;

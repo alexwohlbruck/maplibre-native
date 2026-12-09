@@ -105,7 +105,7 @@ private:
     const style::LandmarkLayer::Impl& impl() const;
 
     void publishBuildings();
-    void gather(const TransformState&, const PaintParameters&);
+    void gather(const TransformState&, const PaintParameters&, bool groundChanged);
     /// Stand the placements already gathered on new ground without regathering or re-running `findContained`.
     void restand(const PaintParameters&, bool bareChanged);
     Placement place(const landmarks::Landmark&, const PaintParameters&, bool detailed);
@@ -182,6 +182,10 @@ private:
     TimePoint leftAt{};
     std::string gatheredKey;
     std::string groundKey;
+    double gatherZoom = -1.0;
+    double gatherZoomLow = -std::numeric_limits<double>::infinity();
+    double gatherZoomHigh = std::numeric_limits<double>::infinity();
+    bool gatherHasCarried = false;
     std::string placementsIdentity;
     uint64_t version = 0;
     uint64_t placementsVersion = 0;

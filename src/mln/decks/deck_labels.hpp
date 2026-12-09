@@ -36,6 +36,8 @@ public:
 private:
     struct Read {
         const GeometryTileData* data;
+        double exaggeration = 0;
+        std::vector<Box> boxes;
         std::shared_ptr<const RaisedLabels> labels;
     };
 

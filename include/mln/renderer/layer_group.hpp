@@ -165,7 +165,7 @@ public:
 
     template <typename Func /* void(gfx::Drawable&) */>
     std::size_t visitDrawables(Func f) {
-        assert(drawablesByTile.size() == sortedDrawables.size());
+        assert(totalDrawables == sortedDrawables.size());
         ensureSorted();
         std::optional<unordered_set<gfx::Drawable*>> drawablesFailed;
         for (auto* drawable : sortedDrawables) {
@@ -187,50 +187,64 @@ public:
 
     template <typename Func /* bool(gfx::Drawable&) */>
     std::size_t removeDrawablesIf(Func f) {
-        const auto oldSize = drawablesByTile.size();
+        const auto oldSize = totalDrawables;
         bool anyRemoved = false;
-        for (auto i = drawablesByTile.begin(); i != drawablesByTile.end();) {
-            auto& drawable = i->second;
-            if (!f(*drawable)) {
-                ++i;
-            } else {
-                if (drawable->getIs3D() && num3DDrawables > 0) {
-                    --num3DDrawables;
+        for (auto it = drawablesByTile.begin(); it != drawablesByTile.end();) {
+            auto& bucket = it->second;
+            for (std::size_t idx = 0; idx < bucket.size();) {
+                auto& drawable = bucket[idx];
+                if (!f(*drawable)) {
+                    ++idx;
+                } else {
+                    if (drawable->getIs3D() && num3DDrawables > 0) {
+                        --num3DDrawables;
+                    }
+                    if (idx + 1 < bucket.size()) {
+                        bucket[idx] = std::move(bucket.back());
+                    }
+                    bucket.pop_back();
+                    --totalDrawables;
+                    anyRemoved = true;
                 }
-                i = drawablesByTile.erase(i);
-                anyRemoved = true;
+            }
+            if (bucket.empty()) {
+                it = drawablesByTile.erase(it);
+            } else {
+                ++it;
             }
         }
         if (anyRemoved) {
             rebuildSorted();
         }
-        assert(drawablesByTile.size() == sortedDrawables.size());
-        return (oldSize - drawablesByTile.size());
+        assert(totalDrawables == sortedDrawables.size());
+        return oldSize - totalDrawables;
     }
 
     /// Call the provided function for each drawable for the given tile
     template <typename Func /* void(gfx::Drawable&) */>
     std::size_t visitDrawables(mln::RenderPass pass, const OverscaledTileID& tileID, Func f) {
-        assert(drawablesByTile.size() == sortedDrawables.size());
+        assert(totalDrawables == sortedDrawables.size());
         std::optional<unordered_set<gfx::Drawable*>> drawablesFailed;
-        auto range = drawablesByTile.equal_range({.renderPass = pass, .tileID = tileID});
-        std::size_t count = 0;
-        for (auto it = range.first; it != range.second; ++it) {
-            ++count;
+        const auto found = drawablesByTile.find({.renderPass = pass, .tileID = tileID});
+        if (found == drawablesByTile.end()) {
+            return 0;
+        }
+        std::size_t count = found->second.size();
+        for (auto& drawable : found->second) {
             try {
-                f(*it->second);
+                f(*drawable);
             } catch (...) {
                 if (!drawablesFailed) {
                     drawablesFailed.emplace();
                 }
-                drawablesFailed->insert(it->second.get());
+                drawablesFailed->insert(drawable.get());
                 observer->onRenderError(std::current_exception());
             }
         }
         if (drawablesFailed) {
             removeDrawablesIf([&](gfx::Drawable& drawable) { return drawablesFailed->contains(&drawable); });
-            range = drawablesByTile.equal_range({.renderPass = pass, .tileID = tileID});
-            count = static_cast<std::size_t>(std::distance(range.first, range.second));
+            const auto after = drawablesByTile.find({.renderPass = pass, .tileID = tileID});
+            count = after == drawablesByTile.end() ? 0 : after->second.size();
         }
         return count;
     }
@@ -279,15 +293,18 @@ private:
     }
     void rebuildSorted() {
         sortedDrawables.clear();
-        sortedDrawables.reserve(drawablesByTile.size());
+        sortedDrawables.reserve(totalDrawables);
         for (const auto& entry : drawablesByTile) {
-            sortedDrawables.push_back(entry.second.get());
+            for (const auto& drawable : entry.second) {
+                sortedDrawables.push_back(drawable.get());
+            }
         }
         sortedDirty = true;
     }
 
-    using TileMap = std::unordered_multimap<TileLayerGroupTileKey, gfx::UniqueDrawable, TileLayerGroupTileKey::hash>;
+    using TileMap = unordered_map<TileLayerGroupTileKey, std::vector<gfx::UniqueDrawable>, TileLayerGroupTileKey::hash>;
     TileMap drawablesByTile;
+    std::size_t totalDrawables = 0;
 
     mutable std::vector<gfx::Drawable*> sortedDrawables;
     mutable bool sortedDirty = false;

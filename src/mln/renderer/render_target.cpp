@@ -224,9 +224,6 @@ void RenderTarget::renderDrapedLayerGroups(RenderOrchestrator& orchestrator, Pai
     const auto visitForward = [&](auto&& f) {
         orchestrator.visitLayerGroups(f);
     };
-    const auto visitReversed = [&](auto&& f) {
-        orchestrator.visitLayerGroupsReversed(f);
-    };
 
     // Enable every drawable whose tile overlaps this target and disable the rest,
     // remembering the previous state so unrelated enable flags are not clobbered.
@@ -237,55 +234,66 @@ void RenderTarget::renderDrapedLayerGroups(RenderOrchestrator& orchestrator, Pai
     // clipping masks resolve it, exactly as they do in the main passes - drape
     // targets carry a stencil attachment for this, and the masks are built with
     // the drape placement by PaintParameters::clipMatrixForTile.
+    struct ActiveDrapedGroup {
+        LayerGroupBase* group;
+        size_t forwardIndex;
+        bool hasOpaque;
+        bool hasTranslucent;
+    };
+    std::vector<ActiveDrapedGroup> activeGroups;
+    size_t drapedCount = 0;
+
     std::vector<std::pair<gfx::Drawable*, bool>> savedEnabled;
     visitDrapedGroups(visitForward, [&](LayerGroupBase& layerGroup) {
+        const size_t fwdIdx = drapedCount++;
+        bool hasOpaque = false;
+        bool hasTranslucent = false;
         static_cast<TileLayerGroup&>(layerGroup).visitDrawables([&](gfx::Drawable& drawable) {
-            savedEnabled.emplace_back(&drawable, drawable.getEnabled());
+            const bool wasEnabled = drawable.getEnabled();
+            savedEnabled.emplace_back(&drawable, wasEnabled);
             bool overlaps = false;
-            if (const auto& tileID = drawable.getTileID()) {
-                const UnwrappedTileID unwrapped = tileID->toUnwrapped();
-                overlaps = PaintParameters::tilesOverlap(unwrapped, *drapeTileID);
-                // An image spans the tiles of its cover, not only its own
-                if (const auto& data = drawable.getData(); data && !overlaps) {
-                    for (const auto& tile : data->drapeCover()) {
-                        overlaps = overlaps || PaintParameters::tilesOverlap(tile, *drapeTileID);
+            if (wasEnabled) {
+                if (const auto& tileID = drawable.getTileID()) {
+                    const UnwrappedTileID unwrapped = tileID->toUnwrapped();
+                    overlaps = PaintParameters::tilesOverlap(unwrapped, *drapeTileID);
+                    // An image spans the tiles of its cover, not only its own
+                    if (const auto& data = drawable.getData(); data && !overlaps) {
+                        for (const auto& tile : data->drapeCover()) {
+                            overlaps = overlaps || PaintParameters::tilesOverlap(tile, *drapeTileID);
+                        }
                     }
                 }
             }
-            drawable.setEnabled(drawable.getEnabled() && overlaps);
+            const bool keep = wasEnabled && overlaps;
+            drawable.setEnabled(keep);
+            if (keep) {
+                hasOpaque = hasOpaque || drawable.hasRenderPass(RenderPass::Opaque);
+                hasTranslucent = hasTranslucent || drawable.hasRenderPass(RenderPass::Translucent);
+            }
         });
+        if (hasOpaque || hasTranslucent) {
+            activeGroups.push_back({&layerGroup, fwdIdx, hasOpaque, hasTranslucent});
+        }
     });
 
     parameters.depthRangeSize = PaintParameters::depthRangeSizeFor(orchestrator.numLayerGroups(), false);
 
-    // Number the two passes over the same (draped-only) group sequence. The opaque pass
-    // below assigns 0..drapedCount-1 (reversed visit), so the translucent pass must start
-    // at drapedCount-1 (forward visit) for each group to keep the SAME currentLayer in
-    // both passes. Starting at the orchestrator's total group count (which includes the
-    // non-draped symbol groups) skews depthModeForSublayer's per-layer depth: translucent
-    // fills then test at depths beyond what the opaque pass wrote and are discarded — on
-    // styles with many symbol layers this silently dropped all low-stack draped fills
-    // (landcover, parks, water).
-    size_t drapedCount = 0;
-    visitDrapedGroups(visitForward, [&](LayerGroupBase&) { drapedCount++; });
-
-    // draw draped layer groups, opaque pass
+    // Number the two passes over the same (draped-only) group sequence so every group gets the
+    // exact same currentLayer in both passes (drapedCount - 1 - forwardIndex), while skipping
+    // groups with no enabled drawables overlapping this drape target.
     parameters.pass = RenderPass::Opaque;
-    parameters.currentLayer = 0;
-    visitDrapedGroups(visitReversed, [&](LayerGroupBase& layerGroup) {
-        layerGroup.render(orchestrator, parameters);
-        parameters.currentLayer++;
-    });
+    for (auto it = activeGroups.rbegin(); it != activeGroups.rend(); ++it) {
+        if (!it->hasOpaque) continue;
+        parameters.currentLayer = static_cast<uint32_t>(drapedCount - 1 - it->forwardIndex);
+        it->group->render(orchestrator, parameters);
+    }
 
-    // draw draped layer groups, translucent pass
     parameters.pass = RenderPass::Translucent;
-    parameters.currentLayer = drapedCount > 0 ? static_cast<uint32_t>(drapedCount) - 1 : 0;
-    visitDrapedGroups(visitForward, [&](LayerGroupBase& layerGroup) {
-        layerGroup.render(orchestrator, parameters);
-        if (parameters.currentLayer > 0) {
-            parameters.currentLayer--;
-        }
-    });
+    for (const auto& entry : activeGroups) {
+        if (!entry.hasTranslucent) continue;
+        parameters.currentLayer = static_cast<uint32_t>(drapedCount - 1 - entry.forwardIndex);
+        entry.group->render(orchestrator, parameters);
+    }
 
     for (const auto& [drawable, enabled] : savedEnabled) {
         drawable->setEnabled(enabled);

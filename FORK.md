@@ -1193,6 +1193,27 @@ order; `Placement::updateBucketDynamicAttributeData` pre-reserves and bulk-appen
 `std::nth_element`; `RenderLandmarkLayer` keys `tileJudgements` by a flat `{sourceLayerIndex, CanonicalTileID, data}`
 struct in dense hash maps and skips rescanning building tiles when all hidden keys remain candidates.
 
+**Zoom smoothness: symbol segment batching, landmark zoom thresholds, off-thread tile teardown and drape pacing** (`terrain.43`).
+`SymbolLayout::addSymbol` now shares a single `vertexOffset` across `symbol-sort-key` segments within each 65k-vertex
+chunk (computing relative `uint16_t` indices and returning the buffer-global `startIndex`), and `RenderSymbolLayer::update`
+batches non-overlapping sorted symbol layers (`icon/text-allow-overlap` and `icon/text-ignore-placement` undefined or
+constant false) into a single coalesced drawable/VAO per tile and keys its `syncedTiles`/`updateExisting` check on a
+`paintConstantMask` instead of the per-frame `LayerProperties` pointer. `TileLayerGroup` replaces its
+`std::unordered_multimap` with `mln::unordered_map<TileLayerGroupTileKey, std::vector<gfx::UniqueDrawable>>` (removing
+$O(N^2)$ hash-chain insertion/removal). `RenderLandmarkLayer` tracks exact `[gatherZoomLow, gatherZoomHigh)` thresholds
+instead of re-gathering every 0.05 zoom steps, reuses unchanged `Placement`s, and only increments `version` when `shown`
+actually changes (eliminating per-frame `RenderShading` shadow/AO rebakes during zoom); `RenderFillExtrusionLayer::castKey`
+quantizes zoom-growing heights to 0.1-zoom steps. `SymbolBucket`'s constructor takes non-const `&&` so `symbolInstances`
+and `sortKeyRanges` move instead of copying on worker threads. `GeometryTile::~GeometryTile` releases `featureIndex` and
+atlases immediately and offloads uniquely-owned `SymbolBucket` CPU vectors to the worker pool rather than freeing them on
+the render thread, and `GeometryTileWorker::~GeometryTileWorker` drops its redundant render-thread hop.
+`CrossTileSymbolIndex` switches to dense hash containers and asymmetric `SymbolIndexView::closeTo` zoom margins
+(`+1.0` zoom in, `-0.35` zoom out). `DeckLabelRaiser::update` retains cached per-tile `RaisedLabels` whose overlapping
+deck boxes and exaggeration did not change. `RenderTarget::renderDrapedLayerGroups` skips draped layer groups with no
+overlapping drawables for the active pass, `TileLayerGroupGL::render` skips `renderTileClippingMasks` when no enabled
+drawable needs stencil, and `TerrainLoadMode::Balanced` tightens its budget to 12 new-tile builds and 4 drape re-renders
+per frame (keeping full `meshTargetZoom = 22` and 48 mesh tiles).
+
 **Zero-opacity bucket skipping, landmark containment/fill caching and Metal per-frame autorelease pool** (`terrain.43`).
 Constant-zero-opacity `line`, `fill` and `circle` layers (no zoom dependency on opacity and no active transition, e.g.
 `Building roof edge` outside plan view and `Keep *` source-keepalive layers) set `LayerProperties::skipBucketGeometry`;

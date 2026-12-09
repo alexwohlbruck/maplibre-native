@@ -835,21 +835,35 @@ void RenderLandmarkLayer::releaseCarver() {
     bareEpoch++;
 }
 
-void RenderLandmarkLayer::gather(const TransformState& state, const PaintParameters& paint) {
+void RenderLandmarkLayer::gather(const TransformState& state, const PaintParameters& paint, bool groundChanged) {
     const double zoom = state.getZoom();
+    gatherZoom = zoom;
+    gatherZoomLow = -std::numeric_limits<double>::infinity();
+    gatherZoomHigh = std::numeric_limits<double>::infinity();
+    gatherHasCarried = false;
+    const auto noteThreshold = [&](double threshold) {
+        if (zoom < threshold) {
+            gatherZoomHigh = std::min(gatherZoomHigh, threshold);
+        } else {
+            gatherZoomLow = std::max(gatherZoomLow, threshold);
+        }
+    };
+
     mln::unordered_map<std::string_view, const Placement*> previous;
     previous.reserve(placements.size());
     for (const auto& p : placements) previous.emplace(p.landmark.id, &p);
     const auto minzoom = [&](const Landmark& l) {
         return l.minzoom - (previous.contains(l.id) ? minzoomHysteresis : 0);
     };
-    const auto detailed = [&](const Landmark& l) {
-        if (!l.detail) return false;
+    const auto detailedThreshold = [&](const Landmark& l) -> std::optional<double> {
+        if (!l.detail || quality == RenderQuality::Battery) return std::nullopt;
         const auto was = previous.find(l.id);
-        if (quality == RenderQuality::Battery) return false;
         const double later = quality == RenderQuality::Balanced ? 0.5 : 0;
-        return zoom >=
-               l.detail->zoom + later - (was != previous.end() && was->second->detailed ? minzoomHysteresis : 0);
+        return l.detail->zoom + later - (was != previous.end() && was->second->detailed ? minzoomHysteresis : 0);
+    };
+    const auto detailed = [&](const Landmark& l) {
+        const auto threshold = detailedThreshold(l);
+        return threshold && zoom >= *threshold;
     };
     const auto& indoors = impl().options->indoorBuildings;
     const auto showsIndoors = [&](const Landmark& l) {
@@ -859,7 +873,11 @@ void RenderLandmarkLayer::gather(const TransformState& state, const PaintParamet
     std::vector<Landmark> wanted;
     for (const auto& [id, bucket] : buckets) {
         for (const auto& l : bucket->placements) {
-            if (seen.contains(l.id) || zoom < minzoom(l) || showsIndoors(l)) continue;
+            if (seen.contains(l.id) || showsIndoors(l)) continue;
+            const double mz = minzoom(l);
+            noteThreshold(mz);
+            if (zoom < mz) continue;
+            if (const auto dz = detailedThreshold(l)) noteThreshold(*dz);
             seen.insert(l.id);
             wanted.push_back(l);
         }
@@ -882,8 +900,13 @@ void RenderLandmarkLayer::gather(const TransformState& state, const PaintParamet
     const double dx = (bounds[2] - bounds[0]) / 2, dy = (bounds[3] - bounds[1]) / 2;
     for (const auto& [id, p] : previous) {
         const auto& l = p->landmark;
-        if (seen.contains(id) || zoom < minzoom(l) || showsIndoors(l)) continue;
+        if (seen.contains(id) || showsIndoors(l)) continue;
+        const double mz = minzoom(l);
+        noteThreshold(mz);
+        if (zoom < mz) continue;
         if (l.lng < bounds[0] - dx || l.lng > bounds[2] + dx || l.lat < bounds[1] - dy || l.lat > bounds[3] + dy) continue;
+        if (const auto dz = detailedThreshold(l)) noteThreshold(*dz);
+        gatherHasCarried = true;
         seen.insert(id);
         wanted.push_back(l);
     }
@@ -894,7 +917,21 @@ void RenderLandmarkLayer::gather(const TransformState& state, const PaintParamet
     }
     std::vector<Placement> next;
     next.reserve(wanted.size());
-    for (const auto& l : wanted) next.push_back(place(l, paint, detailed(l)));
+    for (const auto& l : wanted) {
+        const bool wantDetailed = detailed(l);
+        const auto was = previous.find(l.id);
+        if (was != previous.end() && was->second->key == placementKey(l) && was->second->detailed == wantDetailed) {
+            const auto it = models.find(l.model);
+            const Parsed* parsed = it != models.end() ? it->second->parsed.get() : nullptr;
+            Placement reused = *was->second;
+            if (groundChanged || reused.gridParsed != parsed) {
+                stand(reused, paint);
+            }
+            next.push_back(std::move(reused));
+        } else {
+            next.push_back(place(l, paint, wantDetailed));
+        }
+    }
     // Landmarks that left keep being drawn a moment, so the swap back to their buildings has no gap (the web's `leave`)
     std::vector<Placement> gone;
     for (const auto& [id, p] : previous) {
@@ -906,10 +943,25 @@ void RenderLandmarkLayer::gather(const TransformState& state, const PaintParamet
     });
     std::ranges::move(gone, std::back_inserter(leaving));
     if (!gone.empty()) leftAt = Clock::now();
+
+    const auto sameShown = [](const std::vector<Placement>& a, const std::vector<Placement>& b) {
+        if (a.size() != b.size()) return false;
+        for (std::size_t i = 0; i < a.size(); ++i) {
+            if (a[i].key != b[i].key || a[i].detailed != b[i].detailed || a[i].origin != b[i].origin ||
+                a[i].z != b[i].z || a[i].ground != b[i].ground ||
+                a[i].elevated.groundAt != b[i].elevated.groundAt || a[i].elevated.floor != b[i].elevated.floor) {
+                return false;
+            }
+        }
+        return true;
+    };
+    std::vector<Placement> prevShown = std::move(shown);
     placements = std::move(next);
     showLeaving();
     carveFills();
-    version++;
+    if (stale || !sameShown(prevShown, shown)) {
+        version++;
+    }
     std::string identity;
     for (const auto& p : placements) identity += placementKey(p.landmark) + "|";
     if (identity != placementsIdentity) {
@@ -1719,19 +1771,23 @@ void RenderLandmarkLayer::update(gfx::ShaderRegistry& shaders,
     std::string key = terrain ? "terrain" : "flat";
     for (const auto& [id, bucket] : buckets) key += "#" + std::to_string(reinterpret_cast<uintptr_t>(bucket.get()));
     quality = parameters->renderQuality;
-    key += "@" + std::to_string(static_cast<int>(quality)) + "/" + std::to_string(std::lround(state.getZoom() * 20)) +
-           "/" + std::to_string(modelVersion) + "/" + std::to_string(reinterpret_cast<uintptr_t>(options.get()));
+    key += "@" + std::to_string(static_cast<int>(quality)) + "/" + std::to_string(modelVersion) + "/" +
+           std::to_string(reinterpret_cast<uintptr_t>(options.get()));
     {
         // Parsed models change the footprint the ground is read over.
         std::size_t parsedCount = 0;
         for (const auto& [file, model] : models) parsedCount += model->parsed ? 1 : 0;
         key += "/" + std::to_string(parsedCount);
     }
-    if (key != gatheredKey || stale) {
+    const double zoom = state.getZoom();
+    const bool zoomCrossed = zoom < gatherZoomLow || zoom >= gatherZoomHigh ||
+                             (gatherHasCarried && std::abs(zoom - gatherZoom) >= 0.25);
+    if (key != gatheredKey || stale || zoomCrossed) {
+        const bool groundChanged = nextGround != groundKey || stale;
         gatheredKey = key;
         groundKey = nextGround;
         lastBareRevision = bareRevision;
-        gather(state, paint);
+        gather(state, paint, groundChanged);
     } else if (nextGround != groundKey) {
         groundKey = nextGround;
         const bool bareChanged = bareRevision != lastBareRevision;

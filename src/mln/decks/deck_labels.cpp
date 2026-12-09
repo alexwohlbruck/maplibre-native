@@ -19,7 +19,7 @@ struct TileBox {
     double minX, minY, maxX, maxY;
 };
 
-std::vector<TileBox> tileBoxes(const std::vector<Box>& boxes, const CanonicalTileID& id) {
+std::pair<std::vector<TileBox>, std::vector<Box>> tileBoxes(const std::vector<Box>& boxes, const CanonicalTileID& id) {
     const double scale = static_cast<double>(1 << id.z);
     const auto x = [&](double lng) {
         return ((lng + 180) / 360 * scale - id.x) * util::EXTENT;
@@ -29,13 +29,16 @@ std::vector<TileBox> tileBoxes(const std::vector<Box>& boxes, const CanonicalTil
         return ((0.5 - std::log((1 + s) / (1 - s)) / (4 * std::numbers::pi)) * scale - id.y) * util::EXTENT;
     };
     std::vector<TileBox> out;
-    for (const auto& [west, south, east, north] : boxes) {
+    std::vector<Box> matched;
+    for (const auto& box : boxes) {
+        const auto& [west, south, east, north] = box;
         const double margin = 64;
         const double x0 = x(west), x1 = x(east), y0 = y(north), y1 = y(south);
         if (x1 < -margin || x0 > util::EXTENT + margin || y1 < -margin || y0 > util::EXTENT + margin) continue;
         out.push_back({x0 - margin, y0 - margin, x1 + margin, y1 + margin});
+        matched.push_back(box);
     }
-    return out;
+    return {std::move(out), std::move(matched)};
 }
 
 bool nearAny(const GeometryCollection& geometries, const std::vector<TileBox>& boxes) {
@@ -81,9 +84,9 @@ std::vector<Feature> featuresNear(const GeometryTileData& data,
 
 std::optional<std::shared_ptr<const DeckLabels>> DeckLabelRaiser::update(
     const std::shared_ptr<const DeckSurfaceIndex>& now, const Tiles& tileData) {
-    if (now != surfaces) {
+    const bool surfacesChanged = now != surfaces;
+    if (surfacesChanged) {
         surfaces = now;
-        tiles.clear();
         written.clear();
         reach.reset();
         footprints.clear();
@@ -95,29 +98,39 @@ std::optional<std::shared_ptr<const DeckLabels>> DeckLabelRaiser::update(
         }
     }
     if (!reach) {
+        tiles.clear();
         if (!reported) return std::nullopt;
         reported = false;
         return std::shared_ptr<const DeckLabels>();
     }
 
+    const double exaggeration = surfaces->getExaggeration();
     const auto surfaceAt = [index = surfaces](double lng, double lat) {
         return index->surfaceAt(lng, lat);
     };
     std::map<CanonicalTileID, Read> next;
     for (const auto& [id, data] : tileData) {
         if (!data || next.contains(id)) continue;
-        if (const auto it = tiles.find(id); it != tiles.end() && it->second.data == data) {
+        if (!surfacesChanged) {
+            if (const auto it = tiles.find(id); it != tiles.end() && it->second.data == data) {
+                next.emplace(id, it->second);
+                continue;
+            }
+        }
+        auto [boxes, matched] = tileBoxes(reach->boxes, id);
+        if (const auto it = tiles.find(id); it != tiles.end() && it->second.data == data &&
+                                            it->second.exaggeration == exaggeration && it->second.boxes == matched) {
             next.emplace(id, it->second);
             continue;
         }
-        const auto boxes = tileBoxes(reach->boxes, id);
         auto labels = std::make_shared<RaisedLabels>();
         if (!boxes.empty()) {
             const auto roads = featuresNear(*data, "transportation", id, boxes, true);
             const auto names = featuresNear(*data, "transportation_name", id, boxes, false);
             if (!roads.empty() || !names.empty()) *labels = raisedTileLabels(roads, names, *reach, surfaceAt);
         }
-        next.emplace(id, Read{.data = data, .labels = std::move(labels)});
+        next.emplace(
+            id, Read{.data = data, .exaggeration = exaggeration, .boxes = std::move(matched), .labels = std::move(labels)});
     }
     tiles = std::move(next);
 

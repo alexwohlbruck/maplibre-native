@@ -65,11 +65,7 @@ GeometryTileWorker::GeometryTileWorker(OptionalActorRef<GeometryTileWorker> self
       fontFaces(fontFaces_),
       observer(observer_) {}
 
-GeometryTileWorker::~GeometryTileWorker() {
-    MLN_TRACE_FUNC();
-
-    scheduler.runOnRenderThread([renderData_{std::move(renderData)}] {});
-}
+GeometryTileWorker::~GeometryTileWorker() = default;
 
 /*
    GeometryTileWorker is a state machine. This is its transition diagram.

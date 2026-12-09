@@ -106,7 +106,13 @@ void TileLayerGroupGL::render(RenderOrchestrator&, PaintParameters& parameters) 
         if (features3d) {
             stencilMode3d = stencil3d && hasStencilTiles ? parameters.stencilModeFor3D() : gfx::StencilMode::disabled();
         } else if (hasStencilTiles) {
-            if (!parameters.renderTileClippingMasks(stencilTiles)) {
+            bool needsStencil = false;
+            visitDrawables([&](const gfx::Drawable& drawable) {
+                if (drawable.getEnabled() && drawable.getEnableStencil() && drawable.hasRenderPass(parameters.pass)) {
+                    needsStencil = true;
+                }
+            });
+            if (needsStencil && !parameters.renderTileClippingMasks(stencilTiles)) {
                 parameters.stencilClippingAvailable = false;
             }
         }

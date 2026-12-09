@@ -45,7 +45,7 @@ Point<int64_t> TileLayerIndex::getScaledCoordinates(const SymbolInstance& symbol
 
 void TileLayerIndex::findMatches(SymbolBucket& bucket,
                                  const OverscaledTileID& newCoord,
-                                 std::set<uint32_t>& zoomCrossTileIDs) const {
+                                 mln::unordered_set<uint32_t>& zoomCrossTileIDs) const {
     auto& symbolInstances = bucket.symbolInstances;
     float tolerance = coord.canonical.z < newCoord.canonical.z
                           ? 1.0f
@@ -142,9 +142,12 @@ bool SymbolIndexView::closeTo(const SymbolIndexView& other, const TransformState
     const double worldSize = util::tileSize_D * std::exp2(zoom);
     const auto size = state.getSize();
     constexpr double turn = 3 * std::numbers::pi / 180;
-    return elevation == other.elevation && std::abs(zoom - other.zoom) < 0.1 &&
-           std::abs(bearing - other.bearing) < turn && std::abs(pitch - other.pitch) < turn &&
-           std::abs(x - other.x) * worldSize < size.width / 4.0 &&
+    // Viewport test keeps a 2x margin (`edge = 2.0`, 1 full zoom out). Zooming in shrinks the
+    // viewport so nothing new enters; zooming out has headroom well past 0.35 zoom levels.
+    const double zoomDelta = other.zoom - zoom;
+    const bool zoomClose = zoomDelta >= 0.0 ? zoomDelta < 1.0 : -zoomDelta < 0.35;
+    return elevation == other.elevation && zoomClose && std::abs(bearing - other.bearing) < turn &&
+           std::abs(pitch - other.pitch) < turn && std::abs(x - other.x) * worldSize < size.width / 4.0 &&
            std::abs(y - other.y) * worldSize < size.height / 4.0;
 }
 
