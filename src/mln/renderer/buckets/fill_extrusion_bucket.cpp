@@ -51,8 +51,9 @@ FillExtrusionBucket::FillExtrusionBucket(
     const FillExtrusionBucket::PossiblyEvaluatedLayoutProperties& layout_,
     const std::map<std::string, Immutable<style::LayerProperties>>& layerPaintProperties,
     const float zoom,
-    const uint32_t /* overscaling */)
-    : layout(std::move(layout_)) {
+    const uint32_t overscaling_)
+    : layout(std::move(layout_)),
+      overscaling(overscaling_) {
     for (const auto& pair : layerPaintProperties) {
         paintPropertyBinders.emplace(
             std::piecewise_construct,
@@ -72,8 +73,10 @@ void FillExtrusionBucket::addFeature(const GeometryTileFeature& feature,
                                      std::size_t index,
                                      const CanonicalTileID& canonical) {
     const float roundedCornerMeters = layout.get<FillExtrusionRoundedCornerDistance>();
-    const double roundedCornerDistance = roundedCornerMeters > 0 ? tileUnitsForMeters(roundedCornerMeters, canonical)
-                                                                 : 0;
+    const double roundedCornerDistance = roundedCornerMeters > 0
+                                             ? effectiveRoundedCornerDistance(
+                                                   tileUnitsForMeters(roundedCornerMeters, canonical), overscaling)
+                                             : 0;
 
     const auto vertexOffset = vertices.elements();
     const bool center = layout.get<FillExtrusionGround>() == FillExtrusionGroundType::Center;
@@ -89,8 +92,11 @@ void FillExtrusionBucket::addFeature(const GeometryTileFeature& feature,
         // Rounded corners differ between tiles where a tile cut the polygon, so rounded walls along the cuts are not
         // drawn.
         const bool rounded = roundedCornerDistance > 0;
-
-        const GeometryCollection polygon = roundPolygonCorners(rawPolygon, roundedCornerDistance);
+        std::optional<GeometryCollection> roundedPolygon;
+        const GeometryCollection& polygon = rounded
+                                                ? roundedPolygon.emplace(
+                                                      roundPolygonCorners(rawPolygon, roundedCornerDistance))
+                                                : rawPolygon;
 
         std::size_t totalVertices = 0;
         for (const auto& ring : polygon) {

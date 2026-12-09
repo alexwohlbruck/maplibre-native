@@ -158,6 +158,9 @@ void RenderFillExtrusionLayer::evaluate(const PropertyEvaluationParameters& para
     if (layerTweaker) {
         layerTweaker->updateProperties(evaluatedProperties);
     }
+    if (!isLayerRenderable() && baseImpl->visibility == style::VisibilityType::None) {
+        removeAllDrawables();
+    }
 }
 
 bool RenderFillExtrusionLayer::hasTransition() const {
@@ -628,6 +631,13 @@ bool RenderFillExtrusionLayer::castsShadows() const {
 std::size_t RenderFillExtrusionLayer::removeAllDrawables() {
     clearCasts();
     return RenderLayer::removeAllDrawables();
+}
+
+void RenderFillExtrusionLayer::markLayerRenderable(bool willRender, UniqueChangeRequestVec& changes) {
+    RenderLayer::markLayerRenderable(willRender, changes);
+    if (!willRender && baseImpl->visibility == style::VisibilityType::None) {
+        removeAllDrawables();
+    }
 }
 
 void RenderFillExtrusionLayer::clearCasts() {

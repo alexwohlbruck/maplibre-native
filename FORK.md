@@ -388,6 +388,12 @@ measured along the offset line (#9094). Their render tests (`line-offset/loop`, 
   units, drew 3 fixed arc points and rounded cut corners: `fill-extrusion-rounded-corner-distance` is now in metres, as
   the spec says.
 - `line-rounded-corner-distance` rounds a `Polygon` feature's rings in `LineBucket::addFeature`, before line building.
+- `effectiveRoundedCornerDistance(tileUnits, overscaling)` in `tile/geometry_tile_data` skips corner rounding when the
+  screen-space radius (`tileUnits * overscaling`) is under 18 tile units (~1.1 CSS px at `EXTENT = 8192`, 90° sagitta
+  <0.47 CSS px), avoiding 3–4× vertex/binder bloat on z14–z15 city tiles while preserving full smooth arcs at z16+ and
+  on overzoomed tiles.
+- `RenderFillExtrusionLayer::markLayerRenderable` and `evaluate` call `removeAllDrawables()` when `visibility` becomes
+  `None`, freeing GPU VBOs and shading casts immediately when 3D buildings are toggled off.
 - Every fill extrusion leaves a polygon wholly in the buffer to its own tile, and draws no walls for a ring wholly
   outside (from the terrain merge). A rounded one also leaves out walls along cuts and blends wall normals across
   shallow turns, as GL JS does; without rounding, cut walls are still drawn.

@@ -164,6 +164,9 @@ GeometryCollection fitToCoordinateRange(GeometryCollection&&, FeatureType);
 /// Tile units per metre at the centre of a tile, as GL JS's `getTileUnitsForMeters` converts them.
 double tileUnitsForMeters(double meters, const CanonicalTileID&);
 
+/// Returns `tileDistance` when the rounded corner is visible on screen at `overscaling`, or `0` when sub-pixel.
+double effectiveRoundedCornerDistance(double tileDistance, uint32_t overscaling);
+
 /// Whether an edge lies on a line the tile was cut along, outside the tile, rather than on the feature.
 bool isBoundaryEdge(const GeometryCoordinate&, const GeometryCoordinate&);
 
