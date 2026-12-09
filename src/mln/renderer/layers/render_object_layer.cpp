@@ -348,6 +348,7 @@ objects::Gather RenderObjectLayer::makeGather(const TransformState& state) {
     for (const auto& [source, sourceKey] : scene.keys) drawnTiles += "#" + sourceKey;
     if (!featureCache || featureCache->tiles != drawnTiles) {
         auto previousCache = std::move(featureCache);
+        if (previousCache) previousCache->previous.reset();
         featureCache = std::make_shared<objects::FeatureCache>();
         featureCache->tiles = std::move(drawnTiles);
         featureCache->previous = std::move(previousCache);
@@ -356,9 +357,19 @@ objects::Gather RenderObjectLayer::makeGather(const TransformState& state) {
 }
 
 bool RenderObjectLayer::place(const TransformState& state, const PaintParameters& paint, bool regather) {
-    // While the map moves the gather runs on a worker, and the objects are placed again when it answers
+    // While the map moves the gather runs on a worker, and the objects are placed again when it answers.
     if (regather && continuous) {
-        gatherInBackground(makeGather(state));
+        constexpr double movingGatherInterval = 0.35;
+        const double nowSec = clock();
+        if (gathering) {
+            gatherAgain = true;
+        } else if (state.isChanging() && nowSec - lastGatherStartSec < movingGatherInterval) {
+            gatherDeferred = true;
+        } else {
+            gatherDeferred = false;
+            lastGatherStartSec = nowSec;
+            gatherInBackground(makeGather(state));
+        }
         if (!gatheredUnplaced) return false;
         regather = false;
     }
@@ -387,8 +398,8 @@ bool RenderObjectLayer::place(const TransformState& state, const PaintParameters
         }
     }
     const auto& scene = *impl().scene;
-    const auto gather = makeGather(state);
     if (regather) {
+        const auto gather = makeGather(state);
         gathered = std::make_shared<const std::vector<objects::Placement>>(
             objects::gatherSpecs(gather, memory, [&](const std::string& name) { return library->has(name); }));
         featureCache->previous.reset();
@@ -439,7 +450,7 @@ bool RenderObjectLayer::place(const TransformState& state, const PaintParameters
         for (const auto& placement : *placedGathered) standOne(placement);
     }
     birth(state);
-    leave(previous, outOfRange, gather.view);
+    leave(previous, outOfRange, viewOf(state));
     return true;
 }
 
@@ -1470,13 +1481,13 @@ void RenderObjectLayer::update(gfx::ShaderRegistry& shaders,
     // ground (the drawn terrain changes as the camera moves) stands the same gather again.
     std::string gatherKey;
     for (const auto& [source, sourceKey] : options.scene->keys) gatherKey += "#" + sourceKey;
-    // The planted areas follow the view: gathered again once it has moved a tenth of its span or turned.
+    // The planted areas follow the view: gathered again once it has moved a quarter of its span or turned.
     {
         const auto view = viewOf(state);
         const double span = view.bounds
                                 ? std::max((*view.bounds)[2] - (*view.bounds)[0], (*view.bounds)[3] - (*view.bounds)[1])
                                 : 1;
-        const double step = std::max(span * 0.1, 1e-9);
+        const double step = std::max(span * 0.25, 1e-9);
         gatherKey += "@" + std::to_string(std::lround(view.zoom * 4)) + "/" +
                      std::to_string(std::lround(view.center[0] / step)) + "/" +
                      std::to_string(std::lround(view.center[1] / step)) + "/" +
@@ -1494,6 +1505,11 @@ void RenderObjectLayer::update(gfx::ShaderRegistry& shaders,
         key += "|decks:" + std::to_string((*paint.deckSurfaces)->getVersion());
     key += gatherKey;
     bool rearrange = stale;
+    if (gatherDeferred && !gathering && (!state.isChanging() || clock() - lastGatherStartSec >= 0.35)) {
+        gatherDeferred = false;
+        placedKey.clear();
+        gatheredKey.clear();
+    }
     if (leaveCheckAt && clock() >= *leaveCheckAt) placedKey.clear();
     if (key != placedKey) {
         placedKey = key;
@@ -1582,12 +1598,17 @@ void RenderObjectLayer::update(gfx::ShaderRegistry& shaders,
     // Draw every frame only while plants are visibly growing/shrinking; schedule a single
     // delayed wake for the quiet grace period instead of spinning at 60 FPS for 1.55 s.
     const double nowSec = clock();
+    std::optional<double> nextWakeAt = leaveCheckAt;
+    if (gatherDeferred && !gathering) {
+        const double deferDue = lastGatherStartSec + 0.35;
+        if (!nextWakeAt || deferDue < *nextWakeAt) nextWakeAt = deferDue;
+    }
     if (nowSec < growingUntil) {
         if (invalidate) invalidate();
-    } else if (leaveCheckAt) {
-        if (scheduledLeaveWake != *leaveCheckAt) {
-            scheduledLeaveWake = *leaveCheckAt;
-            scheduleLeaveWake(*leaveCheckAt - nowSec);
+    } else if (nextWakeAt) {
+        if (scheduledLeaveWake != *nextWakeAt) {
+            scheduledLeaveWake = *nextWakeAt;
+            scheduleLeaveWake(*nextWakeAt - nowSec);
         }
     } else if (scheduledLeaveWake >= 0) {
         cancelLeaveWake();

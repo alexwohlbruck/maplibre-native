@@ -4,9 +4,10 @@
 #include <mln/util/constants.hpp>
 
 #include <algorithm>
+#include <cmath>
+#include <limits>
 #include <map>
 #include <tuple>
-#include <cmath>
 
 namespace mln {
 namespace objects {
@@ -14,6 +15,13 @@ namespace objects {
 namespace {
 
 constexpr double pi = std::numbers::pi;
+
+Point tileMercator(const CanonicalTileID& tile, double px, double py) {
+    const double invSize = 1.0 / (util::EXTENT * std::pow(2.0, tile.z));
+    const double x0 = util::EXTENT * static_cast<double>(tile.x);
+    const double y0 = util::EXTENT * static_cast<double>(tile.y);
+    return {(px + x0) * invSize, (py + y0) * invSize};
+}
 
 /// A tile point in lng/lat, as GL JS's `toGeoJSON` works it out.
 LngLat tileLngLat(const CanonicalTileID& tile, const GeometryCoordinate& p) {
@@ -122,6 +130,48 @@ const std::vector<std::vector<LngLat>>& SourceFeature::lines() const {
     return *linesRead;
 }
 
+std::vector<Ring> SourceFeature::mercatorLines() const {
+    std::vector<Ring> out;
+    if (type() == FeatureType::Point) return out;
+    const double invSize = 1.0 / (util::EXTENT * std::pow(2.0, tile.z));
+    const double x0 = util::EXTENT * static_cast<double>(tile.x);
+    const double y0 = util::EXTENT * static_cast<double>(tile.y);
+    const auto& geometries = feature->getGeometries();
+    out.reserve(geometries.size());
+    for (const auto& line : geometries) {
+        Ring projected;
+        projected.reserve(line.size());
+        for (const auto& p : line) {
+            projected.push_back({(p.x + x0) * invSize, (p.y + y0) * invSize});
+        }
+        out.push_back(std::move(projected));
+    }
+    return out;
+}
+
+std::optional<Bounds> SourceFeature::featureBounds() const {
+    const auto& geometries = feature->getGeometries();
+    int32_t minX = std::numeric_limits<int32_t>::max();
+    int32_t minY = std::numeric_limits<int32_t>::max();
+    int32_t maxX = std::numeric_limits<int32_t>::min();
+    int32_t maxY = std::numeric_limits<int32_t>::min();
+    bool any = false;
+    for (const auto& ring : geometries) {
+        for (const auto& p : ring) {
+            minX = std::min<int32_t>(minX, p.x);
+            minY = std::min<int32_t>(minY, p.y);
+            maxX = std::max<int32_t>(maxX, p.x);
+            maxY = std::max<int32_t>(maxY, p.y);
+            any = true;
+        }
+    }
+    if (!any) return std::nullopt;
+    const double invSize = 1.0 / (util::EXTENT * std::pow(2.0, tile.z));
+    const double x0 = util::EXTENT * static_cast<double>(tile.x);
+    const double y0 = util::EXTENT * static_cast<double>(tile.y);
+    return Bounds{(minX + x0) * invSize, (minY + y0) * invSize, (maxX + x0) * invSize, (maxY + y0) * invSize};
+}
+
 const std::vector<std::vector<Ring>>& SourceFeature::polygons() const {
     if (polygonsRead) return *polygonsRead;
     std::vector<std::vector<Ring>> out;
@@ -129,14 +179,17 @@ const std::vector<std::vector<Ring>>& SourceFeature::polygons() const {
         polygonsRead = std::make_shared<const std::vector<std::vector<Ring>>>();
         return *polygonsRead;
     }
+    const double invSize = 1.0 / (util::EXTENT * std::pow(2.0, tile.z));
+    const double x0 = util::EXTENT * static_cast<double>(tile.x);
+    const double y0 = util::EXTENT * static_cast<double>(tile.y);
     for (const auto& polygon : classifyRings(feature->getGeometries())) {
         std::vector<Ring> rings;
+        rings.reserve(polygon.size());
         for (const auto& ring : polygon) {
             Ring projected;
             projected.reserve(ring.size());
             for (const auto& p : ring) {
-                const auto [lng, lat] = tileLngLat(tile, p);
-                projected.push_back({mercX(lng), mercY(lat)});
+                projected.push_back({(p.x + x0) * invSize, (p.y + y0) * invSize});
             }
             rings.push_back(std::move(projected));
         }
@@ -246,9 +299,9 @@ std::vector<SourceFeature::Piece> slice(const SourceFeature& f) {
                     std::vector<Ring> projected;
                     for (const auto& ring : clipped) {
                         Ring r;
+                        r.reserve(ring.size());
                         for (const auto& p : ring) {
-                            const auto [lng, lat] = tileLngLat(sub, p[0], p[1]);
-                            r.push_back({mercX(lng), mercY(lat)});
+                            r.push_back(tileMercator(sub, p[0], p[1]));
                         }
                         projected.push_back(std::move(r));
                     }

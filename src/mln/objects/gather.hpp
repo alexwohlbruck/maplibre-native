@@ -67,8 +67,12 @@ struct SourceFeature {
     std::optional<std::string> id() const;
     /// Its lines, or a polygon's rings, in lng/lat (the web's `linesOf`), read once.
     const std::vector<std::vector<LngLat>>& lines() const;
+    /// Its lines projected directly to Mercator [0, 1] without trig round-trips.
+    std::vector<Ring> mercatorLines() const;
     /// Its polygons as mercator rings (the web's `polygonsOf`), read once.
     const std::vector<std::vector<Ring>>& polygons() const;
+    /// Tight Mercator bounding box of its raw tile geometry, without ring classification or trig.
+    std::optional<Bounds> featureBounds() const;
     /// Its polygons as lng/lat rings.
     std::vector<std::vector<std::vector<LngLat>>> lngLatPolygons() const;
     /// A point feature's lng/lat.

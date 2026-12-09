@@ -217,6 +217,8 @@ private:
     /// keep the last gather's until it answers; a gather asked for meanwhile runs after it
     bool gathering = false;
     bool gatherAgain = false;
+    bool gatherDeferred = false;
+    double lastGatherStartSec = -1e9;
     /// A background gather has answered and its objects are not placed yet
     bool gatheredUnplaced = false;
     std::shared_ptr<int> alive = std::make_shared<int>(0);

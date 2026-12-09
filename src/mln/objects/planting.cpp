@@ -195,10 +195,10 @@ Exclusions buildExclusions(const std::vector<SourceFeature>& ways, const std::ve
         if (brunnel == "tunnel" || brunnel == "bridge") continue;
         if (way.type() != FeatureType::LineString) continue;
         const double clearance = clearanceOf(way.string("class")) * metre;
-        for (const auto& line : way.lines()) {
+        for (const auto& line : way.mercatorLines()) {
             for (std::size_t k = 1; k < line.size(); k++) {
                 const std::array<double, 5> v{
-                    mercX(line[k - 1][0]), mercY(line[k - 1][1]), mercX(line[k][0]), mercY(line[k][1]), clearance};
+                    line[k - 1][0], line[k - 1][1], line[k][0], line[k][1], clearance};
                 const auto i0 = static_cast<int64_t>(std::floor((std::min(v[0], v[2]) - clearance) / cell));
                 const auto i1 = static_cast<int64_t>(std::floor((std::max(v[0], v[2]) + clearance) / cell));
                 const auto j0 = static_cast<int64_t>(std::floor((std::min(v[1], v[3]) - clearance) / cell));
