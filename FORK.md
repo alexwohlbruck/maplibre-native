@@ -1184,6 +1184,14 @@ world space with a single-tile cache (removing per-building `atan`/`sinh`/`log`/
 `TerrainElevationIndex::Grid` decodes `DEMData` rows directly from the image buffer. `ImageManager::imageUpdateRevision`
 lets `GeometryTileRenderData::prepare` skip `updateImages` in O(1) when no image was updated. `gl::Context` shares
 size-keyed `DepthStencil` renderbuffers via `weak_ptr` across sequential drape `OffscreenTexture` bakes.
+`gl::BufferAllocator` stages UBO writes into a single 64 KB CPU staging buffer flushed via one `glBufferSubData` on
+`UniformBufferArrayGL::bind()` or page rollover (removing per-UBO `glMapBufferRange`/`glUnmapBuffer` round-trips), while
+`UniformBufferArray` tracks a `populatedMask` bitmask. `RenderSymbolLayer::update` coalesces consecutive
+same-tile/bucket/type sorted segments into a single drawable and merges contiguous index ranges without altering draw
+order; `Placement::updateBucketDynamicAttributeData` pre-reserves and bulk-appends via `VertexVector::extend`;
+`RenderObjectLayer::arrange` avoids per-object `farSuffix` string allocations and selects budgeted instances via
+`std::nth_element`; `RenderLandmarkLayer` keys `tileJudgements` by a flat `{sourceLayerIndex, CanonicalTileID, data}`
+struct in dense hash maps and skips rescanning building tiles when all hidden keys remain candidates.
 
 **Zero-opacity bucket skipping, landmark containment/fill caching and Metal per-frame autorelease pool** (`terrain.43`).
 Constant-zero-opacity `line`, `fill` and `circle` layers (no zoom dependency on opacity and no active transition, e.g.
