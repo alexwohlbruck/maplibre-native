@@ -6,6 +6,7 @@
 #include <mln/util/logging.hpp>
 
 #include <atomic>
+#include <bit>
 #include <vector>
 #include <cassert>
 
@@ -158,13 +159,16 @@ void UniformBufferGL::update(const void* data, std::size_t dataSize) {
 void UniformBufferArrayGL::bind() const {
     MLN_TRACE_FUNC();
 
-    for (size_t id = 0; id < allocatedSize(); id++) {
+    bool flushed = false;
+    for (std::uint64_t mask = getPopulatedMask(); mask != 0; mask &= mask - 1) {
+        const size_t id = static_cast<size_t>(std::countr_zero(mask));
         const auto& uniformBuffer = get(id);
         if (!uniformBuffer) continue;
         const auto& uniformBufferGL = static_cast<const UniformBufferGL&>(*uniformBuffer);
-        // Routed through the context (accessible via friendship) so redundant binds
-        // (same buffer/offset/size at a binding point) are skipped - the per-draw
-        // overhead reduction.
+        if (!flushed) {
+            uniformBufferGL.getManagedBuffer().allocator.flush();
+            flushed = true;
+        }
         uniformBufferGL.context.bindUniformBufferRange(
             static_cast<uint32_t>(id),
             static_cast<uint32_t>(uniformBufferGL.getID()),
@@ -176,7 +180,8 @@ void UniformBufferArrayGL::bind() const {
 void UniformBufferArrayGL::unbind() const {
     MLN_TRACE_FUNC();
 
-    for (size_t id = 0; id < allocatedSize(); id++) {
+    for (std::uint64_t mask = getPopulatedMask(); mask != 0; mask &= mask - 1) {
+        const size_t id = static_cast<size_t>(std::countr_zero(mask));
         const auto& uniformBuffer = get(id);
         if (!uniformBuffer) continue;
         const auto& uniformBufferGL = static_cast<const UniformBufferGL&>(*uniformBuffer);

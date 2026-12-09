@@ -53,6 +53,9 @@ public:
     /// @param ref Allocation reference to release
     virtual void release(BufferRef* ref) noexcept = 0;
 
+    /// Flush any CPU-staged writes to their GL buffers.
+    virtual void flush() noexcept {}
+
     /// Defragment the allocator's underlying buffer pool.
     virtual void defragment(const std::shared_ptr<gl::Fence>& fence) = 0;
 
@@ -164,6 +167,7 @@ public:
 
     bool write(const void* data, size_t size, BufferRef*& ref) noexcept override;
     void release(BufferRef* ref) noexcept override;
+    void flush() noexcept override;
     void defragment(const std::shared_ptr<gl::Fence>& fence) override;
     size_t pageSize() const noexcept override;
     int32_t getBufferID(size_t bufferIndex) const noexcept override;

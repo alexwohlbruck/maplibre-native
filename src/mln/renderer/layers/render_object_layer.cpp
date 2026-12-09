@@ -639,19 +639,35 @@ void RenderObjectLayer::arrange(gfx::Context& context, const TransformState& sta
         bySpec[p.placement->spec].push_back(&p);
     }
     const double lngScale = std::cos(centre.latitude() * pi / 180);
-    std::map<std::string, std::vector<const Placed*>> groups;
+    mln::unordered_map<std::string, std::vector<const Placed*>> groups;
+    mln::unordered_map<std::string_view, std::string> farModelNames;
     const auto add = [&](const std::string& model, const Placed* p, bool near) {
-        const std::string far = model + std::string(objects::farSuffix);
-        groups[!near && library->has(far) ? far : model].push_back(p);
+        if (near) {
+            groups[model].push_back(p);
+            return;
+        }
+        auto [it, inserted] = farModelNames.try_emplace(model);
+        if (inserted) {
+            std::string candidate;
+            candidate.reserve(model.size() + objects::farSuffix.size());
+            candidate.append(model);
+            candidate.append(objects::farSuffix);
+            it->second = library->has(candidate) ? std::move(candidate) : model;
+        }
+        groups[it->second].push_back(p);
     };
     for (std::size_t s = 0; s < specs.size(); s++) {
         auto& list = bySpec[s];
         if (const auto budget = specs[s].budget; budget && specs[s].place && list.size() > *budget) {
             const auto away = [&](const Placed* p) {
                 const auto& i = p->placement->instance;
-                return std::pow((i.lng - centre.longitude()) * lngScale, 2) + std::pow(i.lat - centre.latitude(), 2);
+                const double dlng = (i.lng - centre.longitude()) * lngScale;
+                const double dlat = i.lat - centre.latitude();
+                return dlng * dlng + dlat * dlat;
             };
-            std::ranges::stable_sort(list, [&](const Placed* a, const Placed* b) { return away(a) < away(b); });
+            std::nth_element(
+                list.begin(), list.begin() + static_cast<std::ptrdiff_t>(*budget), list.end(),
+                [&](const Placed* a, const Placed* b) { return away(a) < away(b); });
             list.resize(*budget);
         }
         for (const auto* p : list) {
@@ -698,23 +714,24 @@ void RenderObjectLayer::arrange(gfx::Context& context, const TransformState& sta
         idle.emplace_back(*draw.idleSince, name);
     }
     std::ranges::sort(idle, std::greater<>());
-    std::set<const gfx::Drawable*> dropped;
+    std::optional<mln::unordered_set<const gfx::Drawable*>> dropped;
     for (std::size_t i = 0; i < idle.size(); i++) {
         if (i < maxIdleModels && now - idle[i].first < idleModelLife) continue;
         const auto it = modelDraws.find(idle[i].second);
-        dropped.insert(it->second.parts.begin(), it->second.parts.end());
-        for (const auto& casts : it->second.casts) dropped.insert(casts.begin(), casts.end());
+        if (!dropped) dropped.emplace();
+        dropped->insert(it->second.parts.begin(), it->second.parts.end());
+        for (const auto& casts : it->second.casts) dropped->insert(casts.begin(), casts.end());
         modelDraws.erase(it);
     }
-    if (!dropped.empty()) {
+    if (dropped && !dropped->empty()) {
         const auto isDropped = [&](gfx::Drawable& drawable) {
-            return dropped.contains(&drawable);
+            return dropped->contains(&drawable);
         };
         static_cast<LayerGroup&>(*layerGroup).removeDrawablesIf(isDropped);
         for (auto& group : castGroups) {
             if (group) static_cast<LayerGroup&>(*group).removeDrawablesIf(isDropped);
         }
-        std::erase_if(flutterParts, [&](const FlutterPart& part) { return dropped.contains(part.drawable); });
+        std::erase_if(flutterParts, [&](const FlutterPart& part) { return dropped->contains(part.drawable); });
     }
     for (const auto& [name, draw] : modelDraws) {
         if (!draw.idleSince) continue;

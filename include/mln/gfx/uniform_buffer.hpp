@@ -57,6 +57,9 @@ public:
     /// Number of maximum allocated elements
     std::size_t allocatedSize() const { return uniformBufferVector.size(); }
 
+    /// Bitmask of populated buffer indices.
+    std::uint64_t getPopulatedMask() const noexcept { return populatedMask; }
+
     /// Get an uniform buffer element.
     /// Returns a pointer to the element on success, or null if the uniform buffer doesn't exists.
     const std::shared_ptr<UniformBuffer>& get(const size_t id) const;
@@ -85,6 +88,7 @@ protected:
 
 protected:
     std::array<UniformBufferPtr, shaders::maxUBOCountPerShader> uniformBufferVector;
+    std::uint64_t populatedMask = 0;
     static std::shared_ptr<UniformBuffer> nullref;
 };
 
