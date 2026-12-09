@@ -852,7 +852,7 @@ void RenderFillExtrusionLayer::castKey(std::vector<double>& key, double zoom, co
                     static_cast<double>(id.canonical.y),
                     static_cast<double>(id.wrap),
                     static_cast<double>(bucket.paintRevision),
-                    zoomed ? std::clamp(zoom - tileZoom, 0.0, 1.0) : 0.0});
+                    zoomed ? std::floor(std::clamp(zoom - tileZoom, 0.0, 1.0) * 10.0) / 10.0 : 0.0});
         if (grounded) key.push_back(static_cast<double>(bucket.groundRevision));
     }
 }

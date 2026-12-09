@@ -56,6 +56,7 @@ public:
     virtual void upload(gfx::UploadPass&) = 0;
 
     virtual bool hasData() const = 0;
+    virtual bool isSymbolBucket() const { return false; }
 
     virtual float getQueryRadius(const RenderLayer&) const { return 0; };
 

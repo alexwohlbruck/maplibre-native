@@ -15,6 +15,7 @@
 #include <mln/renderer/tile_render_data.hpp>
 #include <mln/style/layer_impl.hpp>
 #include <mln/style/layers/background_layer.hpp>
+#include <mln/renderer/buckets/symbol_bucket.hpp>
 #include <mln/tile/geometry_tile_data.hpp>
 #include <mln/tile/geometry_tile_worker.hpp>
 #include <mln/tile/tile_observer.hpp>
@@ -230,11 +231,47 @@ GeometryTile::~GeometryTile() {
     }
 
     if (layoutResult) {
+        // Release CPU-only layout artefacts immediately on this thread rather than stalling the render thread.
+        layoutResult->featureIndex.reset();
+        layoutResult->glyphAtlas = {};
+        layoutResult->imageAtlas = {};
+
+        auto pool = threadPool;
         threadPool.runOnRenderThread(
-            [layoutResult_{std::move(layoutResult)}, atlasTextures_{std::move(atlasTextures)}] {
+            [layoutResult_{std::move(layoutResult)}, atlasTextures_{std::move(atlasTextures)}, pool]() mutable {
                 // Tiles parsed without a renderer (unit tests) have no atlas.
                 if (layoutResult_->dynamicTextureAtlas) {
                     layoutResult_->dynamicTextureAtlas->removeUnusedDynamicTextures();
+                }
+
+                // Move uniquely-owned CPU symbol vectors off the render thread so GPU buffer
+                // teardown stays on the GL/Metal context while large vector frees run on workers.
+                struct DeferredSymbolCPU {
+                    std::vector<SymbolInstance> instances;
+                    std::vector<SortKeyRange> sortKeyRanges;
+                    std::vector<PlacedSymbol> textPlaced;
+                    std::vector<PlacedSymbol> iconPlaced;
+                    std::vector<PlacedSymbol> sdfIconPlaced;
+                };
+                std::vector<DeferredSymbolCPU> deferred;
+                for (auto& [_, data] : layoutResult_->layerRenderData) {
+                    if (data.bucket && data.bucket.use_count() == 1 && data.bucket->isSymbolBucket()) {
+                        auto* sb = static_cast<SymbolBucket*>(data.bucket.get());
+                        if (!sb->symbolInstances.empty() || !sb->text.placedSymbols.empty() ||
+                            !sb->icon.placedSymbols.empty() || !sb->sdfIcon.placedSymbols.empty()) {
+                            deferred.push_back({.instances = std::move(sb->symbolInstances),
+                                                .sortKeyRanges = std::move(sb->sortKeyRanges),
+                                                .textPlaced = std::move(sb->text.placedSymbols),
+                                                .iconPlaced = std::move(sb->icon.placedSymbols),
+                                                .sdfIconPlaced = std::move(sb->sdfIcon.placedSymbols)});
+                        }
+                    }
+                }
+                layoutResult_.reset();
+                atlasTextures_.reset();
+                if (!deferred.empty()) {
+                    auto trash = std::make_shared<std::vector<DeferredSymbolCPU>>(std::move(deferred));
+                    pool.schedule([trash = std::move(trash)] {});
                 }
             });
     }

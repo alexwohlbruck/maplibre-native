@@ -40,38 +40,37 @@ TileLayerGroup::TileLayerGroup(int32_t layerIndex_,
 TileLayerGroup::~TileLayerGroup() = default;
 
 std::size_t TileLayerGroup::getDrawableCount() const {
-    return drawablesByTile.size();
+    return totalDrawables;
 }
 
 static const gfx::UniqueDrawable no_tile;
 
 std::size_t TileLayerGroup::getDrawableCount(mln::RenderPass pass, const OverscaledTileID& id) const {
-    assert(drawablesByTile.size() == sortedDrawables.size());
-    const auto range = drawablesByTile.equal_range({.renderPass = pass, .tileID = id});
-    return std::distance(range.first, range.second);
+    assert(totalDrawables == sortedDrawables.size());
+    const auto found = drawablesByTile.find({.renderPass = pass, .tileID = id});
+    return found == drawablesByTile.end() ? 0 : found->second.size();
 }
 
 std::vector<gfx::UniqueDrawable> TileLayerGroup::removeDrawables(mln::RenderPass pass, const OverscaledTileID& id) {
-    assert(drawablesByTile.size() == sortedDrawables.size());
-    const auto range = drawablesByTile.equal_range({.renderPass = pass, .tileID = id});
-    if (range.first == range.second) {
+    assert(totalDrawables == sortedDrawables.size());
+    const auto found = drawablesByTile.find({.renderPass = pass, .tileID = id});
+    if (found == drawablesByTile.end()) {
         return {};
     }
-    std::vector<gfx::UniqueDrawable> result(std::distance(range.first, range.second));
-    std::size_t idx = 0;
-    for (auto it = range.first; it != range.second; ++it) {
-        if (it->second->getIs3D() && num3DDrawables > 0) {
+    auto result = std::move(found->second);
+    for (const auto& drawable : result) {
+        if (drawable->getIs3D() && num3DDrawables > 0) {
             --num3DDrawables;
         }
-        result[idx++] = std::move(it->second);
     }
-    drawablesByTile.erase(range.first, range.second);
+    totalDrawables -= result.size();
+    drawablesByTile.erase(found);
     rebuildSorted();
     return result;
 }
 
 void TileLayerGroup::addDrawable(mln::RenderPass pass, const OverscaledTileID& id, gfx::UniqueDrawable&& drawable) {
-    assert(drawablesByTile.size() == sortedDrawables.size());
+    assert(totalDrawables == sortedDrawables.size());
     if (drawable) {
         LayerGroupBase::addDrawable(drawable);
         if (drawable->getIs3D()) {
@@ -79,17 +78,18 @@ void TileLayerGroup::addDrawable(mln::RenderPass pass, const OverscaledTileID& i
         }
         sortedDrawables.push_back(drawable.get());
         sortedDirty = true;
-        drawablesByTile.insert(
-            std::make_pair(TileLayerGroupTileKey{.renderPass = pass, .tileID = id}, std::move(drawable)));
+        drawablesByTile[TileLayerGroupTileKey{.renderPass = pass, .tileID = id}].push_back(std::move(drawable));
+        ++totalDrawables;
     }
 }
 
 std::size_t TileLayerGroup::clearDrawables() {
-    const auto count = drawablesByTile.size();
+    const auto count = totalDrawables;
     assert(count == sortedDrawables.size());
     sortedDrawables.clear();
     sortedDirty = false;
     num3DDrawables = 0;
+    totalDrawables = 0;
     drawablesByTile.clear();
     return count;
 }

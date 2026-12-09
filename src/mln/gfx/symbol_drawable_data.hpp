@@ -44,7 +44,7 @@ struct SymbolDrawableData : public DrawableData {
     /// The bucket and evaluated layer properties the attributes were last set from: the attributes share the bucket's
     /// vectors, which change in place, so they are set again only when either is another
     const void* attributesBucket = nullptr;
-    const void* attributesProperties = nullptr;
+    uint16_t attributesConstantMask = 0xFFFFu;
     /// The opacity entries its segments draw (vertices, or instances when instanced), and the bucket and opacity
     /// revision it last checked them in for any symbol showing
     std::size_t opacityBegin = 0;

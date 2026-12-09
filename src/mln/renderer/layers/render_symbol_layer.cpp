@@ -460,6 +460,21 @@ void skipHiddenSymbols(TileLayerGroup& group) {
     });
 }
 
+uint16_t symbolPaintConstantMask(const style::SymbolPaintProperties::PossiblyEvaluated& evaluated) {
+    uint16_t mask = 0;
+    mask |= static_cast<uint16_t>(evaluated.get<style::TextOpacity>().isConstant()) << 0;
+    mask |= static_cast<uint16_t>(evaluated.get<style::TextColor>().isConstant()) << 1;
+    mask |= static_cast<uint16_t>(evaluated.get<style::TextHaloColor>().isConstant()) << 2;
+    mask |= static_cast<uint16_t>(evaluated.get<style::TextHaloWidth>().isConstant()) << 3;
+    mask |= static_cast<uint16_t>(evaluated.get<style::TextHaloBlur>().isConstant()) << 4;
+    mask |= static_cast<uint16_t>(evaluated.get<style::IconOpacity>().isConstant()) << 5;
+    mask |= static_cast<uint16_t>(evaluated.get<style::IconColor>().isConstant()) << 6;
+    mask |= static_cast<uint16_t>(evaluated.get<style::IconHaloColor>().isConstant()) << 7;
+    mask |= static_cast<uint16_t>(evaluated.get<style::IconHaloWidth>().isConstant()) << 8;
+    mask |= static_cast<uint16_t>(evaluated.get<style::IconHaloBlur>().isConstant()) << 9;
+    return mask;
+}
+
 } // namespace
 
 void updateTileDrawable(gfx::Drawable& drawable,
@@ -1266,6 +1281,15 @@ void RenderSymbolLayer::update(gfx::ShaderRegistry& shaders,
 
     const auto& layout = impl_cast(baseImpl).layout;
     const bool sortFeaturesByKey = !layout.get<SymbolSortKey>().isUndefined();
+    const auto isConstFalse = [](const auto& prop) {
+        return prop.isUndefined() || (prop.isConstant() && !prop.asConstant());
+    };
+    // Non-overlapping symbols are already resolved in sort-key order by collision placement, so
+    // splitting a tile into per-sort-key drawables across tiles changes no pixels.
+    const bool splitBySortKey = sortFeaturesByKey && !(isConstFalse(layout.get<IconAllowOverlap>()) &&
+                                                       isConstFalse(layout.get<TextAllowOverlap>()) &&
+                                                       isConstFalse(layout.get<IconIgnorePlacement>()) &&
+                                                       isConstFalse(layout.get<TextIgnorePlacement>()));
     // Screen-space symbols are drawn over the view, not projected onto the map.
     const auto screenSpaceProp = layout.get<SymbolScreenSpace>();
     const auto symbolProjectionVariant = (screenSpaceProp.isConstant() ? screenSpaceProp.asConstant()
@@ -1308,6 +1332,7 @@ void RenderSymbolLayer::update(gfx::ShaderRegistry& shaders,
         const auto& renderData = *optRenderData;
         const auto& bucket = static_cast<const SymbolBucket&>(*renderData.bucket);
         const auto& evaluated = getEvaluated<SymbolLayerProperties>(renderData.layerProperties);
+        const auto paintConstantMask = symbolPaintConstantMask(evaluated);
 
         const auto prevBucketID = getRenderTileBucketID(tileID);
         if (prevBucketID != util::SimpleIdentity::Empty && prevBucketID != bucket.getID()) {
@@ -1327,7 +1352,7 @@ void RenderSymbolLayer::update(gfx::ShaderRegistry& shaders,
         if (!hasCollision) {
             if (auto synced = syncedTiles.find(tileID); synced != syncedTiles.end() &&
                                                         synced->second.bucket == &bucket &&
-                                                        synced->second.properties == renderData.layerProperties.get() &&
+                                                        synced->second.paintConstantMask == paintConstantMask &&
                                                         synced->second.variablePlacement == bucket.hasVariablePlacement) {
                 if (synced->second.opacityRevision != bucket.opacityRevision) {
                     synced->second.opacityRevision = bucket.opacityRevision;
@@ -1414,21 +1439,20 @@ void RenderSymbolLayer::update(gfx::ShaderRegistry& shaders,
             propertiesAsUniforms.second.clear();
 
             if (auto* data = static_cast<gfx::SymbolDrawableData*>(drawable.getData().get())) {
-                if (data->attributesBucket == &bucket &&
-                    data->attributesProperties == renderData.layerProperties.get()) {
+                if (data->attributesBucket == &bucket && data->attributesConstantMask == paintConstantMask) {
                     data->bucketVariablePlacement = bucket.hasVariablePlacement;
                     return true;
                 }
                 updateTileDrawable(drawable, bucket, getID(), bucketPaintProperties, evaluated);
                 data->attributesBucket = &bucket;
-                data->attributesProperties = renderData.layerProperties.get();
+                data->attributesConstantMask = paintConstantMask;
             }
             return true;
         };
         if (updateTile(passes, tileID, std::move(updateExisting))) {
             syncedTiles[tileID] = TileSyncState{
                 .bucket = &bucket,
-                .properties = renderData.layerProperties.get(),
+                .paintConstantMask = paintConstantMask,
                 .variablePlacement = bucket.hasVariablePlacement,
                 .opacityRevision = bucket.opacityRevision,
             };
@@ -1447,7 +1471,7 @@ void RenderSymbolLayer::update(gfx::ShaderRegistry& shaders,
 
         float serialKey = 1.0f;
         auto addRenderables = [&](const SymbolBucket::Buffer& buffer, const SymbolType type) mutable {
-            if (sortFeaturesByKey) {
+            if (splitBySortKey) {
                 // Features need to be rendered in a specific order, so we add each segment individually
                 for (const auto& segment : buffer.segments) {
 #if MLN_USE_SYMBOL_INSTANCING
@@ -1504,6 +1528,28 @@ void RenderSymbolLayer::update(gfx::ShaderRegistry& shaders,
             s.vertexOffset, s.indexOffset, s.vertexLength, s.indexLength, s.baseInstance, s.instanceCount, s.sortKey};
     };
     std::vector<SegmentBase> coalescedSegments;
+    const auto appendMerged = [&](const SegmentBase& seg) {
+        if (coalescedSegments.empty()) {
+            coalescedSegments.push_back(copySeg(seg));
+            return;
+        }
+        auto& back = coalescedSegments.back();
+#if MLN_USE_SYMBOL_INSTANCING
+        if (seg.baseInstance == back.baseInstance + back.instanceCount) {
+            back.instanceCount += seg.instanceCount;
+        } else {
+            coalescedSegments.push_back(copySeg(seg));
+        }
+#else
+        if (seg.vertexOffset == back.vertexOffset && seg.indexOffset == back.indexOffset + back.indexLength) {
+            back.indexLength += seg.indexLength;
+            const auto endV = std::max(back.vertexOffset + back.vertexLength, seg.vertexOffset + seg.vertexLength);
+            back.vertexLength = endV - back.vertexOffset;
+        } else {
+            coalescedSegments.push_back(copySeg(seg));
+        }
+#endif
+    };
     for (auto it = renderableSegments.begin(); it != renderableSegments.end();) {
         const auto& group = *it;
         const auto& renderable = group.renderable;
@@ -1522,32 +1568,17 @@ void RenderSymbolLayer::update(gfx::ShaderRegistry& shaders,
                     nr.renderData.layerProperties.get() != renderable.renderData.layerProperties.get()) {
                     break;
                 }
-                const auto& seg = nr.segment.get();
-                auto& back = coalescedSegments.back();
-#if MLN_USE_SYMBOL_INSTANCING
-                if (seg.baseInstance == back.baseInstance + back.instanceCount) {
-                    back.instanceCount += seg.instanceCount;
-                } else {
-                    coalescedSegments.push_back(copySeg(seg));
-                }
-#else
-                if (seg.vertexOffset == back.vertexOffset && seg.indexOffset == back.indexOffset + back.indexLength) {
-                    back.indexLength += seg.indexLength;
-                    const auto endV = std::max(back.vertexOffset + back.vertexLength, seg.vertexOffset + seg.vertexLength);
-                    back.vertexLength = endV - back.vertexOffset;
-                } else {
-                    coalescedSegments.push_back(copySeg(seg));
-                }
-#endif
+                appendMerged(nr.segment.get());
                 ++next;
             }
             it = next;
         } else {
+            for (const auto& seg : groupSegments) {
+                appendMerged(seg);
+            }
             ++it;
         }
-        const std::span<const SegmentBase> activeSegments = groupSegments.empty()
-                                                                ? std::span<const SegmentBase>(coalescedSegments)
-                                                                : std::span<const SegmentBase>(groupSegments);
+        const std::span<const SegmentBase> activeSegments(coalescedSegments);
 
         const auto isText = (renderable.type == SymbolType::Text);
         const auto sdfIcons = (renderable.type == SymbolType::IconSDF);
@@ -1705,6 +1736,9 @@ void RenderSymbolLayer::update(gfx::ShaderRegistry& shaders,
                     /*.placement=*/bucketLayout.get<SymbolPlacement>(),
                     /*.textFit=*/bucketLayout.get<IconTextFit>(),
                     /*.isOffset=*/isOffset);
+                const auto drawPaintConstantMask = symbolPaintConstantMask(evaluated);
+                data->attributesBucket = &bucket;
+                data->attributesConstantMask = drawPaintConstantMask;
                 std::tie(data->opacityBegin, data->opacityEnd) = opacityRange(activeSegments);
                 drawable->setData(std::move(data));
 
@@ -1712,7 +1746,7 @@ void RenderSymbolLayer::update(gfx::ShaderRegistry& shaders,
                 ++stats.drawablesAdded;
                 syncedTiles[tileID] = TileSyncState{
                     .bucket = &bucket,
-                    .properties = renderable.renderData.layerProperties.get(),
+                    .paintConstantMask = drawPaintConstantMask,
                     .variablePlacement = bucket.hasVariablePlacement,
                     .opacityRevision = bucket.opacityRevision,
                 };

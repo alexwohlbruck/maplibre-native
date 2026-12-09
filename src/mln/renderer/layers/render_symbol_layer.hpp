@@ -115,7 +115,7 @@ private:
 
     struct TileSyncState {
         const void *bucket = nullptr;
-        const style::LayerProperties *properties = nullptr;
+        std::uint16_t paintConstantMask = 0xFFFFu;
         bool variablePlacement = false;
         std::uint64_t opacityRevision = 0;
     };

@@ -1349,18 +1349,25 @@ size_t SymbolLayout::addSymbol(SymbolBucket::Buffer& buffer,
     const auto& pixelOffsetBR = symbol.pixelOffsetBR;
     const auto& minFontScale = symbol.minFontScale;
 
-    if (buffer.segments.empty() ||
-        buffer.segments.back().vertexLength + vertexLength > std::numeric_limits<uint16_t>::max() ||
-        std::fabs(buffer.segments.back().sortKey - sortKey) > std::numeric_limits<float>::epsilon()) {
+    const std::size_t currentVertex = buffer.attributeData().elements();
+    const bool needNewChunk = buffer.segments.empty() ||
+                              (currentVertex - buffer.segments.back().vertexOffset) + vertexLength >
+                                  std::numeric_limits<uint16_t>::max();
+    if (needNewChunk) {
+        buffer.segments.emplace_back(currentVertex, buffer.triangles.elements(), 0ul, 0ul, 0ul, 1ul, sortKey);
+    } else if (std::fabs(buffer.segments.back().sortKey - sortKey) > std::numeric_limits<float>::epsilon()) {
+        // Keep the current 65k-vertex chunk's vertexOffset so consecutive segments can share one VAO.
+        const std::size_t chunkVertexOffset = buffer.segments.back().vertexOffset;
         buffer.segments.emplace_back(
-            buffer.attributeData().elements(), buffer.triangles.elements(), 0ul, 0ul, 0ul, 1ul, sortKey);
+            chunkVertexOffset, buffer.triangles.elements(), currentVertex - chunkVertexOffset, 0ul, 0ul, 1ul, sortKey);
     }
 
     // We're generating triangle fans, so we always start with the first
     // coordinate in this polygon.
     auto& segment = buffer.segments.back();
-    assert(segment.vertexLength <= std::numeric_limits<uint16_t>::max());
-    auto index = static_cast<uint16_t>(segment.vertexLength);
+    const std::size_t relativeVertex = currentVertex - segment.vertexOffset;
+    assert(relativeVertex + vertexLength <= std::numeric_limits<uint16_t>::max());
+    auto index = static_cast<uint16_t>(relativeVertex);
 
     // coordinates (2 triangles)
     auto& attributeData = buffer.attributeData();
@@ -1428,12 +1435,12 @@ size_t SymbolLayout::addSymbol(SymbolBucket::Buffer& buffer,
     buffer.triangles.emplace_back(index + 0, index + 1, index + 2);
     buffer.triangles.emplace_back(index + 1, index + 2, index + 3);
 
-    segment.vertexLength += vertexLength;
+    segment.vertexLength = relativeVertex + vertexLength;
     segment.indexLength += 6;
 
     placedSymbol.glyphOffsets.push_back(symbol.glyphOffset.x);
 
-    return index;
+    return currentVertex;
 }
 #endif
 
