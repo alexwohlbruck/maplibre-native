@@ -57,14 +57,26 @@ struct alignas(16) TerrainEvaluatedPropsUBO {
 static_assert(sizeof(TerrainEvaluatedPropsUBO) == 80, "wrong size");
 
 // The light on the slope here against the light on flat ground, as the extrusions are lit, by the relief's strength.
-float relief_shade(float2 pos, texture2d<float, access::sample> dem, sampler demSampler,
+// Uses 2-tap diagonal-pair DEM reads per finite difference (8 VTFs instead of 16 per vertex) with zero phase shift.
+inline float dem_pair(texture2d<float, access::sample> dem, float2 coord, int2 hi, float4 unpack) {
+    const float2 f = fract(coord);
+    const int2 c = int2(floor(coord));
+    return mix(dem_texel(dem, clamp(c, int2(0), hi), unpack),
+               dem_texel(dem, clamp(c + int2(1, 1), int2(0), hi), unpack),
+               0.5 * (f.x + f.y));
+}
+
+float relief_shade(float2 pos, texture2d<float, access::sample> dem, sampler /*demSampler*/,
                    device const TerrainDrawableUBO& drawable, device const TerrainEvaluatedPropsUBO& props) {
     const float reach = 128.0;
     const float4 coords = drawable.dem_coords;
-    const float dx = get_elevation(pos + float2(reach, 0.0), dem, demSampler, coords, props.unpack, coords.w, props.exaggeration, 1.0) -
-                     get_elevation(pos - float2(reach, 0.0), dem, demSampler, coords, props.unpack, coords.w, props.exaggeration, 1.0);
-    const float dy = get_elevation(pos + float2(0.0, reach), dem, demSampler, coords, props.unpack, coords.w, props.exaggeration, 1.0) -
-                     get_elevation(pos - float2(0.0, reach), dem, demSampler, coords, props.unpack, coords.w, props.exaggeration, 1.0);
+    const float reach_tex = reach * coords.x * coords.w;
+    const float2 coord = (pos * coords.x + coords.yz) * coords.w + 1.5;
+    const int2 hi = int2(dem.get_width(), dem.get_height()) - 1;
+    const float dx = (dem_pair(dem, coord + float2(reach_tex, 0.0), hi, props.unpack) -
+                      dem_pair(dem, coord - float2(reach_tex, 0.0), hi, props.unpack)) * props.exaggeration;
+    const float dy = (dem_pair(dem, coord + float2(0.0, reach_tex), hi, props.unpack) -
+                      dem_pair(dem, coord - float2(0.0, reach_tex), hi, props.unpack)) * props.exaggeration;
     const float3 n = normalize(float3(-dx, -dy, 2.0 * reach * drawable.relief_unit_metres));
     const float floor_light = 1.0 - drawable.relief_intensity;
     const float slope = mix(floor_light, 1.0, clamp(dot(n, drawable.relief.xyz), 0.0, 1.0));

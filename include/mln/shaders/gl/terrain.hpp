@@ -59,13 +59,25 @@ out highp vec4 v_sun;
 out highp vec2 v_occlusion;
 
 // The light on the slope here against the light on flat ground, as the extrusions are lit, by the relief's strength.
+// Uses 2-tap diagonal-pair DEM reads per finite difference (8 VTFs instead of 16 per vertex) with zero phase shift.
+float dem_pair(sampler2D dem, vec2 coord, ivec2 hi, vec4 unpack) {
+    vec2 f = fract(coord);
+    ivec2 c = ivec2(floor(coord));
+    return mix(dem_texel(dem, clamp(c, ivec2(0), hi), unpack),
+               dem_texel(dem, clamp(c + ivec2(1, 1), ivec2(0), hi), unpack),
+               0.5 * (f.x + f.y));
+}
+
 float relief_shade(vec2 pos) {
     const float reach = 128.0;
     float w = u_dem_tile_coords.w;
-    highp float dx = get_elevation(pos + vec2(reach, 0.0), u_dem, u_dem_tile_coords, u_unpack, w, u_exaggeration, 1.0) -
-                     get_elevation(pos - vec2(reach, 0.0), u_dem, u_dem_tile_coords, u_unpack, w, u_exaggeration, 1.0);
-    highp float dy = get_elevation(pos + vec2(0.0, reach), u_dem, u_dem_tile_coords, u_unpack, w, u_exaggeration, 1.0) -
-                     get_elevation(pos - vec2(0.0, reach), u_dem, u_dem_tile_coords, u_unpack, w, u_exaggeration, 1.0);
+    float reach_tex = reach * u_dem_tile_coords.x * w;
+    vec2 coord = (pos * u_dem_tile_coords.x + u_dem_tile_coords.yz) * w + 1.5;
+    ivec2 hi = textureSize(u_dem, 0) - 1;
+    highp float dx = (dem_pair(u_dem, coord + vec2(reach_tex, 0.0), hi, u_unpack) -
+                      dem_pair(u_dem, coord - vec2(reach_tex, 0.0), hi, u_unpack)) * u_exaggeration;
+    highp float dy = (dem_pair(u_dem, coord + vec2(0.0, reach_tex), hi, u_unpack) -
+                      dem_pair(u_dem, coord - vec2(0.0, reach_tex), hi, u_unpack)) * u_exaggeration;
     highp vec3 n = normalize(vec3(-dx, -dy, 2.0 * reach * u_relief_unit_metres));
     float floor_light = 1.0 - u_relief_intensity;
     float slope = mix(floor_light, 1.0, clamp(dot(n, u_relief.xyz), 0.0, 1.0));

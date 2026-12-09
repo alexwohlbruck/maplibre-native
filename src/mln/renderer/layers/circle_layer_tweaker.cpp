@@ -123,7 +123,7 @@ void CircleLayerTweaker::execute(LayerGroupBase& layerGroup, const PaintParamete
         // Circles hidden behind terrain: packed terrain depth, read by calculate_visibility in the
         // vertex shader as symbols do (maplibre-gl-js does the same).
         float depthEnabled = 0.0f;
-        if (terrainEnabled) {
+        if (terrainEnabled && RenderTerrain::needsDepthOcclusion(parameters.state.getPitch())) {
             drawable.setTexture(parameters.terrain->getDepthTexture(context), idCircleDepthTexture);
             depthEnabled = 1.0f;
         }

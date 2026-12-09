@@ -106,7 +106,7 @@ void HeatmapLayerTweaker::execute(LayerGroupBase& layerGroup, const PaintParamet
         // Kernels hidden behind terrain: packed terrain depth, read by calculate_visibility in the
         // vertex shader as symbols and circles do.
         float depthEnabled = 0.0f;
-        if (terrainEnabled) {
+        if (terrainEnabled && RenderTerrain::needsDepthOcclusion(parameters.state.getPitch())) {
             drawable.setTexture(parameters.terrain->getDepthTexture(context), idHeatmapDepthTexture);
             depthEnabled = 1.0f;
         }

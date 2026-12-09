@@ -8,6 +8,7 @@
 #include <mln/util/color.hpp>
 #include <mln/util/constants.hpp>
 #include <mln/gfx/vertex_buffer.hpp>
+#include <mln/gfx/vertex_vector.hpp>
 #include <mln/gfx/index_buffer.hpp>
 #include <mln/gfx/index_vector.hpp>
 #include <mln/renderer/terrain_cache_policy.hpp>
@@ -491,15 +492,19 @@ public:
         size_t vertexCount;
         size_t indexCount;
         std::vector<int16_t> vertices; // Raw vertex data (x, y pairs as short2)
-        // One immutable index vector and uploaded GPU buffer shared by all surface/depth tiles.
+        // One immutable vertex and index vector shared across all tiles of this mesh resolution.
+        gfx::VertexVectorBasePtr sharedVertices;
         gfx::IndexVectorBasePtr indices;
     };
 
     const TerrainMesh& getMesh(gfx::Context& context);
 
-    /// Mesh used by the instanced depth pass. Aliased to the full terrain mesh for now;
-    /// the coarser depth-only mesh optimization from the source PR can be pulled separately.
+    /// Coarser mesh (32x32) used by the terrain depth occlusion pass (16x fewer verts/tris/VTFs).
     const TerrainMesh& getDepthMesh(gfx::Context& context);
+
+    /// Flat/near-flat views cannot self-occlude terrain, so the depth pass and symbol depth lookups are skipped.
+    static bool needsDepthOcclusion(double pitchRadians) { return pitchRadians >= 5.0 * util::M2PI / 360.0; }
+    static Size depthTargetSize(const Size& viewportSize);
 
     /**
      * @brief Get the layer group for terrain drawables
@@ -550,15 +555,16 @@ private:
      * Creates a regular grid mesh (default 128x128) with border frames
      * to prevent stitching artifacts between tiles.
      */
-    void generateMesh(gfx::Context& context);
+    TerrainMesh buildMesh(size_t gridSize) const;
 
     /**
      * @brief Activate or deactivate the layer group
      */
     void activateLayerGroup(bool activate, UniqueChangeRequestVec& changes);
 
-    // Terrain mesh (shared across all tiles)
+    // Terrain meshes (shared across all tiles)
     std::optional<TerrainMesh> mesh;
+    std::optional<TerrainMesh> depthMesh;
     // The skirt setting the cached mesh was built with. update() drops the mesh and every
     // tile drawable built from it when the map's setting no longer matches.
     TerrainSkirtLength meshSkirtLength = TerrainSkirtLength::Auto;
@@ -577,6 +583,7 @@ private:
     // does) instead of every frame. depthDirty is set when depth drawables are added
     // or removed; lastDepthProjMatrix detects camera movement.
     bool depthDirty = true;
+    bool depthPassActive = false;
     std::optional<mat4> lastDepthProjMatrix;
     // The group the depth target currently holds; re-attached (and the pass re-run) only when
     // the target or the group is new, not on every frame
@@ -607,6 +614,7 @@ private:
 
     // Mesh resolution (grid cells per side)
     static constexpr size_t MESH_SIZE = TerrainElevationIndex::meshCells;
+    static constexpr size_t DEPTH_MESH_SIZE = 32;
 
     // Log the camera eye's clearance over the rendered terrain (throttled), so tests can report
     // when the sea-level-anchored camera dips below terrain (TERRAIN.md Phase 4). See the .cpp.
