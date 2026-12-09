@@ -31,11 +31,15 @@
 #include <mln/util/hash.hpp>
 #include <mln/util/mat4.hpp>
 #include <mln/util/projection.hpp>
+#include <mln/util/run_loop.hpp>
 
 #include <algorithm>
 #include <cmath>
+#include <condition_variable>
+#include <mutex>
 #include <numbers>
 #include <set>
+#include <thread>
 #include <unordered_map>
 
 namespace mln {
@@ -132,12 +136,97 @@ const style::ObjectLayer::Impl& objectImpl(const Immutable<style::Layer::Impl>& 
     return static_cast<const style::ObjectLayer::Impl&>(*impl);
 }
 
+uint64_t mixHash(uint64_t h) {
+    h ^= h >> 33;
+    h *= 0xff51afd7ed558ccdULL;
+    h ^= h >> 33;
+    h *= 0xc4ceb9fe1a85ec53ULL;
+    h ^= h >> 33;
+    return h;
+}
+
+/// Shared single-thread delayed wake for render threads without a RunLoop (Android GLThread).
+void scheduleOffLoopWake(Duration delay, std::weak_ptr<int> alive, std::function<void()> wake) {
+    struct Entry {
+        TimePoint due;
+        std::weak_ptr<int> alive;
+        std::function<void()> wake;
+    };
+    struct State {
+        std::mutex mutex;
+        std::condition_variable cv;
+        std::vector<Entry> pending;
+        State() {
+            std::thread([this] {
+                std::unique_lock lock(mutex);
+                for (;;) {
+                    if (pending.empty()) {
+                        cv.wait(lock, [this] { return !pending.empty(); });
+                    }
+                    auto nextIt = std::min_element(
+                        pending.begin(), pending.end(), [](const Entry& a, const Entry& b) { return a.due < b.due; });
+                    const auto due = nextIt->due;
+                    if (cv.wait_until(lock, due) == std::cv_status::timeout) {
+                        const auto now = Clock::now();
+                        std::vector<Entry> ready;
+                        for (auto it = pending.begin(); it != pending.end();) {
+                            if (it->due <= now) {
+                                ready.push_back(std::move(*it));
+                                it = pending.erase(it);
+                            } else {
+                                ++it;
+                            }
+                        }
+                        lock.unlock();
+                        for (auto& entry : ready) {
+                            if (entry.alive.lock() && entry.wake) entry.wake();
+                        }
+                        lock.lock();
+                    }
+                }
+            }).detach();
+        }
+    };
+    static State* state = new State();
+    {
+        std::scoped_lock lock(state->mutex);
+        state->pending.push_back({Clock::now() + delay, std::move(alive), std::move(wake)});
+    }
+    state->cv.notify_one();
+}
+
+bool roleNeedsSeasonalCutout(const objects::SeasonRamps& seasons, const std::string& role, double year) {
+    if (seasons.rowOf(role) < 0) return false;
+    constexpr double phaseSpread = 13.0 / 365.0;
+    for (int s = -2; s <= 2; s++) {
+        if (seasons.at(role, objects::plantYear(year, s * 0.5 * phaseSpread)).second < 0.999) return true;
+    }
+    return false;
+}
+
 } // namespace
 
 RenderObjectLayer::RenderObjectLayer(Immutable<style::ObjectLayer::Impl> impl_)
     : RenderLayer(makeMutable<style::ObjectLayerProperties>(std::move(impl_))) {}
 
-RenderObjectLayer::~RenderObjectLayer() = default;
+RenderObjectLayer::~RenderObjectLayer() {
+    leaveTimer.stop();
+}
+
+void RenderObjectLayer::scheduleLeaveWake(double delaySeconds) {
+    if (!invalidate) return;
+    const auto delay = std::chrono::duration_cast<Duration>(
+        std::chrono::duration<double>(std::max(delaySeconds, 0.01)));
+    std::weak_ptr<int> token = alive;
+    auto wake = invalidate;
+    if (util::RunLoop::getLoopHandle()) {
+        leaveTimer.start(delay, Duration::zero(), [token, wake = std::move(wake)] {
+            if (token.lock() && wake) wake();
+        });
+    } else {
+        scheduleOffLoopWake(delay, std::move(token), std::move(wake));
+    }
+}
 
 const style::ObjectLayer::Impl& RenderObjectLayer::impl() const {
     return objectImpl(baseImpl);
@@ -399,8 +488,16 @@ bool RenderObjectLayer::stand(Placed& p, const PaintParameters& paint) const {
         p.gx += run * std::cos(instance.heading);
         p.gy += run * std::sin(instance.heading);
     }
-    if (terrain && index && !instance.conform && (!instance.length || meets != objects::DeckMeeting::Clear)) {
-        p.terrainSampleKey = index->elevationKeyAt({instance.lat, instance.lng});
+    if (terrain && index) {
+        if (instance.conform && instance.length) {
+            const double half = std::max(*instance.length, instance.conformAcross) * 0.5 * p.perMetre;
+            p.terrainSampleKey = index->elevationKeyForBox({p.x - half, p.y - half}, {p.x + half, p.y + half});
+        } else if (!instance.length || meets != objects::DeckMeeting::Clear) {
+            p.terrainSampleKey = index->elevationKeyAt({instance.lat, instance.lng});
+        } else {
+            const double half = (*instance.length * 0.5) * p.perMetre;
+            p.terrainSampleKey = index->elevationKeyForBox({p.x - half, p.y - half}, {p.x + half, p.y + half});
+        }
     }
     return true;
 }
@@ -444,15 +541,32 @@ void RenderObjectLayer::gatherInBackground(objects::Gather gather) {
 
 RenderObjectLayer::RestandResult RenderObjectLayer::restand(const PaintParameters& paint) {
     const auto index = paint.terrain ? paint.terrain->getElevationIndex() : nullptr;
+    const auto& specs = objects::objectSpecs();
     bool moved = false;
     for (auto& p : placed) {
-        if (index && p.terrainSampleKey != 0 &&
-            index->elevationKeyAt({p.placement->instance.lat, p.placement->instance.lng}) == p.terrainSampleKey) {
-            continue;
+        if (index && p.terrainSampleKey != 0) {
+            const auto& instance = p.placement->instance;
+            uint64_t currentKey = 0;
+            if (instance.conform && instance.length) {
+                const double half = std::max(*instance.length, instance.conformAcross) * 0.5 * p.perMetre;
+                currentKey = index->elevationKeyForBox({p.x - half, p.y - half}, {p.x + half, p.y + half});
+            } else if (!instance.length || !specs[p.placement->spec].deck ||
+                       specs[p.placement->spec].deck(instance) != objects::DeckMeeting::Clear) {
+                currentKey = index->elevationKeyAt({instance.lat, instance.lng});
+            } else {
+                const double half = (*instance.length * 0.5) * p.perMetre;
+                currentKey = index->elevationKeyForBox({p.x - half, p.y - half}, {p.x + half, p.y + half});
+            }
+            if (currentKey == p.terrainSampleKey) {
+                continue;
+            }
         }
         const double oldZ = p.z, oldGx = p.gx, oldGy = p.gy, oldRaised = p.raised;
         if (!stand(p, paint)) return RestandResult::Rejected;
-        if (p.z != oldZ || p.gx != oldGx || p.gy != oldGy || p.raised != oldRaised) moved = true;
+        if (std::abs(p.z - oldZ) > 0.05 * p.perMetre || std::abs(p.gx - oldGx) > 1e-3 ||
+            std::abs(p.gy - oldGy) > 1e-3 || std::abs(p.raised - oldRaised) > 0.05) {
+            moved = true;
+        }
     }
     return moved ? RestandResult::Moved : RestandResult::Unchanged;
 }
@@ -613,7 +727,6 @@ void RenderObjectLayer::arrange(gfx::Context& context, const TransformState& sta
     flutterPlaces.clear();
     if (!lightsGroup)
         lightsGroup = context.createLayerGroup(layerIndex, /*initialCapacity=*/1, getID() + "/lights", false);
-    castVersion++;
     for (std::size_t pass = 0; pass < 2; pass++) {
         if (!castGroups[pass]) {
             castGroups[pass] = context.createLayerGroup(layerIndex, /*initialCapacity=*/64, getID() + "/cast", false);
@@ -631,11 +744,31 @@ void RenderObjectLayer::arrange(gfx::Context& context, const TransformState& sta
     const auto& specs = objects::objectSpecs();
     const double year = options.seasons ? options.year : objects::midsummer;
 
-    // In range, and within each spec's budget of the centre.
+    // Quantized padded view box so off-screen tiles are culled without churning shadow casts on small pans.
+    bool cullByView = false;
+    double cullMinX = 0, cullMaxX = 1, cullMinY = 0, cullMaxY = 1;
+    if (const auto view = viewOf(state); view.bounds) {
+        const auto& b = *view.bounds;
+        const double pad = std::max(std::max(b[2] - b[0], b[3] - b[1]) * 0.25, 0.001);
+        if (b[0] <= b[2] && b[0] - pad > -180.0 && b[2] + pad < 180.0) {
+            const auto nw = mercator(b[0], std::min(b[3], 85.0));
+            const auto se = mercator(b[2], std::max(b[1], -85.0));
+            const double span = std::max(se[0] - nw[0], se[1] - nw[1]);
+            const double cell = std::max(span * 0.25, 1e-6);
+            cullMinX = std::floor((nw[0] - cell) / cell) * cell;
+            cullMaxX = std::ceil((se[0] + cell) / cell) * cell;
+            cullMinY = std::floor((nw[1] - cell) / cell) * cell;
+            cullMaxY = std::ceil((se[1] + cell) / cell) * cell;
+            cullByView = true;
+        }
+    }
+
+    // In range, in the quantized view box, and within each spec's budget of the centre.
     std::vector<std::vector<const Placed*>> bySpec(specs.size());
     for (const auto& p : placed) {
         const auto& spec = specs[p.placement->spec];
         if (zoom < spec.minzoom) continue;
+        if (cullByView && (p.x < cullMinX || p.x > cullMaxX || p.y < cullMinY || p.y > cullMaxY)) continue;
         bySpec[p.placement->spec].push_back(&p);
     }
     const double lngScale = std::cos(centre.latitude() * pi / 180);
@@ -742,13 +875,17 @@ void RenderObjectLayer::arrange(gfx::Context& context, const TransformState& sta
     }
 
     std::vector<float> lampPools, lampGlows;
+    uint64_t nextCastHash = 0;
+    anyGrowingCutout = false;
     for (const auto& [name, list] : groups) {
         const auto* model = library->find(name);
         if (!model) continue;
         // A measured crown is sized against the near model's width even when the far one is drawn.
-        const auto* nearModel = library->find(objects::nearOf(name));
+        const auto canonicalName = objects::nearOf(name);
+        const auto* nearModel = library->find(canonicalName);
         const double nearWidth = nearModel && nearModel->width > 0 ? nearModel->width : 1;
         const double length = model->length > 0 ? model->length : 1;
+        const uint64_t modelHash = std::hash<std::string_view>{}(canonicalName);
 
         const auto existing = modelDraws.find(name);
         auto& draw = existing != modelDraws.end() ? existing->second : modelDraws[name];
@@ -761,9 +898,19 @@ void RenderObjectLayer::arrange(gfx::Context& context, const TransformState& sta
         const std::size_t drawnCount = instances.elements();
         instances.clear();
         instances.reserve(list.size());
+        bool batchGrowing = false;
         for (const auto* p : list) {
             const auto& instance = p->placement->instance;
             const double across = instance.width ? *instance.width / nearWidth : instance.spread;
+            if (p->died || (p->born && clockNow - *p->born < objects::growSeconds)) batchGrowing = true;
+            // Order-independent hash over canonical model + world pose so near/far swaps & origin rebases keep casts cached.
+            const uint64_t ph = mixHash(modelHash ^
+                                        mixHash(static_cast<uint64_t>(std::llround(p->x * 1e7))) ^
+                                        mixHash(static_cast<uint64_t>(std::llround(p->y * 1e7)) * 0x9e3779b97f4a7c15ULL) ^
+                                        mixHash(static_cast<uint64_t>(std::llround(p->z * 1e5)) * 0xbf58476d1ce4e5b9ULL) ^
+                                        mixHash(static_cast<uint64_t>(std::llround(instance.height * 100.0)) *
+                                                0x94d049bb133111ebULL));
+            nextCastHash += ph;
             instances.emplace_back(ObjectInstanceVertex{
                 .offset = {static_cast<float>(p->x - origin[0]),
                            static_cast<float>(p->y - origin[1]),
@@ -784,7 +931,7 @@ void RenderObjectLayer::arrange(gfx::Context& context, const TransformState& sta
             for (const auto* p : list)
                 flutterPlaces.emplace_back(p->placement->instance.lat, p->placement->instance.lng);
         }
-        if (const auto* lamp = lampOf(objects::nearOf(name))) {
+        if (const auto* lamp = lampOf(canonicalName)) {
             const double perMetre = placed.front().perMetre;
             for (const auto* p : list) {
                 const float x = static_cast<float>(p->x - origin[0]), y = static_cast<float>(p->y - origin[1]);
@@ -820,13 +967,19 @@ void RenderObjectLayer::arrange(gfx::Context& context, const TransformState& sta
 
         if (existing == modelDraws.end()) {
             if (castShader) buildCasts(context, name, stretched, draw);
-            buildModel(context, name, draw, ghost, flavor, seasons);
-        } else if (drawnCount != list.size()) {
-            resize(context, name, draw);
+            buildModel(context, name, draw, ghost, batchGrowing, year, flavor, seasons);
+        } else {
+            if (drawnCount != list.size()) resize(context, name, draw);
+            updatePartShaders(draw, batchGrowing);
         }
+        if (batchGrowing) anyGrowingCutout = true;
         for (std::size_t pass = 0; pass < 2; pass++) {
             for (auto* cast : draw.casts[pass]) castHeights[pass].emplace_back(cast, draw.tallest);
         }
+    }
+    if (rebuild || nextCastHash != lastCastHash) {
+        lastCastHash = nextCastHash;
+        castVersion++;
     }
     // The lamps' pools and glows keep their drawables too while there are any
     if (pools && !light_pools::refill(*pools, lampPools)) {
@@ -861,6 +1014,8 @@ void RenderObjectLayer::buildModel(gfx::Context& context,
                                    const std::string& name,
                                    ModelDraw& draw,
                                    bool ghost,
+                                   bool batchGrowing,
+                                   double year,
                                    objects::ObjectFlavor flavor,
                                    const objects::SeasonRamps& seasons) {
     const auto* model = library->find(name);
@@ -872,6 +1027,8 @@ void RenderObjectLayer::buildModel(gfx::Context& context,
         if (!part.vertices) continue;
         const auto& source = model->glb.primitives[k];
         const auto& role = source.material;
+        const bool staticCutout = objects::isSheer(role) || roleNeedsSeasonalCutout(seasons, role, year);
+        const bool needsCutout = staticCutout || batchGrowing || !opaqueShader;
 
         auto attributes = context.createVertexAttributeArray();
         if (const auto& attr = attributes->set(idObjectPositionVertexAttribute)) {
@@ -900,7 +1057,7 @@ void RenderObjectLayer::buildModel(gfx::Context& context,
 
         auto builder = context.createDrawableBuilder(getID());
         if (!builder) return;
-        builder->setShader(shader);
+        builder->setShader(needsCutout ? shader : opaqueShader);
         builder->setIs3D(true);
         builder->setRenderPass(RenderPass::Translucent);
         builder->setEnableColor(true);
@@ -941,9 +1098,21 @@ void RenderObjectLayer::buildModel(gfx::Context& context,
             }
             drawable->mutableUniformBuffers().createOrUpdate(idObjectDrawableUBO, &flutterUbo, context);
             draw.parts.push_back(drawable.get());
+            draw.partStaticCutout.push_back(staticCutout);
+            draw.partIsCutout.push_back(needsCutout);
             group.addDrawable(std::move(drawable));
             ++stats.drawablesAdded;
         }
+    }
+}
+
+void RenderObjectLayer::updatePartShaders(ModelDraw& draw, bool batchGrowing) {
+    if (!opaqueShader) return;
+    for (std::size_t i = 0; i < draw.parts.size() && i < draw.partStaticCutout.size(); i++) {
+        const bool needsCutout = draw.partStaticCutout[i] || batchGrowing;
+        if (draw.partIsCutout[i] == needsCutout) continue;
+        draw.partIsCutout[i] = needsCutout;
+        draw.parts[i]->setShader(needsCutout ? shader : opaqueShader);
     }
 }
 
@@ -1036,7 +1205,7 @@ void RenderObjectLayer::buildCasts(gfx::Context& context, const std::string& nam
 }
 
 void RenderObjectLayer::castKey(std::vector<double>& key) const {
-    key.insert(key.end(), {static_cast<double>(castVersion), origin[0], origin[1]});
+    key.push_back(static_cast<double>(castVersion));
 }
 
 void RenderObjectLayer::drawCast(bool sun,
@@ -1190,6 +1359,8 @@ void RenderObjectLayer::update(gfx::ShaderRegistry& shaders,
     // A still image or snapshot shows every plant whole
     continuous = parameters->mode == MapMode::Continuous;
     if (!shader) shader = context.getGenericShader(shaders, "ObjectShader", gfx::ProjectionVariant::Mercator);
+    if (!opaqueShader)
+        opaqueShader = context.getGenericShader(shaders, "ObjectOpaqueShader", gfx::ProjectionVariant::Mercator);
     if (!castShader)
         castShader = context.getGenericShader(shaders, "ObjectCastShader", gfx::ProjectionVariant::Mercator);
     if (!poolShader)
@@ -1300,14 +1471,14 @@ void RenderObjectLayer::update(gfx::ShaderRegistry& shaders,
     const double zoom = state.getZoom();
     const auto centre = state.getLatLng();
     const auto now = mercator(centre.longitude(), centre.latitude());
-    const double nearLimit = nearPixels * mercatorPerPixel(zoom);
+    const double nearLimit = std::max(nearPixelsAt(parameters->renderQuality), 400.0) * mercatorPerPixel(zoom);
     const auto crossed = [&](double threshold) {
         return (arrangedZoom < threshold) != (zoom < threshold);
     };
     bool crossedRange = crossed(farBelowZoom);
     for (const auto& spec : objects::objectSpecs()) crossedRange = crossedRange || crossed(spec.minzoom);
-    if (arrangedZoom < 0 || crossedRange || std::abs(zoom - arrangedZoom) >= 0.25 ||
-        std::hypot(now[0] - origin[0], now[1] - origin[1]) > nearLimit * 0.25 || parameters->renderQuality != quality) {
+    if (arrangedZoom < 0 || crossedRange || std::abs(zoom - arrangedZoom) >= 0.35 ||
+        std::hypot(now[0] - origin[0], now[1] - origin[1]) > nearLimit * 0.35 || parameters->renderQuality != quality) {
         rearrange = true;
     }
     quality = parameters->renderQuality;
@@ -1315,6 +1486,11 @@ void RenderObjectLayer::update(gfx::ShaderRegistry& shaders,
         // Drawables cleared from under the kept models are built again
         arrange(context, state, stale || (layerGroup->empty() && !modelDraws.empty()));
         stale = false;
+    } else if (anyGrowingCutout && clock() >= growingUntil) {
+        anyGrowingCutout = false;
+        for (auto& [name, draw] : modelDraws) {
+            if (!draw.idleSince) updatePartShaders(draw, false);
+        }
     }
 
     // This frame's uniforms.
@@ -1358,8 +1534,20 @@ void RenderObjectLayer::update(gfx::ShaderRegistry& shaders,
                    static_cast<float>(placed.empty() ? 1.0 : placed.front().perMetre)};
     props.shadow = {0, 0, 0, 0};
     props.flags = {std::clamp(options.opacity, 0.0f, 1.0f), 0, 0, 0};
-    // Every frame is drawn while a plant grows in or shrinks away, or a lost one waits to be let go
-    if ((clock() < growingUntil || leaveCheckAt) && invalidate) invalidate();
+    // Draw every frame only while plants are visibly growing/shrinking; schedule a single
+    // delayed wake for the quiet grace period instead of spinning at 60 FPS for 1.55 s.
+    const double nowSec = clock();
+    if (nowSec < growingUntil) {
+        if (invalidate) invalidate();
+    } else if (leaveCheckAt) {
+        if (scheduledLeaveWake != *leaveCheckAt) {
+            scheduledLeaveWake = *leaveCheckAt;
+            scheduleLeaveWake(*leaveCheckAt - nowSec);
+        }
+    } else if (scheduledLeaveWake >= 0) {
+        scheduledLeaveWake = -1;
+        leaveTimer.stop();
+    }
     billboard = light_pools::billboardScale(
         state.getZoom(), state.getFieldOfView(), state.getSize().width, state.getSize().height);
     if (glows) glows->setEnabled(false);
