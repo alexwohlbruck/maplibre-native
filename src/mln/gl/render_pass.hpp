@@ -28,6 +28,7 @@ private:
     const gfx::DebugGroup<gfx::CommandEncoder> debugGroup;
     // Whether this pass's target has a depth / stencil attachment (from the
     // descriptor's clear values), so the destructor can invalidate them.
+    const bool hasColor;
     const bool hasDepth;
     const bool hasStencil;
 };

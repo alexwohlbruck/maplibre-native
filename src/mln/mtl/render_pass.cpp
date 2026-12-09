@@ -18,6 +18,11 @@ RenderPass::RenderPass(CommandEncoder& commandEncoder_, const char* name, const 
     resource.bind();
 
     if (const auto& cmdBuff = resource.getCommandBuffer()) {
+        // When switching from batched offscreen passes to the screen's command buffer, commit
+        // the shared offscreen buffer first so its textures are scheduled before the main pass.
+        if (cmdBuff.get() != commandEncoder.context.peekOffscreenCommandBuffer()) {
+            commandEncoder.context.commitOffscreenCommandBuffer();
+        }
         commandBuffer = cmdBuff;
         if (auto rpd = resource.getRenderPassDescriptor()) {
             if (descriptor.clearColor || descriptor.clearDepth || descriptor.clearStencil) {

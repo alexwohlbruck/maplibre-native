@@ -103,6 +103,7 @@ void Context::beginFrame() {
 }
 
 void Context::endFrame() {
+    commitOffscreenCommandBuffer();
     readGpuTimers();
     if (activeFence && activeFence->pending.load(std::memory_order_acquire) > 0) {
         inFlightFences.push_back(std::move(activeFence));
@@ -130,6 +131,20 @@ void Context::trackCommandBuffer(MTL::CommandBuffer& buffer) {
     activeFence->pending.fetch_add(1, std::memory_order_relaxed);
     buffer.addCompletedHandler(
         [fence = activeFence](MTL::CommandBuffer*) { fence->pending.fetch_sub(1, std::memory_order_release); });
+}
+
+MTLCommandBufferPtr Context::getOrCreateOffscreenCommandBuffer() {
+    if (!offscreenCommandBuffer) {
+        offscreenCommandBuffer = NS::RetainPtr(backend.getCommandQueue()->commandBuffer());
+    }
+    return offscreenCommandBuffer;
+}
+
+void Context::commitOffscreenCommandBuffer() {
+    if (offscreenCommandBuffer) {
+        offscreenCommandBuffer->commit();
+        offscreenCommandBuffer.reset();
+    }
 }
 
 void Context::advanceCompletedFrames() {

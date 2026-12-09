@@ -293,7 +293,7 @@ void DrawableGL::upload(gfx::UploadPass& uploadPass) {
                                                                       /*vertexData=*/{},
                                                                       shader->getInstanceAttributes(),
                                                                       *instanceAttrs,
-                                                                      usage,
+                                                                      gfx::BufferUsageType::StreamDraw,
                                                                       attributeUpdateTime,
                                                                       instanceBuffers);
             for (std::size_t i = 0; i < instanceBindings.size(); ++i) {

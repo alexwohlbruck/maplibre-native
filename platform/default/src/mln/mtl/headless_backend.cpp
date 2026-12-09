@@ -30,6 +30,7 @@ public:
         auto& resource = offscreenTexture->getResource<RenderableResource>();
         const MTLCommandBufferPtr commandBuffer = resource.getCommandBuffer();
         resource.swap();
+        context.commitOffscreenCommandBuffer();
         // Nothing presents a headless frame, so wait for it here to pace continuous rendering.
         commandBuffer->waitUntilCompleted();
     }

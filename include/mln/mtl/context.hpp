@@ -65,6 +65,10 @@ public:
     uint64_t completedFrameSerial() const noexcept { return completedSerial; }
     /// Attach a completion handler to `buffer` once per frame so retired buffers can be reused once it completes.
     void trackCommandBuffer(MTL::CommandBuffer& buffer);
+    /// Shared per-frame command buffer for all offscreen render & mipmap passes (committed once before main pass / endFrame).
+    MTLCommandBufferPtr getOrCreateOffscreenCommandBuffer();
+    const MTL::CommandBuffer* peekOffscreenCommandBuffer() const noexcept { return offscreenCommandBuffer.get(); }
+    void commitOffscreenCommandBuffer();
     /// Acquire a retired `MTL::Buffer` of exact `size` and `usage` whose last-bound frame has completed on the GPU.
     MTLBufferPtr acquireReusableBuffer(NS::UInteger size, MTL::ResourceOptions usage);
     /// Return a still-in-flight `MTL::Buffer` to the retirement pool until `lastUsedFrame` completes on the GPU.
@@ -285,6 +289,7 @@ private:
     uint64_t completedSerial = 0;
     std::shared_ptr<FrameFence> activeFence;
     std::vector<const MTL::CommandBuffer*> activeFrameBuffers;
+    MTLCommandBufferPtr offscreenCommandBuffer;
     std::deque<std::shared_ptr<FrameFence>> inFlightFences;
     std::vector<RetiredBuffer> retiredBuffers;
     std::size_t retiredBytes = 0;
