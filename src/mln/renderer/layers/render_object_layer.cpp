@@ -171,8 +171,9 @@ public:
     }
 
     void cancel(const void* owner) {
-        std::scoped_lock lock(mutex);
+        std::unique_lock lock(mutex);
         std::erase_if(pending, [owner](const Entry& e) { return e.owner == owner; });
+        doneCv.wait(lock, [this, owner] { return inFlightOwner != owner; });
     }
 
 private:
@@ -203,18 +204,23 @@ private:
                         ++it;
                     }
                 }
-                lock.unlock();
                 for (auto& entry : ready) {
+                    inFlightOwner = entry.owner;
+                    lock.unlock();
                     if (entry.alive.lock() && entry.wake) entry.wake();
+                    lock.lock();
+                    inFlightOwner = nullptr;
+                    doneCv.notify_all();
                 }
-                lock.lock();
             }
         }
     }
 
     std::mutex mutex;
     std::condition_variable cv;
+    std::condition_variable doneCv;
     std::vector<Entry> pending;
+    const void* inFlightOwner = nullptr;
     bool started = false;
 };
 
