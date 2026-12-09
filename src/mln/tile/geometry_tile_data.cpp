@@ -562,6 +562,16 @@ double tileUnitsForMeters(double meters, const CanonicalTileID& canonical) {
     return meters * meterInMercator * worldSize * util::EXTENT;
 }
 
+double effectiveRoundedCornerDistance(double tileDistance, uint32_t overscaling) {
+    // Below ~1.1 CSS px (18 tile units at EXTENT=8192), a 90° corner fillet's sagitta is <0.47 CSS px (sub-pixel)
+    // while quadrupling building vertex and paint-binder memory on dense z14-z15 city tiles.
+    constexpr double minScreenUnits = 18.0;
+    if (tileDistance <= 0 || tileDistance * static_cast<double>(overscaling) < minScreenUnits) {
+        return 0.0;
+    }
+    return tileDistance;
+}
+
 bool isBoundaryEdge(const GeometryCoordinate& a, const GeometryCoordinate& b) {
     return (a.x == b.x && (a.x < 0 || a.x > util::EXTENT)) || (a.y == b.y && (a.y < 0 || a.y > util::EXTENT));
 }

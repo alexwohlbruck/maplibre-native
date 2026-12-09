@@ -1009,6 +1009,22 @@ TEST(TileCover, OverscaledZoomPerTileKeepsTheTilesAndVariesTheirZoom) {
     EXPECT_LT(*zooms.begin(), 16) << "the tiles toward the horizon are laid out coarser than the centre";
 }
 
+TEST(TileCover, OverscaledZoomPerTileCapsAtTransformMaxZoom) {
+    Transform transform;
+    transform.resize({402, 874});
+    transform.setMaxZoom(22.0);
+    transform.jumpTo(
+        CameraOptions().withCenter(LatLng{40.7505, -73.9945}).withZoom(22.0).withPitch(60.0));
+    util::TileCoverParameters params{transform.getState()};
+    params.overscaledZoomPerTile = true;
+
+    const auto perTile = util::tileCover(params, 14, Range<uint8_t>{0, 14}, std::optional<uint8_t>{22});
+    ASSERT_FALSE(perTile.empty());
+    for (const auto& id : perTile) {
+        EXPECT_LE(id.overscaledZ, 22u);
+    }
+}
+
 TEST(TileCover, KeepNearestTilesKeepsThoseNearestTheOrigin) {
     // z3 row 4: columns 0..7 run west to east; the origin sits on column 2.
     std::vector<OverscaledTileID> tiles;

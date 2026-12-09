@@ -35,7 +35,7 @@ void fetchDrapeStats(uint32_t& rendered, uint32_t& skipped) {
 
 namespace {
 /// Taps of the anisotropic filter that samples a drape target; 1 is trilinear alone
-constexpr uint8_t drapeMaxAnisotropy = 8;
+constexpr uint8_t drapeMaxAnisotropy = 4;
 } // namespace
 
 RenderTarget::RenderTarget(gfx::Context& context_,

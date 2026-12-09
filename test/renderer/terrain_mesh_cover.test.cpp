@@ -635,17 +635,28 @@ struct TestTerrainIndexBuffer : gfx::IndexBufferBase {};
 
 TEST_F(TerrainMeshBuffers, SurfaceAndDepthTilesShareTheSameTopology) {
     const auto& mesh = terrain.getMesh(context);
+    const auto& depth = terrain.getDepthMesh(context);
     ASSERT_TRUE(mesh.indices);
+    ASSERT_TRUE(mesh.sharedVertices);
+    ASSERT_TRUE(depth.indices);
+    ASSERT_TRUE(depth.sharedVertices);
     EXPECT_TRUE(mesh.indices->isReleased());
+    EXPECT_TRUE(depth.indices->isReleased());
     EXPECT_EQ(mesh.indices->elements(), mesh.indexCount);
     EXPECT_EQ(mesh.indices->bytes(), mesh.indexCount * sizeof(uint16_t));
     EXPECT_EQ(mesh.indexCount, 6u * (128u * 128u + 4u * 128u));
+    EXPECT_EQ(depth.indexCount, 6u * (32u * 32u + 4u * 32u));
     for (const auto index : mesh.indices->vector()) {
         EXPECT_LT(index, mesh.vertexCount);
     }
+    for (const auto index : depth.indices->vector()) {
+        EXPECT_LT(index, depth.vertexCount);
+    }
     for (int tile = 0; tile < 64; ++tile) {
         EXPECT_EQ(mesh.indices, terrain.getMesh(context).indices);
-        EXPECT_EQ(mesh.indices, terrain.getDepthMesh(context).indices);
+        EXPECT_EQ(mesh.sharedVertices, terrain.getMesh(context).sharedVertices);
+        EXPECT_EQ(depth.indices, terrain.getDepthMesh(context).indices);
+        EXPECT_EQ(depth.sharedVertices, terrain.getDepthMesh(context).sharedVertices);
     }
 }
 
@@ -660,10 +671,10 @@ TEST_F(TerrainMeshBuffers, LaterTilesReuseTheUploadAfterTheCpuCopyIsFreed) {
     EXPECT_TRUE(indexes->vector().empty());
     EXPECT_EQ(indexes->elements(), count);
     EXPECT_FALSE(indexes->empty());
-    const auto& depth = terrain.getDepthMesh(context);
-    EXPECT_EQ(depth.indices->getBuffer(), uploaded);
-    EXPECT_FALSE(depth.indices->getDirty());
-    EXPECT_EQ(depth.indexCount, count);
+    const auto& again = terrain.getMesh(context);
+    EXPECT_EQ(again.indices->getBuffer(), uploaded);
+    EXPECT_FALSE(again.indices->getDirty());
+    EXPECT_EQ(again.indexCount, count);
 }
 
 // The cap is for the far tiles a steep pitch or a wide field of view pulls in. A view with one

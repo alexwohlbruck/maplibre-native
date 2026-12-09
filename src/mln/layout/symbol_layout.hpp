@@ -52,6 +52,8 @@ public:
     bool hasSymbolInstances() const override;
     bool hasDependencies() const override;
 
+    static float boundedLineSpacing(float baseSpacing, float overscaling, double totalLineLength);
+
     std::map<std::string, Immutable<style::LayerProperties>> layerPaintProperties;
 
     const std::string bucketLeaderID;
@@ -139,6 +141,7 @@ private:
 
     const uint32_t tileSize;
     const float tilePixelRatio;
+    float lineSymbolSpacingFloor = 0.0f;
 
     bool iconsNeedLinear = false;
     bool sortFeaturesByY = false;

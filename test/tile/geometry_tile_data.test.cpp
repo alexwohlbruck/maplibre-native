@@ -168,6 +168,17 @@ TEST(GeometryTileData, RoundPolygonCorners) {
     EXPECT_EQ(square[0], roundPolygonCorners(square, 0)[0]);
 }
 
+TEST(GeometryTileData, EffectiveRoundedCornerDistanceSkipsSubPixel) {
+    const double z14 = tileUnitsForMeters(1.5, CanonicalTileID(14, 4824, 6159));
+    const double z15 = tileUnitsForMeters(1.5, CanonicalTileID(15, 9649, 12319));
+    const double z16 = tileUnitsForMeters(1.5, CanonicalTileID(16, 19299, 24639));
+    EXPECT_EQ(0.0, effectiveRoundedCornerDistance(z14, 1));
+    EXPECT_EQ(0.0, effectiveRoundedCornerDistance(z15, 1));
+    EXPECT_GT(effectiveRoundedCornerDistance(z16, 1), 0.0);
+    // Overzooming a z14 tile to z16+ still rounds corners because they become >1 CSS px on screen.
+    EXPECT_EQ(z14, effectiveRoundedCornerDistance(z14, 4));
+}
+
 TEST(GeometryTileData, RoundPolygonCornersKeepsTileCutsSharp) {
     // The left edge runs along a cut outside the tile, so both of its corners stay where they are.
     const GeometryCollection cut{{{-100, 0}, {4096, 0}, {4096, 4096}, {-100, 4096}, {-100, 0}}};

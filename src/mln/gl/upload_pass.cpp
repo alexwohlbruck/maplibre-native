@@ -98,8 +98,14 @@ const gfx::UniqueVertexBufferResource& UploadPass::getBuffer(const gfx::VertexVe
 
             // If the already-allocated buffer is large enough, we can re-use it
             if (rawBufSize <= resource.getByteSize()) {
-                // If the source changed, update the buffer contents
+                // If the source changed, orphan first on dynamic/stream buffers so tiled GPUs
+                // do not stall waiting for in-flight draws referencing the old backing store.
                 if (vec->isModifiedAfter(resource.getLastUpdated())) {
+                    if (usage != gfx::BufferUsageType::StaticDraw) {
+                        commandEncoder.context.vertexBuffer = resource.getBuffer();
+                        MBGL_CHECK_ERROR(glBufferData(
+                            GL_ARRAY_BUFFER, resource.getByteSize(), nullptr, Enum<gfx::BufferUsageType>::to(usage)));
+                    }
                     updateVertexBufferResource(resource, vec->getRawData(), rawBufSize);
                     resource.setLastUpdated(vec->getLastModified());
                 }

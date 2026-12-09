@@ -501,7 +501,7 @@ void RenderShading::blur(RenderOrchestrator&,
         if (!drawable) return;
         drawable->setTexture(passes[i].first, idShadingBlurImageTexture);
         drawable->mutableUniformBuffers().createOrUpdate(idShadingBlurUBO, &passes[i].second, context);
-        inPass(context, parameters, *targets[1 - i].texture, "shading blur", std::nullopt, std::nullopt, [&] {
+        inPass(context, parameters, *targets[1 - i].texture, "shading blur", Color{0, 0, 0, 0}, std::nullopt, [&] {
             drawable->draw(parameters);
         });
     }

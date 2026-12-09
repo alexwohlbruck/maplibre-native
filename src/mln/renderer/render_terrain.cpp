@@ -708,6 +708,7 @@ void RenderTerrain::update(RenderOrchestrator& orchestrator,
     if (updateParameters && updateParameters->terrainSkirtLength != meshSkirtLength) {
         meshSkirtLength = updateParameters->terrainSkirtLength;
         mesh.reset();
+        depthMesh.reset();
         if (layerGroup) {
             layerGroup->clearDrawables();
         }
@@ -1474,16 +1475,30 @@ const std::shared_ptr<gfx::Texture2D>& RenderTerrain::getPlaceholderDEMTexture(g
     return placeholderDEMTexture;
 }
 
+Size RenderTerrain::depthTargetSize(const Size& viewportSize) {
+    if (viewportSize.isEmpty()) {
+        return viewportSize;
+    }
+    if (viewportSize.width > 512 || viewportSize.height > 512) {
+        return {std::max<uint32_t>(1, (viewportSize.width + 1) / 2),
+                std::max<uint32_t>(1, (viewportSize.height + 1) / 2)};
+    }
+    return viewportSize;
+}
+
 void RenderTerrain::renderDepth(RenderOrchestrator& orchestrator,
                                 const RenderTree& renderTree,
                                 PaintParameters& parameters) {
-    if (!depthLayerGroup || depthLayerGroup->empty()) {
+    if (!depthLayerGroup || depthLayerGroup->empty() || !needsDepthOcclusion(parameters.state.getPitch())) {
+        depthPassActive = false;
         return;
     }
     prepareDepthTarget(parameters);
     if (!depthRenderTarget) {
+        depthPassActive = false;
         return;
     }
+    depthPassActive = true;
     // The packed-depth output is a function of the camera projection and the terrain mesh set
     // only. When neither changed since the last depth render, the existing depth texture is
     // still correct - skip the whole pass. This is what makes a static scene cheap; the depth
@@ -1496,14 +1511,7 @@ void RenderTerrain::renderDepth(RenderOrchestrator& orchestrator,
     }
 
 #if MLN_RENDER_BACKEND_OPENGL
-    // Instanced depth pass: refresh the per-instance UBO array (camera-dependent transforms)
-    // and bind the packed DEM array to the unit the shader's u_dem_array sampler expects. The
-    // instanced drawable carries no gfx textures, so nothing else touches this unit during the
-    // depth render. (Bind integration is the main on-device shakeout item - Texture2DArray is
-    // GL-only and outside the gfx texture abstraction.)
     updateInstancedDepthUBO(parameters);
-    // The DEM array is bound by the instanced drawable itself (DrawableGL::setArrayTexture ->
-    // bindTextures), so no manual bind here.
 #endif
     depthRenderTarget->render(orchestrator, renderTree, parameters);
     parameters.context.renderingStats().numDepthPasses++;
@@ -1512,16 +1520,11 @@ void RenderTerrain::renderDepth(RenderOrchestrator& orchestrator,
 }
 
 void RenderTerrain::prepareDepthTarget(PaintParameters& parameters) {
-    // Called at the start of the render (before the upload phase) as well as from
-    // renderDepth, so the depth target already exists when the symbol tweaker binds
-    // getDepthTexture() for this frame. Creating it lazily in renderDepth alone left
-    // the symbols bound to the far-plane placeholder for that frame - permanently so
-    // in single-frame renders like the render tests, where terrain occlusion then
-    // never engaged.
-    const Size size = parameters.backend.getDefaultRenderable().getSize();
+    if (!needsDepthOcclusion(parameters.state.getPitch())) {
+        return;
+    }
+    const Size size = depthTargetSize(parameters.backend.getDefaultRenderable().getSize());
     if (size.isEmpty()) {
-        // Early frames can run before the surface has a real size; a degenerate
-        // render target here would hand the symbol tweaker a broken texture
         return;
     }
     bool fresh = false;
@@ -1569,12 +1572,11 @@ const std::shared_ptr<gfx::Texture2D>& RenderTerrain::getDepthTexture(gfx::Conte
 }
 
 gfx::Texture2D* RenderTerrain::getDrawnDepthTexture(gfx::Context& context, const Size& size) {
-    // renderDepth draws the depth target before the main pass whenever the terrain has depth drawables
-    if (!depthLayerGroup || depthLayerGroup->empty()) {
+    if (!depthPassActive || !depthLayerGroup || depthLayerGroup->empty()) {
         return nullptr;
     }
     const auto& texture = getDepthTexture(context);
-    return texture && texture->getSize() == size ? texture.get() : nullptr;
+    return texture && texture->getSize() == depthTargetSize(size) ? texture.get() : nullptr;
 }
 
 RenderTerrain::Haze RenderTerrain::getHaze(const TransformState& state) const {
@@ -1624,40 +1626,41 @@ bool RenderTerrain::isEnabled() const {
     return !impl->sourceID.empty();
 }
 
-const RenderTerrain::TerrainMesh& RenderTerrain::getMesh(gfx::Context& context) {
+const RenderTerrain::TerrainMesh& RenderTerrain::getMesh(gfx::Context&) {
     if (!mesh) {
-        generateMesh(context);
+        mesh = buildMesh(MESH_SIZE);
     }
     return *mesh;
 }
 
-const RenderTerrain::TerrainMesh& RenderTerrain::getDepthMesh(gfx::Context& context) {
-    // The instanced depth pass reuses the full terrain mesh; the source PR's coarser
-    // depth-only mesh (getDepthMesh/buildMesh) is a separable optimization not pulled here.
-    return getMesh(context);
+const RenderTerrain::TerrainMesh& RenderTerrain::getDepthMesh(gfx::Context&) {
+    if (!depthMesh) {
+        depthMesh = buildMesh(DEPTH_MESH_SIZE);
+    }
+    return *depthMesh;
 }
 
-void RenderTerrain::generateMesh(gfx::Context& /*context*/) {
-    // A regular grid mesh (reused for every tile, displaced by the DEM in the
-    // vertex shader) plus a skirt: each tile edge is duplicated into a curtain
-    // that the shader drops by u_ele_delta, hiding the cracks between neighbouring
-    // tiles at different zoom levels. Ported from maplibre-gl-js Terrain
-    // getTerrainMesh()/_buildSkirts(). TerrainSkirtLength::None builds the bare grid.
-    const size_t gridSize = MESH_SIZE;
+RenderTerrain::TerrainMesh RenderTerrain::buildMesh(size_t gridSize) const {
     const size_t vps = gridSize + 1; // vertices per side
     const float step = static_cast<float>(util::EXTENT) / static_cast<float>(gridSize);
 
+    struct TerrainVertex {
+        std::array<int16_t, 4> pos;
+    };
+    static_assert(sizeof(TerrainVertex) == 4 * sizeof(int16_t));
+
     std::vector<int16_t> vertices;
+    auto sharedVertices = std::make_shared<gfx::VertexVector<TerrainVertex>>();
     std::vector<uint16_t> indices;
 
-    // Each vertex is 4 shorts: x, y, skirt flag (0 = surface, 1 = skirt),
-    // unused. uv is derived from x,y in the shader, so the 3rd/4th shorts are free
-    // to carry the skirt flag (the native analog of gl-js Pos3d.z).
     const auto addVert = [&](float x, float y, int16_t skirt) {
-        vertices.push_back(static_cast<int16_t>(x));
-        vertices.push_back(static_cast<int16_t>(y));
+        const int16_t ix = static_cast<int16_t>(x);
+        const int16_t iy = static_cast<int16_t>(y);
+        vertices.push_back(ix);
+        vertices.push_back(iy);
         vertices.push_back(skirt);
         vertices.push_back(0);
+        sharedVertices->emplace_back(TerrainVertex{{ix, iy, skirt, 0}});
     };
 
     // Surface grid
@@ -1738,17 +1741,15 @@ void RenderTerrain::generateMesh(gfx::Context& /*context*/) {
         }
     }
 
-    mesh = TerrainMesh{.vertexBuffer = nullptr, // created when building the drawable
-                       .indexBuffer = nullptr,  // created when building the drawable
-                       .vertexCount = vertices.size() / 4,
-                       .indexCount = indices.size(),
-                       .vertices = std::move(vertices),
-                       .indices = std::make_shared<gfx::IndexVectorBase>(std::move(indices))};
-    // The topology never changes. Drop its CPU copy after the first GPU upload.
-    // The uploaded buffer belongs to that renderer's context: this mesh must be dropped
-    // with the context, not reused after context replacement. RenderOrchestrator owns
-    // RenderTerrain within Renderer::Impl; context replacement recreates the renderer.
-    mesh->indices->release();
+    TerrainMesh built{.vertexBuffer = nullptr,
+                      .indexBuffer = nullptr,
+                      .vertexCount = vertices.size() / 4,
+                      .indexCount = indices.size(),
+                      .vertices = std::move(vertices),
+                      .sharedVertices = std::move(sharedVertices),
+                      .indices = std::make_shared<gfx::IndexVectorBase>(std::move(indices))};
+    built.indices->release();
+    return built;
 }
 
 std::shared_ptr<gfx::Texture2D> RenderTerrain::createDEMTexture(gfx::Context& context, const DEMData& demData) {
@@ -1786,8 +1787,8 @@ std::unique_ptr<gfx::Drawable> RenderTerrain::createDrawableForTile(gfx::Context
                                                                     std::shared_ptr<gfx::Texture2D> demTexture,
                                                                     std::shared_ptr<gfx::Texture2D> mapTexture,
                                                                     bool depthPass) {
-    // Ensure mesh is generated
-    const auto& terrainMesh = getMesh(context);
+    // Ensure mesh is generated (32x32 for depth occlusion, 128x128 for surface)
+    const auto& terrainMesh = depthPass ? getDepthMesh(context) : getMesh(context);
 
     if (terrainMesh.vertices.empty() || terrainMesh.indexCount == 0) {
         Log::Error(Event::Render, "Terrain mesh is empty, cannot create drawable");
@@ -1847,10 +1848,14 @@ std::unique_ptr<gfx::Drawable> RenderTerrain::createDrawableForTile(gfx::Context
         builder->setIs3D(true);
     }
 
-    // Set vertex data - copy vertices to raw buffer
-    std::vector<uint8_t> vertexData(terrainMesh.vertices.size() * sizeof(int16_t));
-    std::memcpy(vertexData.data(), terrainMesh.vertices.data(), vertexData.size());
-    builder->setRawVertices(std::move(vertexData), terrainMesh.vertexCount, gfx::AttributeDataType::Short4);
+    // Share the single static terrain mesh VBO across all tiles (no per-tile memcpy/VBO upload).
+    auto attributes = context.createVertexAttributeArray();
+    if (const auto& attr = attributes->set(shaders::idTerrainPosVertexAttribute)) {
+        attr->setSharedRawData(
+            terrainMesh.sharedVertices, 0, 0, sizeof(int16_t) * 4, gfx::AttributeDataType::Short4);
+    }
+    builder->setVertexAttributes(std::move(attributes));
+    builder->setRawVertices({}, terrainMesh.vertexCount, gfx::AttributeDataType::Short4);
 
     // Set index data and segments
     // Create a single segment covering the entire terrain mesh
@@ -2002,9 +2007,13 @@ void RenderTerrain::rebuildInstancedDepthDrawable(gfx::Context& context, gfx::Sh
     builder->setEnableDepth(true);
     builder->setIs3D(true);
 
-    std::vector<uint8_t> vtx(depthMeshRef.vertices.size() * sizeof(int16_t));
-    std::memcpy(vtx.data(), depthMeshRef.vertices.data(), vtx.size());
-    builder->setRawVertices(std::move(vtx), depthMeshRef.vertexCount, gfx::AttributeDataType::Short4);
+    auto attributes = context.createVertexAttributeArray();
+    if (const auto& attr = attributes->set(shaders::idTerrainPosVertexAttribute)) {
+        attr->setSharedRawData(
+            depthMeshRef.sharedVertices, 0, 0, sizeof(int16_t) * 4, gfx::AttributeDataType::Short4);
+    }
+    builder->setVertexAttributes(std::move(attributes));
+    builder->setRawVertices({}, depthMeshRef.vertexCount, gfx::AttributeDataType::Short4);
 
     SegmentVector segs;
     segs.emplace_back(0, 0, depthMeshRef.vertexCount, depthMeshRef.indexCount);

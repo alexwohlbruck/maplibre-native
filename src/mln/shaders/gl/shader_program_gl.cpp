@@ -149,6 +149,7 @@ bool ShaderProgramGL::isDeferrable(const shaders::BuiltIn programType) noexcept 
         case B::SymbolTextAndIconShader:
         case B::GlobeSkyShader:
         case B::ObjectShader:
+        case B::ObjectOpaqueShader:
         case B::LandmarkShader:
         case B::LandmarkGlowShader:
         case B::DeckShader:

@@ -163,6 +163,7 @@ private:
     };
     std::vector<GroundRun> groundRuns;
     bool groundRead = false;
+    uint32_t overscaling = 1;
 };
 
 } // namespace mln

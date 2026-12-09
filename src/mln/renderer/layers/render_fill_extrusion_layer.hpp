@@ -49,6 +49,7 @@ public:
     void updateGround(const RenderTerrain&);
 
     std::size_t removeAllDrawables() override;
+    void markLayerRenderable(bool willRender, UniqueChangeRequestVec& changes) override;
 
 private:
     void transition(const TransitionParameters &) override;

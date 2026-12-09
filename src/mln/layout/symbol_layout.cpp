@@ -611,12 +611,43 @@ std::optional<VariableAnchorOffsetCollection> SymbolLayout::getTextVariableAncho
     return result;
 }
 
+float SymbolLayout::boundedLineSpacing(float baseSpacing, float overscaling, double totalLineLength) {
+    if (overscaling <= 1.0f) return baseSpacing;
+    float spacing = std::max(baseSpacing, 1.0f);
+    // Keep dense overzoomed tiles (e.g. z21+ over z14 roads) from generating millions of off-screen anchors.
+    if (overscaling > 16.0f && totalLineLength > 0.0) {
+        constexpr double maxLineAnchorsPerLayer = 16384.0;
+        if (totalLineLength / spacing > maxLineAnchorsPerLayer) {
+            spacing = static_cast<float>(totalLineLength / maxLineAnchorsPerLayer);
+        }
+    }
+    return spacing;
+}
+
 void SymbolLayout::prepareSymbols(const GlyphMap& glyphMap,
                                   const GlyphPositions& glyphPositions,
                                   const ImageMap& imageMap,
                                   const ImagePositions& imagePositions) {
     const bool isPointPlacement = layout->get<SymbolPlacement>() == SymbolPlacementType::Point;
     const bool textAlongLine = layout->get<TextRotationAlignment>() == AlignmentType::Map && !isPointPlacement;
+
+    lineSymbolSpacingFloor = 0.0f;
+    if (layout->get<SymbolPlacement>() == SymbolPlacementType::Line && overscaling > 1.0f) {
+        const float baseSpacing = tilePixelRatio * layout->get<SymbolSpacing>();
+        double totalLineLength = 0.0;
+        if (overscaling > 16.0f) {
+            for (const auto& feature : features) {
+                for (const auto& line : feature.geometry) {
+                    for (std::size_t i = 0; i + 1 < line.size(); ++i) {
+                        const double dx = static_cast<double>(line[i + 1].x) - line[i].x;
+                        const double dy = static_cast<double>(line[i + 1].y) - line[i].y;
+                        totalLineLength += std::hypot(dx, dy);
+                    }
+                }
+            }
+        }
+        lineSymbolSpacingFloor = boundedLineSpacing(baseSpacing, overscaling, totalLineLength);
+    }
 
     for (auto it = features.begin(); it != features.end(); ++it) {
         auto& feature = *it;
@@ -826,7 +857,7 @@ void SymbolLayout::addFeature(const std::size_t layoutFeatureIndex,
     const float textBoxScale = tilePixelRatio * fontScale;
     const float textMaxBoxScale = tilePixelRatio * textMaxSize / glyphSize;
     const float iconBoxScale = tilePixelRatio * layoutIconSize;
-    const float symbolSpacing = tilePixelRatio * layout->get<SymbolSpacing>();
+    const float symbolSpacing = std::max(tilePixelRatio * layout->get<SymbolSpacing>(), lineSymbolSpacingFloor);
     const float textPadding = layout->get<TextPadding>() * tilePixelRatio;
     const Padding iconPadding = layout->evaluate<IconPadding>(zoom, feature, canonicalID) * tilePixelRatio;
     const float textMaxAngle = util::deg2radf(layout->get<TextMaxAngle>());

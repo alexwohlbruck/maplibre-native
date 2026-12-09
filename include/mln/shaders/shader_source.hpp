@@ -55,6 +55,7 @@ enum class BuiltIn {
     GlobeDepthShader,
     GlobeSkyShader,
     ObjectShader,
+    ObjectOpaqueShader,
     ObjectCastShader,
     LandmarkShader,
     LandmarkCastShader,

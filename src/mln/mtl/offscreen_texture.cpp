@@ -88,11 +88,10 @@ public:
 
     void bind() override {
         assert(context.getBackend().getCommandQueue());
-        // An upload pass and a render pass both bind this resource in one frame, and only the swap
-        // after the render pass commits. Keep the pending command buffer: a new one per bind leaves
-        // the previous one uncommitted, one per frame, until the queue has none left to hand out.
+        // Share one per-frame offscreen MTLCommandBuffer across all drape, depth, shading,
+        // and mipmap passes so iOS commits a single batched offscreen command buffer per frame.
         if (!commandBuffer) {
-            commandBuffer = NS::RetainPtr(context.getBackend().getCommandQueue()->commandBuffer());
+            commandBuffer = context.getOrCreateOffscreenCommandBuffer();
         }
         colorTexture->create();
 
@@ -141,15 +140,14 @@ public:
     void swap() override {
         assert(commandBuffer);
         if (mipmapped) {
-            // The render pass that drew into the texture has ended; rebuild the chain from it before the
-            // buffer is committed. swap() runs once per render of the texture, not once per frame.
+            // The render pass that drew into the texture has ended; rebuild the chain from it on the
+            // same shared offscreen command buffer before subsequent passes sample it.
             if (auto* blit = commandBuffer->blitCommandEncoder()) {
                 blit->generateMipmaps(static_cast<Texture2D*>(colorTexture.get())->getMetalTexture());
                 blit->endEncoding();
                 context.renderingStats().numMipmapChainsBuilt++;
             }
         }
-        commandBuffer->commit();
         lastCommitted = commandBuffer;
         commandBuffer.reset();
         renderPassDescriptor.reset();
@@ -157,6 +155,9 @@ public:
 
     PremultipliedImage readStillImage() {
         assert(static_cast<Texture2D*>(colorTexture.get())->getMetalTexture());
+
+        // Flush any batched offscreen passes before waiting on the command buffer that wrote this texture.
+        context.commitOffscreenCommandBuffer();
 
         // Wait for the last pass committed on this texture. Metal tracks the texture, so the passes that
         // wrote it before that one have finished too.

@@ -731,7 +731,10 @@ std::vector<OverscaledTileID> tileCover(const TileCoverParameters& state,
     const auto overscaledZoomOf = [&](const Node& node) -> uint8_t {
         if (node.zoom != maxZoom) return node.zoom;
         if (!state.overscaledZoomPerTile) return overscaledZoom;
-        return std::max(node.zoom, static_cast<uint8_t>(desiredZoomOf(node)));
+        const auto maxTileZoom = static_cast<uint8_t>(
+            std::min<double>(std::max<double>(overscaledZoom, std::ceil(transform.getMaxZoom())),
+                             std::numeric_limits<uint8_t>::max()));
+        return std::clamp(static_cast<uint8_t>(desiredZoomOf(node)), node.zoom, maxTileZoom);
     };
     const auto tileIdOf = [&](const Node& node) {
         return OverscaledTileID{overscaledZoomOf(node), node.wrap, node.zoom, node.x, node.y};

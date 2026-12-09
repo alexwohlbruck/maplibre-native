@@ -15,6 +15,7 @@ RenderPass::RenderPass(gl::CommandEncoder& commandEncoder_,
                        const gfx::RenderPassDescriptor& descriptor)
     : commandEncoder(commandEncoder_),
       debugGroup(commandEncoder.createDebugGroup(name)),
+      hasColor(descriptor.clearColor.has_value()),
       hasDepth(descriptor.clearDepth.has_value()),
       hasStencil(descriptor.clearStencil.has_value()) {
     descriptor.renderable.getResource<gl::RenderableResource>().bind();
@@ -37,7 +38,9 @@ RenderPass::~RenderPass() {
     }
     std::array<platform::GLenum, 2> attachments{};
     platform::GLsizei count = 0;
-    if (hasDepth) {
+    // Only invalidate depth when a color attachment is rendered; depth-only FBOs
+    // (sun shadow maps) sample their depth attachment after the pass ends.
+    if (hasColor && hasDepth) {
         attachments[count++] = GL_DEPTH_ATTACHMENT;
     }
     if (hasStencil) {

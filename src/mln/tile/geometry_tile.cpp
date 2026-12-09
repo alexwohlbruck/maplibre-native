@@ -49,33 +49,68 @@ LayerRenderData* GeometryTile::LayoutResult::getLayerRenderData(const style::Lay
     return &result;
 }
 
-void updateImages(gfx::ImageAtlas& imageAtlas, const ImageManager& imageManager, bool icons) {
-    for (auto& updatedImageVersion : imageManager.updatedImageVersions) {
-        const std::string& imageId = updatedImageVersion.first;
-        const int32_t imageVersion = updatedImageVersion.second;
+void applyUpdatedImage(gfx::ImageAtlas& imageAtlas,
+                       const ImageManager& imageManager,
+                       bool icons,
+                       const std::string& imageId,
+                       int32_t imageVersion,
+                       const ImagePosition& imagePos) {
+    int32_t texHandleId = imageAtlas.generateUniqueId(imageId, imagePos.imageSize());
+    auto texVersion = imageAtlas.dynamicTexture->getVersion(texHandleId);
+    if (imageVersion <= texVersion) {
+        return;
+    }
 
-        const auto& imagePositions = icons ? imageAtlas.iconPositions : imageAtlas.patternPositions;
-        const auto it = imagePositions.find(imageId);
-        if (it != imagePositions.end()) {
-            auto& imagePos = it->second;
-            int32_t texHandleId = imageAtlas.generateUniqueId(imageId, imagePos.imageSize());
-            auto texVersion = imageAtlas.dynamicTexture->getVersion(texHandleId);
-            if (imageVersion <= texVersion) {
-                continue;
-            }
+    const auto updatedImage = imageManager.getSharedImage(imageId);
+    if (updatedImage == nullptr) {
+        return;
+    }
 
-            const auto updatedImage = imageManager.getSharedImage(imageId);
-            if (updatedImage == nullptr) {
-                continue;
-            }
+    if (auto texHandle = imageAtlas.dynamicTexture->getTexHandle(texHandleId)) {
+        if (icons) {
+            imageAtlas.uploadIcon(*updatedImage, *texHandle);
+        } else {
+            imageAtlas.uploadPattern(*updatedImage, *texHandle);
+        }
+    }
+}
 
-            if (auto texHandle = imageAtlas.dynamicTexture->getTexHandle(texHandleId)) {
-                if (icons) {
-                    imageAtlas.uploadIcon(*updatedImage, *texHandle);
-                } else {
-                    imageAtlas.uploadPattern(*updatedImage, *texHandle);
-                }
+void updateImages(gfx::ImageAtlas& imageAtlas,
+                  const ImageManager& imageManager,
+                  bool icons,
+                  std::uint64_t lastRevision) {
+    const auto& imagePositions = icons ? imageAtlas.iconPositions : imageAtlas.patternPositions;
+    if (imagePositions.empty()) {
+        return;
+    }
+
+    const auto& recent = imageManager.getRecentImageUpdates();
+    if (lastRevision > 0 && !recent.empty() && lastRevision + 1 >= imageManager.getOldestRecentImageRevision()) {
+        for (const auto& [rev, imageId] : recent) {
+            if (rev <= lastRevision) continue;
+            const auto posIt = imagePositions.find(imageId);
+            if (posIt == imagePositions.end()) continue;
+            const auto verIt = imageManager.updatedImageVersions.find(imageId);
+            if (verIt == imageManager.updatedImageVersions.end()) continue;
+            applyUpdatedImage(imageAtlas, imageManager, icons, imageId, verIt->second, posIt->second);
+        }
+        return;
+    }
+
+    if (imagePositions.size() <= imageManager.updatedImageVersions.size()) {
+        for (const auto& [imageId, imagePos] : imagePositions) {
+            const auto verIt = imageManager.updatedImageVersions.find(imageId);
+            if (verIt != imageManager.updatedImageVersions.end()) {
+                applyUpdatedImage(imageAtlas, imageManager, icons, imageId, verIt->second, imagePos);
             }
+        }
+        return;
+    }
+
+    for (const auto& [imageId, imageVersion] : imageManager.updatedImageVersions) {
+        const auto posIt = imagePositions.find(imageId);
+        if (posIt != imagePositions.end()) {
+            applyUpdatedImage(imageAtlas, imageManager, icons, imageId, imageVersion, posIt->second);
         }
     }
 }
@@ -149,8 +184,8 @@ void GeometryTileRenderData::prepare(const SourcePrepareParameters& parameters) 
     if (parameters.imageManager.updatedImageVersions.empty() || lastImageUpdateRevision == rev) {
         return;
     }
-    updateImages(layoutResult->imageAtlas, parameters.imageManager, true);
-    updateImages(layoutResult->imageAtlas, parameters.imageManager, false);
+    updateImages(layoutResult->imageAtlas, parameters.imageManager, true, lastImageUpdateRevision);
+    updateImages(layoutResult->imageAtlas, parameters.imageManager, false, lastImageUpdateRevision);
     lastImageUpdateRevision = rev;
 }
 

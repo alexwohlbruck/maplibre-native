@@ -123,6 +123,8 @@ private:
     struct ModelDraw {
         std::shared_ptr<gfx::VertexVectorBase> instances;
         std::vector<gfx::Drawable*> parts;
+        std::vector<bool> partStaticCutout;
+        std::vector<bool> partIsCutout;
         std::array<std::vector<gfx::Drawable*>, 2> casts;
         std::string castModel;
         double tallest = 0;
@@ -133,8 +135,11 @@ private:
                     const std::string& model,
                     ModelDraw&,
                     bool ghost,
+                    bool batchGrowing,
+                    double year,
                     objects::ObjectFlavor flavor,
                     const objects::SeasonRamps&);
+    void updatePartShaders(ModelDraw&, bool batchGrowing);
     void buildCasts(gfx::Context&, const std::string& model, bool stretched, ModelDraw&);
     /// Draws the model's batch at its new size, its instances already written.
     void resize(gfx::Context&, const std::string& model, ModelDraw&);
@@ -145,6 +150,7 @@ private:
     };
 
     gfx::ShaderProgramBasePtr shader;
+    gfx::ShaderProgramBasePtr opaqueShader;
     gfx::ShaderProgramBasePtr castShader;
     gfx::ShaderProgramBasePtr poolShader;
     /// The pool each lamp throws, drawn into the shading's lamplight; the glow round each lamp's head
@@ -156,6 +162,8 @@ private:
     std::array<std::shared_ptr<LayerGroupBase>, 2> castGroups;
     std::array<std::vector<std::pair<gfx::Drawable*, double>>, 2> castHeights;
     uint64_t castVersion = 0;
+    uint64_t lastCastHash = 0;
+    bool anyGrowingCutout = false;
     /// Whether an arrangement has written the casts' instances or added casts since they were last uploaded
     bool castsChanged = true;
     shaders::ObjectPropsUBO props{};
@@ -198,12 +206,17 @@ private:
     void updateFlutter(gfx::Context&, const TransformState&);
     bool continuous = false;
     std::optional<double> leaveCheckAt;
+    double scheduledLeaveWake = -1;
+    void scheduleLeaveWake(double delaySeconds);
+    void cancelLeaveWake();
     std::function<void()> invalidate;
     objects::GatherMemory memory;
     /// While the map moves, a gather runs on a worker with the memory and feature cache handed to it, and the objects
     /// keep the last gather's until it answers; a gather asked for meanwhile runs after it
     bool gathering = false;
     bool gatherAgain = false;
+    bool gatherDeferred = false;
+    double lastGatherStartSec = -1e9;
     /// A background gather has answered and its objects are not placed yet
     bool gatheredUnplaced = false;
     std::shared_ptr<int> alive = std::make_shared<int>(0);

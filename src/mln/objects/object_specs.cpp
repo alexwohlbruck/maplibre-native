@@ -577,7 +577,10 @@ std::vector<Placement> gatherSpecs(const Gather& gather,
             if (!layer) continue;
             for (std::size_t i = 0; i < layer->featureCount(); i++) {
                 SourceFeature f{layer, layer->getFeature(i), tile.id, tile.zoom, tile.data, nullptr, nullptr, nullptr};
-                if (keep(f)) storage.push_back(std::move(f));
+                if (!keep(f)) continue;
+                const auto fb = f.featureBounds();
+                if (!fb || !overlapsAny(*fb, regions)) continue;
+                storage.push_back(std::move(f));
             }
         }
     };
@@ -591,17 +594,25 @@ std::vector<Placement> gatherSpecs(const Gather& gather,
     ExclusionSource exclusions{
         .open = [&]() -> const Exclusions& {
             if (!open) {
-                // Only decode exclusion layers on tiles overlapping planted wood/scrub areas.
+                // Only decode exclusion features overlapping planted wood/scrub polygon bounds.
                 std::vector<Bounds> regions;
                 if (zoom >= 14) {
                     for (const auto& f : gather.features(ObjectSource::Basemap, "landcover")) {
-                        if (f.string("class") == "wood") regions.push_back(padRegion(f.tileBounds()));
+                        if (f.string("class") == "wood") {
+                            regions.push_back(padRegion(f.featureBounds().value_or(f.tileBounds())));
+                        }
                     }
                 }
                 if (zoom >= 16) {
                     for (const auto& f : gather.features(ObjectSource::Detail, "object_areas")) {
-                        if (f.string("kind") == "scrub") regions.push_back(padRegion(f.tileBounds()));
+                        if (f.string("kind") == "scrub") {
+                            regions.push_back(padRegion(f.featureBounds().value_or(f.tileBounds())));
+                        }
                     }
+                }
+                if (regions.empty()) {
+                    open = Exclusions{};
+                    return *open;
                 }
                 std::vector<SourceFeature> ways;
                 readRegion(ObjectSource::Basemap, "transportation", regions, all, ways);
@@ -644,8 +655,14 @@ std::vector<Placement> gatherSpecs(const Gather& gather,
                 std::vector<Bounds> regions;
                 if (zoom >= 17) {
                     for (const auto& f : gather.features(ObjectSource::Detail, "object_areas")) {
-                        if (f.string("kind") == "solar") regions.push_back(padRegion(f.tileBounds()));
+                        if (f.string("kind") == "solar") {
+                            regions.push_back(padRegion(f.featureBounds().value_or(f.tileBounds())));
+                        }
                     }
+                }
+                if (regions.empty()) {
+                    built = Exclusions{};
+                    return *built;
                 }
                 std::vector<SourceFeature> ways;
                 readRegion(ObjectSource::Basemap, "transportation", regions, all, ways);

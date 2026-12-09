@@ -154,6 +154,7 @@ void RendererBackend::initShaders(gfx::ShaderRegistry& shaders, const ProgramPar
                   shaders::BuiltIn::DeckShader,
                   shaders::BuiltIn::DeckCastShader,
                   shaders::BuiltIn::ObjectShader,
+                  shaders::BuiltIn::ObjectOpaqueShader,
                   shaders::BuiltIn::ObjectCastShader,
                   shaders::BuiltIn::LandmarkShader,
                   shaders::BuiltIn::LandmarkCastShader,
