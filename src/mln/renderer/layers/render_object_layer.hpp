@@ -208,8 +208,9 @@ private:
     bool continuous = false;
     std::optional<double> leaveCheckAt;
     double scheduledLeaveWake = -1;
-    util::Timer leaveTimer;
+    std::optional<util::Timer> leaveTimer;
     void scheduleLeaveWake(double delaySeconds);
+    void cancelLeaveWake();
     std::function<void()> invalidate;
     objects::GatherMemory memory;
     /// While the map moves, a gather runs on a worker with the memory and feature cache handed to it, and the objects

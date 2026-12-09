@@ -145,54 +145,82 @@ uint64_t mixHash(uint64_t h) {
     return h;
 }
 
-/// Shared single-thread delayed wake for render threads without a RunLoop (Android GLThread).
-void scheduleOffLoopWake(Duration delay, std::weak_ptr<int> alive, std::function<void()> wake) {
+/// Shared single-thread delayed wake for render threads without a RunLoop (Android RenderThread).
+class OffLoopWakeQueue {
+public:
+    void schedule(const void* owner, Duration delay, std::weak_ptr<int> alive, std::function<void()> wake) {
+        {
+            std::scoped_lock lock(mutex);
+            if (!started) {
+                started = true;
+                std::thread([this] { run(); }).detach();
+            }
+            const auto due = Clock::now() + delay;
+            for (auto& entry : pending) {
+                if (entry.owner == owner) {
+                    entry.due = due;
+                    entry.alive = std::move(alive);
+                    entry.wake = std::move(wake);
+                    cv.notify_one();
+                    return;
+                }
+            }
+            pending.push_back({owner, due, std::move(alive), std::move(wake)});
+        }
+        cv.notify_one();
+    }
+
+    void cancel(const void* owner) {
+        std::scoped_lock lock(mutex);
+        std::erase_if(pending, [owner](const Entry& e) { return e.owner == owner; });
+    }
+
+private:
     struct Entry {
+        const void* owner;
         TimePoint due;
         std::weak_ptr<int> alive;
         std::function<void()> wake;
     };
-    struct State {
-        std::mutex mutex;
-        std::condition_variable cv;
-        std::vector<Entry> pending;
-        State() {
-            std::thread([this] {
-                std::unique_lock lock(mutex);
-                for (;;) {
-                    if (pending.empty()) {
-                        cv.wait(lock, [this] { return !pending.empty(); });
-                    }
-                    auto nextIt = std::min_element(
-                        pending.begin(), pending.end(), [](const Entry& a, const Entry& b) { return a.due < b.due; });
-                    const auto due = nextIt->due;
-                    if (cv.wait_until(lock, due) == std::cv_status::timeout) {
-                        const auto now = Clock::now();
-                        std::vector<Entry> ready;
-                        for (auto it = pending.begin(); it != pending.end();) {
-                            if (it->due <= now) {
-                                ready.push_back(std::move(*it));
-                                it = pending.erase(it);
-                            } else {
-                                ++it;
-                            }
-                        }
-                        lock.unlock();
-                        for (auto& entry : ready) {
-                            if (entry.alive.lock() && entry.wake) entry.wake();
-                        }
-                        lock.lock();
+
+    void run() {
+        std::unique_lock lock(mutex);
+        for (;;) {
+            if (pending.empty()) {
+                cv.wait(lock, [this] { return !pending.empty(); });
+            }
+            auto nextIt = std::min_element(
+                pending.begin(), pending.end(), [](const Entry& a, const Entry& b) { return a.due < b.due; });
+            const auto due = nextIt->due;
+            if (cv.wait_until(lock, due) == std::cv_status::timeout) {
+                const auto now = Clock::now();
+                std::vector<Entry> ready;
+                for (auto it = pending.begin(); it != pending.end();) {
+                    if (it->due <= now) {
+                        ready.push_back(std::move(*it));
+                        it = pending.erase(it);
+                    } else {
+                        ++it;
                     }
                 }
-            }).detach();
+                lock.unlock();
+                for (auto& entry : ready) {
+                    if (entry.alive.lock() && entry.wake) entry.wake();
+                }
+                lock.lock();
+            }
         }
-    };
-    static State* state = new State();
-    {
-        std::scoped_lock lock(state->mutex);
-        state->pending.push_back({Clock::now() + delay, std::move(alive), std::move(wake)});
     }
-    state->cv.notify_one();
+
+    std::mutex mutex;
+    std::condition_variable cv;
+    std::vector<Entry> pending;
+    bool started = false;
+};
+
+OffLoopWakeQueue& offLoopWakes() {
+    static auto* queue = new OffLoopWakeQueue();
+    return *queue;
 }
 
 bool roleNeedsSeasonalCutout(const objects::SeasonRamps& seasons, const std::string& role, double year) {
@@ -210,7 +238,7 @@ RenderObjectLayer::RenderObjectLayer(Immutable<style::ObjectLayer::Impl> impl_)
     : RenderLayer(makeMutable<style::ObjectLayerProperties>(std::move(impl_))) {}
 
 RenderObjectLayer::~RenderObjectLayer() {
-    leaveTimer.stop();
+    cancelLeaveWake();
 }
 
 void RenderObjectLayer::scheduleLeaveWake(double delaySeconds) {
@@ -219,13 +247,24 @@ void RenderObjectLayer::scheduleLeaveWake(double delaySeconds) {
         std::chrono::duration<double>(std::max(delaySeconds, 0.01)));
     std::weak_ptr<int> token = alive;
     auto wake = invalidate;
+#if !defined(__ANDROID__)
     if (util::RunLoop::getLoopHandle()) {
-        leaveTimer.start(delay, Duration::zero(), [token, wake = std::move(wake)] {
+        if (!leaveTimer) leaveTimer.emplace();
+        leaveTimer->start(delay, Duration::zero(), [token, wake = std::move(wake)] {
             if (token.lock() && wake) wake();
         });
-    } else {
-        scheduleOffLoopWake(delay, std::move(token), std::move(wake));
+        return;
     }
+#endif
+    offLoopWakes().schedule(this, delay, std::move(token), std::move(wake));
+}
+
+void RenderObjectLayer::cancelLeaveWake() {
+    scheduledLeaveWake = -1;
+#if !defined(__ANDROID__)
+    if (leaveTimer) leaveTimer->stop();
+#endif
+    offLoopWakes().cancel(this);
 }
 
 const style::ObjectLayer::Impl& RenderObjectLayer::impl() const {
@@ -1545,8 +1584,7 @@ void RenderObjectLayer::update(gfx::ShaderRegistry& shaders,
             scheduleLeaveWake(*leaveCheckAt - nowSec);
         }
     } else if (scheduledLeaveWake >= 0) {
-        scheduledLeaveWake = -1;
-        leaveTimer.stop();
+        cancelLeaveWake();
     }
     billboard = light_pools::billboardScale(
         state.getZoom(), state.getFieldOfView(), state.getSize().width, state.getSize().height);
