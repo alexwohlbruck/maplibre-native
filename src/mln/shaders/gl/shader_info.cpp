@@ -816,6 +816,13 @@ const std::vector<TextureInfo> ObjectShaderInfo::textures = {
     TextureInfo{"u_lights", idObjectLightsTexture},
 };
 
+using ObjectOpaqueShaderInfo = ShaderInfo<BuiltIn::ObjectOpaqueShader, gfx::Backend::Type::OpenGL>;
+
+const std::vector<UniformBlockInfo> ObjectOpaqueShaderInfo::uniformBlocks = ObjectShaderInfo::uniformBlocks;
+const std::vector<AttributeInfo> ObjectOpaqueShaderInfo::attributes = ObjectShaderInfo::attributes;
+const std::vector<AttributeInfo> ObjectOpaqueShaderInfo::instanceAttributes = ObjectShaderInfo::instanceAttributes;
+const std::vector<TextureInfo> ObjectOpaqueShaderInfo::textures = ObjectShaderInfo::textures;
+
 // Object cast
 using ObjectCastShaderInfo = ShaderInfo<BuiltIn::ObjectCastShader, gfx::Backend::Type::OpenGL>;
 

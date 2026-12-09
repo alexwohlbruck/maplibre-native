@@ -175,8 +175,10 @@ fragment float4 fragmentMain(FragmentStage in [[stage_in]],
                              sampler sunSampler [[sampler(1)]],
                              texture2d<float, access::sample> lightsMap [[texture(2)]],
                              sampler lightsSampler [[sampler(2)]]) {
-    const float cover = drawable.color_alt.w > 0.0 ? hash3(float3(floor(in.position.xy), 0.0)) : clumps(in.grain);
-    if (in.leaf < 0.999 && cover > in.leaf) discard_fragment();
+    if (in.leaf < 0.999) {
+        const float cover = drawable.color_alt.w > 0.0 ? hash3(float3(floor(in.position.xy), 0.0)) : clumps(in.grain);
+        if (cover > in.leaf) discard_fragment();
+    }
     const float facing = clamp(in.facing, 0.0, 1.0);
     const float shadowed = sun_shade(in.sun, sqrt(1.0 - facing * facing) / max(facing, 0.2), shading, sunMap, sunSampler);
     const float shade = shading.sun.x > 0.0 ? mix(shading.sun.x, shadowed, smoothstep(-0.3, 0.3, in.facing)) : 0.0;
@@ -196,7 +198,48 @@ fragment float4 fragmentMain(FragmentStage in [[stage_in]],
     const float3 color = mix(lit, shading.shadow_color.rgb, shading.occlusion_ground.w * shade);
     return float4(color * props.flags.x, props.flags.x);
 }
+
+fragment float4 fragmentMainOpaque(FragmentStage in [[stage_in]],
+                                   device const ObjectPropsUBO& props [[buffer(idObjectPropsUBO)]],
+                                   device const ObjectDrawableUBO& drawable [[buffer(idObjectDrawableUBO)]],
+                                   device const ShadingUBO& shading [[buffer(idObjectShadingUBO)]],
+                                   depth2d<float, access::sample> sunMap [[texture(1)]],
+                                   sampler sunSampler [[sampler(1)]],
+                                   texture2d<float, access::sample> lightsMap [[texture(2)]],
+                                   sampler lightsSampler [[sampler(2)]]) {
+    const float facing = clamp(in.facing, 0.0, 1.0);
+    const float shadowed = sun_shade(in.sun, sqrt(1.0 - facing * facing) / max(facing, 0.2), shading, sunMap, sunSampler);
+    const float shade = shading.sun.x > 0.0 ? mix(shading.sun.x, shadowed, smoothstep(-0.3, 0.3, in.facing)) : 0.0;
+    float3 lit = in.color;
+    if (shading.light.a > 0.0) {
+        const float2 uv = in.light.xy;
+        const float2 edge = abs(uv * 2.0 - 1.0);
+        const float reach = max(edge.x, edge.y);
+        if (reach < 1.0) {
+            const float4 light = lightsMap.sample(lightsSampler, float2(uv.x, 1.0 - uv.y), level(0.0));
+            lit += in.lamp_base * (light.rgb * shading.light.a + shading.light.rgb * light.a) *
+                   (1.0 - smoothstep(0.8, 1.0, reach)) * exp(-max(in.light.z, 0.0) / 6.0);
+        }
+        lit = mix(lit, in.base, drawable.crown.w);
+    }
+    const float3 color = mix(lit, shading.shadow_color.rgb, shading.occlusion_ground.w * shade);
+    return float4(color * props.flags.x, props.flags.x);
+}
 )";
+};
+
+template <>
+struct ShaderSource<BuiltIn::ObjectOpaqueShader, gfx::Backend::Type::Metal> {
+    static constexpr auto name = "ObjectOpaqueShader";
+    static constexpr auto vertexMainFunction = "vertexMain";
+    static constexpr auto fragmentMainFunction = "fragmentMainOpaque";
+
+    static const std::array<AttributeInfo, 2> attributes;
+    static const std::array<AttributeInfo, 5> instanceAttributes;
+    static const std::array<TextureInfo, 3> textures;
+
+    static constexpr auto prelude = ShaderSource<BuiltIn::ObjectShader, gfx::Backend::Type::Metal>::prelude;
+    static constexpr auto source = ShaderSource<BuiltIn::ObjectShader, gfx::Backend::Type::Metal>::source;
 };
 
 } // namespace shaders

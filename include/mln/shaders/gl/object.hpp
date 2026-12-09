@@ -240,8 +240,10 @@ highp vec3 object_lamp_light(highp vec2 uv, highp float height) {
 }
 
 void main() {
-    highp float cover = u_color_alt.w > 0.0 ? hash3(vec3(floor(gl_FragCoord.xy), 0.0)) : clumps(v_grain);
-    if (v_leaf < 0.999 && cover > v_leaf) discard;
+    if (v_leaf < 0.999) {
+        highp float cover = u_color_alt.w > 0.0 ? hash3(vec3(floor(gl_FragCoord.xy), 0.0)) : clumps(v_grain);
+        if (cover > v_leaf) discard;
+    }
     // A face turned from the sun is in its own shadow; one turned to it in whatever stands between. Near edge-on
     // the map cannot tell which, so the two ease into each other.
     highp float facing = clamp(v_facing, 0.0, 1.0);

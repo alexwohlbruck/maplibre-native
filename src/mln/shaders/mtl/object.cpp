@@ -23,6 +23,12 @@ const std::array<TextureInfo, 3> ObjectShaderSource::textures = {
     TextureInfo{2, idObjectLightsTexture},
 };
 
+using ObjectOpaqueShaderSource = ShaderSource<BuiltIn::ObjectOpaqueShader, gfx::Backend::Type::Metal>;
+
+const std::array<AttributeInfo, 2> ObjectOpaqueShaderSource::attributes = ObjectShaderSource::attributes;
+const std::array<AttributeInfo, 5> ObjectOpaqueShaderSource::instanceAttributes = ObjectShaderSource::instanceAttributes;
+const std::array<TextureInfo, 3> ObjectOpaqueShaderSource::textures = ObjectShaderSource::textures;
+
 using ObjectCastShaderSource = ShaderSource<BuiltIn::ObjectCastShader, gfx::Backend::Type::Metal>;
 
 const std::array<AttributeInfo, 1> ObjectCastShaderSource::attributes = {

@@ -320,6 +320,13 @@
         "uses_ubos": true
     },
     {
+        "name": "ObjectOpaqueShader",
+        "header": "object_opaque",
+        "glsl_vert": "object.vertex.glsl",
+        "glsl_frag": "object_opaque.fragment.glsl",
+        "uses_ubos": true
+    },
+    {
         "name": "ObjectCastShader",
         "header": "object_cast",
         "glsl_vert": "object_cast.vertex.glsl",
