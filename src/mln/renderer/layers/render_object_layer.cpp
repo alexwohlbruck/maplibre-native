@@ -31,7 +31,6 @@
 #include <mln/util/hash.hpp>
 #include <mln/util/mat4.hpp>
 #include <mln/util/projection.hpp>
-#include <mln/util/run_loop.hpp>
 
 #include <algorithm>
 #include <cmath>
@@ -251,25 +250,11 @@ void RenderObjectLayer::scheduleLeaveWake(double delaySeconds) {
     if (!invalidate) return;
     const auto delay = std::chrono::duration_cast<Duration>(
         std::chrono::duration<double>(std::max(delaySeconds, 0.01)));
-    std::weak_ptr<int> token = alive;
-    auto wake = invalidate;
-#if !defined(__ANDROID__)
-    if (util::RunLoop::getLoopHandle()) {
-        if (!leaveTimer) leaveTimer.emplace();
-        leaveTimer->start(delay, Duration::zero(), [token, wake = std::move(wake)] {
-            if (token.lock() && wake) wake();
-        });
-        return;
-    }
-#endif
-    offLoopWakes().schedule(this, delay, std::move(token), std::move(wake));
+    offLoopWakes().schedule(this, delay, alive, invalidate);
 }
 
 void RenderObjectLayer::cancelLeaveWake() {
     scheduledLeaveWake = -1;
-#if !defined(__ANDROID__)
-    if (leaveTimer) leaveTimer->stop();
-#endif
     offLoopWakes().cancel(this);
 }
 
