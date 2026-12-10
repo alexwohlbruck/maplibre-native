@@ -3,6 +3,7 @@
 #include <mln/actor/actor_ref.hpp>
 #include <mln/terrain/terrain_carver.hpp>
 #include <mln/tile/tile_id.hpp>
+#include <mln/util/image.hpp>
 #include <mln/util/tileset.hpp>
 
 #include <memory>
@@ -29,6 +30,11 @@ public:
 
 private:
     ActorRef<RasterDEMTile> parent;
+    std::shared_ptr<const std::string> cachedData;
+    Tileset::RasterEncoding cachedEncoding = Tileset::RasterEncoding::Mapbox;
+    CanonicalTileID cachedID{0, 0, 0};
+    std::optional<CanonicalTileID> cachedFineFrom;
+    std::optional<PremultipliedImage> cachedBaseImage;
 };
 
 } // namespace mln

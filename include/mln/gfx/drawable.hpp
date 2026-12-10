@@ -304,6 +304,7 @@ public:
     const RenderTile* getRenderTile() const;
     const std::shared_ptr<Bucket>& getBucket() const;
     void setRenderTile(Immutable<std::vector<RenderTile>>, const RenderTile*);
+    void clearRenderTile();
 
     const std::chrono::duration<double> createTime = util::MonotonicTimer::now();
     std::optional<std::chrono::duration<double>> getAttributeUpdateTime() const { return attributeUpdateTime; }

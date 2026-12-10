@@ -61,6 +61,9 @@ public:
     /// texture units are available for binding.
     void bind(int32_t location, int32_t textureUnit) noexcept;
 
+    /// @brief Bind this texture to a texture unit whose sampler uniform is already bound at link time
+    void bindToUnit(int32_t textureUnit) noexcept;
+
     /// @brief Unbind the texture, if it was bound
     void unbind() noexcept;
 

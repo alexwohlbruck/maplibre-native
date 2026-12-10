@@ -6,6 +6,7 @@
 #include <mln/map/shading_options.hpp>
 #include <mln/shading/sun_light.hpp>
 #include <mln/tile/tile_id.hpp>
+#include <mln/util/chrono.hpp>
 
 #include <array>
 #include <functional>
@@ -101,6 +102,7 @@ public:
         uint64_t lights = 0;
     };
     const Drawn& getDrawn() const { return drawn; }
+    bool hasDeferredWork() const { return deferred; }
 
 private:
     struct Target {
@@ -143,9 +145,22 @@ private:
     std::optional<SunFrame> frame;
     std::optional<GroundMap> occlusion;
     std::optional<GroundMap> lights;
+    std::optional<SunFrame> bakedFrame;
+    std::optional<GroundMap> bakedOcclusion;
+    std::optional<GroundMap> bakedLights;
+    TimePoint lastSunBake{};
+    TimePoint lastOverheadBake{};
+    TimePoint lastCameraMoveTime{};
+    bool cameraEverMoved = false;
+    double lastCamLat = std::numeric_limits<double>::quiet_NaN();
+    double lastCamLng = 0;
+    double lastCamZoom = 0;
+    double lastCamPitch = 0;
+    double lastCamBearing = 0;
     bool drawSun = false;
     bool drawOcclusion = false;
     bool drawLights = false;
+    bool deferred = false;
     bool placeholdersCleared = false;
     std::optional<shading::Region> groundRegion;
 

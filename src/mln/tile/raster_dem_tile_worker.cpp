@@ -23,21 +23,32 @@ void RasterDEMTileWorker::parse(const std::shared_ptr<const std::string>& data,
     }
 
     try {
-        auto image = decodeImage(*data);
-        if (fineFrom) {
-            const auto depth = static_cast<uint8_t>(id.z - fineFrom->z);
-            const auto size = static_cast<int32_t>(image.size.width);
-            image = terrain::encodeHeights(terrain::upsample(terrain::decodeHeights(image, encoding),
-                                                             depth,
-                                                             id.x - (fineFrom->x << depth),
-                                                             id.y - (fineFrom->y << depth),
-                                                             size),
-                                           encoding);
+        // Reuse the decoded (and upsampled) base DEM image when reparsing for a carving update.
+        const bool cacheHit = cachedBaseImage && cachedData == data && cachedEncoding == encoding && cachedID == id &&
+                              cachedFineFrom == fineFrom;
+        if (!cacheHit) {
+            auto image = decodeImage(*data);
+            if (fineFrom) {
+                const auto depth = static_cast<uint8_t>(id.z - fineFrom->z);
+                const auto size = static_cast<int32_t>(image.size.width);
+                image = terrain::encodeHeights(terrain::upsample(terrain::decodeHeights(image, encoding),
+                                                                 depth,
+                                                                 id.x - (fineFrom->x << depth),
+                                                                 id.y - (fineFrom->y << depth),
+                                                                 size),
+                                               encoding);
+            }
+            cachedData = data;
+            cachedEncoding = encoding;
+            cachedID = id;
+            cachedFineFrom = fineFrom;
+            cachedBaseImage = std::move(image);
         }
-        auto bucket = std::make_unique<HillshadeBucket>(std::move(image), encoding);
+        auto bucket = std::make_unique<HillshadeBucket>(DEMData(*cachedBaseImage, encoding));
         if (carvings && !carvings->empty()) {
             carvings->carve(bucket->getDEMData(), id);
         }
+        (void)bucket->getElevationGrid();
         parent.invoke(&RasterDEMTile::onParsed, std::move(bucket), correlationID);
     } catch (...) {
         parent.invoke(&RasterDEMTile::onError, std::current_exception(), correlationID);

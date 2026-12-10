@@ -30,6 +30,7 @@
 #include <mln/shaders/deck_layer_ubo.hpp>
 #include <mln/shaders/shader_program_base.hpp>
 #include <mln/util/convert.hpp>
+#include <mln/util/hash.hpp>
 #include <mln/util/mat4.hpp>
 #include <mln/util/projection.hpp>
 
@@ -145,11 +146,13 @@ void RenderDeckLayer::prepare(const LayerPrepareParameters& parameters) {
 
 std::size_t RenderDeckLayer::removeAllDrawables() {
     parts.clear();
+    drawableOwners.clear();
+    castOwners.clear();
     residentBytes = 0;
     routeDrawables.clear();
     routesFor.reset();
     routeVersion = 0;
-    drawnUBOs.clear();
+    routeFrameActive = false;
     if (castGroup) castGroup->clearDrawables();
     return RenderLayer::removeAllDrawables();
 }
@@ -184,7 +187,8 @@ void RenderDeckLayer::evict(const std::string& id) {
             return std::ranges::find(casts, drawable.getID()) != casts.end();
         });
     }
-    for (const auto& drawableID : ids) drawnUBOs.erase(drawableID);
+    for (const auto& drawableID : ids) drawableOwners.erase(drawableID);
+    for (const auto& castID : it->second.casts) castOwners.erase(castID);
     residentBytes -= it->second.bytes;
     parts.erase(it);
 }
@@ -318,12 +322,41 @@ void RenderDeckLayer::update(gfx::ShaderRegistry& shaders,
             const auto& canonical = tile.getOverscaledTileID().canonical;
             if (canonical.z < deckTileMinZoom) continue;
             const auto key = deckTileOf(canonical);
-            TileEntry entry;
+            std::shared_ptr<const decks::TilePieces> newPieces;
+            std::vector<std::string> newMissing;
             if (const auto* data = tile.getLayerRenderData(*baseImpl); data && data->bucket) {
                 const auto& bucket = static_cast<const DeckBucket&>(*data->bucket);
-                entry = {.pieces = bucket.pieces, .missing = bucket.missing};
+                newPieces = bucket.pieces;
+                newMissing = bucket.missing;
             }
-            if (present.insert(key).second || entry.pieces) tiles[key] = std::move(entry);
+            const bool isFirst = present.insert(key).second;
+            auto it = tiles.find(key);
+            if (it == tiles.end()) {
+                TileEntry entry{.pieces = std::move(newPieces), .missing = std::move(newMissing), .pieceIDs = {}};
+                if (entry.pieces) {
+                    const auto prefix = tileKey(key) + "|";
+                    const auto& pieces = entry.pieces->tile.pieces;
+                    entry.pieceIDs.reserve(pieces.size());
+                    for (std::size_t i = 0; i < pieces.size(); i++) {
+                        entry.pieceIDs.push_back(prefix + std::to_string(i) + "|" + pieces[i].file);
+                    }
+                }
+                tiles.emplace(key, std::move(entry));
+            } else if (isFirst || newPieces) {
+                if (it->second.pieces != newPieces) {
+                    it->second.pieces = std::move(newPieces);
+                    it->second.pieceIDs.clear();
+                    if (it->second.pieces) {
+                        const auto prefix = tileKey(key) + "|";
+                        const auto& pieces = it->second.pieces->tile.pieces;
+                        it->second.pieceIDs.reserve(pieces.size());
+                        for (std::size_t i = 0; i < pieces.size(); i++) {
+                            it->second.pieceIDs.push_back(prefix + std::to_string(i) + "|" + pieces[i].file);
+                        }
+                    }
+                }
+                it->second.missing = std::move(newMissing);
+            }
         }
     }
 
@@ -381,7 +414,7 @@ void RenderDeckLayer::update(gfx::ShaderRegistry& shaders,
 
     // The pieces the drawn tiles hold in view.
     struct Wanted {
-        std::string id;
+        const std::string* id;
         uint8_t zoom;
         std::shared_ptr<const TilePieces> owner;
         const DeckMesh* mesh;
@@ -403,7 +436,7 @@ void RenderDeckLayer::update(gfx::ShaderRegistry& shaders,
         }
         const auto& pieces = entry.pieces->tile.pieces;
         for (std::size_t i = 0; i < pieces.size(); i++) {
-            wanted.push_back({.id = tileKey(id) + "|" + std::to_string(i) + "|" + pieces[i].file,
+            wanted.push_back({.id = &entry.pieceIDs[i],
                               .zoom = id.z,
                               .owner = entry.pieces,
                               .mesh = &pieces[i].mesh,
@@ -415,12 +448,13 @@ void RenderDeckLayer::update(gfx::ShaderRegistry& shaders,
     // Uploads, the view's own pieces first, a few megabytes a frame: the view's go up together until the decks cover.
     pending = false;
     std::size_t spent = 0;
-    std::set<std::string> wantedIDs;
+    std::unordered_set<const DeckMesh*> wantedMeshes;
+    wantedMeshes.reserve(wanted.size());
     for (const auto& want : wanted) {
-        wantedIDs.insert(want.id);
-        if (const auto it = parts.find(want.id); it != parts.end()) {
+        wantedMeshes.insert(want.mesh);
+        if (const auto it = parts.find(*want.id); it != parts.end()) {
             if (it->second.mesh == want.mesh) continue;
-            evict(want.id);
+            evict(*want.id);
         }
         const auto bytes = gpuBytes(*want.mesh);
         if (!still && spent > uploadBytes && (!want.inView || (covered && spent > tileUploadBytes))) {
@@ -432,18 +466,26 @@ void RenderDeckLayer::update(gfx::ShaderRegistry& shaders,
                   .owner = want.owner,
                   .mesh = want.mesh,
                   .extent = extentOf(*want.mesh),
+                  .perUnit = metresPerUnit(want.mesh->origin[1]),
                   .bytes = bytes,
                   .drawables = {},
                   .casts = {}};
         if (!uploadPart(context, part)) continue;
         spent += bytes;
         residentBytes += bytes;
-        parts.emplace(want.id, std::move(part));
+        auto [inserted, _] = parts.emplace(*want.id, std::move(part));
+        for (const auto id : inserted->second.drawables) drawableOwners[id] = &inserted->second;
+        for (const auto id : inserted->second.casts) castOwners[id] = &inserted->second;
     }
     static const std::size_t budget = memoryBudget();
-    for (auto it = parts.begin(); it != parts.end() && residentBytes > budget;) {
-        const auto id = it++->first;
-        if (!wantedIDs.contains(id)) evict(id);
+    if (residentBytes > budget) {
+        std::unordered_set<std::string_view> wantedIDs;
+        wantedIDs.reserve(wanted.size());
+        for (const auto& want : wanted) wantedIDs.insert(*want.id);
+        for (auto it = parts.begin(); it != parts.end() && residentBytes > budget;) {
+            const auto id = it++->first;
+            if (!wantedIDs.contains(id)) evict(id);
+        }
     }
 
     // Whether the decks stand in for the flat bridges.
@@ -451,32 +493,71 @@ void RenderDeckLayer::update(gfx::ShaderRegistry& shaders,
     for (const auto& want : wanted) {
         if (!want.inView) continue;
         inView++;
-        if (parts.contains(want.id)) resident++;
+        if (parts.contains(*want.id)) resident++;
     }
     covered = deckCover(
         covered,
         {.missing = missing, .failed = failed, .wanted = inView, .resident = resident, .settled = sourceLoaded});
+    const auto camC = state.getLatLng();
+    const bool camMovedNow =
+        state.isChanging() ||
+        (!std::isnan(lastCamLat) &&
+         (std::abs(camC.latitude() - lastCamLat) > 1e-7 || std::abs(camC.longitude() - lastCamLng) > 1e-7 ||
+          std::abs(state.getZoom() - lastCamZoom) > 1e-4 || std::abs(state.getPitch() - lastCamPitch) > 1e-4 ||
+          std::abs(state.getBearing() - lastCamBearing) > 1e-4));
+    lastCamLat = camC.latitude();
+    lastCamLng = camC.longitude();
+    lastCamZoom = state.getZoom();
+    lastCamPitch = state.getPitch();
+    lastCamBearing = state.getBearing();
+    if (camMovedNow) {
+        lastCameraMoveTime = updateParameters->timePoint;
+        cameraEverMoved = true;
+    }
+    constexpr auto gestureCooldown = Milliseconds(400);
+    const bool cameraMoving =
+        !still && (camMovedNow || (cameraEverMoved && (updateParameters->timePoint - lastCameraMoveTime) < gestureCooldown));
+
     const float exaggeration = paint.terrain ? paint.terrain->getExaggeration() : 1.0f;
-    std::string shown;
-    std::vector<std::string> residentIDs;
+    std::size_t shownHash = util::hash(covered, exaggeration);
     if (covered) {
         for (const auto& want : wanted) {
-            if (parts.contains(want.id)) residentIDs.push_back(want.id);
+            if (parts.contains(*want.id)) {
+                util::hash_combine(shownHash, reinterpret_cast<std::uintptr_t>(want.mesh));
+            }
         }
-        std::ranges::sort(residentIDs);
-        shown = "covered|" + std::to_string(exaggeration);
-        for (const auto& id : residentIDs) shown += "|" + id;
     }
-    if (shown != displayed) {
-        displayed = std::move(shown);
-        change = Change{
-            .version = ++version, .covered = covered, .surfaces = std::nullopt, .laid = std::nullopt, .decks = true};
-        rebuildSurfaces(residentIDs, exaggeration);
-        change->surfaces = surfaces;
+    if (!hasDisplayed || shownHash != displayedHash || surfacesDeferred) {
+        if (cameraMoving && hasDisplayed) {
+            surfacesDeferred = true;
+            if (invalidate) invalidate();
+        } else {
+            hasDisplayed = true;
+            displayedHash = shownHash;
+            surfacesDeferred = false;
+            std::vector<std::string> residentIDs;
+            if (covered) {
+                residentIDs.reserve(wanted.size());
+                for (const auto& want : wanted) {
+                    if (parts.contains(*want.id)) residentIDs.push_back(*want.id);
+                }
+                std::ranges::sort(residentIDs);
+            }
+            change = Change{
+                .version = ++version, .covered = covered, .surfaces = std::nullopt, .laid = std::nullopt, .decks = true};
+            rebuildSurfaces(residentIDs, exaggeration);
+            change->surfaces = surfaces;
+        }
     }
     if (paint.deckSurfaces) *paint.deckSurfaces = surfaces;
     if (options.routes != routesFor || routeVersion != version) rebuildRoute(context);
-    carve(*updateParameters, paint);
+    if (cameraMoving && !carvedKey.empty()) {
+        carveDeferred = true;
+    } else {
+        carveDeferred = false;
+        carve(*updateParameters, paint);
+    }
+    if (carveDeferred && invalidate) invalidate();
 
     // This frame's uniforms.
     const bool drawing = covered || (!missing && !failed);
@@ -505,24 +586,41 @@ void RenderDeckLayer::update(gfx::ShaderRegistry& shaders,
     props.params = {minLinePx * paint.pixelRatio, exaggeration, relief, std::clamp(options.opacity, 0.0f, 1.0f)};
     group.mutableUniformBuffers().createOrUpdate(shaders::idDeckPropsUBO, &props, context);
 
-    std::map<util::SimpleIdentity, const Part*> owners;
-    for (const auto& [id, part] : parts) {
-        for (const auto& drawable : part.drawables) owners.emplace(drawable, &part);
-    }
     const auto& projection = paint.transformParams.projMatrix;
     casting = options.drawn && covered && !parts.empty();
     castExaggeration = exaggeration;
+
+    // Precompute per-part transform and eye once per visible part rather than once per drawable pass/range.
+    for (auto& [id, part] : parts) {
+        const bool inWanted = wantedMeshes.contains(part.mesh);
+        part.frameActive = options.drawn && drawing && inWanted && meets(part.extent, sight);
+        if (!part.frameActive) continue;
+        const auto& origin = part.mesh->origin;
+        const double perUnit = part.perUnit;
+        mat4 world;
+        matrix::scale(world, projection, worldSize, worldSize, perUnit);
+        const auto eye = eyeOf(world);
+        mat4 matrix;
+        matrix::translate(matrix, world, origin[0], origin[1], 0);
+#if !MLN_RENDER_BACKEND_OPENGL
+        matrix::remapClipZToUnitRange(matrix);
+#endif
+        part.frameMatrix = util::cast<float>(matrix);
+        part.frameEye = {eye ? static_cast<float>((*eye)[0] - origin[0]) : 0.0f,
+                         eye ? static_cast<float>((*eye)[1] - origin[1]) : 0.0f,
+                         eye ? static_cast<float>((*eye)[2]) : 0.0f};
+        part.framePerMetre0 =
+            eye ? static_cast<float>((part.mesh->lifted ? 1.0 : exaggeration) / perUnit) : 0.0f;
+    }
+
     if (castGroup) {
-        std::map<util::SimpleIdentity, const Part*> casts;
-        for (const auto& [id, part] : parts) {
-            for (const auto& cast : part.casts) casts.emplace(cast, &part);
-        }
         static_cast<LayerGroup&>(*castGroup).visitDrawables([&](gfx::Drawable& drawable) {
-            const auto owner = casts.find(drawable.getID());
-            drawable.setEnabled(casting && owner != casts.end() &&
-                                std::ranges::any_of(wanted, [&](const Wanted& w) { return w.mesh == owner->second->mesh; }));
+            const auto owner = castOwners.find(drawable.getID());
+            drawable.setEnabled(casting && owner != castOwners.end() && wantedMeshes.contains(owner->second->mesh));
         });
     }
+
+    routeFrameActive = false;
     const auto drawRoute = [&](gfx::Drawable& drawable) {
         const auto pass = drawable.getType() / meshRangeCount;
         const bool enabled = options.drawn && drawing && covered && !(ghost && pass == 0);
@@ -532,38 +630,43 @@ void RenderDeckLayer::update(gfx::ShaderRegistry& shaders,
             gfx::DepthMode{.func = gfx::DepthFunctionType::LessEqual,
                            .mask = pass == 1 && !ghost ? gfx::DepthMaskType::ReadWrite : gfx::DepthMaskType::ReadOnly,
                            .range = {0, 1}});
-        const double perUnit = metresPerUnit(routeOrigin[1]);
-        mat4 world;
-        matrix::scale(world, projection, worldSize, worldSize, perUnit);
-        const auto eye = eyeOf(world);
-        mat4 matrix;
-        matrix::translate(matrix, world, routeOrigin[0], routeOrigin[1], 0);
+        if (!routeFrameActive) {
+            const double perUnit = metresPerUnit(routeOrigin[1]);
+            mat4 world;
+            matrix::scale(world, projection, worldSize, worldSize, perUnit);
+            const auto eye = eyeOf(world);
+            mat4 matrix;
+            matrix::translate(matrix, world, routeOrigin[0], routeOrigin[1], 0);
 #if !MLN_RENDER_BACKEND_OPENGL
-        matrix::remapClipZToUnitRange(matrix);
+            matrix::remapClipZToUnitRange(matrix);
 #endif
-        const shaders::DeckDrawableUBO ubo{
-            .matrix = util::cast<float>(matrix),
-            .eye = {eye ? static_cast<float>((*eye)[0] - routeOrigin[0]) : 0.0f,
-                    eye ? static_cast<float>((*eye)[1] - routeOrigin[1]) : 0.0f,
-                    eye ? static_cast<float>((*eye)[2]) : 0.0f,
-                    eye && pass == 0 ? static_cast<float>(1 / perUnit) : 0.0f},
-            .flags = {static_cast<float>(options.travelled), 1.0f, decalBias, 0.0f},
-            .sun_light = identityMatrix(),
-            .occlusion_uv = identityMatrix(),
-        };
+            routeUBO = shaders::DeckDrawableUBO{
+                .matrix = util::cast<float>(matrix),
+                .eye = {eye ? static_cast<float>((*eye)[0] - routeOrigin[0]) : 0.0f,
+                        eye ? static_cast<float>((*eye)[1] - routeOrigin[1]) : 0.0f,
+                        eye ? static_cast<float>((*eye)[2]) : 0.0f,
+                        eye ? static_cast<float>(1 / perUnit) : 0.0f},
+                .flags = {static_cast<float>(options.travelled), 1.0f, decalBias, 0.0f},
+                .sun_light = identityMatrix(),
+                .occlusion_uv = identityMatrix(),
+            };
+            routeFrameActive = true;
+        }
+        auto ubo = routeUBO;
+        if (pass != 0) ubo.eye[3] = 0.0f;
         drawable.mutableUniformBuffers().createOrUpdate(shaders::idDeckDrawableUBO, &ubo, context);
-        drawnUBOs[drawable.getID()] = {.ubo = ubo, .origin = routeOrigin};
     };
+    const auto identity = identityMatrix();
     group.visitDrawables([&](gfx::Drawable& drawable) {
-        if (std::ranges::find(routeDrawables, drawable.getID()) != routeDrawables.end()) return drawRoute(drawable);
-        const auto owner = owners.find(drawable.getID());
-        const Part* part = owner == owners.end() ? nullptr : owner->second;
+        if (!routeDrawables.empty() && std::ranges::find(routeDrawables, drawable.getID()) != routeDrawables.end()) {
+            return drawRoute(drawable);
+        }
+        const auto owner = drawableOwners.find(drawable.getID());
+        const Part* part = owner == drawableOwners.end() ? nullptr : owner->second;
         const auto pass = drawable.getType() / meshRangeCount;
         const auto range = static_cast<MeshRange>(drawable.getType() % meshRangeCount);
-        const bool enabled = part && options.drawn && drawing && meets(part->extent, sight) &&
-                             std::ranges::any_of(wanted, [&](const Wanted& w) { return w.mesh == part->mesh; }) &&
-                             !(ghost && pass == 0) && (range != MeshRange::Paint || hd > 0) &&
-                             (range != MeshRange::Rails || rails);
+        const bool enabled = part && part->frameActive && !(ghost && pass == 0) &&
+                             (range != MeshRange::Paint || hd > 0) && (range != MeshRange::Rails || rails);
         drawable.setEnabled(enabled);
         if (!enabled) return;
 
@@ -575,31 +678,14 @@ void RenderDeckLayer::update(gfx::ShaderRegistry& shaders,
                            .mask = writeDepth ? gfx::DepthMaskType::ReadWrite : gfx::DepthMaskType::ReadOnly,
                            .range = {0, 1}});
 
-        const auto& origin = part->mesh->origin;
-        const double perUnit = metresPerUnit(origin[1]);
-        mat4 world;
-        matrix::scale(world, projection, worldSize, worldSize, perUnit);
-        const auto eye = eyeOf(world);
-        mat4 matrix;
-        matrix::translate(matrix, world, origin[0], origin[1], 0);
-#if !MLN_RENDER_BACKEND_OPENGL
-        matrix::remapClipZToUnitRange(matrix);
-#endif
-        const float perMetre = eye && pass == 0
-                                   ? static_cast<float>((part->mesh->lifted ? 1.0 : exaggeration) / perUnit)
-                                   : 0.0f;
         const shaders::DeckDrawableUBO ubo{
-            .matrix = util::cast<float>(matrix),
-            .eye = {eye ? static_cast<float>((*eye)[0] - origin[0]) : 0.0f,
-                    eye ? static_cast<float>((*eye)[1] - origin[1]) : 0.0f,
-                    eye ? static_cast<float>((*eye)[2]) : 0.0f,
-                    perMetre},
+            .matrix = part->frameMatrix,
+            .eye = {part->frameEye[0], part->frameEye[1], part->frameEye[2], pass == 0 ? part->framePerMetre0 : 0.0f},
             .flags = {-1.0f, part->mesh->lifted ? 1.0f : 0.0f, range == MeshRange::Deck ? 0.0f : decalBias, 0.0f},
-            .sun_light = identityMatrix(),
-            .occlusion_uv = identityMatrix(),
+            .sun_light = identity,
+            .occlusion_uv = identity,
         };
         drawable.mutableUniformBuffers().createOrUpdate(shaders::idDeckDrawableUBO, &ubo, context);
-        drawnUBOs[drawable.getID()] = {.ubo = ubo, .origin = origin};
     });
 }
 
@@ -614,13 +700,10 @@ void RenderDeckLayer::castKey(std::vector<double>& key) const {
 void RenderDeckLayer::drawCast(
     bool sun, RenderOrchestrator& orchestrator, PaintParameters& parameters, const shading::Mat4& toClip, double) {
     if (!sun || !casting || !castGroup || castGroup->empty()) return;
-    std::map<util::SimpleIdentity, const Part*> owners;
-    for (const auto& [id, part] : parts) {
-        for (const auto& cast : part.casts) owners.emplace(cast, &part);
-    }
     static_cast<LayerGroup&>(*castGroup).visitDrawables([&](gfx::Drawable& drawable) {
-        const auto owner = owners.find(drawable.getID());
-        if (owner == owners.end() || !drawable.getEnabled()) return;
+        if (!drawable.getEnabled()) return;
+        const auto owner = castOwners.find(drawable.getID());
+        if (owner == castOwners.end()) return;
         const auto& origin = owner->second->mesh->origin;
         mat4 about;
         matrix::identity(about);
@@ -664,14 +747,42 @@ void RenderDeckLayer::receive(gfx::Context& context, const RenderShading& shadin
     layerGroup->mutableUniformBuffers().set(shaders::idDeckShadingUBO, shading.getUniformBuffer(true));
     const auto& sunTexture = shading.getSunTexture();
     const auto& occlusionTexture = shading.getOcclusionTexture();
+    const auto identity = identityMatrix();
+    if (sun || occlusion) {
+        for (auto& [id, part] : parts) {
+            if (!part.frameActive) continue;
+            part.frameSunLight = sun ? about(sun->light, part.mesh->origin) : identity;
+            part.frameOcclusionUV = occlusion ? about(*occlusion, part.mesh->origin) : identity;
+        }
+    }
+    const auto routeSun = (sun && routeFrameActive) ? about(sun->light, routeOrigin) : identity;
+    const auto routeOcc = (occlusion && routeFrameActive) ? about(*occlusion, routeOrigin) : identity;
     static_cast<LayerGroup&>(*layerGroup).visitDrawables([&](gfx::Drawable& drawable) {
         drawable.setTexture(sunTexture, shaders::idDeckSunShadowTexture);
         drawable.setTexture(occlusionTexture, shaders::idDeckOcclusionTexture);
-        const auto it = drawnUBOs.find(drawable.getID());
-        if (it == drawnUBOs.end() || (!sun && !occlusion)) return;
-        auto ubo = it->second.ubo;
-        if (sun) ubo.sun_light = about(sun->light, it->second.origin);
-        if (occlusion) ubo.occlusion_uv = about(*occlusion, it->second.origin);
+        if (!drawable.getEnabled() || (!sun && !occlusion)) return;
+        if (!routeDrawables.empty() && std::ranges::find(routeDrawables, drawable.getID()) != routeDrawables.end()) {
+            if (!routeFrameActive) return;
+            auto ubo = routeUBO;
+            const auto pass = drawable.getType() / meshRangeCount;
+            if (pass != 0) ubo.eye[3] = 0.0f;
+            ubo.sun_light = routeSun;
+            ubo.occlusion_uv = routeOcc;
+            drawable.mutableUniformBuffers().createOrUpdate(shaders::idDeckDrawableUBO, &ubo, context);
+            return;
+        }
+        const auto owner = drawableOwners.find(drawable.getID());
+        if (owner == drawableOwners.end() || !owner->second->frameActive) return;
+        const Part* part = owner->second;
+        const auto pass = drawable.getType() / meshRangeCount;
+        const auto range = static_cast<MeshRange>(drawable.getType() % meshRangeCount);
+        const shaders::DeckDrawableUBO ubo{
+            .matrix = part->frameMatrix,
+            .eye = {part->frameEye[0], part->frameEye[1], part->frameEye[2], pass == 0 ? part->framePerMetre0 : 0.0f},
+            .flags = {-1.0f, part->mesh->lifted ? 1.0f : 0.0f, range == MeshRange::Deck ? 0.0f : decalBias, 0.0f},
+            .sun_light = part->frameSunLight,
+            .occlusion_uv = part->frameOcclusionUV,
+        };
         drawable.mutableUniformBuffers().createOrUpdate(shaders::idDeckDrawableUBO, &ubo, context);
     });
 }

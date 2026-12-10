@@ -158,6 +158,9 @@ public:
     const JointPlacement* getSymbolPlacement(const SymbolInstance&) const;
 
     const RetainedQueryData& getQueryData(uint32_t bucketInstanceId) const;
+    std::optional<Immutable<Placement>> detachPrevPlacement() const {
+        return std::exchange(prevPlacement, std::nullopt);
+    }
 
     // Public constructors are required for makeMutable(), shall not be called directly.
     Placement();

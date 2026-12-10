@@ -283,11 +283,9 @@ void RenderFillLayer::update(gfx::ShaderRegistry& shaders,
         builder.setEnableStencil(true);
     };
 
-    stats.drawablesRemoved += fillTileLayerGroup->removeDrawablesIf([&](gfx::Drawable& drawable) {
-        // If the render pass has changed or the tile has dropped out of the cover set, remove it.
-        const auto& tileID = drawable.getTileID();
-        return tileID && !hasRenderTile(*tileID);
-    });
+    const bool retainOffscreen = updateParameters && updateParameters->mode == MapMode::Continuous;
+    stats.drawablesRemoved += pruneOrRetainDrawables(
+        *fillTileLayerGroup, retainOffscreen, [](gfx::Drawable&) { return false; });
 
     fillTileLayerGroup->setStencilTiles(renderTiles);
 
@@ -339,7 +337,12 @@ void RenderFillLayer::update(gfx::ShaderRegistry& shaders,
         // Drawables' stored attributes point directly into the bucket's shared vectors;
         // the backend upload guard fires automatically when those change.
         auto updateExisting = [&](gfx::Drawable& drawable) {
-            return drawable.getLayerTweaker() == layerTweaker;
+            if (drawable.getLayerTweaker() != layerTweaker || drawable.getBucket().get() != &bucket) {
+                return false;
+            }
+            drawable.setEnabled(true);
+            drawable.setRenderTile(renderTilesOwner, &tile);
+            return true;
         };
         if (updateTile(renderPass, tileID, std::move(updateExisting))) {
             continue;

@@ -25,7 +25,8 @@ TexturePool::Resizes TexturePool::createRenderTargets(gfx::Context& context,
                                                       const std::set<UnwrappedTileID>& cover,
                                                       const std::set<UnwrappedTileID>& fullSizeTiles,
                                                       const Color& backgroundColor,
-                                                      size_t maxResizes) {
+                                                      size_t maxResizes,
+                                                      bool deferNewFullSize) {
     const bool held = fullSizeHold > 0;
     if (held) --fullSizeHold;
     Resizes resizes;
@@ -37,6 +38,10 @@ TexturePool::Resizes TexturePool::createRenderTargets(gfx::Context& context,
             const uint32_t have = found != renderTargets.end() ? textureWidth(found->second) : 0;
             uint32_t wanted = fullSizeTiles.contains(id) ? fullSize : halfSize;
             if (held && wanted == fullSize && have != fullSize) wanted = halfSize;
+            if (deferNewFullSize && have == 0 && wanted == fullSize) {
+                wanted = halfSize;
+                resizes.deferred = true;
+            }
             // Keep an existing render target; recreating it every frame churns GL
             // texture memory and invalidates the texture bound to the terrain drawable.
             if (have == wanted) {

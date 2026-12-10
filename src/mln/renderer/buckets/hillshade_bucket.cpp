@@ -24,6 +24,23 @@ DEMData& HillshadeBucket::getDEMData() {
     return demdata;
 }
 
+std::shared_ptr<const TerrainElevationIndex::Grid> HillshadeBucket::getElevationGrid() const {
+    const uint32_t borderRev = demdata.getBorderRevision();
+    const uint64_t contentRev = demdata.getContentRevision();
+    if (elevationGrid && elevationGridContentRevision == contentRev) {
+        if (elevationGridBorderRevision == borderRev) {
+            return elevationGrid;
+        }
+        elevationGrid = elevationGrid->withUpdatedBorders(demdata);
+        elevationGridBorderRevision = borderRev;
+        return elevationGrid;
+    }
+    elevationGrid = std::make_shared<const TerrainElevationIndex::Grid>(demdata);
+    elevationGridBorderRevision = borderRev;
+    elevationGridContentRevision = contentRev;
+    return elevationGrid;
+}
+
 void HillshadeBucket::upload([[maybe_unused]] gfx::UploadPass& uploadPass) {
     if (!hasData()) {
         return;

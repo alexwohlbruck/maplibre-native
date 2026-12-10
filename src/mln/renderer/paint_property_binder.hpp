@@ -10,6 +10,7 @@
 #include <mln/renderer/cross_faded_property_evaluator.hpp>
 #include <mln/renderer/paint_property_statistics.hpp>
 #include <mln/renderer/possibly_evaluated_property_value.hpp>
+#include <mln/util/containers.hpp>
 #include <mln/util/indexed_tuple.hpp>
 #include <mln/util/literal.hpp>
 #include <mln/util/type_list.hpp>
@@ -47,7 +48,7 @@ struct FeatureVertexRange {
     std::size_t end;
 };
 
-using FeatureVertexRangeMap = std::map<std::string, std::vector<FeatureVertexRange>>;
+using FeatureVertexRangeMap = unordered_map<std::string, std::vector<FeatureVertexRange>>;
 
 struct InterleavedVertexBuffer {
     std::size_t stride = 0;
@@ -329,7 +330,8 @@ public:
 
     SourceFunctionPaintPropertyBinder(style::PropertyExpression<T> expression_, T defaultValue_)
         : expression(std::move(expression_)),
-          defaultValue(std::move(defaultValue_)) {}
+          defaultValue(std::move(defaultValue_)),
+          hasFeatureState(detail::usesFeatureState(expression.getExpression())) {}
     ~SourceFunctionPaintPropertyBinder() override = default;
 
     void setPatternParameters(const std::optional<ImagePosition>&,
@@ -354,18 +356,22 @@ public:
         for (std::size_t i = elements; i < length; ++i) {
             this->interleavedVertexBuffer->set(i, this->vertexOffset, BaseVertex{value});
         }
-        std::optional<std::string> idStr = featureIDtoString(feature.getID());
-        if (idStr) {
-            featureMap[*idStr].emplace_back(
-                FeatureVertexRange{.featureIndex = index, .start = elements, .end = length});
+        if (hasFeatureState) {
+            if (auto idStr = featureIDtoString(feature.getID())) {
+                featureMap[*idStr].emplace_back(
+                    FeatureVertexRange{.featureIndex = index, .start = elements, .end = length});
+            }
         }
     }
 
-    bool dependsOnFeatureState() const override { return detail::usesFeatureState(expression.getExpression()); }
+    bool dependsOnFeatureState() const override { return hasFeatureState; }
 
     void updateVertexVectors(const FeatureStates& states,
                              const GeometryTileLayer& layer,
                              const ImagePositions&) override {
+        if (!hasFeatureState) {
+            return;
+        }
         for (const auto& it : states) {
             const auto positions = featureMap.find(it.first);
             if (positions == featureMap.end()) {
@@ -420,6 +426,7 @@ public:
 private:
     style::PropertyExpression<T> expression;
     T defaultValue;
+    bool hasFeatureState;
     FeatureVertexRangeMap featureMap;
 };
 
@@ -434,7 +441,8 @@ public:
     CompositeFunctionPaintPropertyBinder(style::PropertyExpression<T> expression_, float zoom, T defaultValue_)
         : expression(std::move(expression_)),
           defaultValue(std::move(defaultValue_)),
-          zoomRange({zoom, zoom + 1}) {}
+          zoomRange({zoom, zoom + 1}),
+          hasFeatureState(detail::usesFeatureState(expression.getExpression())) {}
     ~CompositeFunctionPaintPropertyBinder() override = default;
 
     void setPatternParameters(const std::optional<ImagePosition>&,
@@ -467,17 +475,22 @@ public:
         for (std::size_t i = elements; i < length; ++i) {
             this->interleavedVertexBuffer->set(i, this->vertexOffset, Vertex{value});
         }
-        if (auto idStr = featureIDtoString(feature.getID())) {
-            featureMap[*idStr].emplace_back(
-                FeatureVertexRange{.featureIndex = index, .start = elements, .end = length});
+        if (hasFeatureState) {
+            if (auto idStr = featureIDtoString(feature.getID())) {
+                featureMap[*idStr].emplace_back(
+                    FeatureVertexRange{.featureIndex = index, .start = elements, .end = length});
+            }
         }
     }
 
-    bool dependsOnFeatureState() const override { return detail::usesFeatureState(expression.getExpression()); }
+    bool dependsOnFeatureState() const override { return hasFeatureState; }
 
     void updateVertexVectors(const FeatureStates& states,
                              const GeometryTileLayer& layer,
                              const ImagePositions&) override {
+        if (!hasFeatureState) {
+            return;
+        }
         for (const auto& it : states) {
             const auto positions = featureMap.find(it.first);
             if (positions == featureMap.end()) {
@@ -544,6 +557,7 @@ private:
     style::PropertyExpression<T> expression;
     T defaultValue;
     Range<float> zoomRange;
+    bool hasFeatureState;
     FeatureVertexRangeMap featureMap;
 };
 

@@ -134,7 +134,7 @@ private:
     /// Find what the models loaded so far cover, and report it
     void settle();
     void evict(TimePoint now);
-    void uploadModels(gfx::Context&);
+    void uploadModels(gfx::Context&, bool cameraMoving = false);
     /// Builds the drawables of the landmarks shown: all of them when `full`, else those not built yet
     void build(gfx::Context&, bool full);
     /// Sets the glass drawables' priorities to the glass order, farthest first
@@ -231,6 +231,16 @@ private:
     std::optional<TimePoint> holding;
     std::vector<std::string> credits;
     TimePoint evicted{};
+    TimePoint lastGatherTime{};
+    TimePoint lastCameraMoveTime{};
+    bool cameraEverMoved = false;
+    double lastCamLat = std::numeric_limits<double>::quiet_NaN();
+    double lastCamLng = 0;
+    double lastCamZoom = 0;
+    double lastCamPitch = 0;
+    double lastCamBearing = 0;
+    bool gatherDeferred = false;
+    bool containedDeferred = false;
 
     /// Fills the terrain under each flat-built landmark (the web's `TerrainCarver` owner `landmarks`)
     terrain::TerrainCarver* carver = nullptr;

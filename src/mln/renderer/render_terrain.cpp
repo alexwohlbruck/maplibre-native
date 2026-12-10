@@ -130,6 +130,7 @@ float sampleDEM(const DEMData& demData, const DEMSubTileOffset& off, float x, fl
 struct LoadedDEMTile {
     UnwrappedTileID id;
     const DEMData* data;
+    const HillshadeBucket* bucket;
 };
 
 /// Calls `visit` with each DEM tile the source holds with decoded data, in the pyramid's order, allocating nothing.
@@ -154,7 +155,7 @@ void forEachLoadedDEMTile(const RenderSource* demSource, Visit&& visit) {
         if (!demData.getImagePtr() || demData.getImagePtr()->size.isEmpty() || demData.dim <= 0) {
             continue;
         }
-        visit(LoadedDEMTile{.id = id.toUnwrapped(), .data = &demData});
+        visit(LoadedDEMTile{.id = id.toUnwrapped(), .data = &demData, .bucket = bucket});
     }
 }
 
@@ -203,16 +204,20 @@ std::set<UnwrappedTileID> RenderTerrain::fullSizeDrapeTilesOf(const std::set<Unw
                                                               const std::array<double, 2>& origin,
                                                               const std::set<UnwrappedTileID>& hadFullSize,
                                                               size_t nearest,
-                                                              size_t most) {
+                                                              size_t most,
+                                                              bool includeNextZoom) {
     uint8_t finestZoom = 0;
     for (const auto& id : cover) finestZoom = std::max(finestZoom, id.canonical.z);
     const auto isFinest = [&](const UnwrappedTileID& id) {
         return id.canonical.z >= finestZoom;
     };
+    const auto isNextZoom = [&](const UnwrappedTileID& id) {
+        return includeNextZoom && finestZoom > 0 && id.canonical.z == static_cast<uint8_t>(finestZoom - 1);
+    };
 
     std::vector<UnwrappedTileID> candidates;
     for (const auto& id : cover) {
-        if (isFinest(id) || hadFullSize.contains(id)) candidates.push_back(id);
+        if (isFinest(id) || isNextZoom(id) || hadFullSize.contains(id)) candidates.push_back(id);
     }
     std::sort(candidates.begin(), candidates.end(), [&](const UnwrappedTileID& a, const UnwrappedTileID& b) {
         return nearerTo(origin, a, b);
@@ -224,6 +229,17 @@ std::set<UnwrappedTileID> RenderTerrain::fullSizeDrapeTilesOf(const std::set<Unw
         if (isFinest(id)) {
             full.insert(id);
             ++taken;
+        }
+    }
+    // At street zooms on tilted views, finestZoom often covers only the bottom edge while the
+    // center of the screen is finestZoom - 1; fill leftover nearest slots with those midground tiles.
+    if (includeNextZoom && taken < nearest) {
+        for (const auto& id : candidates) {
+            if (taken == nearest) break;
+            if (isNextZoom(id)) {
+                full.insert(id);
+                ++taken;
+            }
         }
     }
     for (const auto& id : candidates) {
@@ -238,15 +254,24 @@ RenderTerrain::DrapeSizes RenderTerrain::drapeSizesFor(MapMode mode,
                                                        const std::set<UnwrappedTileID>& cover,
                                                        const std::array<double, 2>& origin,
                                                        const std::set<UnwrappedTileID>& hadFullSize,
-                                                       RenderQuality quality) {
+                                                       RenderQuality quality,
+                                                       double zoom) {
     const size_t share = quality == RenderQuality::High ? 2 : quality == RenderQuality::Balanced ? 1 : 0;
-    const size_t nearest = fullSizeDrapeNearest * share / 2;
-    const size_t most = fullSizeDrapeMax * share / 2;
+    size_t nearest = fullSizeDrapeNearest * share / 2;
+    size_t most = fullSizeDrapeMax * share / 2;
+    if (zoom < 9.0) {
+        nearest = 0;
+        most = 0;
+    } else if (zoom < 11.0) {
+        nearest /= 2;
+        most /= 2;
+    }
+    const bool includeNextZoom = zoom >= 13.5;
     if (mode == MapMode::Continuous) {
-        return {.fullSizeTiles = fullSizeDrapeTilesOf(cover, origin, hadFullSize, nearest, most),
+        return {.fullSizeTiles = fullSizeDrapeTilesOf(cover, origin, hadFullSize, nearest, most, includeNextZoom),
                 .maxResizes = static_cast<size_t>(std::max(drapeCap, 0))};
     }
-    return {.fullSizeTiles = fullSizeDrapeTilesOf(cover, origin, {}, most, most), .maxResizes = 0};
+    return {.fullSizeTiles = fullSizeDrapeTilesOf(cover, origin, {}, most, most, includeNextZoom), .maxResizes = 0};
 }
 
 void RenderTerrain::setLeaveOutEmptyTilesForTesting(bool leaveOut) {
@@ -678,7 +703,8 @@ void RenderTerrain::update(RenderOrchestrator& orchestrator,
                            const TransformState& state,
                            const std::shared_ptr<UpdateParameters>& updateParameters,
                            const RenderTree& /*renderTree*/,
-                           UniqueChangeRequestVec& changes) {
+                           UniqueChangeRequestVec& changes,
+                           bool cameraMoving) {
     prepareSource(orchestrator);
 
     // Create layer group if we don't have one (including after rebuild)
@@ -774,6 +800,9 @@ void RenderTerrain::update(RenderOrchestrator& orchestrator,
     // unrelated to it gets none. The DEM source's cover is not capped where the mesh is, so it
     // holds such tiles.
     ++demUpdateCounter;
+    demRefreshDeferred = false;
+    int demRefreshBudget =
+        (cameraMoving && updateParameters && updateParameters->mode == MapMode::Continuous) ? 1 : (1 << 30);
 #if MLN_RENDER_BACKEND_OPENGL
     // This frame's DEM data by tile, for packing a tile into the GL array once a mesh tile binds it
     std::unordered_map<UnwrappedTileID, const DEMData*> frameDEMData;
@@ -799,6 +828,11 @@ void RenderTerrain::update(RenderOrchestrator& orchestrator,
                 // A tile parsed again with new carvings has a new image: its content revision changes.
                 if (existing->second.borderRevision != demData->getBorderRevision() ||
                     existing->second.contentRevision != demData->getContentRevision()) {
+                    if (demRefreshBudget <= 0) {
+                        demRefreshDeferred = true;
+                        continue;
+                    }
+                    --demRefreshBudget;
                     existing->second.borderRevision = demData->getBorderRevision();
                     existing->second.contentRevision = demData->getContentRevision();
                     existing->second.texture->setImage(demData->getImagePtr());
@@ -1343,7 +1377,7 @@ bool RenderTerrain::updateElevationIndex() {
             copy = {.source = tile.data,
                     .borderRevision = tile.data->getBorderRevision(),
                     .contentRevision = tile.data->getContentRevision(),
-                    .grid = std::make_shared<const TerrainElevationIndex::Grid>(*tile.data)};
+                    .grid = tile.bucket->getElevationGrid()};
         }
         tiles.push_back({.id = tile.id, .grid = copy.grid});
         grids.emplace(tile.id, std::move(copy));

@@ -36,7 +36,8 @@ public:
                                 const std::set<UnwrappedTileID>& cover,
                                 const std::set<UnwrappedTileID>& fullSizeTiles,
                                 const Color& backgroundColor,
-                                size_t maxResizes);
+                                size_t maxResizes,
+                                bool deferNewFullSize = false);
 
     /// How many frames (calls of createRenderTargets) a memory failure holds back new full-size
     /// targets for. It is also the window in which further failures go unreported.

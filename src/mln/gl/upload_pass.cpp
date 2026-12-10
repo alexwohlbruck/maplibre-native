@@ -98,15 +98,25 @@ const gfx::UniqueVertexBufferResource& UploadPass::getBuffer(const gfx::VertexVe
 
             // If the already-allocated buffer is large enough, we can re-use it
             if (rawBufSize <= resource.getByteSize()) {
-                // If the source changed, orphan first on dynamic/stream buffers so tiled GPUs
-                // do not stall waiting for in-flight draws referencing the old backing store.
+                // Orphan on every update so tiled GPUs do not stall waiting for in-flight draws
+                // referencing the previous backing store (including dynamic symbol buffers passed as StaticDraw).
                 if (vec->isModifiedAfter(resource.getLastUpdated())) {
-                    if (usage != gfx::BufferUsageType::StaticDraw) {
-                        commandEncoder.context.vertexBuffer = resource.getBuffer();
-                        MBGL_CHECK_ERROR(glBufferData(
-                            GL_ARRAY_BUFFER, resource.getByteSize(), nullptr, Enum<gfx::BufferUsageType>::to(usage)));
+                    const auto dynamicUsage = usage != gfx::BufferUsageType::StaticDraw
+                                                  ? Enum<gfx::BufferUsageType>::to(usage)
+                                                  : GL_DYNAMIC_DRAW;
+                    commandEncoder.context.vertexBuffer = resource.getBuffer();
+                    if (rawBufSize == resource.getByteSize()) {
+                        MBGL_CHECK_ERROR(glBufferData(GL_ARRAY_BUFFER, rawBufSize, vec->getRawData(), dynamicUsage));
+                        auto& stats = commandEncoder.context.renderingStats();
+                        stats.vertexUpdateBytes += rawBufSize;
+                        stats.bufferUpdateBytes += rawBufSize;
+                        stats.bufferUpdates++;
+                        stats.bufferObjUpdates++;
+                    } else {
+                        MBGL_CHECK_ERROR(
+                            glBufferData(GL_ARRAY_BUFFER, resource.getByteSize(), nullptr, dynamicUsage));
+                        updateVertexBufferResource(resource, vec->getRawData(), rawBufSize);
                     }
-                    updateVertexBufferResource(resource, vec->getRawData(), rawBufSize);
                     resource.setLastUpdated(vec->getLastModified());
                 }
                 return rawData->resource;

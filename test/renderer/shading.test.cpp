@@ -2,6 +2,8 @@
 #include <mln/test/stub_file_source.hpp>
 #include <mln/test/map_adapter.hpp>
 
+#include <mln/gfx/backend_scope.hpp>
+#include <mln/gfx/context.hpp>
 #include <mln/gfx/headless_frontend.hpp>
 #include <mln/gfx/rendering_stats.hpp>
 #include <mln/map/camera.hpp>
@@ -14,7 +16,7 @@ using namespace mln;
 namespace {
 
 // One 60 m tower on a white ground, its shadow thrown east
-constexpr auto style = R"({
+constexpr auto shadingStyle = R"({
   "version": 8,
   "sources": {
     "buildings": {"type": "geojson", "maxzoom": 14, "data": {"type": "Feature", "properties": {},
@@ -41,7 +43,7 @@ struct Fixture {
                    MapOptions().withMapMode(MapMode::Static).withSize(frontend.getSize())};
 
     Fixture() {
-        map.getStyle().loadJSON(style);
+        map.getStyle().loadJSON(shadingStyle);
         map.jumpTo(CameraOptions().withCenter(LatLng{40.7075, -74.0110}).withZoom(17).withPitch(0));
     }
 
@@ -119,4 +121,52 @@ TEST(Shading, ShadesNothingBelowItsFirstZoomOrWithNothingVisible) {
     result = fixture.render();
     EXPECT_EQ(fixture.groundDarkness(result.image), 0);
     EXPECT_EQ(result.stats.numShadingMapsDrawn, 0);
+}
+
+TEST(Shading, ContinuousKeepsOcclusionAndLightsPairedAcrossMoves) {
+    util::RunLoop loop;
+    auto fileSource = std::make_shared<StubFileSource>(ResourceOptions::Default(), ClientOptions());
+    HeadlessFrontend frontend{{size, size}, 1};
+    MapAdapter map{frontend,
+                   MapObserver::nullObserver(),
+                   fileSource,
+                   MapOptions().withMapMode(MapMode::Continuous).withSize(frontend.getSize())};
+    map.getStyle().loadJSON(shadingStyle);
+    map.jumpTo(CameraOptions().withCenter(LatLng{40.7075, -74.0110}).withZoom(17).withPitch(0));
+
+    auto options = eastward();
+    options.groundOcclusion = true;
+    options.aoIntensity = 0.5f;
+    options.sunShadows = false;
+    options.lightIntensity = 0.8f;
+    FacadeOptions facades;
+    facades.night = 1.0f;
+    facades.litScale = 1.0f;
+    options.facades = facades;
+    map.setShading(options);
+
+    auto stats = [&] {
+        gfx::BackendScope scope{*frontend.getBackend()};
+        return frontend.getBackend()->getContext().renderingStats();
+    };
+    auto stepFrame = [&] {
+        loop.runOnce();
+        frontend.renderOnce(map);
+        return stats().numShadingMapsDrawn;
+    };
+    // Initial frames load the geojson source and bake both occlusion and lights together.
+    int initialMaps = 0;
+    for (int i = 0; i < 8 && initialMaps == 0; ++i) {
+        initialMaps = stepFrame();
+    }
+    EXPECT_GE(initialMaps, 2);
+    EXPECT_EQ(initialMaps % 2, 0);
+
+    // Panning across steadyRegion boundaries in Continuous mode must always bake occlusion
+    // and lights as a matched pair (never odd count = one updated without the other).
+    for (int step = 1; step <= 6; ++step) {
+        map.jumpTo(CameraOptions().withCenter(LatLng{40.7075 + step * 0.0025, -74.0110}).withZoom(17));
+        const int after = stepFrame();
+        EXPECT_EQ(after % 2, 0);
+    }
 }

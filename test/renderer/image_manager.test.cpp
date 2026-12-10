@@ -372,3 +372,39 @@ TEST(ImageManager, RemoveUnusedStyleImages) {
     ASSERT_TRUE(imageManager->getImage("1024px") == nullptr);
     ASSERT_FALSE(imageManager->getImage("sprite") == nullptr);
 }
+
+TEST(ImageManager, CollectSourcesRequestingScopesToActiveTiles) {
+    class SourcedRequestor final : public ImageRequestor {
+    public:
+        SourcedRequestor(std::shared_ptr<ImageManager> manager, std::string sourceID_)
+            : ImageRequestor(std::move(manager)),
+              sourceID(std::move(sourceID_)) {}
+        void onImagesAvailable(ImageMap, ImageMap, ImageVersionMap, uint64_t) override {}
+        const std::string* requestorSourceID() const override { return &sourceID; }
+        std::string sourceID;
+    };
+
+    auto imageManager = ImageManager::create();
+    imageManager->setLoaded(true);
+    imageManager->addImage(makeMutable<style::Image::Impl>("beam", PremultipliedImage({16, 16}), 1.0f));
+    imageManager->addImage(makeMutable<style::Image::Impl>("unused", PremultipliedImage({16, 16}), 1.0f));
+
+    SourcedRequestor loc(imageManager, "location-source");
+    imageManager->getImages(loc, std::make_pair(ImageDependencies{{"beam", ImageType::Icon}}, 0ull));
+
+    std::unordered_set<std::string> sources;
+    EXPECT_FALSE(imageManager->collectSourcesRequesting("unused", sources));
+    EXPECT_TRUE(sources.empty());
+
+    EXPECT_FALSE(imageManager->collectSourcesRequesting("beam", sources));
+    EXPECT_EQ(sources.size(), 1u);
+    EXPECT_TRUE(sources.contains("location-source"));
+    EXPECT_FALSE(sources.contains("detail"));
+
+    // Requestor without a source ID triggers the global fallback.
+    StubImageRequestor anonymous(imageManager);
+    imageManager->getImages(anonymous, std::make_pair(ImageDependencies{{"beam", ImageType::Icon}}, 1ull));
+    sources.clear();
+    EXPECT_TRUE(imageManager->collectSourcesRequesting("beam", sources));
+    EXPECT_TRUE(sources.contains("location-source"));
+}

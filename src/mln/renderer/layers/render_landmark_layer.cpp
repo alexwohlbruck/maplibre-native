@@ -1273,9 +1273,15 @@ void RenderLandmarkLayer::evict(TimePoint now) {
     }
 }
 
-void RenderLandmarkLayer::uploadModels(gfx::Context& context) {
+void RenderLandmarkLayer::uploadModels(gfx::Context& context, bool cameraMoving) {
+    int uploadedThisFrame = 0;
     for (auto& [file, model] : models) {
         if (model->uploaded || !model->parsed) continue;
+        if (cameraMoving && uploadedThisFrame >= 1) {
+            if (invalidate) invalidate();
+            break;
+        }
+        ++uploadedThisFrame;
         const auto& parsed = *model->parsed;
         model->textures.assign(parsed.batches.size(), nullptr);
         for (std::size_t b = 0; b < parsed.batches.size(); b++) {
@@ -1782,17 +1788,53 @@ void RenderLandmarkLayer::update(gfx::ShaderRegistry& shaders,
     const double zoom = state.getZoom();
     const bool zoomCrossed = zoom < gatherZoomLow || zoom >= gatherZoomHigh ||
                              (gatherHasCarried && std::abs(zoom - gatherZoom) >= 0.25);
-    if (key != gatheredKey || stale || zoomCrossed) {
-        const bool groundChanged = nextGround != groundKey || stale;
-        gatheredKey = key;
-        groundKey = nextGround;
-        lastBareRevision = bareRevision;
-        gather(state, paint, groundChanged);
+    const bool continuous = parameters->mode == MapMode::Continuous;
+    const auto camC = state.getLatLng();
+    const bool camMovedNow =
+        state.isChanging() ||
+        (!std::isnan(lastCamLat) &&
+         (std::abs(camC.latitude() - lastCamLat) > 1e-7 || std::abs(camC.longitude() - lastCamLng) > 1e-7 ||
+          std::abs(state.getZoom() - lastCamZoom) > 1e-4 || std::abs(state.getPitch() - lastCamPitch) > 1e-4 ||
+          std::abs(state.getBearing() - lastCamBearing) > 1e-4));
+    lastCamLat = camC.latitude();
+    lastCamLng = camC.longitude();
+    lastCamZoom = state.getZoom();
+    lastCamPitch = state.getPitch();
+    lastCamBearing = state.getBearing();
+    if (camMovedNow) {
+        lastCameraMoveTime = now;
+        cameraEverMoved = true;
+    }
+    constexpr auto gestureCooldown = Milliseconds(400);
+    const bool cameraMoving =
+        continuous && (camMovedNow || (cameraEverMoved && (now - lastCameraMoveTime) < gestureCooldown));
+    constexpr auto movingGatherInterval = Milliseconds(1000);
+    const bool throttleGather =
+        cameraMoving && !gatheredKey.empty() && (now - lastGatherTime) < movingGatherInterval;
+    if (key != gatheredKey || stale || zoomCrossed || gatherDeferred) {
+        if (throttleGather) {
+            gatherDeferred = true;
+            if (invalidate) invalidate();
+        } else {
+            const bool groundChanged = nextGround != groundKey || stale;
+            gatheredKey = key;
+            groundKey = nextGround;
+            lastBareRevision = bareRevision;
+            lastGatherTime = now;
+            gatherDeferred = false;
+            gather(state, paint, groundChanged);
+        }
     } else if (nextGround != groundKey) {
-        groundKey = nextGround;
-        const bool bareChanged = bareRevision != lastBareRevision;
-        lastBareRevision = bareRevision;
-        restand(paint, bareChanged);
+        if (throttleGather) {
+            gatherDeferred = true;
+            if (invalidate) invalidate();
+        } else {
+            groundKey = nextGround;
+            const bool bareChanged = bareRevision != lastBareRevision;
+            lastBareRevision = bareRevision;
+            lastGatherTime = now;
+            restand(paint, bareChanged);
+        }
     }
     for (const auto& p : shown) {
         load(p.landmark.model, now, parameters->fileSource);
@@ -1800,14 +1842,20 @@ void RenderLandmarkLayer::update(gfx::ShaderRegistry& shaders,
     }
     linger(now);
     evict(now);
-    uploadModels(context);
+    uploadModels(context, cameraMoving);
     publishGround();
 
     std::string contained = std::to_string(placementsVersion) + "|" + std::to_string(modelVersion);
     for (const auto& [sourceLayer, sourceKey] : impl().scene->keys) contained += "#" + sourceKey;
-    if (contained != containedKey) {
-        containedKey = contained;
-        findContained();
+    if (contained != containedKey || containedDeferred) {
+        if (cameraMoving) {
+            containedDeferred = true;
+            if (invalidate) invalidate();
+        } else {
+            containedKey = contained;
+            containedDeferred = false;
+            findContained();
+        }
     }
     // What is reported changes only with the placements, what they contain and the models parsed
     const auto parsedModels = std::ranges::count_if(models,

@@ -982,15 +982,15 @@ bool Placement::updateBucketDynamicAttributeData(SymbolBucket& bucket,
                                                  const RenderTerrain* terrain) const {
     using namespace style;
     const RenderTile& tile = data.tile;
+    const auto& layout = *bucket.layout;
+    const bool alongLine = layout.get<SymbolPlacement>() != SymbolPlacementType::Point;
     // With 3D terrain, line-placed labels are projected here on the CPU and must be lifted
     // onto the surface (the vertex shader elevates point symbols only).
     std::optional<SymbolElevationFn> elevation;
-    if (terrain) {
+    if (alongLine && terrain) {
         elevation = terrain->elevationSampler(tile.id);
     }
     const SymbolElevationFn* getElevation = elevation ? &*elevation : nullptr;
-    const auto& layout = *bucket.layout;
-    const bool alongLine = layout.get<SymbolPlacement>() != SymbolPlacementType::Point;
     const bool hasVariableAnchors = bucket.hasVariableTextAnchors() && bucket.hasTextData();
     const bool updateTextFitIcon = layout.get<IconTextFit>() != IconTextFitType::None &&
                                    (bucket.allowVerticalPlacement || hasVariableAnchors) &&

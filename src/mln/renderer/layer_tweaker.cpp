@@ -25,6 +25,9 @@ LayerTweaker::LayerTweaker(std::string id_, Immutable<style::LayerProperties> pr
       evaluatedProperties(std::move(properties)) {}
 
 bool LayerTweaker::checkTweakDrawable(const gfx::Drawable& drawable) const {
+    if (!drawable.getEnabled()) {
+        return false;
+    }
     // Apply to a drawable if it references us, or if doesn't reference anything.
     const auto& tweaker = drawable.getLayerTweaker();
     return !tweaker || tweaker.get() == this;

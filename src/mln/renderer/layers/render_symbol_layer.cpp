@@ -441,6 +441,11 @@ std::pair<std::size_t, std::size_t> opacityRange(std::span<const SegmentBase> se
 /// A drawable whose symbols are all faded out draws nothing: it is left out until a placement shows one of them
 void skipHiddenSymbols(TileLayerGroup& group) {
     group.visitDrawables([](gfx::Drawable& drawable) {
+        // Off-screen retained drawables have their RenderTile cleared; keep them disabled.
+        if (!drawable.getRenderTile()) {
+            drawable.setEnabled(false);
+            return;
+        }
         auto* data = static_cast<gfx::SymbolDrawableData*>(drawable.getData().get());
         const auto* bucket = static_cast<const SymbolBucket*>(drawable.getBucket().get());
         if (!data || !bucket || (data->opacityBucket == bucket && data->opacityRevision == bucket->opacityRevision)) {
@@ -1259,10 +1264,9 @@ void RenderSymbolLayer::update(gfx::ShaderRegistry& shaders,
         }
     }
     if (needsPrune) {
-        stats.drawablesRemoved += tileLayerGroup->removeDrawablesIf([&](gfx::Drawable& drawable) {
-            const auto& tileID = drawable.getTileID();
-            return drawable.getRenderPass() != passes || (tileID && !hasRenderTile(*tileID));
-        });
+        const bool retainOffscreen = updateParameters && updateParameters->mode == MapMode::Continuous;
+        stats.drawablesRemoved += pruneOrRetainDrawables(
+            *tileLayerGroup, retainOffscreen, [&](gfx::Drawable& drawable) { return drawable.getRenderPass() != passes; });
         if (collisionTileLayerGroup) {
             stats.drawablesRemoved += collisionTileLayerGroup->removeDrawablesIf([&](gfx::Drawable& drawable) {
                 const auto& tileID = drawable.getTileID();
@@ -1430,15 +1434,23 @@ void RenderSymbolLayer::update(gfx::ShaderRegistry& shaders,
         // If we already have drawables for this tile, update them.
         // Just update the drawables we already created
         auto updateExisting = [&](gfx::Drawable& drawable) {
-            if (drawable.getLayerTweaker() != layerTweaker) {
+            if (drawable.getLayerTweaker() != layerTweaker || drawable.getBucket().get() != &bucket) {
                 // This drawable was produced on a previous style/bucket, and should not be updated.
                 return false;
+            }
+            const bool wasRetained = !drawable.getRenderTile();
+            drawable.setRenderTile(renderTilesOwner, &tile);
+            if (wasRetained) {
+                drawable.setEnabled(true);
             }
 
             propertiesAsUniforms.first.clear();
             propertiesAsUniforms.second.clear();
 
             if (auto* data = static_cast<gfx::SymbolDrawableData*>(drawable.getData().get())) {
+                if (wasRetained) {
+                    data->opacityBucket = nullptr;
+                }
                 if (data->attributesBucket == &bucket && data->attributesConstantMask == paintConstantMask) {
                     data->bucketVariablePlacement = bucket.hasVariablePlacement;
                     return true;

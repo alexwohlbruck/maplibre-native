@@ -5,6 +5,8 @@
 #include <mln/util/string.hpp>
 
 #include <algorithm>
+#include <cerrno>
+#include <cstdlib>
 
 namespace mln {
 namespace style {
@@ -27,11 +29,13 @@ EvaluationResult toNumber(const Value& v) {
     std::optional<double> result = v.match([](NullValue) -> std::optional<double> { return 0.0; },
                                            [](const double f) -> std::optional<double> { return f; },
                                            [](const std::string& s) -> std::optional<double> {
-                                               try {
-                                                   return util::stof(s);
-                                               } catch (...) {
+                                               errno = 0;
+                                               char* end = nullptr;
+                                               const float val = std::strtof(s.c_str(), &end);
+                                               if (end == s.c_str() || errno == ERANGE) {
                                                    return {};
                                                }
+                                               return static_cast<double>(val);
                                            },
                                            [](const auto&) { return std::optional<double>(); });
     if (!result) {

@@ -358,6 +358,43 @@ TEST(TerrainMeshCover, AMovingMapKeepsItsSizesSteadyAndPacesTheSwaps) {
     EXPECT_EQ(0u, RenderTerrain::drapeSizesFor(MapMode::Continuous, 0, cover, origin, {}).maxResizes);
 }
 
+TEST(TerrainMeshCover, DrapeResolutionAdaptsToZoom) {
+    const auto origin = z17Point(2, 2);
+    // Four finest z17 foreground tiles + midground z16 tiles + distant z15 tile (typical tilted view).
+    std::set<UnwrappedTileID> tilted;
+    for (uint32_t x = 0; x < 2; ++x) {
+        for (uint32_t y = 0; y < 2; ++y) tilted.insert(UnwrappedTileID(17, 70000 + x, 40000 + y));
+    }
+    const UnwrappedTileID midA(16, 35001, 20000);
+    const UnwrappedTileID midB(16, 35001, 20001);
+    const UnwrappedTileID farZ15(15, 17499, 10000);
+    tilted.insert(midA);
+    tilted.insert(midB);
+    tilted.insert(farZ15);
+
+    // Street zoom (>= 13.5): promotes midground z16 tiles into unused nearest slots, keeps z15 half-size.
+    const auto street =
+        RenderTerrain::drapeSizesFor(MapMode::Continuous, 4, tilted, origin, {}, RenderQuality::High, 16.0);
+    EXPECT_TRUE(street.fullSizeTiles.contains(midA));
+    EXPECT_TRUE(street.fullSizeTiles.contains(midB));
+    EXPECT_FALSE(street.fullSizeTiles.contains(farZ15));
+
+    // Mid zoom (12.0): only finest z17 tiles get full-size targets.
+    const auto city =
+        RenderTerrain::drapeSizesFor(MapMode::Continuous, 4, tilted, origin, {}, RenderQuality::High, 12.0);
+    EXPECT_EQ(4u, city.fullSizeTiles.size());
+    EXPECT_FALSE(city.fullSizeTiles.contains(midA));
+
+    // Regional zoom (9..11): halves quota; overview zoom (< 9): all half-size.
+    const auto cover = z17Block();
+    const auto regional = RenderTerrain::drapeSizesFor(
+        MapMode::Continuous, 4, cover, z17Point(4, 4), {}, RenderQuality::High, 10.0);
+    EXPECT_EQ(RenderTerrain::fullSizeDrapeNearest / 2, regional.fullSizeTiles.size());
+    const auto overview = RenderTerrain::drapeSizesFor(
+        MapMode::Continuous, 4, cover, z17Point(4, 4), {}, RenderQuality::High, 8.0);
+    EXPECT_TRUE(overview.fullSizeTiles.empty());
+}
+
 namespace {
 UnwrappedTileID tile(uint8_t z, uint32_t x, uint32_t y) {
     return UnwrappedTileID(0, CanonicalTileID(z, x, y));

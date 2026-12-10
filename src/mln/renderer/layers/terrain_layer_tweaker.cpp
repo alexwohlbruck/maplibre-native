@@ -75,8 +75,10 @@ void TerrainLayerTweaker::execute(LayerGroupBase& layerGroup, const PaintParamet
         layerUniforms.set(idTerrainShadingUBO, renderShading->getUniformBuffer(false));
     }
 
-    // The slopes are lit by the style's light, as the extrusions are
-    const float reliefStrength = terrain->getImpl()->shading;
+    // Soften relief at close street zooms where carved bridge beds and 3D geometry dominate.
+    const float streetFade =
+        1.0f - 0.65f * static_cast<float>(std::clamp((zoom - 15.5) / 2.0, 0.0, 1.0));
+    const float reliefStrength = terrain->getImpl()->shading * streetFade;
     const auto lightPosition = FillExtrusionBucket::lightPosition(parameters.evaluatedLight, parameters.state);
     const float lightIntensity = FillExtrusionBucket::lightIntensity(parameters.evaluatedLight);
 

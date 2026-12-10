@@ -202,6 +202,13 @@ GeometryTile::LayoutResult::~LayoutResult() {
     if (dynamicTextureAtlas) {
         dynamicTextureAtlas->removeTextures(glyphAtlas.textureHandles, glyphAtlas.dynamicTexture);
         dynamicTextureAtlas->removeTextures(imageAtlas.textureHandles, imageAtlas.dynamicTexture);
+        dynamicTextureAtlas.reset();
+    }
+    glyphAtlas = {};
+    imageAtlas = {};
+    // Only offload CPU-only featureIndex; buckets in layerRenderData may cache GPU VertexBufferBase handles.
+    if (teardownPool && featureIndex) {
+        teardownPool->schedule([fi = std::move(featureIndex)] {});
     }
 }
 
@@ -266,21 +273,22 @@ GeometryTile::~GeometryTile() {
     }
 
     if (layoutResult) {
-        // Release CPU-only layout artefacts immediately on this thread rather than stalling the render thread.
-        layoutResult->featureIndex.reset();
-        layoutResult->glyphAtlas = {};
-        layoutResult->imageAtlas = {};
-
         auto pool = threadPool;
         threadPool.runOnRenderThread(
             [layoutResult_{std::move(layoutResult)}, atlasTextures_{std::move(atlasTextures)}, pool]() mutable {
-                // Tiles parsed without a renderer (unit tests) have no atlas.
                 if (layoutResult_->dynamicTextureAtlas) {
+                    layoutResult_->dynamicTextureAtlas->removeTextures(layoutResult_->glyphAtlas.textureHandles,
+                                                                       layoutResult_->glyphAtlas.dynamicTexture);
+                    layoutResult_->dynamicTextureAtlas->removeTextures(layoutResult_->imageAtlas.textureHandles,
+                                                                       layoutResult_->imageAtlas.dynamicTexture);
                     layoutResult_->dynamicTextureAtlas->removeUnusedDynamicTextures();
+                    layoutResult_->dynamicTextureAtlas.reset();
                 }
+                layoutResult_->glyphAtlas = {};
+                layoutResult_->imageAtlas = {};
 
-                // Move uniquely-owned CPU symbol vectors off the render thread so GPU buffer
-                // teardown stays on the GL/Metal context while large vector frees run on workers.
+                // Move uniquely-owned CPU symbol vectors off the render thread while keeping GPU buffer
+                // teardown on the GL/Metal context.
                 struct DeferredSymbolCPU {
                     std::vector<SymbolInstance> instances;
                     std::vector<SortKeyRange> sortKeyRanges;
@@ -302,11 +310,12 @@ GeometryTile::~GeometryTile() {
                         }
                     }
                 }
+                auto fi = std::move(layoutResult_->featureIndex);
                 layoutResult_.reset();
                 atlasTextures_.reset();
-                if (!deferred.empty()) {
+                if (fi || !deferred.empty()) {
                     auto trash = std::make_shared<std::vector<DeferredSymbolCPU>>(std::move(deferred));
-                    pool.schedule([trash = std::move(trash)] {});
+                    pool.schedule([fi = std::move(fi), trash = std::move(trash)] {});
                 }
             });
     }
@@ -438,6 +447,9 @@ void GeometryTile::onLayout(std::shared_ptr<LayoutResult>&& result, const uint64
     const ErrorScope errorScope{observer};
 
     layoutResult = std::move(result);
+    if (layoutResult && mode == MapMode::Continuous) {
+        layoutResult->teardownPool.emplace(threadPool);
+    }
     featureStateVersion = 0;
     if (!atlasTextures) {
         atlasTextures = std::make_shared<TileAtlasTextures>();

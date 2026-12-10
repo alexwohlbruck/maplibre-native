@@ -1,6 +1,7 @@
 package org.maplibre.android.maps.renderer;
 
 import android.content.Context;
+import android.os.Build;
 import android.os.Handler;
 import android.os.Looper;
 import android.os.SystemClock;
@@ -50,9 +51,13 @@ public abstract class MapRenderer implements MapRendererScheduler {
     CONTINUOUS,
   }
 
+  private static final long VSYNC_GRACE_NANOS = 2_000_000L;
+
   // Holds the pointer to the native peer after initialization
   private long nativePtr = 0;
   private volatile long frameIntervalNanos = 0;
+  private int maximumFps = 0;
+  private Surface activeSurface = null;
   private long lastFrameNanos = 0;
   private boolean frameDeferred = false;
   private final Handler pacer = new Handler(Looper.getMainLooper());
@@ -116,6 +121,12 @@ public abstract class MapRenderer implements MapRendererScheduler {
 
   @CallSuper
   protected void onSurfaceCreated(Surface surface) {
+    final int fps;
+    synchronized (pacer) {
+      activeSurface = surface;
+      fps = maximumFps;
+    }
+    applySurfaceFrameRate(surface, fps);
     nativeOnSurfaceCreated(surface);
   }
 
@@ -126,6 +137,9 @@ public abstract class MapRenderer implements MapRendererScheduler {
 
   @CallSuper
   protected void onSurfaceDestroyed() {
+    synchronized (pacer) {
+      activeSurface = null;
+    }
     nativeOnSurfaceDestroyed();
   }
 
@@ -202,6 +216,27 @@ public abstract class MapRenderer implements MapRendererScheduler {
    */
   public void setMaximumFps(int maximumFps) {
     frameIntervalNanos = maximumFps > 0 ? (long) (1E9 / maximumFps) : 0;
+    final Surface surface;
+    synchronized (pacer) {
+      if (this.maximumFps == maximumFps) {
+        return;
+      }
+      this.maximumFps = maximumFps;
+      surface = activeSurface;
+    }
+    applySurfaceFrameRate(surface, maximumFps);
+  }
+
+  private static void applySurfaceFrameRate(Surface surface, int fps) {
+    if (surface == null || !surface.isValid()) {
+      return;
+    }
+    final float rate = fps > 0 ? (float) fps : 0f;
+    if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.S) {
+      surface.setFrameRate(rate, Surface.FRAME_RATE_COMPATIBILITY_DEFAULT, Surface.CHANGE_FRAME_RATE_ONLY_IF_SEAMLESS);
+    } else if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.R) {
+      surface.setFrameRate(rate, Surface.FRAME_RATE_COMPATIBILITY_DEFAULT);
+    }
   }
 
   /**
@@ -222,17 +257,19 @@ public abstract class MapRenderer implements MapRendererScheduler {
         return true;
       }
       wait = lastFrameNanos + interval - SystemClock.elapsedRealtimeNanos();
-      if (wait <= 0) {
+      // Keep a small vsync margin so 60 Hz ticks do not defer past their own deadline.
+      if (wait <= VSYNC_GRACE_NANOS) {
         return false;
       }
       frameDeferred = true;
     }
+    final long delayMs = Math.max(1L, (wait - VSYNC_GRACE_NANOS + 999_999L) / 1_000_000L);
     pacer.postDelayed(() -> {
       synchronized (pacer) {
         frameDeferred = false;
       }
       requestRender();
-    }, Math.max(1, wait / 1_000_000));
+    }, delayMs);
     return true;
   }
 }

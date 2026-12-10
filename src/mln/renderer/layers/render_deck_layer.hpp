@@ -10,6 +10,7 @@
 #include <mln/shaders/deck_layer_ubo.hpp>
 #include <mln/style/layers/deck_layer_impl.hpp>
 #include <mln/tile/tile_id.hpp>
+#include <mln/util/chrono.hpp>
 
 #include <cstdint>
 #include <functional>
@@ -18,8 +19,10 @@
 #include <optional>
 #include <set>
 #include <unordered_map>
+#include <unordered_set>
 #include <string>
 #include <vector>
+#include <limits>
 
 namespace mln {
 
@@ -71,13 +74,21 @@ private:
         std::shared_ptr<const decks::TilePieces> owner;
         const decks::DeckMesh* mesh = nullptr;
         decks::Bounds extent{};
+        double perUnit = 1.0;
         std::size_t bytes = 0;
         std::vector<util::SimpleIdentity> drawables;
         std::vector<util::SimpleIdentity> casts;
+        bool frameActive = false;
+        std::array<float, 16> frameMatrix{};
+        std::array<float, 3> frameEye{};
+        float framePerMetre0 = 0.0f;
+        std::array<float, 16> frameSunLight{};
+        std::array<float, 16> frameOcclusionUV{};
     };
     struct TileEntry {
         std::shared_ptr<const decks::TilePieces> pieces;
         std::vector<std::string> missing;
+        std::vector<std::string> pieceIDs;
     };
 
     void transition(const TransitionParameters&) override {}
@@ -108,14 +119,18 @@ private:
     gfx::ShaderProgramBasePtr shader;
     std::map<CanonicalTileID, TileEntry> tiles;
     std::set<CanonicalTileID> drawnTiles;
-    std::map<std::string, Part> parts;
+    std::unordered_map<std::string, Part> parts;
+    std::unordered_map<util::SimpleIdentity, Part*> drawableOwners;
+    std::unordered_map<util::SimpleIdentity, Part*> castOwners;
     std::size_t residentBytes = 0;
     uint64_t sequence = 0;
     bool sourceLoaded = false;
     bool still = false;
     bool covered = false;
     bool pending = false;
-    std::string displayed;
+    std::size_t displayedHash = 0;
+    bool hasDisplayed = false;
+    bool surfacesDeferred = false;
     uint64_t version = 0;
     std::optional<Change> change;
 
@@ -135,6 +150,14 @@ private:
     std::string bedTemplate;
     uint64_t bedRevision = 0;
     std::string carvedKey;
+    bool carveDeferred = false;
+    TimePoint lastCameraMoveTime{};
+    bool cameraEverMoved = false;
+    double lastCamLat = std::numeric_limits<double>::quiet_NaN();
+    double lastCamLng = 0;
+    double lastCamZoom = 0;
+    double lastCamPitch = 0;
+    double lastCamBearing = 0;
     std::function<void()> invalidate;
 
     /// The sun's shadow casts, one per part, and what the last frame's receivers were handed.
@@ -142,11 +165,8 @@ private:
     LayerGroupBasePtr castGroup;
     bool casting = false;
     double castExaggeration = 1;
-    struct Drawn {
-        shaders::DeckDrawableUBO ubo;
-        decks::Point origin;
-    };
-    std::unordered_map<util::SimpleIdentity, Drawn> drawnUBOs;
+    shaders::DeckDrawableUBO routeUBO{};
+    bool routeFrameActive = false;
     shaders::DeckPropsUBO props{};
 };
 

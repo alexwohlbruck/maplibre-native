@@ -86,12 +86,19 @@ void Texture2DArray::uploadLayer(uint32_t layer, const void* rgbaData) {
     context.renderingStats().textureUpdateBytes += static_cast<std::size_t>(4 * size.width * size.height);
 }
 
-void Texture2DArray::bind(int32_t location, int32_t textureUnit) {
+void Texture2DArray::bindToUnit(int32_t textureUnit) {
     if (id == 0) {
         return;
     }
     context.activeTextureUnit = static_cast<uint8_t>(textureUnit);
     MBGL_CHECK_ERROR(glBindTexture(GL_TEXTURE_2D_ARRAY, id));
+}
+
+void Texture2DArray::bind(int32_t location, int32_t textureUnit) {
+    if (id == 0) {
+        return;
+    }
+    bindToUnit(textureUnit);
     MBGL_CHECK_ERROR(glUniform1i(location, textureUnit));
 }
 

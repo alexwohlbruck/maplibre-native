@@ -344,12 +344,13 @@ objects::Gather RenderObjectLayer::makeGather(const TransformState& state) {
 bool RenderObjectLayer::place(const TransformState& state, const PaintParameters& paint, bool regather) {
     // While the map moves the gather runs on a worker, and the objects are placed again when it answers.
     if (regather && continuous) {
-        constexpr double movingGatherInterval = 0.35;
+        constexpr double movingGatherInterval = 1.0;
         const double nowSec = clock();
         if (gathering) {
             gatherAgain = true;
-        } else if (state.isChanging() && nowSec - lastGatherStartSec < movingGatherInterval) {
+        } else if (cameraMovingFrame && gathered && nowSec - lastGatherStartSec < movingGatherInterval) {
             gatherDeferred = true;
+            if (invalidate) invalidate();
         } else {
             gatherDeferred = false;
             lastGatherStartSec = nowSec;
@@ -1490,7 +1491,24 @@ void RenderObjectLayer::update(gfx::ShaderRegistry& shaders,
         key += "|decks:" + std::to_string((*paint.deckSurfaces)->getVersion());
     key += gatherKey;
     bool rearrange = stale;
-    if (gatherDeferred && !gathering && (!state.isChanging() || clock() - lastGatherStartSec >= 0.35)) {
+    {
+        const double nowSec = clock();
+        const auto c = state.getLatLng();
+        const bool movedNow =
+            state.isChanging() ||
+            (!std::isnan(lastMoveLat) &&
+             (std::abs(c.latitude() - lastMoveLat) > 1e-7 || std::abs(c.longitude() - lastMoveLng) > 1e-7 ||
+              std::abs(state.getZoom() - lastMoveZoom) > 1e-4 || std::abs(state.getPitch() - lastMovePitch) > 1e-4 ||
+              std::abs(state.getBearing() - lastMoveBearing) > 1e-4));
+        lastMoveLat = c.latitude();
+        lastMoveLng = c.longitude();
+        lastMoveZoom = state.getZoom();
+        lastMovePitch = state.getPitch();
+        lastMoveBearing = state.getBearing();
+        if (movedNow) lastCamMoveSec = nowSec;
+        cameraMovingFrame = continuous && (movedNow || (nowSec - lastCamMoveSec) < 0.4);
+    }
+    if (gatherDeferred && !gathering && (!cameraMovingFrame || clock() - lastGatherStartSec >= 1.0)) {
         gatherDeferred = false;
         placedKey.clear();
         gatheredKey.clear();

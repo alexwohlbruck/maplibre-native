@@ -132,7 +132,8 @@ public:
                                                           const std::array<double, 2>& origin,
                                                           const std::set<UnwrappedTileID>& hadFullSize,
                                                           size_t nearest = fullSizeDrapeNearest,
-                                                          size_t most = fullSizeDrapeMax);
+                                                          size_t most = fullSizeDrapeMax,
+                                                          bool includeNextZoom = false);
 
     /// What the drape pool is asked for in a frame.
     struct DrapeSizes {
@@ -150,12 +151,16 @@ public:
     /// a renderer that drew other views before: it is decided from scratch, the nearest
     /// `fullSizeDrapeMax` tiles of the finest zoom at once, and every swap is made in the frame.
     /// A lower RenderQuality gives fewer tiles full-size targets: half as many at `Balanced`, none at `Battery`.
+    /// Also scales full-size drape allocation by `zoom`: at street/building zooms (>= 13.5) midground
+    /// `finestZoom - 1` tiles fill unused nearest slots so tilted views stay sharp; below zoom 11 the
+    /// quota halves, and below zoom 9 all tiles use half-size targets.
     static DrapeSizes drapeSizesFor(MapMode mode,
                                     int drapeCap,
                                     const std::set<UnwrappedTileID>& cover,
                                     const std::array<double, 2>& origin,
                                     const std::set<UnwrappedTileID>& hadFullSize,
-                                    RenderQuality quality = RenderQuality::High);
+                                    RenderQuality quality = RenderQuality::High,
+                                    double zoom = 12.0);
 
     /// Whether a source leaves out the tiles that build none of its layers (on by default); a test
     /// turns it off to compare what it leaves out.
@@ -260,7 +265,9 @@ public:
                 const TransformState& state,
                 const std::shared_ptr<UpdateParameters>& updateParameters,
                 const RenderTree& renderTree,
-                UniqueChangeRequestVec& changes);
+                UniqueChangeRequestVec& changes,
+                bool cameraMoving = false);
+    bool hasDeferredDEMRefresh() const { return demRefreshDeferred; }
 
     /**
      * @brief Move tile-local coordinates outside [0, EXTENT) onto the neighbouring tile
@@ -583,6 +590,7 @@ private:
     // does) instead of every frame. depthDirty is set when depth drawables are added
     // or removed; lastDepthProjMatrix detects camera movement.
     bool depthDirty = true;
+    bool demRefreshDeferred = false;
     bool depthPassActive = false;
     std::optional<mat4> lastDepthProjMatrix;
     // The group the depth target currently holds; re-attached (and the pass re-run) only when

@@ -38,8 +38,14 @@ struct Placed {
     double across;
 };
 
-std::optional<Placed> placeOn(const Bed& bed, const Point& p) {
-    const double scale = metresPerUnit(bed.at[1]);
+struct PreparedBed {
+    const Bed* bed;
+    double scale;
+    double maxAlong;
+    double maxAcross;
+};
+
+std::optional<Placed> placeOn(const Bed& bed, const Point& p, double scale) {
     const double dx = (p[0] - bed.at[0]) * scale;
     const double dy = (p[1] - bed.at[1]) * scale;
     const double along = dx * bed.out[0] + dy * bed.out[1];
@@ -51,18 +57,41 @@ std::optional<Placed> placeOn(const Bed& bed, const Point& p) {
     return Placed{.along = along, .across = across};
 }
 
-std::optional<double> nearestBed(const std::vector<const Bed*>& beds, const Point& p, double ground) {
+double bedHeightAt(const Bed& bed, const Placed& on, double ground) {
+    const auto& profile = bed.profile;
+    const double s = std::max(0.0, on.along);
+    const double top = [&] {
+        if (profile.size() < 2) return profile[0];
+        const double k = std::min(static_cast<double>(profile.size()) - 2, std::floor(s));
+        const auto j = static_cast<std::size_t>(k);
+        return profile[j] + (profile[j + 1] - profile[j]) * (s - k);
+    }();
+    const double give = std::max(bedReach.bank * (on.across - bed.half - bedReach.shoulder),
+                                 -bedReach.under * on.along);
+    if (give <= 0) return top;
+    return std::min(top + give, std::max(top - give, ground));
+}
+
+std::optional<double> nearestBed(const std::vector<PreparedBed>& beds, const Point& p, double ground) {
     std::optional<Placed> best;
-    std::optional<double> bestZ;
-    for (const Bed* bed : beds) {
-        const auto on = placeOn(*bed, p);
-        if (!on || (best && on->across >= best->across)) continue;
-        if (const auto z = bedHeight(*bed, p, ground)) {
-            best = on;
-            bestZ = z;
+    const Bed* bestBed = nullptr;
+    for (const auto& entry : beds) {
+        const Bed& bed = *entry.bed;
+        const auto& box = bed.footprint;
+        if (p[0] < box.minX - slack || p[0] > box.maxX + slack || p[1] < box.minY - slack || p[1] > box.maxY + slack) {
+            continue;
         }
+        const double dx = (p[0] - bed.at[0]) * entry.scale;
+        const double dy = (p[1] - bed.at[1]) * entry.scale;
+        const double along = dx * bed.out[0] + dy * bed.out[1];
+        if (along < -bedReach.bankOut || along > entry.maxAlong) continue;
+        const double across = std::abs(dx * bed.out[1] - dy * bed.out[0]);
+        if (across > entry.maxAcross || (best && across >= best->across)) continue;
+        best = Placed{.along = along, .across = across};
+        bestBed = &bed;
     }
-    return bestZ;
+    if (!bestBed) return std::nullopt;
+    return bedHeightAt(*bestBed, *best, ground);
 }
 
 class BedCarving final : public terrain::Carving {
@@ -141,26 +170,20 @@ Bounds footprintOf(const Bed& bed) {
 }
 
 std::optional<double> bedHeight(const Bed& bed, const Point& p, double ground) {
-    const auto on = placeOn(bed, p);
+    const auto on = placeOn(bed, p, metresPerUnit(bed.at[1]));
     if (!on) return std::nullopt;
-    const auto& profile = bed.profile;
-    const double s = std::max(0.0, on->along);
-    const double top = [&] {
-        if (profile.size() < 2) return profile[0];
-        const double k = std::min(static_cast<double>(profile.size()) - 2, std::floor(s));
-        const auto j = static_cast<std::size_t>(k);
-        return profile[j] + (profile[j + 1] - profile[j]) * (s - k);
-    }();
-    const double give = std::max(bedReach.bank * (on->across - bed.half - bedReach.shoulder),
-                                 -bedReach.under * on->along);
-    if (give <= 0) return top;
-    return std::min(top + give, std::max(top - give, ground));
+    return bedHeightAt(bed, *on, ground);
 }
 
 std::optional<double> onBeds(std::span<const Bed> beds, const Point& p, double ground) {
-    std::vector<const Bed*> all;
+    std::vector<PreparedBed> all;
     all.reserve(beds.size());
-    for (const auto& bed : beds) all.push_back(&bed);
+    for (const auto& bed : beds) {
+        all.push_back({.bed = &bed,
+                       .scale = metresPerUnit(bed.at[1]),
+                       .maxAlong = static_cast<double>(bed.profile.size()) - 1,
+                       .maxAcross = bed.half + bedReach.shoulder + bedReach.bankOut});
+    }
     return nearestBed(all, p, ground);
 }
 
@@ -182,22 +205,28 @@ bool bedTile(terrain::Elevation& tile, const CanonicalTileID& id, const Bounds& 
     const double top = (ty + y0 / dim) / n;
     const double bottom = (ty + y1 / dim) / n;
     // Only the beds that reach these pixels: a city's worth of deck ends tested per pixel is most of the cost.
-    std::vector<const Bed*> near;
+    std::vector<PreparedBed> near;
     for (const auto& bed : beds) {
         const auto& box = bed.footprint;
         if (box.minX - slack <= right && box.maxX + slack >= left && box.minY - slack <= bottom &&
             box.maxY + slack >= top) {
-            near.push_back(&bed);
+            near.push_back({.bed = &bed,
+                            .scale = metresPerUnit(bed.at[1]),
+                            .maxAlong = static_cast<double>(bed.profile.size()) - 1,
+                            .maxAcross = bed.half + bedReach.shoulder + bedReach.bankOut});
         }
     }
     if (near.empty()) return false;
     bool changed = false;
+    const double invDimN = 1.0 / (dim * n);
+    const double invN = 1.0 / n;
     for (double y = y0; y <= y1; y++) {
+        const auto iy = static_cast<int32_t>(y);
+        const double py = ty * invN + y * invDimN;
         for (double x = x0; x <= x1; x++) {
             const auto ix = static_cast<int32_t>(x);
-            const auto iy = static_cast<int32_t>(y);
             const double ground = tile.get(ix, iy);
-            const auto next = nearestBed(near, {(tx + x / dim) / n, (ty + y / dim) / n}, ground);
+            const auto next = nearestBed(near, {tx * invN + x * invDimN, py}, ground);
             if (!next || std::abs(*next - ground) < 0.01) continue;
             tile.set(ix, iy, *next);
             changed = true;

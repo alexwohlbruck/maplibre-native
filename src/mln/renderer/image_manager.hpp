@@ -8,6 +8,8 @@
 #include <mutex>
 #include <set>
 #include <string>
+#include <unordered_map>
+#include <unordered_set>
 #include <utility>
 #include <vector>
 
@@ -47,6 +49,8 @@ public:
     void addImage(Immutable<style::Image::Impl>);
     bool updateImage(Immutable<style::Image::Impl>);
     void removeImage(const std::string&);
+    // Appends source IDs of tiles currently requesting `id`. Returns true if any requestor has no source ID.
+    bool collectSourcesRequesting(const std::string& id, std::unordered_set<std::string>& outSources) const;
 
     void getImages(ImageRequestor&, ImageRequestPair&&);
     void removeRequestor(ImageRequestor&);
@@ -79,6 +83,9 @@ private:
     std::map<ImageRequestor*, ImageRequestPair> requestors;
     std::map<ImageRequestor*, ImageRequestPair> missingImageRequestors;
     std::map<std::string, std::set<ImageRequestor*>> requestedImages;
+    // Tracks every image currently referenced by live tiles (pre-added and on-demand) for per-source relayout.
+    std::unordered_map<std::string, std::unordered_set<ImageRequestor*>> activeImageRequestors;
+    std::unordered_map<ImageRequestor*, std::vector<std::string>> requestorActiveImages;
     std::size_t requestedImagesCacheSize = 0ul;
     ImageMap images;
     // Mirror of 'ImageMap images;' keys.
@@ -97,6 +104,7 @@ public:
                                    ImageMap patterns,
                                    ImageVersionMap versionMap,
                                    uint64_t imageCorrelationID) = 0;
+    virtual const std::string* requestorSourceID() const { return nullptr; }
 
     void addPendingRequest(const std::string& imageId) { pendingRequests.insert(imageId); }
     bool hasPendingRequest(const std::string& imageId) const { return pendingRequests.contains(imageId); }

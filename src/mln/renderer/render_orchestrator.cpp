@@ -198,29 +198,82 @@ RenderOrchestrator::RenderOrchestrator(bool backgroundLayerAsColor_,
     terrainCarver.setChangeCallback([this] { observer->onInvalidate(); });
 }
 
-void RenderOrchestrator::raiseDeckLabels(const std::vector<LayerRenderItem>& items) {
+void RenderOrchestrator::raiseDeckLabels(const std::vector<LayerRenderItem>& items,
+                                         bool continuous,
+                                         bool moving) {
+    if (continuous && deckLabels && (moving || deckLabelsRunning)) {
+        deckLabelsDeferred = true;
+        return;
+    }
+    deckLabelsDeferred = false;
     std::string labelSource;
     for (const auto& item : items) {
         const auto& layer = item.layer.get();
         if (layer.baseImpl->getTypeInfo() != style::DeckLayer::Impl::staticTypeInfo()) continue;
         labelSource = static_cast<const style::DeckLayer::Impl&>(*layer.baseImpl).labelSourceID;
     }
-    decks::DeckLabelRaiser::Tiles tiles;
     const auto source = labelSource.empty() || !deckSurfaces ? renderSources.end() : renderSources.find(labelSource);
+    if (!deckLabels) deckLabels = std::make_shared<decks::DeckLabelRaiser>();
+
+    if (!continuous) {
+        decks::DeckLabelRaiser::Tiles tiles;
+        if (source != renderSources.end()) {
+            if (const auto renderTiles = source->second->getRenderTiles()) {
+                for (const RenderTile& tile : *renderTiles) {
+                    const auto& base = tile.getTile();
+                    if (base.kind != Tile::Kind::Geometry) continue;
+                    const auto index = static_cast<const GeometryTile&>(base).getFeatureIndex();
+                    if (index) tiles.emplace_back(tile.getOverscaledTileID().canonical, index->getData());
+                }
+            }
+        }
+        if (auto labels = deckLabels->update(source != renderSources.end() ? deckSurfaces : nullptr, tiles)) {
+            observer->onDeckLabelsChanged(std::move(*labels));
+        }
+        return;
+    }
+
+    auto surfacesSnapshot = source != renderSources.end() ? deckSurfaces : nullptr;
+    std::vector<std::pair<CanonicalTileID, std::shared_ptr<FeatureIndex>>> tileIndexes;
     if (source != renderSources.end()) {
         if (const auto renderTiles = source->second->getRenderTiles()) {
+            tileIndexes.reserve(renderTiles->size());
             for (const RenderTile& tile : *renderTiles) {
                 const auto& base = tile.getTile();
                 if (base.kind != Tile::Kind::Geometry) continue;
-                const auto index = static_cast<const GeometryTile&>(base).getFeatureIndex();
-                if (index) tiles.emplace_back(tile.getOverscaledTileID().canonical, index->getData());
+                if (auto index = static_cast<const GeometryTile&>(base).getFeatureIndex()) {
+                    tileIndexes.emplace_back(tile.getOverscaledTileID().canonical, std::move(index));
+                }
             }
         }
     }
-    if (!deckLabels) deckLabels = std::make_unique<decks::DeckLabelRaiser>();
-    if (auto labels = deckLabels->update(source != renderSources.end() ? deckSurfaces : nullptr, tiles)) {
-        observer->onDeckLabelsChanged(std::move(*labels));
-    }
+    deckLabelsRunning = true;
+    auto pool = threadPool;
+    auto raiser = deckLabels;
+    std::weak_ptr<int> alive = wakeToken;
+    threadPool.schedule([this,
+                         pool,
+                         raiser = std::move(raiser),
+                         surfacesSnapshot = std::move(surfacesSnapshot),
+                         tileIndexes = std::move(tileIndexes),
+                         alive]() mutable {
+        decks::DeckLabelRaiser::Tiles tiles;
+        tiles.reserve(tileIndexes.size());
+        for (const auto& [id, index] : tileIndexes) {
+            tiles.emplace_back(id, index->getData());
+        }
+        auto result = raiser->update(surfacesSnapshot, tiles);
+        pool.runOnRenderThread([this, alive, result = std::move(result)]() mutable {
+            if (!alive.lock()) return;
+            deckLabelsRunning = false;
+            if (result) {
+                observer->onDeckLabelsChanged(std::move(*result));
+            }
+            if (deckLabelsDeferred) {
+                observer->onInvalidate();
+            }
+        });
+    });
 }
 
 RenderOrchestrator::~RenderOrchestrator() {
@@ -240,6 +293,8 @@ RenderOrchestrator::~RenderOrchestrator() {
     // Wait for any deferred cleanup tasks to complete before releasing and potentially
     // destroying the scheduler.  Those cleanup tasks must not hold the final reference
     // to the scheduler because it cannot be destroyed from one of its own pool threads.
+    wakeToken.reset();
+    renderSources.clear();
     threadPool.waitForEmpty();
 }
 
@@ -257,6 +312,29 @@ std::unique_ptr<RenderTree> RenderOrchestrator::createRenderTree(
     if (!isMapModeContinuous) {
         // Reset zoom history state.
         zoomHistory.first = true;
+    }
+    {
+        const auto& ts = updateParameters->transformState;
+        const auto c = ts.getLatLng();
+        const bool moved =
+            ts.isChanging() ||
+            (!std::isnan(lastCamLat) &&
+             (std::abs(c.latitude() - lastCamLat) > 1e-7 || std::abs(c.longitude() - lastCamLng) > 1e-7 ||
+              std::abs(ts.getZoom() - lastCamZoom) > 1e-4 || std::abs(ts.getPitch() - lastCamPitch) > 1e-4 ||
+              std::abs(ts.getBearing() - lastCamBearing) > 1e-4));
+        lastCamLat = c.latitude();
+        lastCamLng = c.longitude();
+        lastCamZoom = ts.getZoom();
+        lastCamPitch = ts.getPitch();
+        lastCamBearing = ts.getBearing();
+        if (moved) {
+            lastCameraMoveTime = updateParameters->timePoint;
+            cameraEverMoved = true;
+        }
+        constexpr auto gestureCooldown = Milliseconds(400);
+        gestureActiveFrame =
+            isMapModeContinuous &&
+            (moved || (cameraEverMoved && (updateParameters->timePoint - lastCameraMoveTime) < gestureCooldown));
     }
 
     // What the landmarks replaced last frame, applied before the sources update so their tiles take it this frame
@@ -446,12 +524,14 @@ std::unique_ptr<RenderTree> RenderOrchestrator::createRenderTree(
     const ImageDifference imageDiff = diffImages(imageImpls, updateParameters->images);
     imageImpls = updateParameters->images;
 
-    // Only trigger tile reparse for changed images. Changed images only need a
-    // relayout when they have a different size.
-    bool hasImageDiff = !imageDiff.removed.empty();
+    // Only trigger tile reparse for sources whose tiles actually reference removed
+    // or resized/SDF-changed images.
+    bool hasGlobalImageDiff = false;
+    std::unordered_set<std::string> imageRelayoutSources;
 
     // Remove removed images from sprite atlas.
     for (const auto& entry : imageDiff.removed) {
+        hasGlobalImageDiff |= imageManager->collectSourcesRequesting(entry.first, imageRelayoutSources);
         imageManager->removeImage(entry.first);
         patternAtlas->removePattern(entry.first);
     }
@@ -464,8 +544,8 @@ std::unique_ptr<RenderTree> RenderOrchestrator::createRenderTree(
     // Update changed images.
     for (const auto& entry : imageDiff.changed) {
         if (imageManager->updateImage(entry.second.after)) {
+            hasGlobalImageDiff |= imageManager->collectSourcesRequesting(entry.first, imageRelayoutSources);
             patternAtlas->removePattern(entry.first);
-            hasImageDiff = true;
         }
     }
 
@@ -572,7 +652,7 @@ std::unique_ptr<RenderTree> RenderOrchestrator::createRenderTree(
                 ++layer.styleRevision;
             }
             if (previousMask != layer.evaluatedProperties->constantsMask() ||
-                previousSkip != layer.evaluatedProperties->skipBucketGeometry) {
+                (previousSkip && !layer.evaluatedProperties->skipBucketGeometry)) {
                 constantsMaskChanged.insert(id);
             }
         }
@@ -645,6 +725,7 @@ std::unique_ptr<RenderTree> RenderOrchestrator::createRenderTree(
         RenderSource* source = renderSources.at(sourceImpl->id).get();
         bool sourceNeedsRendering = false;
         bool sourceNeedsRelayout = false;
+        const bool sourceHasImageDiff = hasGlobalImageDiff || imageRelayoutSources.contains(sourceImpl->id);
 
         for (std::size_t index = 0; index < orderedLayers.size(); ++index) {
             RenderLayer& layer = orderedLayers[index];
@@ -676,7 +757,7 @@ std::unique_ptr<RenderTree> RenderOrchestrator::createRenderTree(
                         layer.evaluatedProperties->collectEvaluatedGlobalStateRefs(refs);
                         return expression::globalStateRefsIntersect(&refs, changedGlobalStateKeys.get());
                     }();
-                    sourceNeedsRelayout = (sourceNeedsRelayout || hasImageDiff ||
+                    sourceNeedsRelayout = (sourceNeedsRelayout || sourceHasImageDiff ||
                                            constantsMaskChanged.contains(layerId) ||
                                            hasLayoutDifference(layerDiff, layerId) || globalStateRequiresRelayout);
                     if (layerIsVisible) {
@@ -836,7 +917,8 @@ std::unique_ptr<RenderTree> RenderOrchestrator::createRenderTree(
         MLN_TRACE_ZONE(placement);
 
         std::optional<Duration> placementUpdatePeriodOverride;
-        if (symbolBucketsAdded && !tiltedView) {
+        const bool cameraChanging = gestureActiveFrame;
+        if (symbolBucketsAdded && !tiltedView && !cameraChanging) {
             // If the view is not tilted, we want *the new* symbols to show up
             // faster, however simple setting `placementChanged` to `true` would
             // initiate placement too often as new buckets usually come from
@@ -853,8 +935,7 @@ std::unique_ptr<RenderTree> RenderOrchestrator::createRenderTree(
             placementUpdatePeriodOverride = Duration::zero();
         }
 
-        const int movingStretch =
-            updateParameters->transformState.isChanging() && !updateParameters->transformState.isScaling() ? 2 : 1;
+        const int movingStretch = cameraChanging ? 3 : 1;
         renderTreeParameters->placementChanged = !placementController.placementIsRecent(
             updateParameters->timePoint,
             static_cast<float>(updateParameters->transformState.getZoom()),
@@ -865,11 +946,16 @@ std::unique_ptr<RenderTree> RenderOrchestrator::createRenderTree(
         if (renderTreeParameters->placementChanged) {
             placedSymbolClip = updateParameters->symbolClip;
             placedIsolatedCollisionLayers = updateParameters->isolatedCollisionLayers;
-            Mutable<Placement> placement = Placement::create(updateParameters, placementController.getPlacement());
+            auto currentPrev = placementController.getPlacement();
+            auto retiredPlacement = currentPrev.get()->detachPrevPlacement();
+            Mutable<Placement> placement = Placement::create(updateParameters, std::move(currentPrev));
             placement->setTerrain(terrainEnabled ? renderTerrain.get() : nullptr);
             placement->placeLayers(layersNeedPlacement);
             placement->setTerrain(nullptr); // so the kept Placement holds no pointer to it
             placementController.setPlacement(std::move(placement));
+            if (retiredPlacement && isMapModeContinuous) {
+                threadPool.schedule([retired = std::move(retiredPlacement)] {});
+            }
             std::set<std::string> usedSymbolLayers;
             for (const RenderLayer& layer : layersNeedPlacement) usedSymbolLayers.insert(layer.getID());
             crossTileSymbolIndex.pruneUnusedLayers(usedSymbolLayers);
@@ -1442,7 +1528,8 @@ void RenderOrchestrator::updateLayers(gfx::ShaderRegistry& shaders,
         deckSurfaces = nullptr;
         observer->onDeckSurfacesChanged(nullptr);
     }
-    raiseDeckLabels(items);
+    const bool continuous = updateParameters->mode == MapMode::Continuous;
+    raiseDeckLabels(items, continuous, gestureActiveFrame);
 
     std::vector<std::string> credits;
     for (const auto& item : items) {
@@ -1458,14 +1545,23 @@ void RenderOrchestrator::updateLayers(gfx::ShaderRegistry& shaders,
 
     // Update terrain if enabled
     if (renderTerrain && renderTerrain->isEnabled()) {
-        renderTerrain->update(*this, shaders, context, texturePool, state, updateParameters, renderTree, changes);
+        renderTerrain->update(
+            *this, shaders, context, texturePool, state, updateParameters, renderTree, changes, gestureActiveFrame);
+        if (renderTerrain->hasDeferredDEMRefresh()) {
+            observer->onInvalidate();
+        }
         // Buildings stand on the ground as this frame draws it
         renderTerrain->updateElevationIndex();
+        bool groundDeferred = false;
         for (const auto& item : items) {
             auto& renderLayer = item.layer.get();
             if (renderLayer.baseImpl->getTypeInfo() == style::FillExtrusionLayer::Impl::staticTypeInfo()) {
-                static_cast<RenderFillExtrusionLayer&>(renderLayer).updateGround(*renderTerrain);
+                groundDeferred |=
+                    static_cast<RenderFillExtrusionLayer&>(renderLayer).updateGround(*renderTerrain, gestureActiveFrame);
             }
+        }
+        if (groundDeferred) {
+            observer->onInvalidate();
         }
     }
 

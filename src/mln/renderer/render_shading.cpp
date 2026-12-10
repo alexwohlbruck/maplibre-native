@@ -152,6 +152,7 @@ void RenderShading::prepare(gfx::Context& context,
     castLayers.clear();
     casters.clear();
     drawSun = drawOcclusion = drawLights = false;
+    deferred = false;
     std::vector<std::reference_wrapper<RenderObjectLayer>> objectLayers;
     std::vector<std::reference_wrapper<RenderLandmarkLayer>> landmarkLayers;
     std::vector<std::reference_wrapper<RenderDeckLayer>> deckLayers;
@@ -210,20 +211,115 @@ void RenderShading::prepare(gfx::Context& context,
             Key cast;
             castKey(cast, zoom, parameters);
             const auto size = state.getSize();
+            const bool continuous = parameters.mapMode == MapMode::Continuous;
+            const auto now = parameters.timePoint;
+            const auto camC = state.getLatLng();
+            const bool camMovedNow =
+                state.isChanging() ||
+                (!std::isnan(lastCamLat) &&
+                 (std::abs(camC.latitude() - lastCamLat) > 1e-7 || std::abs(camC.longitude() - lastCamLng) > 1e-7 ||
+                  std::abs(state.getZoom() - lastCamZoom) > 1e-4 || std::abs(state.getPitch() - lastCamPitch) > 1e-4 ||
+                  std::abs(state.getBearing() - lastCamBearing) > 1e-4));
+            lastCamLat = camC.latitude();
+            lastCamLng = camC.longitude();
+            lastCamZoom = state.getZoom();
+            lastCamPitch = state.getPitch();
+            lastCamBearing = state.getBearing();
+            if (camMovedNow) {
+                lastCameraMoveTime = now;
+                cameraEverMoved = true;
+            }
+            constexpr auto gestureCooldown = Milliseconds(400);
+            const bool moving = continuous &&
+                                (camMovedNow || (cameraEverMoved && (now - lastCameraMoveTime) < gestureCooldown));
+            constexpr auto movingOverheadInterval = Milliseconds(250);
+            constexpr auto movingSunInterval = Milliseconds(500);
+            const auto sameRegion = [](const shading::Region& a, const shading::Region& b) {
+                return a.x == b.x && a.y == b.y && a.half == b.half;
+            };
+            const auto regionCovers = [](const shading::Region& r, double x, double y, double targetHalf) {
+                return std::max(std::abs(x - r.x), std::abs(y - r.y)) <= r.half * 0.4 &&
+                       targetHalf >= r.half * 0.5 && targetHalf <= r.half * 1.5;
+            };
+            bool overheadScheduled = false;
 
-            if (o.groundOcclusion && o.aoIntensity > 0) {
+            const bool wantOcclusion = o.groundOcclusion && o.aoIntensity > 0;
+            const bool wantLights = o.lightIntensity > 0;
+            if (wantOcclusion || wantLights) {
+                // Occlusion and lamplight share occlusionMatrix() in receivers, so they always stay on one region.
                 const auto view = shading::overhead(zoom, cx, cy);
-                const double radius = shading::occlusionRadius(
-                    o, view.zoom, view.region.y, size.width, size.height, parameters.pixelRatio);
-                const double sigma = shading::sigmaTexels(radius / radiusInSigmas, view.region);
-                occlusion = GroundMap{
-                    .region = view.region, .uv = view.uv, .overhead = view.overhead, .radius = radius, .sigma = sigma};
-                Key key{view.region.x, view.region.y, view.region.half, sigma};
-                key.insert(key.end(), cast.begin(), cast.end());
-                drawOcclusion = key != occlusionKey;
-                if (drawOcclusion) occlusionKey = std::move(key);
+                Key occKey;
+                Key litKey;
+                bool needOcc = false;
+                bool needLit = false;
+                if (wantOcclusion) {
+                    const double radius = shading::occlusionRadius(
+                        o, view.zoom, view.region.y, size.width, size.height, parameters.pixelRatio);
+                    const double sigma = shading::sigmaTexels(radius / radiusInSigmas, view.region);
+                    occlusion = GroundMap{.region = view.region,
+                                          .uv = view.uv,
+                                          .overhead = view.overhead,
+                                          .radius = radius,
+                                          .sigma = sigma};
+                    occKey = Key{view.region.x, view.region.y, view.region.half, sigma};
+                    occKey.insert(occKey.end(), cast.begin(), cast.end());
+                    needOcc = occKey != occlusionKey;
+                } else {
+                    occlusionKey.clear();
+                    bakedOcclusion.reset();
+                }
+                if (wantLights) {
+                    const double sigma = shading::sigmaTexels(o.lightBlur, view.region);
+                    lights = GroundMap{
+                        .region = view.region, .uv = view.uv, .overhead = view.overhead, .radius = 0, .sigma = sigma};
+                    litKey = Key{view.region.x, view.region.y, view.region.half, sigma};
+                    if (o.facades) {
+                        const auto& f = *o.facades;
+                        litKey.insert(litKey.end(), {1, f.night, f.litScale});
+                    } else {
+                        litKey.push_back(0);
+                    }
+                    litKey.insert(litKey.end(), cast.begin(), cast.end());
+                    needLit = litKey != lightsKey;
+                } else {
+                    lightsKey.clear();
+                    bakedLights.reset();
+                }
+
+                if (needOcc || needLit) {
+                    const bool haveOcc = !wantOcclusion || (bakedOcclusion.has_value() && blurred[0].texture != nullptr);
+                    const bool haveLit = !wantLights || (bakedLights.has_value() && lit[0].texture != nullptr);
+                    const bool paired = !wantOcclusion || !wantLights ||
+                                        (haveOcc && haveLit && sameRegion(bakedOcclusion->region, bakedLights->region));
+                    const shading::Region* ref =
+                        wantOcclusion && bakedOcclusion ? &bakedOcclusion->region
+                                                        : (wantLights && bakedLights ? &bakedLights->region : nullptr);
+                    const bool canReuse =
+                        continuous && haveOcc && haveLit && paired && ref && regionCovers(*ref, cx, cy, view.region.half);
+                    if (canReuse && moving && (now - lastOverheadBake) < movingOverheadInterval) {
+                        if (wantOcclusion) occlusion = bakedOcclusion;
+                        if (wantLights) lights = bakedLights;
+                        deferred = true;
+                    } else {
+                        const bool regionChanged =
+                            (wantOcclusion && (!bakedOcclusion || !sameRegion(bakedOcclusion->region, view.region))) ||
+                            (wantLights && (!bakedLights || !sameRegion(bakedLights->region, view.region)));
+                        if (wantOcclusion && (needOcc || regionChanged)) {
+                            drawOcclusion = true;
+                            occlusionKey = std::move(occKey);
+                        }
+                        if (wantLights && (needLit || regionChanged)) {
+                            drawLights = true;
+                            lightsKey = std::move(litKey);
+                        }
+                        overheadScheduled = drawOcclusion || drawLights;
+                    }
+                }
             } else {
                 occlusionKey.clear();
+                bakedOcclusion.reset();
+                lightsKey.clear();
+                bakedLights.reset();
             }
 
             if (o.sunShadows && o.shadowAlpha > 0.001) {
@@ -252,33 +348,27 @@ void RenderShading::prepare(gfx::Context& context,
                     sunTarget.texture = context.createShadowMapTexture({o.shadowMapSize, o.shadowMapSize});
                     sunTarget.size = o.shadowMapSize;
                     sunKey.clear();
+                    bakedFrame.reset();
                 }
                 Key key{static_cast<double>(o.shadowMapSize)};
                 key.insert(key.end(), light.light.begin(), light.light.end());
                 key.insert(key.end(), cast.begin(), cast.end());
                 drawSun = key != sunKey;
-                if (drawSun) sunKey = std::move(key);
+                if (drawSun) {
+                    const bool canReuse = continuous && bakedFrame.has_value() && sunTarget.texture != nullptr &&
+                                          regionCovers(bakedFrame->region, cx, cy, region.half);
+                    const bool throttled = moving && (now - lastSunBake) < movingSunInterval;
+                    if (canReuse && (throttled || overheadScheduled)) {
+                        drawSun = false;
+                        frame = bakedFrame;
+                        deferred = true;
+                    } else {
+                        sunKey = std::move(key);
+                    }
+                }
             } else {
                 sunKey.clear();
-            }
-
-            if (o.lightIntensity > 0) {
-                const auto view = shading::overhead(zoom, cx, cy);
-                const double sigma = shading::sigmaTexels(o.lightBlur, view.region);
-                lights = GroundMap{
-                    .region = view.region, .uv = view.uv, .overhead = view.overhead, .radius = 0, .sigma = sigma};
-                Key key{view.region.x, view.region.y, view.region.half, sigma};
-                if (o.facades) {
-                    const auto& f = *o.facades;
-                    key.insert(key.end(), {1, f.night, f.litScale});
-                } else {
-                    key.push_back(0);
-                }
-                key.insert(key.end(), cast.begin(), cast.end());
-                drawLights = key != lightsKey;
-                if (drawLights) lightsKey = std::move(key);
-            } else {
-                lightsKey.clear();
+                bakedFrame.reset();
             }
         }
     }
@@ -531,6 +621,8 @@ void RenderShading::renderMaps(RenderOrchestrator& orchestrator, PaintParameters
                       [&](const OverscaledTileID& id) { return shading::multiply(overhead, tileToMercator(id, 0)); });
         });
         blur(orchestrator, parameters, coverage.texture->getTexture(), blurred, occlusionBlur, occlusion->sigma);
+        bakedOcclusion = occlusion;
+        lastOverheadBake = parameters.timePoint;
         drawn.occlusion++;
         context.renderingStats().numShadingMapsDrawn++;
     }
@@ -544,6 +636,8 @@ void RenderShading::renderMaps(RenderOrchestrator& orchestrator, PaintParameters
                           return shading::multiply(light.light, tileToMercator(id, light.perMetre));
                       });
         });
+        bakedFrame = frame;
+        lastSunBake = parameters.timePoint;
         drawn.sun++;
         context.renderingStats().numShadingMapsDrawn++;
     }
@@ -560,6 +654,8 @@ void RenderShading::renderMaps(RenderOrchestrator& orchestrator, PaintParameters
             for (ShadingCaster& caster : casters) caster.drawLights(orchestrator, parameters, overhead);
         });
         blur(orchestrator, parameters, lamps.texture->getTexture(), lit, lightsBlur, lights->sigma);
+        bakedLights = lights;
+        lastOverheadBake = parameters.timePoint;
         drawn.lights++;
         context.renderingStats().numShadingMapsDrawn++;
     }

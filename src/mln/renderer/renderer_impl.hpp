@@ -133,6 +133,13 @@ private:
     /// The terrain height copy last handed to the observer (null: none, or terrain off), so it
     /// is sent once per change rather than once per frame.
     std::shared_ptr<const TerrainElevationIndex> reportedElevationIndex;
+    TimePoint lastCameraMoveTime{};
+    bool cameraEverMoved = false;
+    double lastCamLat = std::numeric_limits<double>::quiet_NaN();
+    double lastCamLng = 0;
+    double lastCamZoom = 0;
+    double lastCamPitch = 0;
+    double lastCamBearing = 0;
 
     enum class RenderState {
         Never,

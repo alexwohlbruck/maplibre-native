@@ -408,14 +408,12 @@ void RenderLineLayer::update(gfx::ShaderRegistry& shaders,
     tileLayerGroup->setDrawsOverground(elevatedNow);
     tileLayerGroup->setDrawsOccluded(occludedNow);
 
-    stats.drawablesRemoved += tileLayerGroup->removeDrawablesIf([&](gfx::Drawable& drawable) {
-        // If the render pass or the way the line is raised has changed, or the tile has dropped out of the cover set,
-        // remove it.
-        const auto& tileID = drawable.getTileID();
+    const bool retainOffscreen = parameters && parameters->mode == MapMode::Continuous;
+    stats.drawablesRemoved += pruneOrRetainDrawables(*tileLayerGroup, retainOffscreen, [&](gfx::Drawable& drawable) {
         const bool passChanged = passes == RenderPass::None || (drawable.getRenderPass() != passes &&
                                                                 drawable.getRenderPass() != RenderPass::Overground &&
                                                                 drawable.getRenderPass() != RenderPass::Occluded);
-        return modeChanged || passChanged || (tileID && !hasRenderTile(*tileID));
+        return modeChanged || passChanged;
     });
 
     StringIDSetsPair propertiesAsUniforms;
@@ -532,7 +530,12 @@ void RenderLineLayer::update(gfx::ShaderRegistry& shaders,
 
         auto updateExisting = [&](gfx::Drawable& drawable) {
             // A drawable produced on a previous style/bucket should not be updated.
-            return drawable.getLayerTweaker() == layerTweaker;
+            if (drawable.getLayerTweaker() != layerTweaker || drawable.getBucket().get() != &bucket) {
+                return false;
+            }
+            drawable.setEnabled(true);
+            drawable.setRenderTile(renderTilesOwner, &tile);
+            return true;
         };
         if (updateTile(renderPass, tileID, std::move(updateExisting))) {
             continue;

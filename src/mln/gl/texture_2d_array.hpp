@@ -36,6 +36,9 @@ public:
     /// Bind to `textureUnit` and point the sampler at `location` to it.
     void bind(int32_t location, int32_t textureUnit);
 
+    /// Bind to `textureUnit` when the shader's sampler uniform is already bound at link time.
+    void bindToUnit(int32_t textureUnit);
+
     uint32_t getLayerCount() const noexcept { return layers; }
     Size getSize() const noexcept { return size; }
     bool valid() const noexcept { return id != 0; }

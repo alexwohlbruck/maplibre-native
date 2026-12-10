@@ -897,3 +897,25 @@ TEST(TerrainElevationIndex, AnEyeHalfAMetreOverTheHeightReadIsOverTheDrawnGround
                       << " m, the height read " << *ground << " m";
     EXPECT_GT(blue, 0);
 }
+
+TEST(TerrainElevationIndex, GridWithUpdatedBordersMatchesFullRebuild) {
+    DEMData center(makeDEMImage(100.0), Tileset::RasterEncoding::Mapbox);
+    const auto base = std::make_shared<const TerrainElevationIndex::Grid>(center);
+
+    const DEMData east(makeDEMImage(250.0), Tileset::RasterEncoding::Mapbox);
+    const DEMData north(makeDEMImage(40.0), Tileset::RasterEncoding::Mapbox);
+    center.backfillBorder(east, 1, 0);
+    center.backfillBorder(north, 0, -1);
+
+    const auto patched = base->withUpdatedBorders(center);
+    const TerrainElevationIndex::Grid full(center);
+
+    ASSERT_EQ(patched->dim, full.dim);
+    ASSERT_EQ(patched->heights.size(), full.heights.size());
+    for (int32_t y = -1; y <= full.dim; ++y) {
+        for (int32_t x = -1; x <= full.dim; ++x) {
+            EXPECT_FLOAT_EQ(patched->get(x, y), full.get(x, y)) << "at (" << x << "," << y << ")";
+        }
+    }
+    EXPECT_GE(patched->maxHeight, full.maxHeight);
+}
