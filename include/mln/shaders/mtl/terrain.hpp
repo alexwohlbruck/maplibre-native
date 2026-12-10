@@ -56,32 +56,33 @@ struct alignas(16) TerrainEvaluatedPropsUBO {
 };
 static_assert(sizeof(TerrainEvaluatedPropsUBO) == 80, "wrong size");
 
-// The light on the slope here against the light on flat ground, as the extrusions are lit, by the relief's strength.
-// Uses 2-tap diagonal-pair DEM reads per finite difference (8 VTFs instead of 16 per vertex) with zero phase shift.
-inline float dem_pair(texture2d<float, access::sample> dem, float2 coord, int2 hi, float4 unpack) {
-    const float2 f = fract(coord);
-    const int2 c = int2(floor(coord));
-    return mix(dem_texel(dem, clamp(c, int2(0), hi), unpack),
-               dem_texel(dem, clamp(c + int2(1, 1), int2(0), hi), unpack),
-               0.5 * (f.x + f.y));
-}
-
-float relief_shade(float2 pos, texture2d<float, access::sample> dem, sampler /*demSampler*/,
+// Exact C1-continuous 2-texel central-difference relief normal reusing the 4 elevation texels
+// (8 extra VTFs, 12 total — no texel-edge saw-tooth discontinuity at any zoom).
+float relief_shade(int2 c, float2 f, int2 hi, float tl, float tr, float bl, float br,
+                   texture2d<float, access::sample> dem,
                    device const TerrainDrawableUBO& drawable, device const TerrainEvaluatedPropsUBO& props) {
-    const float reach = 128.0;
-    const float4 coords = drawable.dem_coords;
-    const float reach_tex = reach * coords.x * coords.w;
-    const float2 coord = (pos * coords.x + coords.yz) * coords.w + 1.5;
-    const int2 hi = int2(dem.get_width(), dem.get_height()) - 1;
-    const float dx = (dem_pair(dem, coord + float2(reach_tex, 0.0), hi, props.unpack) -
-                      dem_pair(dem, coord - float2(reach_tex, 0.0), hi, props.unpack)) * props.exaggeration;
-    const float dy = (dem_pair(dem, coord + float2(0.0, reach_tex), hi, props.unpack) -
-                      dem_pair(dem, coord - float2(0.0, reach_tex), hi, props.unpack)) * props.exaggeration;
-    const float3 n = normalize(float3(-dx, -dy, 2.0 * reach * drawable.relief_unit_metres));
+    const float a0 = mix(dem_texel(dem, clamp(c + int2(-1, 0), int2(0), hi), props.unpack),
+                         dem_texel(dem, clamp(c + int2(-1, 1), int2(0), hi), props.unpack), f.y);
+    const float a1 = mix(tl, bl, f.y);
+    const float a2 = mix(tr, br, f.y);
+    const float a3 = mix(dem_texel(dem, clamp(c + int2(2, 0), int2(0), hi), props.unpack),
+                         dem_texel(dem, clamp(c + int2(2, 1), int2(0), hi), props.unpack), f.y);
+    const float dx = (mix(a2, a3, f.x) - mix(a0, a1, f.x)) * props.exaggeration;
+
+    const float b0 = mix(dem_texel(dem, clamp(c + int2(0, -1), int2(0), hi), props.unpack),
+                         dem_texel(dem, clamp(c + int2(1, -1), int2(0), hi), props.unpack), f.x);
+    const float b1 = mix(tl, tr, f.x);
+    const float b2 = mix(bl, br, f.x);
+    const float b3 = mix(dem_texel(dem, clamp(c + int2(0, 2), int2(0), hi), props.unpack),
+                         dem_texel(dem, clamp(c + int2(1, 2), int2(0), hi), props.unpack), f.x);
+    const float dy = (mix(b2, b3, f.y) - mix(b0, b1, f.y)) * props.exaggeration;
+
+    const float span_units = 2.0 / max(drawable.dem_coords.x * drawable.dem_coords.w, 1e-6);
+    const float3 n = normalize(float3(-dx, -dy, span_units * drawable.relief_unit_metres));
     const float floor_light = 1.0 - drawable.relief_intensity;
     const float slope = mix(floor_light, 1.0, clamp(dot(n, drawable.relief.xyz), 0.0, 1.0));
     const float level = mix(floor_light, 1.0, clamp(drawable.relief.z, 0.0, 1.0));
-    return clamp(mix(1.0, slope / max(level, 0.05), drawable.relief.w), 0.3, 1.5);
+    return clamp(mix(1.0, slope / max(level, 0.05), drawable.relief.w), 0.3, 1.35);
 }
 
 )";
@@ -128,13 +129,16 @@ FragmentStage vertex vertexMain(thread const VertexStage vertx [[stage_in]],
     float2 pos = float2(vertx.pos.xy);
     float2 uv = pos / 8192.0;
 
-    // Decode the DEM and interpolate in meters via the shared helper (the packed
-    // Terrain-RGB/Terrarium DEM cannot be hardware-filtered, so it is sampled
-    // NEAREST and interpolated after decoding, matching maplibre-gl-js and the
-    // elevated layers). Map into the bound DEM tile; an ancestor tile is bound as
-    // a fallback while this tile's own DEM loads. dem_coords.w = DEM dimension.
-    float elevation = get_elevation(pos, demTexture, demSampler, drawable.dem_coords, props.unpack,
-                                    drawable.dem_coords.w, props.exaggeration, 1.0);
+    // Decode the 4 surrounding DEM texels once and share them between elevation and relief shading.
+    const float2 coord = (pos * drawable.dem_coords.x + drawable.dem_coords.yz) * drawable.dem_coords.w + 1.5;
+    const float2 f = fract(coord);
+    const int2 c = int2(floor(coord));
+    const int2 hi = int2(demTexture.get_width(), demTexture.get_height()) - 1;
+    const float tl = dem_texel(demTexture, clamp(c, int2(0), hi), props.unpack);
+    const float tr = dem_texel(demTexture, clamp(c + int2(1, 0), int2(0), hi), props.unpack);
+    const float bl = dem_texel(demTexture, clamp(c + int2(0, 1), int2(0), hi), props.unpack);
+    const float br = dem_texel(demTexture, clamp(c + int2(1, 1), int2(0), hi), props.unpack);
+    const float elevation = mix(mix(tl, tr, f.x), mix(bl, br, f.x), f.y) * props.exaggeration;
 
     // Skirt vertices hang below the surface by elevation_offset, forming a curtain
     // that hides the cracks between neighbouring tiles at different zoom levels
@@ -152,7 +156,7 @@ FragmentStage vertex vertexMain(thread const VertexStage vertx [[stage_in]],
         .elevation = elevation,
         .depth     = position.w,
         .horizon_distance = position.w / paintParams.camera_to_center_distance,
-        .relief = drawable.relief.w > 0.0 ? relief_shade(pos, demTexture, demSampler, drawable, props) : 1.0,
+        .relief = drawable.relief.w > 0.0 ? relief_shade(c, f, hi, tl, tr, bl, br, demTexture, drawable, props) : 1.0,
         .sun = drawable.sun_matrix * float4(pos, elevation, 1.0),
         .occlusion = (drawable.occlusion_matrix * float4(pos, 0.0, 1.0)).xy,
     };
