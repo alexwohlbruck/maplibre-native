@@ -66,6 +66,13 @@ final class SymbolLocationLayerRenderer implements LocationLayerRenderer {
   private final Set<String> layerSet;
   private Feature locationFeature;
   private GeoJsonSource locationSource;
+  private float accuracyAlpha = 1f;
+  private float lastAccuracyRadius = Float.NaN;
+  private float lastGpsBearing = Float.NaN;
+  private float lastCompassBearing = Float.NaN;
+  private double lastLat = Double.NaN;
+  private double lastLng = Double.NaN;
+  private double lastTilt = Double.NaN;
 
   SymbolLocationLayerRenderer(LayerSourceProvider layerSourceProvider, LayerFeatureProvider featureProvider,
                               boolean isStale) {
@@ -165,8 +172,13 @@ final class SymbolLocationLayerRenderer implements LocationLayerRenderer {
 
   @Override
   public void styleAccuracy(float accuracyAlpha, int accuracyColor) {
+    final boolean wasHidden = this.accuracyAlpha <= 0f;
+    this.accuracyAlpha = accuracyAlpha;
     locationFeature.addNumberProperty(PROPERTY_ACCURACY_ALPHA, accuracyAlpha);
     locationFeature.addStringProperty(PROPERTY_ACCURACY_COLOR, colorToRgbaString(accuracyColor));
+    if (wasHidden && accuracyAlpha > 0f && !Float.isNaN(lastAccuracyRadius)) {
+      locationFeature.addNumberProperty(PROPERTY_ACCURACY_RADIUS, lastAccuracyRadius);
+    }
     refreshSource();
   }
 
@@ -238,6 +250,10 @@ final class SymbolLocationLayerRenderer implements LocationLayerRenderer {
   }
 
   private void updateForegroundOffset(double tilt) {
+    if (!Double.isNaN(lastTilt) && Math.abs(tilt - lastTilt) < 0.1) {
+      return;
+    }
+    lastTilt = tilt;
     JsonArray foregroundJsonArray = new JsonArray();
     foregroundJsonArray.add(0f);
     foregroundJsonArray.add((float) (-0.05 * tilt));
@@ -327,6 +343,12 @@ final class SymbolLocationLayerRenderer implements LocationLayerRenderer {
   }
 
   private void addLocationSource() {
+    lastAccuracyRadius = Float.NaN;
+    lastGpsBearing = Float.NaN;
+    lastCompassBearing = Float.NaN;
+    lastLat = Double.NaN;
+    lastLng = Double.NaN;
+    lastTilt = Double.NaN;
     locationSource = layerSourceProvider.generateSource(locationFeature, true);
     style.addSource(locationSource);
   }
@@ -344,19 +366,44 @@ final class SymbolLocationLayerRenderer implements LocationLayerRenderer {
   }
 
   private void setLocationPoint(Point locationPoint) {
+    if (!Double.isNaN(lastLat) && !Double.isNaN(lastLng)
+      && Math.abs(locationPoint.latitude() - lastLat) < 1e-7
+      && Math.abs(locationPoint.longitude() - lastLng) < 1e-7) {
+      return;
+    }
     JsonObject properties = locationFeature.properties();
     if (properties != null) {
+      lastLat = locationPoint.latitude();
+      lastLng = locationPoint.longitude();
       locationFeature = Feature.fromGeometry(locationPoint, properties, LayerFeatureProvider.featureId, null);
       refreshSource();
     }
   }
 
   private void setBearingProperty(@NonNull String propertyId, float bearing) {
+    if (PROPERTY_GPS_BEARING.equals(propertyId)) {
+      if (!Float.isNaN(lastGpsBearing) && Math.abs(bearing - lastGpsBearing) < 0.1f) {
+        return;
+      }
+      lastGpsBearing = bearing;
+    } else if (PROPERTY_COMPASS_BEARING.equals(propertyId)) {
+      if (!Float.isNaN(lastCompassBearing) && Math.abs(bearing - lastCompassBearing) < 0.1f) {
+        return;
+      }
+      lastCompassBearing = bearing;
+    }
     locationFeature.addNumberProperty(propertyId, bearing);
     refreshSource();
   }
 
   private void updateAccuracyRadius(float accuracy) {
+    if (!Float.isNaN(lastAccuracyRadius) && Math.abs(accuracy - lastAccuracyRadius) < 0.01f) {
+      return;
+    }
+    lastAccuracyRadius = accuracy;
+    if (accuracyAlpha <= 0f) {
+      return;
+    }
     locationFeature.addNumberProperty(PROPERTY_ACCURACY_RADIUS, accuracy);
     refreshSource();
   }
