@@ -46,6 +46,7 @@ private:
     std::optional<DeckReach> reach;
     std::map<CanonicalTileID, Read> tiles;
     std::vector<const RaisedLabels*> written;
+    mapbox::geometry::multi_polygon<double> writtenFootprints;
     bool reported = false;
 };
 

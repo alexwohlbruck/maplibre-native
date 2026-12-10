@@ -6,11 +6,19 @@
 #include <mln/map/bound_options.hpp>
 #include <mln/map/camera.hpp>
 #include <mln/map/map_options.hpp>
+#include <mln/renderer/layers/render_circle_layer.hpp>
+#include <mln/renderer/property_evaluation_parameters.hpp>
 #include <mln/renderer/render_layer.hpp>
+#include <mln/style/conversion/property_value.hpp>
+#include <mln/style/conversion_impl.hpp>
 #include <mln/style/image.hpp>
 #include <mln/style/layer.hpp>
+#include <mln/style/layers/circle_layer.hpp>
+#include <mln/style/layers/circle_layer_impl.hpp>
+#include <mln/style/rapidjson_conversion.hpp>
 #include <mln/style/style.hpp>
 #include <mln/util/image.hpp>
+#include <mln/util/rapidjson.hpp>
 #include <mln/util/run_loop.hpp>
 
 #include <algorithm>
@@ -137,4 +145,26 @@ TEST(LayerMinZoomTiles, MinZoomChangedAtRuntimeDropsTheCoarseTilesUnderTerrain) 
     map.getStyle().getLayer("points")->setMinZoom(12.0f);
     const int after = drawCallsAfter(20);
     EXPECT_LT(after, before);
+}
+
+TEST(RenderCircleLayer, ZeroOpacityAndZeroStrokeWidthKeepsSkipBucketGeometryAcrossZooms) {
+    style::CircleLayer layer("keep-woods", "detail");
+    layer.setCircleOpacity(0.0f);
+    layer.setCircleRadius(1.0f);
+    JSDocument doc;
+    doc.Parse<0>(R"(["interpolate", ["linear"], ["zoom"], 14, 0, 14.5, 1])");
+    const JSValue* val = &doc;
+    ASSERT_FALSE(layer.setProperty("circle-stroke-opacity", style::conversion::Convertible(val)));
+
+    RenderCircleLayer renderLayer(staticImmutableCast<style::CircleLayer::Impl>(layer.baseImpl));
+    RenderLayer& base = renderLayer;
+    base.transition(TransitionParameters{TimePoint::min(), style::TransitionOptions{}}, layer.baseImpl);
+
+    base.evaluate(PropertyEvaluationParameters(13.0f));
+    EXPECT_TRUE(base.evaluatedProperties->skipBucketGeometry);
+    EXPECT_FALSE(base.hasRenderPass(RenderPass::Translucent));
+
+    base.evaluate(PropertyEvaluationParameters(15.0f));
+    EXPECT_TRUE(base.evaluatedProperties->skipBucketGeometry);
+    EXPECT_FALSE(base.hasRenderPass(RenderPass::Translucent));
 }

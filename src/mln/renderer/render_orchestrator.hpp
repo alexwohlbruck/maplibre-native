@@ -167,7 +167,8 @@ public:
 
     void processChanges();
     /// Raises the label source's road names onto the decks drawn, telling the map when they change
-    void raiseDeckLabels(const std::vector<LayerRenderItem>&);
+    void raiseDeckLabels(const std::vector<LayerRenderItem>&, bool continuous, bool moving);
+    bool hasDeferredDeckLabels() const { return deckLabelsDeferred; }
 
     bool addRenderTarget(RenderTargetPtr);
     bool removeRenderTarget(const RenderTargetPtr&);
@@ -267,7 +268,17 @@ private:
     terrain::TerrainCarver terrainCarver;
     landmarks::GroundSurfaces landmarkGround;
     std::shared_ptr<const decks::DeckSurfaceIndex> deckSurfaces;
-    std::unique_ptr<decks::DeckLabelRaiser> deckLabels;
+    std::shared_ptr<decks::DeckLabelRaiser> deckLabels;
+    bool deckLabelsRunning = false;
+    bool deckLabelsDeferred = false;
+    TimePoint lastCameraMoveTime{};
+    bool cameraEverMoved = false;
+    double lastCamLat = std::numeric_limits<double>::quiet_NaN();
+    double lastCamLng = 0;
+    double lastCamZoom = 0;
+    double lastCamPitch = 0;
+    double lastCamBearing = 0;
+    bool gestureActiveFrame = false;
 
     CrossTileSymbolIndex crossTileSymbolIndex;
     PlacementController placementController;

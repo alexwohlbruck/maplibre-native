@@ -207,9 +207,10 @@ void TilePyramid::update(const std::vector<Immutable<style::LayerProperties>>& l
             tileZoom = idealZoom;
         }
 
-        // Only attempt prefetching in continuous mode.
-        if (parameters.mode == MapMode::Continuous && type != style::SourceType::GeoJSON &&
-            type != style::SourceType::Annotations) {
+        // Only attempt prefetching in continuous mode, and skip while actively scaling so rapid
+        // pinch-zooms don't parse coarse prefetch levels that are immediately discarded.
+        if (parameters.mode == MapMode::Continuous && !parameters.transformState.isScaling() &&
+            type != style::SourceType::GeoJSON && type != style::SourceType::Annotations) {
             // Request lower zoom level tiles (if configured to do so) in an attempt
             // to show something on the screen faster at the cost of a little of bandwidth.
             const uint8_t prefetchZoomDelta = sourcePrefetchZoomDelta ? *sourcePrefetchZoomDelta
@@ -480,10 +481,12 @@ void TilePyramid::update(const std::vector<Immutable<style::LayerProperties>>& l
             4.0,
             std::min(parameters.transformState.getMaxZoom(), static_cast<double>(zoomRange.max)) -
                 std::max(parameters.transformState.getMinZoom(), static_cast<double>(zoomRange.min)) + 1.0);
-        auto conservativeCacheSize = static_cast<size_t>(
-            std::max(static_cast<double>(parameters.transformState.getSize().width) / tileSize, 1.0) *
-            std::max(static_cast<double>(parameters.transformState.getSize().height) / tileSize, 1.0) *
-            zoomSpan * 0.5);
+        auto conservativeCacheSize = std::max<size_t>(
+            20,
+            static_cast<size_t>(
+                std::max(static_cast<double>(parameters.transformState.getSize().width) / tileSize, 1.0) *
+                std::max(static_cast<double>(parameters.transformState.getSize().height) / tileSize, 1.0) *
+                zoomSpan * 0.5));
         cache.setSize(conservativeCacheSize);
     } else {
         cache.setSize(0);

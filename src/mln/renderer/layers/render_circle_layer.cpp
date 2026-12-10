@@ -52,14 +52,13 @@ void RenderCircleLayer::evaluate(const PropertyEvaluationParameters& parameters)
         unevaluated.evaluate(parameters, previousProperties->evaluated));
     const auto& evaluated = properties->evaluated;
 
-    passes = ((evaluated.get<style::CircleRadius>().constantOr(1) > 0 ||
-               evaluated.get<style::CircleStrokeWidth>().constantOr(1) > 0) &&
-              (evaluated.get<style::CircleColor>().constantOr(Color::black()).a > 0 ||
-               evaluated.get<style::CircleStrokeColor>().constantOr(Color::black()).a > 0) &&
-              (evaluated.get<style::CircleOpacity>().constantOr(1) > 0 ||
-               evaluated.get<style::CircleStrokeOpacity>().constantOr(1) > 0))
-                 ? RenderPass::Translucent
-                 : RenderPass::None;
+    const bool hasFill = evaluated.get<style::CircleRadius>().constantOr(1) > 0 &&
+                         evaluated.get<style::CircleColor>().constantOr(Color::black()).a > 0 &&
+                         evaluated.get<style::CircleOpacity>().constantOr(1) > 0;
+    const bool hasStroke = evaluated.get<style::CircleStrokeWidth>().constantOr(1) > 0 &&
+                           evaluated.get<style::CircleStrokeColor>().constantOr(Color::black()).a > 0 &&
+                           evaluated.get<style::CircleStrokeOpacity>().constantOr(1) > 0;
+    passes = (hasFill || hasStroke) ? RenderPass::Translucent : RenderPass::None;
     properties->renderPasses = mln::underlying_type(passes);
     const bool zeroFill =
         evaluated.get<style::CircleOpacity>().constantOr(1.0f) <= 0.0f &&
@@ -420,8 +419,9 @@ void RenderCircleLayer::update(gfx::ShaderRegistry& shaders,
         return;
     }
 
-    stats.drawablesRemoved += tileLayerGroup->removeDrawablesIf(
-        [&](gfx::Drawable& drawable) { return drawable.getTileID() && !hasRenderTile(*drawable.getTileID()); });
+    const bool retainOffscreen = updateParameters && updateParameters->mode == MapMode::Continuous;
+    stats.drawablesRemoved += pruneOrRetainDrawables(
+        *tileLayerGroup, retainOffscreen, [](gfx::Drawable&) { return false; });
 
     const auto& evaluated = static_cast<const CircleLayerProperties&>(*evaluatedProperties).evaluated;
     StringIDSetsPair propertiesAsUniforms;
@@ -454,7 +454,12 @@ void RenderCircleLayer::update(gfx::ShaderRegistry& shaders,
         // If there are already drawables for this tile, update their UBOs and move on to the next tile.
         auto updateExisting = [&](gfx::Drawable& drawable) {
             // A drawable produced on a previous style/bucket should not be updated.
-            return drawable.getLayerTweaker() == layerTweaker;
+            if (drawable.getLayerTweaker() != layerTweaker || drawable.getBucket().get() != &bucket) {
+                return false;
+            }
+            drawable.setEnabled(true);
+            drawable.setRenderTile(renderTilesOwner, &tile);
+            return true;
         };
         if (updateTile(renderPass, tileID, std::move(updateExisting))) {
             continue;

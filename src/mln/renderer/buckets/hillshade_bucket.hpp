@@ -5,6 +5,7 @@
 #include <mln/gfx/vertex_buffer.hpp>
 #include <mln/renderer/bucket.hpp>
 #include <mln/renderer/paint_property_binder.hpp>
+#include <mln/renderer/terrain_elevation_index.hpp>
 #include <mln/renderer/tile_mask.hpp>
 #include <mln/shaders/segment.hpp>
 #include <mln/style/layers/hillshade_layer_properties.hpp>
@@ -44,6 +45,7 @@ public:
 
     const DEMData& getDEMData() const;
     DEMData& getDEMData();
+    std::shared_ptr<const TerrainElevationIndex::Grid> getElevationGrid() const;
 
     bool isPrepared() const { return prepared; }
 
@@ -66,6 +68,9 @@ public:
 
 private:
     DEMData demdata;
+    mutable std::shared_ptr<const TerrainElevationIndex::Grid> elevationGrid;
+    mutable uint32_t elevationGridBorderRevision = 0;
+    mutable uint64_t elevationGridContentRevision = 0;
     bool prepared = false;
 };
 

@@ -263,10 +263,34 @@ void Renderer::Impl::render(const RenderTree& renderTree, const std::shared_ptr<
 
     const auto& layerRenderItems = renderTree.getLayerRenderItemMap();
 
+    const auto camCenter = state.getLatLng();
+    const bool camChangedNow =
+        state.isChanging() ||
+        (!std::isnan(lastCamLat) &&
+         (std::abs(camCenter.latitude() - lastCamLat) > 1e-7 || std::abs(camCenter.longitude() - lastCamLng) > 1e-7 ||
+          std::abs(state.getZoom() - lastCamZoom) > 1e-4 || std::abs(state.getPitch() - lastCamPitch) > 1e-4 ||
+          std::abs(state.getBearing() - lastCamBearing) > 1e-4));
+    lastCamLat = camCenter.latitude();
+    lastCamLng = camCenter.longitude();
+    lastCamZoom = state.getZoom();
+    lastCamPitch = state.getPitch();
+    lastCamBearing = state.getBearing();
+    if (camChangedNow) {
+        lastCameraMoveTime = updateParameters->timePoint;
+        cameraEverMoved = true;
+    }
+    constexpr auto gestureCooldown = Milliseconds(400);
+    const bool gestureActive =
+        updateParameters->mode == MapMode::Continuous &&
+        (camChangedNow || (cameraEverMoved && (updateParameters->timePoint - lastCameraMoveTime) < gestureCooldown));
+
     // Per-frame cap on drape targets that bake over a texture they already have, from the map's
     // TerrainLoadMode (<= 0, Quality's, is unlimited). The pool's size changes and the drape pass
     // share it.
-    const int drapeCap = terrainLoadBudget(updateParameters->terrainLoadMode).drapeRerendersPerFrame;
+    int drapeCap = terrainLoadBudget(updateParameters->terrainLoadMode).drapeRerendersPerFrame;
+    if (drapeCap > 0 && gestureActive) {
+        drapeCap = 1;
+    }
     // The tiles whose drape target the pool replaced this frame (it changed size): they bake at
     // once on their new texture, and are paid for out of the cap before the drape pass. Not kept
     // for a still, which has no frames after this one: its drape pass is as it always was.
@@ -298,11 +322,13 @@ void Renderer::Impl::render(const RenderTree& renderTree, const std::shared_ptr<
                                                         demTileIDs,
                                                         RenderTerrain::meshTileCapOrigin(state),
                                                         texturePool.tilesAtFullSize(),
-                                                        updateParameters->renderQuality);
-        // A tile that changes size gets a new target, which bakes at once whatever the drape budget
-        // below says, so the cap limits how many change in a frame and the drape pass has the rest.
+                                                        updateParameters->renderQuality,
+                                                        state.getZoom());
+        // Only defer new full-size targets during gestures at regional zooms (< 11); at city and
+        // street zooms new tiles bake at full 1024 px immediately so draped roads stay crisp.
+        const bool deferNewFullSize = gestureActive && drapeCap > 0 && state.getZoom() < 11.0;
         auto resizes = texturePool.createRenderTargets(
-            context, demTileIDs, sizes.fullSizeTiles, renderTreeParameters.backgroundColor, sizes.maxResizes);
+            context, demTileIDs, sizes.fullSizeTiles, renderTreeParameters.backgroundColor, sizes.maxResizes, deferNewFullSize);
         if (renderTreeParameters.mapMode == MapMode::Continuous) {
             replacedDrapeTiles = std::move(resizes.replaced);
         }
@@ -1064,7 +1090,8 @@ void Renderer::Impl::render(const RenderTree& renderTree, const std::shared_ptr<
         // Request a follow-up frame if the drape budget deferred any target, the tile-build
         // budget deferred any new tile, or a shader program is still linking in parallel.
         renderTreeParameters.needsRepaint || drapeWorkDeferred || context.newTileBuildWasDeferred() ||
-            terrainCoverPending || programsPending,
+            terrainCoverPending || programsPending || orchestrator.getRenderShading().hasDeferredWork() ||
+            orchestrator.hasDeferredDeckLabels(),
         renderTreeParameters.placementChanged,
         std::move(stats));
 

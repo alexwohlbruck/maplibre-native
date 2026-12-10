@@ -45,8 +45,8 @@ public:
     void uploadCasts(gfx::UploadPass&);
 
     /// Reads the ground each tile's buildings stand on off the terrain as drawn this frame, once the terrain has been
-    /// updated
-    void updateGround(const RenderTerrain&);
+    /// updated. Returns true if any tile was deferred while moving and needs another frame.
+    bool updateGround(const RenderTerrain&, bool cameraMoving = false);
 
     std::size_t removeAllDrawables() override;
     void markLayerRenderable(bool willRender, UniqueChangeRequestVec& changes) override;
@@ -92,6 +92,8 @@ private:
     // built from
     std::array<LayerGroupBasePtr, 3> castGroups;
     std::map<OverscaledTileID, util::SimpleIdentity> castBuckets;
+    std::deque<OverscaledTileID> castRetainedOrder;
+    unordered_set<OverscaledTileID> castRetainedSet;
     gfx::ShaderGroupPtr castShaderGroup;
 #if MLN_USE_FILL_EXTRUSION_INSTANCING
     gfx::ShaderGroupPtr castInstancedShaderGroup;
@@ -99,6 +101,7 @@ private:
 
     /// Whether the drawables bind the ground buffer: built while terrain is on
     bool grounded = false;
+    bool lastOpaque = false;
 
     gfx::ShaderGroupPtr fillExtrusionGroup;
     gfx::ShaderGroupPtr fillExtrusionPatternGroup;

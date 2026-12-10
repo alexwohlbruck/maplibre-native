@@ -52,6 +52,7 @@ public:
     void onGlyphsAvailable(GlyphMap, HBShapeRequests) override;
     void onLateGlyphsAvailable() override;
     void onImagesAvailable(ImageMap, ImageMap, ImageVersionMap versionMap, uint64_t imageCorrelationID) override;
+    const std::string* requestorSourceID() const override { return &sourceID; }
     void onLayoutResourcesAvailable(LayoutResourceMap) override;
 
     void getGlyphs(GlyphDependencies);
@@ -84,6 +85,7 @@ public:
         gfx::GlyphAtlas glyphAtlas;
         gfx::ImageAtlas imageAtlas;
         gfx::DynamicTextureAtlasPtr dynamicTextureAtlas;
+        std::optional<TaggedScheduler> teardownPool;
 
         LayerRenderData* getLayerRenderData(const style::Layer::Impl&);
 

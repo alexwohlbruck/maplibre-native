@@ -11,6 +11,7 @@
 
 #include <deque>
 #include <functional>
+#include <limits>
 #include <map>
 #include <memory>
 #include <optional>
@@ -217,6 +218,13 @@ private:
     bool gatherAgain = false;
     bool gatherDeferred = false;
     double lastGatherStartSec = -1e9;
+    double lastCamMoveSec = -1e9;
+    double lastMoveLat = std::numeric_limits<double>::quiet_NaN();
+    double lastMoveLng = 0;
+    double lastMoveZoom = 0;
+    double lastMovePitch = 0;
+    double lastMoveBearing = 0;
+    bool cameraMovingFrame = false;
     /// A background gather has answered and its objects are not placed yet
     bool gatheredUnplaced = false;
     std::shared_ptr<int> alive = std::make_shared<int>(0);

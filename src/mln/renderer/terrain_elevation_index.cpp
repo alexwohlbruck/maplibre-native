@@ -48,6 +48,53 @@ TerrainElevationIndex::Grid::Grid(const DEMData& dem)
     maxHeight = maxH;
 }
 
+std::shared_ptr<const TerrainElevationIndex::Grid> TerrainElevationIndex::Grid::withUpdatedBorders(
+    const DEMData& dem) const {
+    const auto* img = dem.getImage();
+    if (!img || !img->data || dem.dim != dim || dim <= 0) {
+        return std::make_shared<const Grid>(dem);
+    }
+    auto copy = std::make_shared<Grid>(*this);
+    const int32_t side = dim + 2;
+    const auto& unpack = dem.getUnpackVector();
+    const float r = unpack[0];
+    const float g = unpack[1];
+    const float b = unpack[2];
+    const float off = unpack[3];
+    const bool terrarium = dem.encoding == Tileset::RasterEncoding::Terrarium;
+    const uint8_t* const base = img->data.get();
+    const size_t strideBytes = static_cast<size_t>(dem.stride) * 4;
+    const auto decode = [&](const uint8_t* px) {
+        float h = static_cast<float>(px[0]) * r + static_cast<float>(px[1]) * g + static_cast<float>(px[2]) * b - off;
+        return (terrarium && h == -32768.0f) ? 0.0f : h;
+    };
+    float maxH = copy->maxHeight;
+    float* const dst = copy->heights.data();
+    // Top (y = -1) and bottom (y = dim) rows
+    for (const int32_t y : {-1, dim}) {
+        const uint8_t* src = base + static_cast<size_t>(y + 2) * strideBytes + 4;
+        float* row = dst + static_cast<size_t>(y + 1) * side;
+        for (int32_t x = 0; x < side; ++x, src += 4) {
+            const float h = decode(src);
+            row[x] = h;
+            if (h > maxH) maxH = h;
+        }
+    }
+    // Left (x = -1 -> col 0) and right (x = dim -> col side - 1) columns for interior rows
+    for (int32_t y = 0; y < dim; ++y) {
+        const uint8_t* rowSrc = base + static_cast<size_t>(y + 2) * strideBytes + 4;
+        float* row = dst + static_cast<size_t>(y + 1) * side;
+        const float left = decode(rowSrc);
+        const float right = decode(rowSrc + static_cast<size_t>(side - 1) * 4);
+        row[0] = left;
+        row[side - 1] = right;
+        if (left > maxH) maxH = left;
+        if (right > maxH) maxH = right;
+    }
+    copy->maxHeight = maxH;
+    return copy;
+}
+
 TerrainElevationIndex::TerrainElevationIndex(std::vector<Tile> tiles_,
                                              float exaggeration_,
                                              std::vector<UnwrappedTileID> meshTiles_)

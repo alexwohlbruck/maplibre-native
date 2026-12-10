@@ -31,6 +31,7 @@ public:
     /// a pixel of the tile's edge. `get` takes DEM pixel coordinates, -1 to `dim`.
     struct Grid {
         explicit Grid(const DEMData&);
+        std::shared_ptr<const Grid> withUpdatedBorders(const DEMData&) const;
 
         int32_t dim;
         std::vector<float> heights;

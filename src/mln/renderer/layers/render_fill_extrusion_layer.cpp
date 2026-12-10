@@ -242,15 +242,17 @@ void RenderFillExtrusionLayer::update(gfx::ShaderRegistry& shaders,
 
     constexpr auto drawPass = RenderPass::Translucent;
 
-    stats.drawablesRemoved += tileLayerGroup->removeDrawablesIf([&](gfx::Drawable& drawable) {
-        // If the render pass has changed or the tile has  dropped out of the cover set, remove it.
-        const auto& tileID = drawable.getTileID();
-        return !(drawable.getRenderPass() & drawPass) || (tileID && !hasRenderTile(*tileID));
-    });
+    const bool retainOffscreen = updateParameters && updateParameters->mode == MapMode::Continuous;
+    stats.drawablesRemoved += pruneOrRetainDrawables(
+        *tileLayerGroup, retainOffscreen, [&](gfx::Drawable& drawable) { return !(drawable.getRenderPass() & drawPass); });
 
     const auto layerPrefix = getID() + "/";
     const auto hasPattern = !unevaluated.get<FillExtrusionPattern>().isUndefined();
-    const auto opaque = evaluated.get<FillExtrusionOpacity>() >= 1;
+    const auto opaque = evaluated.get<FillExtrusionOpacity>() >= 1 && !hasPattern;
+    if (opaque != lastOpaque) {
+        removeAllDrawables();
+        lastOpaque = opaque;
+    }
 
     std::unique_ptr<gfx::DrawableBuilder> depthBuilder;
     std::unique_ptr<gfx::DrawableBuilder> colorBuilder;
@@ -330,7 +332,12 @@ void RenderFillExtrusionLayer::update(gfx::ShaderRegistry& shaders,
         // If we already have drawables for this tile, update them.
         auto updateExisting = [&](gfx::Drawable& drawable) {
             // A drawable produced on a previous style/bucket should not be updated.
-            return drawable.getLayerTweaker() == layerTweaker;
+            if (drawable.getLayerTweaker() != layerTweaker || drawable.getBucket().get() != &bucket) {
+                return false;
+            }
+            drawable.setEnabled(true);
+            drawable.setRenderTile(renderTilesOwner, &tile);
+            return true;
         };
         if (updateTile(drawPass, tileID, std::move(updateExisting))) {
             continue;
@@ -406,7 +413,7 @@ void RenderFillExtrusionLayer::update(gfx::ShaderRegistry& shaders,
                 builder->setShader(shader);
                 builder->setIs3D(true);
                 builder->setEnableColor(true);
-                builder->setColorMode(gfx::ColorMode::alphaBlended());
+                builder->setColorMode(opaque ? gfx::ColorMode::unblended() : gfx::ColorMode::alphaBlended());
                 builder->setRenderPass(drawPass);
                 builder->setCullFaceMode(gfx::CullFaceMode::backCCW());
                 builder->setDrawPriority(1);
@@ -550,7 +557,7 @@ void RenderFillExtrusionLayer::update(gfx::ShaderRegistry& shaders,
                 builder->setShader(instancedShader);
                 builder->setIs3D(true);
                 builder->setEnableColor(true);
-                builder->setColorMode(gfx::ColorMode::alphaBlended());
+                builder->setColorMode(opaque ? gfx::ColorMode::unblended() : gfx::ColorMode::alphaBlended());
                 builder->setRenderPass(drawPass);
                 builder->setCullFaceMode(gfx::CullFaceMode::backCCW());
                 builder->setDrawPriority(1);
@@ -648,6 +655,8 @@ void RenderFillExtrusionLayer::clearCasts() {
         }
     }
     castBuckets.clear();
+    castRetainedOrder.clear();
+    castRetainedSet.clear();
 }
 
 bool RenderFillExtrusionLayer::hasCasts() const {
@@ -685,7 +694,8 @@ void RenderFillExtrusionLayer::updateCasts(gfx::ShaderRegistry& shaders,
     constexpr auto drawPass = RenderPass::Translucent;
     const auto& evaluated = static_cast<const FillExtrusionLayerProperties&>(*evaluatedProperties).evaluated;
 
-    // Tiles that left the cover, or whose bucket was replaced, are cast again
+    // Tiles that left the cover are disabled and LRU-retained in Continuous mode so returning to
+    // the same bucket reuses its uploaded shadow cast VAOs; tiles whose bucket changed are rebuilt.
     std::map<OverscaledTileID, util::SimpleIdentity> current;
     for (const RenderTile& tile : *renderTiles) {
         const auto* data = getRenderDataForPass(tile, drawPass);
@@ -693,20 +703,80 @@ void RenderFillExtrusionLayer::updateCasts(gfx::ShaderRegistry& shaders,
             current.emplace(tile.getOverscaledTileID(), data->bucket->getID());
         }
     }
-    const auto stale = [&](gfx::Drawable& drawable) {
-        const auto& tileID = drawable.getTileID();
-        if (!tileID) return true;
-        const auto now = current.find(*tileID);
-        const auto built = castBuckets.find(*tileID);
-        return now == current.end() || built == castBuckets.end() || now->second != built->second;
-    };
-    for (auto& group : castGroups) {
-        stats.drawablesRemoved += static_cast<LayerGroup&>(*group).removeDrawablesIf(stale);
+    const bool retainOffscreen = updateParameters && updateParameters->mode == MapMode::Continuous;
+    if (!retainOffscreen) {
+        castRetainedOrder.clear();
+        castRetainedSet.clear();
+        const auto stale = [&](gfx::Drawable& drawable) {
+            const auto& tileID = drawable.getTileID();
+            if (!tileID) return true;
+            const auto now = current.find(*tileID);
+            const auto built = castBuckets.find(*tileID);
+            return now == current.end() || built == castBuckets.end() || now->second != built->second;
+        };
+        for (auto& group : castGroups) {
+            stats.drawablesRemoved += static_cast<LayerGroup&>(*group).removeDrawablesIf(stale);
+        }
+        std::erase_if(castBuckets, [&](const auto& entry) {
+            const auto now = current.find(entry.first);
+            return now == current.end() || now->second != entry.second;
+        });
+    } else {
+        unordered_set<OverscaledTileID> evict;
+        for (auto it = castBuckets.begin(); it != castBuckets.end();) {
+            const auto now = current.find(it->first);
+            if (now != current.end()) {
+                if (now->second != it->second) {
+                    evict.insert(it->first);
+                    castRetainedSet.erase(it->first);
+                    it = castBuckets.erase(it);
+                    continue;
+                }
+                castRetainedSet.erase(it->first);
+            } else if (castRetainedSet.insert(it->first).second) {
+                castRetainedOrder.push_back(it->first);
+            }
+            ++it;
+        }
+        if (!castRetainedOrder.empty()) {
+            std::erase_if(castRetainedOrder, [&](const OverscaledTileID& id) { return !castRetainedSet.contains(id); });
+            while (castRetainedOrder.size() > maxRetainedOffscreenTiles) {
+                const auto oldest = castRetainedOrder.front();
+                castRetainedOrder.pop_front();
+                castRetainedSet.erase(oldest);
+                castBuckets.erase(oldest);
+                evict.insert(oldest);
+            }
+        }
+        if (!evict.empty()) {
+            for (auto& group : castGroups) {
+                stats.drawablesRemoved += static_cast<LayerGroup&>(*group).removeDrawablesIf([&](gfx::Drawable& d) {
+                    const auto& tileID = d.getTileID();
+                    return !tileID || evict.contains(*tileID);
+                });
+            }
+        }
+        std::unordered_map<OverscaledTileID, const RenderTile*> tilePtrs;
+        tilePtrs.reserve(renderTiles->size());
+        for (const RenderTile& tile : *renderTiles) {
+            tilePtrs.emplace(tile.getOverscaledTileID(), &tile);
+        }
+        for (auto& group : castGroups) {
+            static_cast<LayerGroup&>(*group).visitDrawables([&](gfx::Drawable& drawable) {
+                const auto& tileID = drawable.getTileID();
+                if (!tileID) return;
+                const bool active = current.contains(*tileID);
+                drawable.setEnabled(active);
+                if (active) {
+                    if (const auto it = tilePtrs.find(*tileID); it != tilePtrs.end()) {
+                        drawable.setRenderTile(renderTilesOwner, it->second);
+                    }
+                } else {
+                    drawable.clearRenderTile();
+                }
+            });
+        }
     }
-    std::erase_if(castBuckets, [&](const auto& entry) {
-        const auto now = current.find(entry.first);
-        return now == current.end() || now->second != entry.second;
-    });
 
     for (const RenderTile& tile : *renderTiles) {
         const auto& tileID = tile.getOverscaledTileID();
@@ -879,6 +949,7 @@ void RenderFillExtrusionLayer::drawCast(CastPass pass,
     const auto zoom = static_cast<float>(parameters.state.getZoom());
     group->mutableUniformBuffers().set(idShadingCastShadingUBO, shading);
     static_cast<LayerGroup&>(*group).visitDrawables([&](gfx::Drawable& drawable) {
+        if (!drawable.getEnabled()) return;
         const auto& tileID = drawable.getTileID();
         auto* binders = static_cast<FillExtrusionBinders*>(drawable.getBinders());
         if (!tileID || !binders) return;
@@ -956,9 +1027,12 @@ std::size_t groundSignature(const TerrainElevationIndex* index, const Overscaled
 
 } // namespace
 
-void RenderFillExtrusionLayer::updateGround(const RenderTerrain& terrain) {
-    if (!renderTiles || !grounded) return;
+bool RenderFillExtrusionLayer::updateGround(const RenderTerrain& terrain, bool cameraMoving) {
+    if (!renderTiles || !grounded) return false;
     const auto& index = terrain.getElevationIndex();
+    int initialBudget = cameraMoving ? 2 : (1 << 30);
+    int refreshBudget = cameraMoving ? 1 : (1 << 30);
+    bool deferred = false;
     for (const RenderTile& tile : *renderTiles) {
         const auto* data = getRenderDataForPass(tile, RenderPass::Translucent);
         if (!data || !data->bucket || !data->bucket->hasData()) continue;
@@ -967,6 +1041,13 @@ void RenderFillExtrusionLayer::updateGround(const RenderTerrain& terrain) {
         const auto& id = tile.getOverscaledTileID();
         const auto signature = groundSignature(index.get(), id);
         if (bucket.groundRevision == 0 || bucket.groundSignature != signature) {
+            const bool isInitial = bucket.groundRevision == 0;
+            int& budget = isInitial ? initialBudget : refreshBudget;
+            if (budget <= 0) {
+                deferred = true;
+                continue;
+            }
+            --budget;
             if (!index) {
                 bucket.updateGround([](double, double) -> float { return 0.0f; });
             } else {
@@ -983,6 +1064,7 @@ void RenderFillExtrusionLayer::updateGround(const RenderTerrain& terrain) {
         bucket.groundIndex = index.get();
         bucket.groundSignature = signature;
     }
+    return deferred;
 }
 
 void RenderFillExtrusionLayer::uploadCasts(gfx::UploadPass& uploadPass) {

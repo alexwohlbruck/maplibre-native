@@ -210,6 +210,7 @@ const LayerRenderData* RenderLayer::getRenderDataForPass(const RenderTile& tile,
 }
 
 std::size_t RenderLayer::removeTile(RenderPass renderPass, const OverscaledTileID& tileID) {
+    retainedOffscreenSet.erase(tileID);
     if (const auto tileGroup = static_cast<TileLayerGroup*>(layerGroup.get())) {
         const auto n = tileGroup->removeDrawables(renderPass, tileID).size();
         stats.drawablesRemoved += n;
@@ -229,6 +230,8 @@ bool RenderLayer::updateProjectionVariant(const TransformState& state) {
 }
 
 std::size_t RenderLayer::removeAllDrawables() {
+    retainedOffscreenOrder.clear();
+    retainedOffscreenSet.clear();
     if (layerGroup) {
         const auto count = layerGroup->getDrawableCount();
         stats.drawablesRemoved += count;

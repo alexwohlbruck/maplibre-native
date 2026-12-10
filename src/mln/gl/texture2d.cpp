@@ -171,21 +171,23 @@ Texture2D& Texture2D::setDepthCompare(bool compare) noexcept {
     return *this;
 }
 
-void Texture2D::bind(int32_t location, int32_t textureUnit) noexcept {
-    using namespace platform;
-
+void Texture2D::bindToUnit(int32_t textureUnit) noexcept {
     assert(gfx::MaxActiveTextureUnits > textureUnit);
     if (gfx::MaxActiveTextureUnits <= textureUnit) return;
 
-    // Bind to the texture unit
     context.activeTextureUnit = static_cast<uint8_t>(textureUnit);
     context.texture[static_cast<size_t>(textureUnit)] = getTextureID();
     boundTextureUnit = textureUnit;
 
-    // Update the sampler state if it was changed after resource creation
     if (samplerStateDirty) {
         updateSamplerConfiguration();
     }
+}
+
+void Texture2D::bind(int32_t location, int32_t textureUnit) noexcept {
+    using namespace platform;
+
+    bindToUnit(textureUnit);
 
     // Link the bound texture unit with the requested sampler in the active shader
     glUniform1i(location, textureUnit);

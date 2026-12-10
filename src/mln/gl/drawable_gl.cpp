@@ -255,11 +255,14 @@ void DrawableGL::upload(gfx::UploadPass& uploadPass) {
     // Build the vertex attributes and bindings, if necessary
     const auto& instanceAttrs = getInstanceAttributes();
     bool bindingsRebuilt = false;
+    bool vaoBindingsChanged = false;
     if (impl->attributeBindings.empty() ||
         (vertexAttributes && (!attributeUpdateTime || vertexAttributes->isModifiedAfter(*attributeUpdateTime))) ||
         (instanceAttrs && (!attributeUpdateTime || instanceAttrs->isModifiedAfter(*attributeUpdateTime)))) {
         MLN_TRACE_ZONE(build attributes);
         bindingsRebuilt = true;
+        auto prevBindings = std::move(impl->attributeBindings);
+        auto prevBuffers = std::move(impl->attributeBuffers);
 
         // Apply drawable values to shader defaults
         const auto& defaults = shader->getVertexAttributes();
@@ -309,12 +312,28 @@ void DrawableGL::upload(gfx::UploadPass& uploadPass) {
                 impl->attributeBuffers.push_back(std::move(b));
             }
         }
+
+        // Skip re-binding the VAO when dynamic updates only refilled the same GL buffer objects in place.
+        vaoBindingsChanged = prevBindings.size() != impl->attributeBindings.size() || !prevBuffers.empty() ||
+                             !impl->attributeBuffers.empty();
+        for (std::size_t i = 0; !vaoBindingsChanged && i < prevBindings.size(); ++i) {
+            const auto& a = prevBindings[i];
+            const auto& b = impl->attributeBindings[i];
+            if (a.has_value() != b.has_value()) {
+                vaoBindingsChanged = true;
+            } else if (a && (a->vertexBufferResource != b->vertexBufferResource ||
+                             a->attribute.dataType != b->attribute.dataType ||
+                             a->attribute.offset != b->attribute.offset || a->vertexStride != b->vertexStride ||
+                             a->divisor != b->divisor)) {
+                vaoBindingsChanged = true;
+            }
+        }
     }
 
     // Bind a VAO for each segment when bindings or the index buffer changed.
     if (impl->indexes) {
         const auto& indexBuffer = static_cast<IndexBufferGL&>(*impl->indexes->getBuffer());
-        if (bindingsRebuilt || impl->uploadedIndexSerial != indexBuffer.serial) {
+        if (vaoBindingsChanged || impl->uploadedIndexSerial != indexBuffer.serial) {
             bool allBound = true;
             for (const auto& seg : impl->segments) {
                 MLN_TRACE_ZONE(segment);
@@ -343,7 +362,7 @@ void DrawableGL::upload(gfx::UploadPass& uploadPass) {
                     } else {
                         allBound = false;
                     }
-                } else if (bindingsRebuilt || glSeg.getIndexBufferSerial() != indexBuffer.serial) {
+                } else if (vaoBindingsChanged || glSeg.getIndexBufferSerial() != indexBuffer.serial) {
                     glSeg.getVertexArray().bind(glContext, *indexBuffer.buffer, impl->attributeBindings);
                     glSeg.setIndexBufferSerial(indexBuffer.serial);
                 }
@@ -383,19 +402,18 @@ void DrawableGL::uploadTextures() const {
 }
 
 void DrawableGL::bindTextures() const {
-    // Each sampler takes the unit of its texture id, where ShaderProgramGL::create points it: a sampler left unbound
-    // then never shares a unit with one of another type (a shadow sampler), which would fail the draw.
+    // Each sampler takes the unit of its texture id, where ShaderProgramGL::reflectProgram points it at link time.
     for (size_t id = 0; id < textures.size(); id++) {
         if (const auto& texture = textures[id]) {
-            if (const auto& location = shader->getSamplerLocation(id)) {
-                static_cast<gl::Texture2D&>(*texture).bind(static_cast<int32_t>(*location), static_cast<int32_t>(id));
+            if (shader->getSamplerLocation(id)) {
+                static_cast<gl::Texture2D&>(*texture).bindToUnit(static_cast<int32_t>(id));
             }
         }
     }
     // Extra sampler2DArray (instanced terrain depth DEM), bound with the program active here.
     if (arrayTexture && arrayTextureSlot >= 0) {
-        if (const auto& location = shader->getSamplerLocation(static_cast<size_t>(arrayTextureSlot))) {
-            arrayTexture->bind(static_cast<int32_t>(*location), arrayTextureSlot);
+        if (shader->getSamplerLocation(static_cast<size_t>(arrayTextureSlot))) {
+            arrayTexture->bindToUnit(arrayTextureSlot);
         }
     }
 }

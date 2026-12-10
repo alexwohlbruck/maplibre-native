@@ -87,7 +87,6 @@ std::optional<std::shared_ptr<const DeckLabels>> DeckLabelRaiser::update(
     const bool surfacesChanged = now != surfaces;
     if (surfacesChanged) {
         surfaces = now;
-        written.clear();
         reach.reset();
         footprints.clear();
         if (surfaces) {
@@ -99,6 +98,8 @@ std::optional<std::shared_ptr<const DeckLabels>> DeckLabelRaiser::update(
     }
     if (!reach) {
         tiles.clear();
+        written.clear();
+        writtenFootprints.clear();
         if (!reported) return std::nullopt;
         reported = false;
         return std::shared_ptr<const DeckLabels>();
@@ -141,8 +142,9 @@ std::optional<std::shared_ptr<const DeckLabels>> DeckLabelRaiser::update(
             raised.push_back(read.labels.get());
         }
     }
-    if (reported && raised == written) return std::nullopt;
+    if (reported && raised == written && footprints == writtenFootprints) return std::nullopt;
     written = raised;
+    writtenFootprints = footprints;
     reported = true;
 
     auto labels = std::make_shared<DeckLabels>();

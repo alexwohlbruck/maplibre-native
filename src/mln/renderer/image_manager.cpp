@@ -115,6 +115,23 @@ void ImageManager::removeImage(const std::string& id) {
     ++imageUpdateRevision;
 }
 
+bool ImageManager::collectSourcesRequesting(const std::string& id, std::unordered_set<std::string>& outSources) const {
+    std::scoped_lock readLock(rwLock);
+    const auto it = activeImageRequestors.find(id);
+    if (it == activeImageRequestors.end()) {
+        return false;
+    }
+    bool unknownSource = false;
+    for (const ImageRequestor* requestor : it->second) {
+        if (const std::string* sourceID = requestor->requestorSourceID()) {
+            outSources.insert(*sourceID);
+        } else {
+            unknownSource = true;
+        }
+    }
+    return unknownSource;
+}
+
 const style::Image::Impl* ImageManager::getImage(const std::string& id) const {
     std::scoped_lock readWriteLock(rwLock);
     if (auto* image = getSharedImage(id)) {
@@ -137,6 +154,15 @@ void ImageManager::getImages(ImageRequestor& requestor, ImageRequestPair&& pair)
     removeRequestor(requestor);
 
     std::scoped_lock readWriteLock(rwLock);
+
+    if (!pair.first.empty()) {
+        auto& ids = requestorActiveImages[&requestor];
+        ids.reserve(pair.first.size());
+        for (const auto& dependency : pair.first) {
+            ids.push_back(dependency.first);
+            activeImageRequestors[dependency.first].insert(&requestor);
+        }
+    }
 
     // If all the icon dependencies are already present ((i.e. if they've been addeded via
     // runtime styling), then notify the requestor immediately. Otherwise, if the
@@ -168,6 +194,17 @@ void ImageManager::removeRequestor(ImageRequestor& requestor) {
 
     requestors.erase(&requestor);
     missingImageRequestors.erase(&requestor);
+    if (auto it = requestorActiveImages.find(&requestor); it != requestorActiveImages.end()) {
+        for (const auto& id : it->second) {
+            if (auto reqIt = activeImageRequestors.find(id); reqIt != activeImageRequestors.end()) {
+                reqIt->second.erase(&requestor);
+                if (reqIt->second.empty()) {
+                    activeImageRequestors.erase(reqIt);
+                }
+            }
+        }
+        requestorActiveImages.erase(it);
+    }
     for (auto& requestedImage : requestedImages) {
         requestedImage.second.erase(&requestor);
     }
@@ -230,6 +267,8 @@ void ImageManager::clear() {
     oldestRecentImageRevision = 0;
     ++imageUpdateRevision;
     requestedImages.clear();
+    activeImageRequestors.clear();
+    requestorActiveImages.clear();
     loaded = false;
 }
 

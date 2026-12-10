@@ -114,5 +114,11 @@ void Drawable::setRenderTile(Immutable<std::vector<RenderTile>> renderTiles_, co
     impl->renderTile = tile_;
 }
 
+void Drawable::clearRenderTile() {
+    static const Immutable<std::vector<RenderTile>> empty = makeMutable<std::vector<RenderTile>>();
+    impl->renderTiles = empty;
+    impl->renderTile = nullptr;
+}
+
 } // namespace gfx
 } // namespace mln

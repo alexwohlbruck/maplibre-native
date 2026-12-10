@@ -13,6 +13,7 @@
 #include <mln/util/mat4.hpp>
 #include <mln/util/tiny_unordered_map.hpp>
 
+#include <deque>
 #include <functional>
 #include <list>
 #include <memory>
@@ -321,6 +322,63 @@ protected:
         return updateTile(tileGroup, renderPass, tileID, update);
     }
 
+    /// Remove drawables that fail `mustRemove`, and either remove or LRU-retain (disabled) drawables
+    /// whose tile dropped out of `renderTiles`. Retaining keeps GPU buffers and VAOs alive across rapid
+    /// pinch-zoom and pan-back gestures.
+    template <typename ExtraRemoveFn>
+    std::size_t pruneOrRetainDrawables(TileLayerGroup& group, bool retainOffscreen, ExtraRemoveFn&& mustRemove) {
+        if (!retainOffscreen) {
+            retainedOffscreenOrder.clear();
+            retainedOffscreenSet.clear();
+            return group.removeDrawablesIf([&](gfx::Drawable& drawable) {
+                const auto& tileID = drawable.getTileID();
+                return mustRemove(drawable) || (tileID && !hasRenderTile(*tileID));
+            });
+        }
+        std::size_t removed = group.removeDrawablesIf([&](gfx::Drawable& drawable) {
+            if (!mustRemove(drawable)) return false;
+            if (const auto& tileID = drawable.getTileID()) {
+                retainedOffscreenSet.erase(*tileID);
+            }
+            return true;
+        });
+        group.visitDrawables([&](gfx::Drawable& drawable) {
+            const auto& tileID = drawable.getTileID();
+            if (!tileID || hasRenderTile(*tileID)) return;
+            if (drawable.getEnabled() || drawable.getRenderTile()) {
+                drawable.setEnabled(false);
+                drawable.clearRenderTile();
+            }
+            if (retainedOffscreenSet.insert(*tileID).second) {
+                retainedOffscreenOrder.push_back(*tileID);
+            }
+        });
+        if (!retainedOffscreenOrder.empty()) {
+            // Drop any entry that returned to renderTiles or was removed above.
+            std::erase_if(retainedOffscreenOrder, [&](const OverscaledTileID& id) {
+                if (hasRenderTile(id)) {
+                    retainedOffscreenSet.erase(id);
+                    return true;
+                }
+                return !retainedOffscreenSet.contains(id);
+            });
+            if (retainedOffscreenOrder.size() > maxRetainedOffscreenTiles) {
+                unordered_set<OverscaledTileID> evict;
+                while (retainedOffscreenOrder.size() > maxRetainedOffscreenTiles) {
+                    const auto oldest = retainedOffscreenOrder.front();
+                    retainedOffscreenOrder.pop_front();
+                    retainedOffscreenSet.erase(oldest);
+                    evict.insert(oldest);
+                }
+                removed += group.removeDrawablesIf([&](gfx::Drawable& drawable) {
+                    const auto& tileID = drawable.getTileID();
+                    return tileID && evict.contains(*tileID);
+                });
+            }
+        }
+        return removed;
+    }
+
     /// Remove all drawables for the tile from the layer group
     /// @return The number of drawables actually removed.
     virtual std::size_t removeTile(RenderPass, const OverscaledTileID&);
@@ -390,6 +448,10 @@ protected:
     using RenderTileIDMap = util::TinyUnorderedMap<OverscaledTileID, util::SimpleIdentity, LinearTileIDs>;
     RenderTileIDMap renderTileIDs;
     RenderTileIDMap newRenderTileIDs;
+
+    static constexpr std::size_t maxRetainedOffscreenTiles = 20;
+    std::deque<OverscaledTileID> retainedOffscreenOrder;
+    unordered_set<OverscaledTileID> retainedOffscreenSet;
 
     // Current layer index as specified by the layerIndexChanged event
     int32_t layerIndex{0};
