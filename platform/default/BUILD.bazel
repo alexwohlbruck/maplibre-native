@@ -180,5 +180,8 @@ cc_library(
             ":default-collator",
             "//platform/darwin:darwin-loop",
         ],
+        "//platform/macos:maccatalyst": [
+            "//platform/darwin:darwin-loop",
+        ],
     }),
 )

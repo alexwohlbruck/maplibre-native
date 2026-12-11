@@ -209,6 +209,29 @@ apple_bundle_version(
     ]
 ]
 
+# Parchment: the Mac Catalyst slice. Bazel has no Catalyst platform, so this is a macOS slice that
+# build-ios.sh --maccatalyst retargets to arm64-apple-ios-macabi with --copt/--linkopt.
+apple_xcframework(
+    name = "MapLibre.dynamic.maccatalyst",
+    bundle_id = "com.maplibre.mapbox",
+    bundle_name = "MapLibre",
+    data = glob([
+        "resources/*.lproj/**",
+        "resources/*.xcassets/**",
+    ]) + [
+        "PrivacyInfo.xcprivacy",
+        "resources/metal-cpp-ignores.txt",
+    ],
+    infoplists = ["info_plist"],
+    macos = ["arm64"],
+    minimum_os_versions = {"macos": "12.0"},
+    public_hdrs = public_hdrs,
+    umbrella_header = ":umbrella_hdr",
+    version = ":maplibre_ios_version",
+    visibility = ["//visibility:public"],
+    deps = ["//platform:ios-sdk-dynamic"],
+)
+
 ios_framework(
     name = "MapLibre.link",
     testonly = True,

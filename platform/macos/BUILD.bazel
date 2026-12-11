@@ -20,6 +20,7 @@ load(
 # Selects the macOS event loop implementation
 # Use --//platform/macos:macos_loop=cfrunloop for AppKit/SwiftUI apps (xcframework builds)
 # Default is libuv for backwards compatibility with existing targets
+# Parchment: maccatalyst builds the iOS SDK's sources and loop for Mac Catalyst (scripts/parchment/build-ios.sh)
 
 string_flag(
     name = "macos_loop",
@@ -27,6 +28,7 @@ string_flag(
     values = [
         "cfrunloop",
         "libuv",
+        "maccatalyst",
     ],
     visibility = ["//visibility:public"],
 )
@@ -45,6 +47,15 @@ config_setting(
     constraint_values = ["@platforms//os:osx"],
     flag_values = {
         ":macos_loop": "cfrunloop",
+    },
+    visibility = ["//visibility:public"],
+)
+
+config_setting(
+    name = "maccatalyst",
+    constraint_values = ["@platforms//os:osx"],
+    flag_values = {
+        ":macos_loop": "maccatalyst",
     },
     visibility = ["//visibility:public"],
 )
