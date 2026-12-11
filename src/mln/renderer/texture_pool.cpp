@@ -3,6 +3,8 @@
 #include <mln/gfx/texture2d.hpp>
 #include <mln/gfx/context.hpp>
 
+#include <algorithm>
+
 namespace mln {
 
 namespace {
@@ -29,6 +31,7 @@ TexturePool::Resizes TexturePool::createRenderTargets(gfx::Context& context,
                                                       bool deferNewFullSize) {
     const bool held = fullSizeHold > 0;
     if (held) --fullSizeHold;
+    retire(cover);
     Resizes resizes;
     // Targets shrinking go first (so the full-size count only falls before it rises), then the
     // ones growing; tiles without a target get one in the first pass.
@@ -56,6 +59,13 @@ TexturePool::Resizes TexturePool::createRenderTargets(gfx::Context& context,
                     continue;
                 }
                 resizes.replaced.insert(id);
+                kept.push_front(std::move(found->second));
+            }
+            if (auto reused = takeKept(id, wanted)) {
+                reused->setClearColor(backgroundColor);
+                renderTargets[id] = std::move(reused);
+                context.renderingStats().numDrapeTargetsReused++;
+                continue;
             }
             // Drape targets render several overlapping draped tiles (a parent standing in for
             // missing children beside already-loaded children); the stencil clips them against each
@@ -68,6 +78,7 @@ TexturePool::Resizes TexturePool::createRenderTargets(gfx::Context& context,
             context.renderingStats().numDrapeTargetsCreated++;
         }
     }
+    spare.clear();
     return resizes;
 }
 
@@ -79,8 +90,59 @@ std::set<UnwrappedTileID> TexturePool::tilesAtFullSize() const {
     return tiles;
 }
 
+uint32_t TexturePool::keptBudgetFor(RenderQuality quality) {
+    switch (quality) {
+        case RenderQuality::Balanced:
+            return 16;
+        case RenderQuality::Battery:
+            return 8;
+        default:
+            return 32;
+    }
+}
+
+uint32_t TexturePool::weight(const std::shared_ptr<RenderTarget>& target) const {
+    return textureWidth(target) == fullSize ? 4 : 1;
+}
+
+void TexturePool::retire(const std::set<UnwrappedTileID>& cover) {
+    for (auto it = renderTargets.begin(); it != renderTargets.end();) {
+        if (cover.contains(it->first)) {
+            ++it;
+            continue;
+        }
+        if (it->second) kept.push_front(std::move(it->second));
+        it = renderTargets.erase(it);
+    }
+    uint32_t total = 0;
+    for (const auto& target : kept) total += weight(target);
+    while (total > keptBudget) {
+        total -= weight(kept.back());
+        spare.push_back(std::move(kept.back()));
+        kept.pop_back();
+    }
+}
+
+std::shared_ptr<RenderTarget> TexturePool::takeKept(const UnwrappedTileID& id, uint32_t size) {
+    const auto take = [&](auto it) {
+        auto target = std::move(*it);
+        kept.erase(it);
+        return target;
+    };
+    const auto own = std::ranges::find_if(
+        kept, [&](const auto& target) { return target->getDrapeTileID() == id && textureWidth(target) == size; });
+    if (own != kept.end()) return take(own);
+    const auto other = std::ranges::find_if(spare, [&](const auto& target) { return textureWidth(target) == size; });
+    if (other == spare.end()) return nullptr;
+    auto target = std::move(*other);
+    spare.erase(other);
+    target->setDrapeTileID(id);
+    return target;
+}
+
 bool TexturePool::renderTargetFailed(const UnwrappedTileID& id) {
     renderTargets.erase(id);
+    kept.clear();
     // Not extended by a failure inside the window, so that one that goes on is reported again
     // once the window is over, and once per window.
     const bool first = fullSizeHold == 0;
@@ -89,6 +151,7 @@ bool TexturePool::renderTargetFailed(const UnwrappedTileID& id) {
 }
 
 void TexturePool::removeStaleRenderTargets(const std::set<UnwrappedTileID>& currentTiles) {
+    if (currentTiles.empty()) kept.clear();
     for (auto it = renderTargets.begin(); it != renderTargets.end();) {
         if (!currentTiles.contains(it->first)) {
             it = renderTargets.erase(it);

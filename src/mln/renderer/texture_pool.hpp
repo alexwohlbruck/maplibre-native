@@ -1,7 +1,9 @@
 #pragma once
 
 #include <mln/tile/tile_id.hpp>
+#include <mln/map/render_quality.hpp>
 #include <mln/renderer/render_target.hpp>
+#include <deque>
 #include <optional>
 #include <set>
 
@@ -56,8 +58,14 @@ public:
     /// failure inside it does not extend it.
     bool renderTargetFailed(const UnwrappedTileID& id);
 
-    /// Remove render targets for tiles that are no longer part of the given set
+    /// Remove render targets for tiles that are no longer part of the given set; an empty set drops the kept ones too
     void removeStaleRenderTargets(const std::set<UnwrappedTileID>& currentTiles);
+
+    /// How many targets whose tile left the cover are kept for it to come back to, in half-size targets (a full-size
+    /// one counts as 4): 32 at `High`, 16 at `Balanced`, 8 at `Battery`
+    static uint32_t keptBudgetFor(RenderQuality);
+    void setKeptBudget(uint32_t budget) { keptBudget = budget; }
+    std::size_t keptCount() const { return kept.size(); }
 
     template <typename Func /* void(std::shared_ptr<RenderTarget>&) */>
     void visitRenderTargets(Func f) {
@@ -82,8 +90,17 @@ private:
     uint32_t halfSize;
     /// Calls of createRenderTargets still to go in the window a failure began.
     uint32_t fullSizeHold = 0;
+    uint32_t keptBudget = keptBudgetFor(RenderQuality::High);
+
+    uint32_t weight(const std::shared_ptr<RenderTarget>&) const;
+    void retire(const std::set<UnwrappedTileID>& cover);
+    std::shared_ptr<RenderTarget> takeKept(const UnwrappedTileID& id, uint32_t size);
 
     std::map<UnwrappedTileID, std::shared_ptr<RenderTarget>> renderTargets;
+    /// Targets whose tile left the cover, the most recent first: a tile coming back takes its own, bake and all
+    std::deque<std::shared_ptr<RenderTarget>> kept;
+    /// Kept targets pushed out by the budget in this call, for new tiles to take instead of new textures
+    std::vector<std::shared_ptr<RenderTarget>> spare;
 };
 
 } // namespace mln

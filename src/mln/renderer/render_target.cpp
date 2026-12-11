@@ -97,6 +97,13 @@ void RenderTarget::upload(gfx::UploadPass& uploadPass) {
 }
 
 void RenderTarget::setDrapeTileID(const UnwrappedTileID& id) {
+    if (drapeTileID && *drapeTileID != id) {
+        // Another tile's target, taken from the pool: what it baked is not this tile's
+        bakedCoverage = {};
+        bakedSignature.reset();
+        holdingForContent = false;
+        hasRenderedContent = false;
+    }
     drapeTileID = id;
     // The terrain pass samples this target on ground seen at an angle and from afar, where a texel is
     // smaller than a pixel: without a mip chain a one-pixel line steps over whole texels and breaks

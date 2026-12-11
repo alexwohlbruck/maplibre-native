@@ -330,6 +330,7 @@ void Renderer::Impl::render(const RenderTree& renderTree, const std::shared_ptr<
         // Only defer new full-size targets during gestures at regional zooms (< 11); at city and
         // street zooms new tiles bake at full 1024 px immediately so draped roads stay crisp.
         const bool deferNewFullSize = gestureActive && drapeCap > 0 && state.getZoom() < 11.0;
+        texturePool.setKeptBudget(TexturePool::keptBudgetFor(updateParameters->renderQuality));
         auto resizes = texturePool.createRenderTargets(
             context, demTileIDs, sizes.fullSizeTiles, renderTreeParameters.backgroundColor, sizes.maxResizes, deferNewFullSize);
         if (renderTreeParameters.mapMode == MapMode::Continuous) {

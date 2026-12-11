@@ -261,4 +261,59 @@ TEST(DrapeTargetPool, AFallbackNeedsARelative) {
     EXPECT_FALSE(found);
 }
 
+// A tile that leaves the cover keeps its target for a while, bake and all: coming back, it takes it again instead of
+// a new texture to bake from scratch. A pan that goes back over ground it has just drawn makes and bakes no drapes.
+TEST(DrapeTargetPool, ATileComingBackTakesItsOwnTarget) {
+    Fixture f;
+    f.create({tile(0), tile(1), tile(2)}, {tile(0)});
+    const auto full = f.pool.getRenderTarget(tile(0));
+    const auto half = f.pool.getRenderTarget(tile(1));
+    f.create({tile(2)}, {});
+    EXPECT_EQ(nullptr, f.pool.getRenderTarget(tile(0)));
+    f.create({tile(0), tile(1), tile(2)}, {tile(0)});
+    EXPECT_EQ(full, f.pool.getRenderTarget(tile(0)));
+    EXPECT_EQ(half, f.pool.getRenderTarget(tile(1)));
+    EXPECT_EQ(tile(0), full->getDrapeTileID());
+}
+
+// A new tile takes a texture only from a target the budget pushes out, which would otherwise be freed: one still kept
+// is left for its own tile to come back to. Taken, it bakes anew.
+TEST(DrapeTargetPool, ANewTileTakesOnlyATargetTheBudgetPushesOut) {
+    Fixture f;
+    f.pool.setKeptBudget(1);
+    f.create({tile(0)}, {});
+    const auto first = f.pool.getRenderTarget(tile(0));
+    const auto made = f.context.renderingStats().numDrapeTargetsCreated;
+    f.create({tile(1)}, {});
+    EXPECT_NE(first, f.pool.getRenderTarget(tile(1)));
+    EXPECT_EQ(made + 1, f.context.renderingStats().numDrapeTargetsCreated);
+
+    f.create({tile(2)}, {});
+    EXPECT_EQ(first, f.pool.getRenderTarget(tile(2)));
+    EXPECT_EQ(tile(2), first->getDrapeTileID());
+    EXPECT_FALSE(first->hasBeenRendered()) << "the other tile's bake is not kept";
+    EXPECT_EQ(made + 1, f.context.renderingStats().numDrapeTargetsCreated);
+    EXPECT_EQ(1, f.context.renderingStats().numDrapeTargetsReused);
+}
+
+TEST(DrapeTargetPool, KeptTargetsStayWithinTheBudget) {
+    EXPECT_EQ(32u, TexturePool::keptBudgetFor(RenderQuality::High));
+    EXPECT_EQ(16u, TexturePool::keptBudgetFor(RenderQuality::Balanced));
+    EXPECT_EQ(8u, TexturePool::keptBudgetFor(RenderQuality::Battery));
+    Fixture f;
+    f.pool.setKeptBudget(8);
+    f.create(tiles(20), {});
+    f.create({UnwrappedTileID(15, 0, 0)}, {});
+    EXPECT_EQ(8u, f.pool.keptCount());
+    // A full-size target counts as four half-size ones
+    Fixture g;
+    g.pool.setKeptBudget(8);
+    g.create(tiles(4), tiles(4));
+    g.create({UnwrappedTileID(15, 0, 0)}, {});
+    EXPECT_EQ(2u, g.pool.keptCount());
+    // Terrain off keeps nothing
+    g.pool.removeStaleRenderTargets({});
+    EXPECT_EQ(0u, g.pool.keptCount());
+}
+
 #endif
