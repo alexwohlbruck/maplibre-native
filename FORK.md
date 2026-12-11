@@ -62,6 +62,7 @@ keep their caches between runs, so a rebuild recompiles only what changed.
 ```sh
 scripts/parchment/build-ios.sh             # arm64 device + arm64 simulator, Metal, optimized
 scripts/parchment/build-ios.sh --release   # all slices, thin LTO, stripped, dSYMs
+scripts/parchment/build-ios.sh --maccatalyst   # adds the arm64 Mac Catalyst slice (with or without --release)
 scripts/parchment/build-android.sh             # OpenGL ES, Release, arm64-v8a, no LTO, local Maven repo
 scripts/parchment/build-android.sh --release   # all ABIs, LTO
 ```
@@ -71,6 +72,36 @@ Requirements: Xcode and `bazelisk` (`brew install bazelisk`) for iOS; for Androi
 used). Fork-only build changes: the `MapLibre.dynamic.arm64` target in `platform/ios/BUILD.bazel`; on Android,
 `-Pmaplibre.versionName` (artifact settings) and `-Pmaplibre.lto=false` (`MLN_ANDROID_LTO` in `android.cmake`), since
 full LTO relinks the whole library on every change.
+
+### Mac Catalyst
+
+Parchment's Mac app is a Mac Catalyst build of the iOS app, so the xcframework carries a third slice,
+`ios-arm64-maccatalyst`, beside `ios-arm64` and `ios-arm64-simulator`. Same sources, same Metal renderer, same shaders
+(compiled at runtime from source, as on iOS). `build-ios.sh --maccatalyst` builds it.
+
+rules_apple has no Catalyst platform, so the slice is built as the macOS slice of a new target,
+`MapLibre.dynamic.maccatalyst` (`platform/ios/BUILD.bazel`), and retargeted:
+
+- `--//platform/macos:macos_loop=maccatalyst`, a new value of the existing flag. Under it `platform/default` takes the
+  iOS sources and `darwin-loop` (CFRunLoop, NSURLSession, the Darwin collator), not libuv, curl and ICU dylibs.
+- `--copt=--target=arm64-apple-ios15.5-macabi` and the iOSSupport header and framework paths
+  (`-iframework <sdk>/System/iOSSupport/System/Library/Frameworks`, `-isystem <sdk>/System/iOSSupport/usr/include`),
+  which Xcode passes for Catalyst and clang doesn't add on its own.
+- `--features=-default_required_flags`: apple_support's link step appends its own `-target arm64-apple-macosx`
+  after every `--linkopt`, and ld refuses Catalyst objects in a macOS link. With the feature off, the
+  same `--target` goes in through `--linkopt`. The feature only carries `-target`, `-no-canonical-prefixes` and
+  environment that the ObjC actions get from Bazel anyway.
+- `scripts/parchment/catalyst-framework.sh` then fixes the bundle: it points MetalKit and WebKit at their
+  `/System/iOSSupport` install names (the link resolves the macOS stubs first, and a Catalyst process can't load
+  those), moves the shallow iOS layout into `Versions/A` with the macOS symlinks, and recompiles `Images.xcassets`
+  for UIKit on the Mac (`actool --platform macosx --target-device mac --ui-framework-family uikit`).
+- `xcodebuild -create-xcframework` joins it to the iOS slices; the device and simulator binaries are untouched.
+
+One source change: `MLNFoundation.h` forward-declares `EAGLContext` under `TARGET_OS_MACCATALYST`. Catalyst has no
+OpenGL ES, and the iOS headers name the type in properties that return nil under Metal.
+
+**Porting:** nothing to port; this is a build of the existing iOS SDK. MapLibre Native's own CI doesn't build Catalyst,
+so an upstream sync can break it without notice: rebuild with `--maccatalyst` after each merge.
 
 ### Render-test fixtures
 
