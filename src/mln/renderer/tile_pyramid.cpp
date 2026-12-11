@@ -307,6 +307,16 @@ void TilePyramid::update(const std::vector<Immutable<style::LayerProperties>>& l
         emptyTileIDs.erase(std::unique(emptyTileIDs.begin(), emptyTileIDs.end()), emptyTileIDs.end());
     }
 
+    // With a zoom per tile, the prefetch cover (whose zoom falls off from its own) can lay out an ideal tile at another
+    // zoom: a second tile, and a second request, for the same data
+    if (tileCoverParameters.overscaledZoomPerTile && !panTiles.empty()) {
+        std::erase_if(panTiles, [&](const OverscaledTileID& pan) {
+            return std::ranges::any_of(idealTiles, [&](const OverscaledTileID& ideal) {
+                return ideal.wrap == pan.wrap && ideal.canonical == pan.canonical;
+            });
+        });
+    }
+
     // Stores a list of all the tiles that we're definitely going to retain.
     // There are two kinds of tiles we need: the ideal tiles determined by the
     // tile cover. They may not yet be in use because they're still loading. In
