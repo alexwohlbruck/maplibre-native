@@ -3319,3 +3319,24 @@ TEST(Transform, DrawnProjectionSpendsTheDepthRangeOnTheGroundInView) {
     };
     EXPECT_LT(depthAt({196, 426}), 0.995) << "the ground at the view's centre";
 }
+
+// A camera a metre or two over the ground draws it from closer than a fiftieth of the view's height: the near plane
+// comes in to keep the ground at the bottom of the view.
+TEST(Transform, DrawnNearPlaneStaysShortOfTheGroundUnderALowCamera) {
+    Transform transform;
+    transform.resize({390, 844});
+    transform.jumpTo(CameraOptions().withCenter(LatLng{35.2272, -80.8430}).withZoom(17).withPitch(60));
+    EXPECT_DOUBLE_EQ(844 / 50.0, transform.getState().getDrawnNearZ());
+
+    // The eye camera's wide view, 1.5 m over the ground 33 m ahead
+    transform.setMaxPitch(89.9);
+    transform.jumpTo(CameraOptions().withFov(107).withPitch(std::atan2(33.0, 1.5) * 180 / std::numbers::pi));
+    const auto& state = transform.getState();
+    const double height = state.getCameraToCenterDistance() * std::cos(state.getPitch());
+    ASSERT_LT(height, 844 / 50.0);
+    // The bottom edge's ray meets the ground at this depth along the view
+    const double bottom = height * std::cos(state.getFieldOfView() / 2) /
+                          std::cos(state.getPitch() - state.getFieldOfView() / 2);
+    EXPECT_LT(state.getDrawnNearZ(), bottom);
+    EXPECT_GE(state.getDrawnNearZ(), 1.0);
+}

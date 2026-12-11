@@ -162,6 +162,19 @@ ProjectionData TransformState::getProjectionDataForMatrix(const UnwrappedTileID&
     return projection->getProjectionData(*this, tileID, mercatorMatrix);
 }
 
+double TransformState::getDrawnNearZ() const {
+    const double nearZ = size.height / 50.0;
+    const double height = getCameraToCenterDistance() * std::cos(getPitch());
+    if (size.isEmpty() || height <= 0) {
+        return nearZ;
+    }
+    // No point of the centre's ground plane in view is nearer than the camera's height over it times the cosine of
+    // the view's half diagonal; half that leaves room for ground rising toward the camera
+    const double aspect = static_cast<double>(size.width) / size.height;
+    const double halfDiagonal = std::atan(std::tan(getFieldOfView() / 2) * std::hypot(1.0, aspect));
+    return std::min(nearZ, std::max(1.0, 0.5 * height * std::cos(halfDiagonal)));
+}
+
 void TransformState::getProjMatrix(mat4& projMatrix, double nearZ, bool aligned) const {
     if (size.isEmpty()) {
         return;

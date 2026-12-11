@@ -151,8 +151,9 @@ public:
     /// A near/far override (setNearFarZ) replaces `nearZ` and the computed far plane.
     void getProjMatrix(mat4& matrix, double nearZ = 1, bool aligned = false) const;
     /// GL JS's near plane, a fiftieth of the view's height: the drawn projection's, which the symbol occlusion ramp
-    /// behind 3D terrain (calculate_visibility in the shader preludes) assumes
-    double getDrawnNearZ() const { return size.height / 50.0; }
+    /// behind 3D terrain (calculate_visibility in the shader preludes) assumes. Closer for a camera near the ground,
+    /// so that it never cuts the ground in view.
+    double getDrawnNearZ() const;
 
     /// Clip distances that replace the computed near and far planes; empty computes them again.
     void setNearFarZ(const std::optional<NearFarZ>&);
