@@ -2529,6 +2529,14 @@ needs it:
   low-polygon instances at 2–3× is a small vertex load on any phone GPU; per-block counts are worth it only if NYC's
   scenes show far larger counts. GL ES 3.0 has no compute or indirect draws, so the counts stay on the CPU.
 
+**Wakes off the render thread** (`terrain.45`). The objects, landmarks and decks ask for a frame from timers and
+loader replies through `RenderOrchestrator::layerWake()`. Off Android it posts `RendererObserver::onInvalidate` to the
+render thread's own `Scheduler` (the main RunLoop on iOS), since the frontend runs `Map::Impl::onUpdate` and the
+camera's transitions in that call, and `MLNMapView`'s delegate must hear `regionIsChanging` on the main thread. The
+object layer's leave wake times on a `util::Timer` where the thread has a RunLoop, and on `OffLoopWakeQueue` (one shared
+thread) only on Android's render thread, which has none (a `RunLoop` cast there livelocked). `terrain.44` used the
+queue everywhere, so on iOS its thread called the delegate and Swift's main-actor check aborted the app.
+
 ### 3D landmarks
 
 Step B9 of Parchment's `docs/native/features/04-basemap-engine.md`. The web app draws its landmarks as one custom layer

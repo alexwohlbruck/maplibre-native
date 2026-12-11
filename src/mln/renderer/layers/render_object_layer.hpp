@@ -8,6 +8,7 @@
 #include <mln/renderer/render_shading.hpp>
 #include <mln/shaders/object_layer_ubo.hpp>
 #include <mln/style/layers/object_layer_impl.hpp>
+#include <mln/util/timer.hpp>
 
 #include <deque>
 #include <functional>
@@ -208,6 +209,7 @@ private:
     bool continuous = false;
     std::optional<double> leaveCheckAt;
     double scheduledLeaveWake = -1;
+    std::optional<util::Timer> leaveTimer;
     void scheduleLeaveWake(double delaySeconds);
     void cancelLeaveWake();
     std::function<void()> invalidate;

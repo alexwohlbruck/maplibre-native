@@ -1,4 +1,5 @@
 #include <mln/renderer/render_orchestrator.hpp>
+#include <mln/actor/scheduler.hpp>
 #include <mln/decks/deck_labels.hpp>
 #include <mln/decks/deck_surface_index.hpp>
 #include <mln/geometry/feature_index.hpp>
@@ -274,6 +275,21 @@ void RenderOrchestrator::raiseDeckLabels(const std::vector<LayerRenderItem>& ite
             }
         });
     });
+}
+
+std::function<void()> RenderOrchestrator::layerWake() {
+    auto wake = [this, alive = std::weak_ptr<int>(wakeToken)] {
+        if (alive.lock() && observer) observer->onInvalidate();
+    };
+#if !defined(__ANDROID__)
+    // The observer moves the camera's transitions on, which reach the platform's delegate on this thread only.
+    if (auto* scheduler = Scheduler::GetCurrent(false)) {
+        return [loop = scheduler->makeWeakPtr(), wake] {
+            if (auto guard = loop.lock(); loop) loop->schedule(wake);
+        };
+    }
+#endif
+    return wake;
 }
 
 RenderOrchestrator::~RenderOrchestrator() {
@@ -1466,6 +1482,7 @@ void RenderOrchestrator::updateLayers(gfx::ShaderRegistry& shaders,
     bool has3D = false;
     gfx::RenderingStats::FrameRenderedFeaturesMap allFeatures;
 
+    const auto wake = layerWake();
     for (const auto& item : items) {
         auto& renderLayer = item.layer.get();
         const auto& layerId = renderLayer.getId();
@@ -1474,9 +1491,6 @@ void RenderOrchestrator::updateLayers(gfx::ShaderRegistry& shaders,
         if (androidGoldfishMitigationEnabled) {
             renderLayer.removeAllDrawables();
         }
-        const auto wake = [this, alive = std::weak_ptr<int>(wakeToken)] {
-            if (alive.lock() && observer) observer->onInvalidate();
-        };
         if (renderLayer.baseImpl->getTypeInfo() == style::LandmarkLayer::Impl::staticTypeInfo()) {
             static_cast<RenderLandmarkLayer&>(renderLayer).setInvalidate(wake);
         } else if (renderLayer.baseImpl->getTypeInfo() == style::ObjectLayer::Impl::staticTypeInfo()) {
