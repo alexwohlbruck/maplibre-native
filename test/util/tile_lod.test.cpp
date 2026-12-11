@@ -44,3 +44,14 @@ TEST(TileLod, ElevationForTileCulling) {
     EXPECT_NEAR(util::elevationForTileCulling(70, fov, 1200, 800), 1956.5306038891738, 1e-9);
     EXPECT_NEAR(util::elevationForTileCulling(70, fov, 0, 900), 851.09692937532054, 1e-9);
 }
+
+// A cover's tiles share the camera's tile count; a function used for tiles of several cameras answers each exactly as
+// one made for that camera alone.
+TEST(TileLod, TilesOfSeveralCamerasGetTheirOwnCameraZooms) {
+    const util::TileZoomFunction shared(fov);
+    for (const double tile : {0.2, 4.0, 0.7}) {
+        for (const double height : {0.5, 1.0, std::cos(util::deg2rad(80.0))}) {
+            EXPECT_EQ(util::TileZoomFunction(fov)(12, tile, height, 1), shared(12, tile, height, 1));
+        }
+    }
+}

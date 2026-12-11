@@ -30,6 +30,10 @@ private:
     double pitchTileLoadingBehavior;
     double tileCountPitch0;
     double tileCountMaxMinRatio;
+    /// The tile count depends on the camera alone, so a cover's tiles share it: kept for the last camera distances
+    mutable double countedTileZ = -1;
+    mutable double countedCenter3D = -1;
+    mutable double tileCount = 0;
 };
 
 /// Near the bottom of a steeply pitched view, tiles are culled with room for the tallest feature they might hold,
