@@ -27,6 +27,7 @@ add_library(
     ${PROJECT_SOURCE_DIR}/test/decks/route_overlay.test.cpp
     ${PROJECT_SOURCE_DIR}/test/objects/objects.test.cpp
     ${PROJECT_SOURCE_DIR}/test/landmarks/landmarks.test.cpp
+    ${PROJECT_SOURCE_DIR}/test/tiles3d/tiles3d.test.cpp
     ${PROJECT_SOURCE_DIR}/test/objects/births.test.cpp
     ${PROJECT_SOURCE_DIR}/test/objects/flutter.test.cpp
     ${PROJECT_SOURCE_DIR}/test/objects/planting.test.cpp
