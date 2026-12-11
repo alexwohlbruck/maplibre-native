@@ -13,6 +13,8 @@
 #include <mln/map/map_observer.hpp>
 #include <mln/map/map_options.hpp>
 #include <mln/map/objects.hpp>
+#include <mln/map/render_quality.hpp>
+#include <mln/map/mode.hpp>
 #include <mln/renderer/renderer.hpp>
 #include <mln/shading/shading_json.hpp>
 #include <mln/style/style.hpp>
@@ -461,6 +463,38 @@ TEST_P(ReturningTiles, APanBackMakesAndBakesNoDrapes) {
     EXPECT_GT(back.numDrapeTargetsReused, away.numDrapeTargetsReused) << "drape targets taken back";
     EXPECT_LE(back.numDrawablesAdded - away.numDrawablesAdded, 2) << "drawables built";
     EXPECT_LT(differingPixels(after, before), before.size.area() / 200) << "pixels drawn differently";
+}
+
+// A pinch in over terrain draws, once settled, as a map that opened at the zoom it ended at: every drape the zoom
+// passed through is replaced by one baked for the tiles of the final zoom, in the load modes and qualities the apps
+// switch between.
+TEST_P(ReturningTiles, AZoomInDrapesAsAMapThatStartedThere) {
+    for (const auto& [mode, quality] : {std::pair{TerrainLoadMode::Balanced, RenderQuality::High},
+                                        std::pair{TerrainLoadMode::Performance, RenderQuality::Battery}}) {
+        const auto setUp = [&](ContinuousScene& scene) {
+            scene.map.setTerrainLoadMode(mode);
+            scene.map.setRenderQuality(quality);
+        };
+        ContinuousScene zoomed(GetParam());
+        setUp(zoomed);
+        settled(zoomed);
+        const double from = *zoomed.map.getCameraOptions().zoom;
+        const double to = from + 1.5;
+        zoomed.map.setGestureInProgress(true);
+        for (int step = 1; step <= 30; ++step) {
+            zoomed.map.jumpTo(CameraOptions().withZoom(from + (to - from) * step / 30));
+            zoomed.framesOver(16ms);
+        }
+        zoomed.map.setGestureInProgress(false);
+        const auto after = settled(zoomed);
+
+        ContinuousScene fresh(GetParam());
+        setUp(fresh);
+        fresh.map.jumpTo(CameraOptions().withZoom(to));
+        const auto expected = settled(fresh);
+        EXPECT_LT(differingPixels(after, expected), after.size.area() / 200)
+            << "pixels drawn differently in load mode " << static_cast<int>(mode);
+    }
 }
 
 INSTANTIATE_TEST_SUITE_P(Scenes, ReturningTiles, testing::Values("objects/terrain", "terrain/fill-extrusion-occluded"));
