@@ -52,9 +52,10 @@ struct alignas(16) TerrainEvaluatedPropsUBO {
     /* 56 */ float pad3;
     /* 60 */ float pad4;
     /* 64 */ float4 horizon_haze_color; // premultiplied; the ground hazes into it toward the horizon
-    /* 80 */
+    /* 80 */ float4 backdrop; // premultiplied; what the drape is laid on
+    /* 96 */
 };
-static_assert(sizeof(TerrainEvaluatedPropsUBO) == 80, "wrong size");
+static_assert(sizeof(TerrainEvaluatedPropsUBO) == 96, "wrong size");
 
 // The web's relief normal: central differences of the bilinear height 128 tile units either side (FORK.md)
 float relief_shade(float2 pos, texture2d<float, access::sample> dem, sampler demSampler,
@@ -186,6 +187,8 @@ half4 fragment fragmentMain(FragmentStage in [[stage_in]],
 
     // The draped ground carries flat lines, which cannot fade on their own: the whole surface hazes instead
     color = mix(props.horizon_haze_color, color, horizon_fade(in.horizon_distance));
+    // Where the drape is empty, the sky's fog drawn under the map shows through, as it would blended
+    color += props.backdrop * (1.0 - color.a);
     return half4(color);
 }
 )";

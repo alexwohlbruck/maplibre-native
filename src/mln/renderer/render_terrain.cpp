@@ -748,6 +748,10 @@ void RenderTerrain::update(RenderOrchestrator& orchestrator,
     if (updateParameters) {
         hazeColor = updateParameters->terrainHazeColor;
         hazeRange = updateParameters->terrainHazeRange;
+        backdrop = updateParameters->sky
+                       ? updateParameters->sky->evaluate(static_cast<float>(updateParameters->transformState.getZoom()))
+                             .fogColor
+                       : Color(0, 0, 0, 0);
     }
 
     // If we don't have a DEM source, we can't create terrain drawables
@@ -2145,7 +2149,8 @@ void RenderTerrain::updateInstancedDepthUBO(PaintParameters& parameters) {
                                                         .haze_ramp = {0.0f, 0.0f},
                                                         .pad3 = 0.0f,
                                                         .pad4 = 0.0f,
-                                                        .horizon_haze_color = {0.0f, 0.0f, 0.0f, 0.0f}};
+                                                        .horizon_haze_color = {0.0f, 0.0f, 0.0f, 0.0f},
+                                                        .backdrop = {0.0f, 0.0f, 0.0f, 0.0f}};
 
     depthLg->visitDrawables([&](gfx::Drawable& drawable) {
         auto& u = drawable.mutableUniformBuffers();

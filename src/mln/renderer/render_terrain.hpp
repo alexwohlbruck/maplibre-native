@@ -388,6 +388,8 @@ public:
      * @brief The map's distance haze (Map::setTerrainHaze) as of the last update; range 0 is none
      */
     const Color& getHazeColor() const { return hazeColor; }
+    /// What the drape is laid on: the sky's fog colour, drawn under the map, or clear without a sky
+    const Color& getBackdrop() const { return backdrop; }
     float getHazeRange() const { return hazeRange; }
 
     /// The distance haze as the shaders take it in this view: the color, premultiplied and clear
@@ -578,6 +580,7 @@ private:
     TerrainSkirtLength meshSkirtLength = TerrainSkirtLength::Auto;
     // The map's distance haze, taken from each update for the tweaker.
     Color hazeColor;
+    Color backdrop{0, 0, 0, 0};
     float hazeRange = 0.0f;
 
     // Layer group for terrain drawables

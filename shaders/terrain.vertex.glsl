@@ -38,6 +38,7 @@ layout (std140) uniform TerrainEvaluatedPropsUBO {
     lowp float props_pad3;
     lowp float props_pad4;
     highp vec4 u_horizon_haze_color; // premultiplied; the ground hazes into it toward the horizon
+    highp vec4 u_backdrop; // premultiplied; what the drape is laid on
 };
 
 layout (location = 0) in vec4 a_pos; // xy = tile position, z = skirt flag (1 = skirt vertex)

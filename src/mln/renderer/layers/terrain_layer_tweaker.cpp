@@ -67,7 +67,11 @@ void TerrainLayerTweaker::execute(LayerGroupBase& layerGroup, const PaintParamet
         .haze_ramp = haze.ramp,
         .pad3 = 0.0f,
         .pad4 = 0.0f,
-        .horizon_haze_color = {horizonHaze.r, horizonHaze.g, horizonHaze.b, horizonHaze.a}};
+        .horizon_haze_color = {horizonHaze.r, horizonHaze.g, horizonHaze.b, horizonHaze.a},
+        .backdrop = {terrain->getBackdrop().r,
+                     terrain->getBackdrop().g,
+                     terrain->getBackdrop().b,
+                     terrain->getBackdrop().a}};
     layerUniforms.createOrUpdate(idTerrainEvaluatedPropsUBO, &propsUBO, context);
     // The shading laid over the drape
     const RenderShading* renderShading = parameters.shading;

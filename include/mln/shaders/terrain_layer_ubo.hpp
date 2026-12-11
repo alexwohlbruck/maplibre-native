@@ -54,9 +54,10 @@ struct alignas(16) TerrainEvaluatedPropsUBO {
     /* 56 */ float pad3;
     /* 60 */ float pad4;
     /* 64 */ std::array<float, 4> horizon_haze_color; // premultiplied; the ground hazes into it toward the horizon
-    /* 80 */
+    /* 80 */ std::array<float, 4> backdrop; // premultiplied; what the drape is laid on: the sky's fog, clear without one
+    /* 96 */
 };
-static_assert(sizeof(TerrainEvaluatedPropsUBO) == 80);
+static_assert(sizeof(TerrainEvaluatedPropsUBO) == 96);
 
 } // namespace shaders
 } // namespace mln
