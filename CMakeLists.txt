@@ -1462,6 +1462,7 @@ set(EXPORT_TARGETS
     maplibre-native-base-variant
     mbgl-compiler-options
     mbgl-vendor-boost
+    mbgl-vendor-draco
     mbgl-vendor-earcut.hpp
     mbgl-vendor-eternal
     mbgl-vendor-metal-cpp

@@ -196,6 +196,7 @@ if(MLN_CREATE_AMALGAMATION)
             $<TARGET_FILE:mbgl-vendor-nunicode>
             $<TARGET_FILE:mbgl-vendor-sqlite>
             $<TARGET_FILE:mbgl-vendor-parsedate>
+            $<TARGET_FILE:mbgl-vendor-draco>
             $<TARGET_FILE:mlt-cpp>
             $<TARGET_FILE:fastpfor-lib>
             ${ICUUC_LIBRARY_DIRS}/libicuuc.a

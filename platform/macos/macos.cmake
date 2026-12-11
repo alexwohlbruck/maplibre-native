@@ -124,6 +124,7 @@ if(MLN_CREATE_AMALGAMATION)
             $<TARGET_FILE:mbgl-vendor-csscolorparser>
             $<TARGET_FILE:mbgl-harfbuzz>
             $<TARGET_FILE:mbgl-vendor-parsedate>
+            $<TARGET_FILE:mbgl-vendor-draco>
             $<TARGET_FILE:mbgl-vendor-icu>
             $<TARGET_FILE:mlt-cpp>
             $<TARGET_FILE:fastpfor-lib>
