@@ -37,6 +37,7 @@
 #include <fstream>
 #include <iostream>
 #include <numeric>
+#include <sstream>
 
 using namespace mln;
 
@@ -75,7 +76,18 @@ int main(int argc, char* argv[]) {
     args::ValueFlag<double> stepValue(parser, "pixels", "Pixels panned a frame", {"step"});
     args::ValueFlag<std::string> cameraValue(
         parser, "pan|follow|fly", "pan: drag east and west; follow: a jump every frame along a loop, turning to face "
-        "its way, as guidance does; fly: a flight to the next point of the loop every two seconds", {"camera"});
+        "its way, as guidance does; fly: a flight to the next point of the loop every two seconds; zoom: from "
+        "--zoom-from to --zoom over the frames, as a pinch does",
+        {"camera"});
+    args::ValueFlag<double> zoomFromValue(parser, "number", "Zoom the zoom camera starts at", {"zoom-from"});
+    args::ValueFlag<std::string> zoomPathValue(
+        parser, "z,z,...", "Zooms the zoom camera passes through after --zoom-from, --frames each", {"zoom-path"});
+    args::ValueFlag<int> hotFramesValue(
+        parser, "frames", "Run this many frames at battery quality and the performance load mode, as the apps do when the device is hot, then go back", {"hot-frames"});
+    args::ValueFlag<double> panAfterValue(parser, "pixels", "Pan the zoom camera this far east at the end", {"pan-after"});
+    args::ValueFlag<std::string> loadModeValue(
+        parser, "quality|balanced|performance", "Terrain load mode (the apps use balanced)", {"load-mode"});
+    args::ValueFlag<std::string> qualityValue(parser, "high|balanced|battery", "Render quality", {"quality"});
     args::ValueFlag<double> yearValue(parser, "0-1", "Plants follow the year, standing at this point of it", {"year"});
     args::ValueFlag<double> latValue(parser, "degrees", "Centre latitude", {"lat"});
     args::ValueFlag<double> lngValue(parser, "degrees", "Centre longitude", {"lng"});
@@ -105,7 +117,7 @@ int main(int argc, char* argv[]) {
     const int frames = framesValue ? args::get(framesValue) : 300;
     const double step = stepValue ? args::get(stepValue) : 4;
     const std::string camera = cameraValue ? args::get(cameraValue) : "pan";
-    if (camera != "pan" && camera != "follow" && camera != "fly") {
+    if (camera != "pan" && camera != "follow" && camera != "fly" && camera != "zoom") {
         std::cerr << parser;
         return 1;
     }
@@ -151,10 +163,24 @@ int main(int argc, char* argv[]) {
             map.setShading(shading::shadingFromJSON(compact(op[1])));
         }
     }
+    if (loadModeValue) {
+        const auto mode = args::get(loadModeValue);
+        map.setTerrainLoadMode(mode == "balanced"      ? TerrainLoadMode::Balanced
+                               : mode == "performance" ? TerrainLoadMode::Performance
+                                                       : TerrainLoadMode::Quality);
+    }
+    if (qualityValue) {
+        const auto quality = args::get(qualityValue);
+        map.setRenderQuality(quality == "balanced"  ? RenderQuality::Balanced
+                             : quality == "battery" ? RenderQuality::Battery
+                                                    : RenderQuality::High);
+    }
     style["metadata"].SetObject();
     map.getStyle().loadJSON(compact(style));
     map.jumpTo(CameraOptions()
-                   .withZoom(zoomValue ? args::get(zoomValue) : 17)
+                   .withZoom(camera == "zoom" && zoomFromValue ? args::get(zoomFromValue)
+                             : zoomValue                       ? args::get(zoomValue)
+                                                               : 17)
                    .withPitch(pitchValue ? args::get(pitchValue) : 60));
     if (latValue && lngValue) map.jumpTo(CameraOptions().withCenter(LatLng{args::get(latValue), args::get(lngValue)}));
     if (planFlag) {
@@ -176,6 +202,51 @@ int main(int argc, char* argv[]) {
     const auto settle = std::chrono::steady_clock::now() + std::chrono::seconds(30);
     while (!observer.loaded && std::chrono::steady_clock::now() < settle) loop.runOnce();
     runFor(std::chrono::seconds(3));
+    const double startZoom = *map.getCameraOptions().zoom;
+    const double endZoom = zoomValue ? args::get(zoomValue) : 17;
+    const auto zoomAt = [&](int frame) {
+        return startZoom + (endZoom - startZoom) * std::min(1.0, (frame + 1.0) / frames);
+    };
+    if (stillValue && camera == "zoom") {
+        std::vector<double> stops{endZoom};
+        if (zoomPathValue) {
+            stops.clear();
+            std::stringstream path(args::get(zoomPathValue));
+            for (std::string stop; std::getline(path, stop, ',');) stops.push_back(std::stod(stop));
+        }
+        const auto drawFrame = [&] {
+            const int before = observer.drawn;
+            while (observer.drawn == before) loop.runOnce();
+        };
+        map.setGestureInProgress(true);
+        double from = startZoom;
+        for (const double to : stops) {
+            for (int i = 0; i < frames; i++) {
+                map.jumpTo(CameraOptions().withZoom(from + (to - from) * (i + 1.0) / frames));
+                drawFrame();
+            }
+            from = to;
+        }
+        if (hotFramesValue) {
+            const auto quality = map.getRenderQuality();
+            const auto mode = map.getTerrainLoadMode();
+            map.setRenderQuality(RenderQuality::Battery);
+            map.setTerrainLoadMode(TerrainLoadMode::Performance);
+            for (int i = 0; i < args::get(hotFramesValue); i++) {
+                map.triggerRepaint();
+                drawFrame();
+            }
+            map.setRenderQuality(quality);
+            map.setTerrainLoadMode(mode);
+        }
+        if (panAfterValue) {
+            for (int i = 0; i < frames; i++) {
+                map.moveBy({-args::get(panAfterValue) / frames, 0});
+                drawFrame();
+            }
+        }
+        map.setGestureInProgress(false);
+    }
     if (stillValue) {
         if (padLateFlag) pad();
         if (resizeValue) {
@@ -186,6 +257,13 @@ int main(int argc, char* argv[]) {
         runFor(std::chrono::seconds(3));
         map.triggerRepaint();
         runFor(std::chrono::milliseconds(300));
+        const auto still = map.getCameraOptions();
+        std::printf("still: zoom %.2f  centre %.5f, %.5f  pitch %.1f  altitude %.1f\n",
+                    *still.zoom,
+                    still.center->latitude(),
+                    still.center->longitude(),
+                    *still.pitch,
+                    still.centerAltitude.value_or(0));
         gfx::BackendScope scope{*frontend.getBackend()};
         std::ofstream(args::get(stillValue), std::ios::binary) << encodePNG(frontend.readStillImage());
         return 0;
@@ -220,6 +298,7 @@ int main(int argc, char* argv[]) {
     };
     const auto statsBefore = statsNow();
     auto vertexArraysMark = vertexArraysBefore;
+    if (camera == "zoom") map.setGestureInProgress(true);
     const auto start = std::chrono::steady_clock::now();
     for (int i = 0; i < frames; i++) {
         const auto allocationsBefore = test::threadAllocations();
@@ -231,6 +310,8 @@ int main(int argc, char* argv[]) {
                            .withCenter(onLoop(i))
                            .withBearing(90 - std::fmod(i * 360.0 / 1200, 360))
                            .withZoom(zoom + 0.25 * std::sin(i / 300.0)));
+        } else if (camera == "zoom") {
+            map.jumpTo(CameraOptions().withZoom(zoomAt(i)));
         } else if (i % 120 == 0) {
             map.flyTo(CameraOptions().withCenter(onLoop(i + 120)).withBearing(-i * 0.3),
                       AnimationOptions(std::chrono::milliseconds(1900)));
