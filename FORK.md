@@ -336,6 +336,7 @@ done (iOS/Android). Done features have a section under [Ported features](#ported
 | Sources | `promoteId` on vector sources (a feature's id read from a property, by source-layer) | done for inline tilesets (iOS/Android). See [3D landmarks](#3d-landmarks) |
 | 3D objects | Vehicle puck (the web app's guidance `VehicleLayer`, `web/src/services/guidance/vehicle-layer.ts`): the hatchback, SUV, pickup and bike models, their on-screen scale, shadow and lighting, drawn over every layer (B9) | done (core, iOS/Android APIs; render-tested on Metal against the web). See [Vehicle puck](#vehicle-puck) |
 | Globe | Parchment globe sky (the web app's `GlobeSky`: space, sun, stars, Milky Way, atmosphere, night side and city lights, moon, ocean glint, clouds) | done (core, iOS/Android APIs; render-tested on Metal against the web). See [Globe sky](#globe-sky) |
+| Imagery | Photorealistic 3D Tiles (the web app's `PhotorealisticLayer`): a `3d-tiles` source and `mesh-3d` layer, Draco glTF, screen-space-error selection, ground alignment, depth clears, Google's credits | in progress (core and SDK credit APIs; device checks pending). See [Photorealistic 3D](#photorealistic-3d) |
 
 ## Ported features
 
@@ -2920,70 +2921,144 @@ on Metal and the Android emulator's OpenGL ES, set with the render-test operatio
 **Day & night on the globe.** With the sky lighting the dark side, the apps switch the Day & Night overlay to
 `dayNightOpacity(true)` (the web's `globe` argument), which leaves the globe's low zooms to the sky.
 
-### Photorealistic 3D (planned)
+### Photorealistic 3D
 
-Not built. The design for step 16b of the app's `docs/native/features/16b-photorealistic-3d.md` ("Renderer → Engine API").
-The web draws Google's Photorealistic 3D Tiles with `3d-tiles-renderer` in a custom layer; Native draws them as a style
-source and layer, with [Cesium Native](https://github.com/CesiumGS/cesium-native) (Apache 2.0) for the 3D Tiles
-traversal, the glTF, Draco, meshopt and KTX2 decoding and the screen-space-error selection, and the fork's own Metal and
-OpenGL ES drawables for the drawing.
+Step 16b of the app's `docs/native/features/16b-photorealistic-3d.md`. The web draws Google's Photorealistic 3D Tiles
+with `3d-tiles-renderer` and three.js in a custom layer (`web/src/lib/imagery/photorealistic-layer.ts`); native draws
+them with a style source and layer in the core, one implementation for Metal and OpenGL ES.
 
-**Style spec** (behind `MLN_WITH_3D_TILES`, CMake option and Bazel `--//:3d_tiles`, off until it ships):
-- Source `{"type": "3d-tiles", "url": <root tileset>, "minzoom": 12}` (`style::Tiles3DSource`). The app adds the bearer
-  token through the request hooks it already has (`MLNNetworkConfiguration`, the OkHttp interceptor), so the engine
-  learns no secret.
-- Layer `{"type": "mesh-3d", "source": <id>, "paint": {"mesh-3d-opacity": 1}}` (`style::Mesh3DLayer`), placed by
-  `before` like any layer: the app puts it directly above the imagery, as the web does.
-- Without the flag both parse to a warning and are left out, so a style that names them still loads.
-- Credits: a new `MapObserver::onSourceAttributionChanged(sourceID, credits)`, read by the attribution views on both platforms.
+**Not Cesium Native.** The plan was to build on Cesium Native. Its dependency tree (s2geometry with abseil, KTX-Software,
+spdlog, async++, ada, uriparser, tinyxml2) would need Bazel rules for the iOS build. Google's tiles need little of
+it: explicit tilesets with REPLACE refinement, boxes, Draco-compressed glTF and JPEG textures. So the fork has its own
+small loader (`src/mln/tiles3d/`, about 900 lines). Only Draco's decoder is vendored (`vendor/draco`, 1.5.7, 61
+decoder sources; `vendor/draco.cmake`, `//vendor:draco`, features in `vendor/draco-config/draco/draco_features.h`).
+The parts of 3D Tiles that Google doesn't use are left out: implicit tiling, `b3dm`/`i3dm`/`pnts`, KTX2/Basis,
+`EXT_meshopt_compression`, metadata, and `ADD` refinement beyond drawing the tile with its children.
 
-**Engine plumbing (Cesium Native's interfaces):**
-- `IAssetAccessor` over the map's `FileSource` (`Resource::Kind::Source`, so the platform HTTP stack, its headers and
-  the HTTP cache apply). Google requires `Cache-Control`, `ETag`/`If-None-Match` and `Expires` to be honoured and
-  forbids other storage: no offline packs, no `cache-style.db`-style persistence beyond the headers.
-- `ITaskProcessor` over the map's worker `Scheduler`; Cesium's main-thread continuations run on the render thread, at
-  the start of `RenderLayer::update`.
-- `IPrepareRendererResources`: `prepareInLoadThread` turns each glTF primitive into CPU vertex and index vectors in a
-  tile-local frame (see below) and decodes its base-colour image; `prepareInMainThread` makes the drawables and
-  `gfx::Texture2D`s; `free` drops them. One drawable per primitive, `is3D`, the translucent pass.
-- Selection each frame from the map's camera: eye position, direction, up, the vertical field of view and the viewport
-  from `TransformState` (the web's `splitViewProjection`), maximum screen-space error 16 px at `high`, 24 at
-  `balanced`, 32 at `battery`; tiles out of view unloaded (`UnloadTilesPlugin`); a byte budget for loaded tiles (256 MB
-  `high`, 128 below).
+**Style spec.**
+- Source `{"type": "3d-tiles", "url": <root tileset>}` (`style::Tiles3DSource`, `SourceType::Tiles3D`). The source
+  carries only the URL; its `RenderTiles3DSource` has no pyramid. Offline packs skip it, since Google's terms forbid
+  storing tiles beyond their headers. Both SDKs wrap it as their generic unknown source.
+- Layer `{"type": "mesh-3d", "source": <id>, "minzoom": 12}` (`style::Mesh3DLayer`, core-only on darwin and Android,
+  registered in the three layer managers), placed by `before`. It has no paint or layout properties.
+  `Tiles3DSource::supportsLayerType` takes only `mesh-3d`.
+- The apps put the layer directly above the imagery rasters, with `minzoom` 12 (the web's `PHOTOREALISTIC_MIN_ZOOM`).
+  Below its minzoom the layer isn't rendered and its credits empty.
 
-**Placing and depth** (the web's `enuToMercator`, `measureGround`, its depth clears):
-- Each tile's content is written relative to an origin in Mercator at the tile's centre, in metres east, north and up
-  (ECEF → geodetic → ENU in double precision on the worker, stored as floats), and drawn with one matrix per tile:
-  the layer's 3D projection × translate(origin) × scale(per-metre at the origin's latitude). That is the web's ENU frame
-  per tile instead of one re-anchored every 2 km, so nothing re-anchors.
-- Ground: every 30 frames, nine downward rays at −150, 0 and 150 m about the centre against the loaded tiles' triangles
-  (Cesium's `Tileset::sampleHeightMostDetailed` or a ray cast over the selected tiles), the lowest hit shifted onto the
-  map's ground there (terrain height, else 0), shifts over 150 m ignored, as the web does.
-- Depth: drawn with the extrusions' projection and depth range; the depth is cleared before the mesh (its streets do not
-  sink under the terrain) and after it (labels draw over towers), as the web's two clears. The decks' source stays
-  loaded and their drawing off on Hybrid (the app's `labelsOnMesh`).
-- The objects, landmarks and 3D buildings are the app's to turn off over imagery, as now.
+**Credits.** `Map::getMeshCredits()`, `MapObserver::onMeshCreditsChanged(credits)` and
+`RendererObserver::onMeshCreditsChanged`, which the Android frontend forwards. The list holds each drawn tile's glTF
+`asset.copyright`, split at `;` and trimmed, ordered by how many drawn tiles carry it, most first (ties keep
+code-unit order). `RenderOrchestrator::updateLayers` merges the lists of the `mesh-3d` layers drawn.
 
-**Shaders:** `Mesh3DShader` (GLSL in `shaders/mesh_3d.*.glsl`, MSL in `mtl/mesh_3d.hpp`): position, uv, base colour
-texture × factor, unlit (the photogrammetry has its light baked in), the terrain haze and the horizon fade as the other
-3D layers; no shading receive at first.
+| | iOS | Android |
+|---|---|---|
+| Read | `MLNMapView.meshCredits` | `MapLibreMap.getMeshCredits()` (JNI `nativeGetMeshCredits`) |
+| Told | `-mapView:didChangeMeshCredits:` (`MLNMapViewDelegate`) | `MapView.addOnMeshCreditsChangedListener` (JNI calls `NativeMapView.onMeshCreditsChanged`, kept in `proguard-rules.pro`) |
+| SDK attribution | listed first in the attribution sheet | listed first in `AttributionDialogManager` |
 
-**Build and size:** Cesium Native and its dependencies (glm, Draco, KTX-Software (Basis transcoder), meshoptimizer,
-s2geometry, spdlog, async++, tinyxml2, uriparser, ada) come in through CMake `FetchContent` for Android and the macOS
-runners, and as a prebuilt static `xcframework` for the Bazel iOS build (Bazel rules for its whole dependency tree are
-the largest part of the work). Expect several MB a slice in the release binaries; measure before turning the flag on.
+Google's terms also want its logo beside the mesh. The SDKs don't draw it; the app does.
 
-**Errors:** a 403, 429 or 501 on the root or a tile stops the source's requests until the style is loaded again (the
-rasters stay); other failures follow Cesium's retry.
+**Loading** (`RenderMesh3DLayer`, render thread).
+- The root URL is a tile of its own with tileset content, so the root and every external tileset load the same way.
+- URIs resolve against their tileset's URL (`tiles3d::UrlRules`). A path under `/v1/3dtiles/`, whether on Google's
+  host or bare, is rewritten to the directory of the root URL. That is the web's `ProxyPathsPlugin`: the app's
+  proxy serves `<api>/proxy/google/3dtiles/root.json`.
+- The first `session` query parameter seen is added to every later URL that lacks one, as Google requires (the web's
+  `GoogleCloudAuthPlugin`). A `key` on the root URL is carried the same way, for direct use without a proxy.
+- Requests go through the map's `FileSource` as `Resource::Kind::Unknown` with `StoragePolicy::Volatile`. So the app's
+  bearer token and headers apply: iOS `MLNNetworkConfiguration`, Android's OkHttp client. Nothing reaches the ambient
+  database cache; only the platform's HTTP cache keeps tiles, honouring `Cache-Control`, `Expires` and `ETag`.
+- At most 12 requests are open at once. Wanted tiles are asked for shallowest first, then nearest.
+- **Stops.** A 401, 403, 429 or 501, read from the platforms' `"HTTP status code N"` message and `Reason::RateLimit`,
+  stops the source until the style loads again. Open requests are cancelled and the tiles already drawn stay.
+- Server and connection errors stay open, so the file source retries them with its own backoff. Any other error fails
+  the tile.
+- Tileset JSON is parsed on the render thread. glTF is parsed on the background scheduler (`tiles3d::parseGlbContent`).
+  Parsed tiles go onto the GPU in the next frames: 2 a frame while the camera changes, 6 when it rests.
 
-**Tests:** a small fixture tileset (two levels, Draco and plain glTF, a KTX2 texture) under
-`metrics/integration/tiles/3dtiles/`, read through `local://`; render tests `mesh-3d/{plain, draco, ktx2, terrain,
-labels-over, depth-clears}` on Metal and ANGLE; unit tests for the ENU-to-Mercator frame (the web's
-`photorealistic-camera.test.ts`), the camera conversion and the error stop.
+**glTF content** (`content.cpp`):
+- **What it reads:** GLB 2.0 with its own binary chunk; node `matrix` or TRS; `CESIUM_RTC`; and of triangle
+  primitives, `POSITION`, `TEXCOORD_0` (both plain accessors, or `KHR_draco_mesh_compression` through Draco's
+  decoder), `indices`, and the material's `baseColorFactor` and `baseColorTexture`, decoded with the platform's
+  `decodeImage` on the worker.
+- **Placing:** each vertex goes `tile transform × RTC × y-up→z-up × node` to ECEF in double. Then WGS84 geodetic,
+  then spherical Mercator, then metres east and south of the anchor (the tile's box centre) at that latitude's Mercator
+  scale, with up as the ellipsoid height. The result is stored as float `{x, y, z, u, v}`.
+- **Why per vertex:** each vertex reaches Mercator through its own latitude and longitude, as the imagery does, so the
+  mesh lands on the rasters exactly. It also carries the spherical-Mercator stretch of WGS84 latitude, about 0.3%
+  north–south.
+- **Parts:** primitives over 65,535 vertices are cut into parts that 16-bit indices reach.
+- **Ground grid:** each tile keeps a 32 × 32 grid over its Mercator bounds of the highest surface at each cell centre,
+  rasterised from its triangles. That is what a ray straight down meets there. The vertices and images are freed once
+  on the GPU; the grid, credits and anchor stay.
 
-**Order of work:** the flag and the parse path with a layer that draws nothing; Cesium Native in the CMake builds and
-the asset accessor and task processor; drawables for untextured meshes; textures and KTX2; ground alignment and depth
-clears; credits; the iOS Bazel build; then render tests and the size check before the flag is turned on.
+**Selection** (`selection.cpp`, the web's `TilesRenderer.update` with `errorTarget`):
+- **Screen-space error:** `sse = geometricError × viewportHeight / (2 tan(fovy / 2) × distance)`. Here
+  `viewportHeight` is the logical height, as the web's `setResolution` uses CSS pixels. `distance` is from the eye, in
+  ECEF from `TransformState::getFreeCameraOptions().position`, to the tile's oriented box.
+- **Error target:** 16 px at `RenderQuality::High`, 24 at `Balanced`, 32 at `Battery`.
+- **Culling:** a box with a half axis under 100 km is culled when all 8 corners fall outside the same side plane of
+  the layer's clip matrix, or all lie behind the eye. Each corner goes through geodetic and Mercator, with height plus
+  the ground offset. Larger boxes are never culled.
+- **Refining (REPLACE):** a tile refines when its error is over the target and it has children. It draws in place of
+  its children until every visible child can draw: loaded, failed, culled, or empty. Children are asked for
+  meanwhile, and the parent too when it isn't loaded. Partial children are drawn only when the parent can't be.
+- **ADD tiles** draw with their children. Tileset tiles always descend into their loaded children.
+
+**Memory.**
+- **Budget:** loaded tiles count their vertex, index and texture bytes, with mips as 4/3. The budget is 256 MB at
+  `High` and 128 MB below.
+- **Eviction:** past the budget, tiles not drawn this frame are freed oldest first. Any tile not drawn for 600 frames
+  goes regardless, which stands in for `UnloadTilesPlugin`.
+- **Tilesets:** an external tileset whose tiles were all unused for 3,600 frames is dropped and reloaded on demand.
+
+**Placing and depth** (the web's `enuToMercator`, `measureGround` and its two depth clears):
+- **Per-tile matrix:** each tile draws with `anchorMatrix(camera, x, y, groundOffset × perMetre, perMetre)`, the
+  landmarks' composition in double. `camera` is the extrusions' projection, scaled by world size and metres per unit:
+  `projMatrix` under terrain, else `nearClippedProjMatrix`, remapped to [0, 1] off GL under terrain. This is the web's
+  ENU frame per tile instead of one frame re-anchored every 2 km, so nothing re-anchors.
+- **Ground:** every 30 frames, sample nine points at −150, 0 and 150 m east and north of the map's centre. Each takes
+  the finest drawn tile with geometric error ≤ 40 m whose grid covers it. The lowest of the nine meets the map's
+  ground there: the terrain's height at the centre with terrain on, otherwise 0.
+- **Ground with terrain:** shifts over 150 m are ignored, as the web does.
+- **Ground without terrain:** any shift is taken. The streets go to sea level, where the web would leave
+  ellipsoid-height towers floating wherever the ground is over 150 m up. The error limit stands in for the web's
+  150 m guard against coarse tiles.
+- **Depth clears:** two full-screen quads (draw priorities `INT64_MIN` and `INT64_MAX`) write depth 1 with depth
+  `Always` and colour off. They are the web's `clearDepth()` before and after the mesh, so its streets don't sink under
+  terrain and later layers (labels, lines) draw over towers. Mesh drawables test `LessEqual` and write over
+  `[0, 1]`.
+- **Faces:** back faces are culled with anticlockwise fronts. The east–south–up frame mirrors the tile's, as the
+  landmarks' does.
+- **Globe:** the layer draws nothing while the globe renders.
+
+**Shader** `Mesh3DShader` (`shaders/mesh_3d.{vertex,fragment}.glsl`, MSL in `include/mln/shaders/mtl/mesh_3d.hpp`):
+- **Vertex shader:** `a_position` (float3) and `a_uv` (float2), interleaved in one 20-byte buffer
+  (`tiles3d::MeshVertex`). `gl_Position = mesh_matrix × position`, or with `mesh_params.x` set (the clearing quad)
+  the position as clip x and y.
+- **Fragment shader:** unlit: `texture(u_image, uv).rgb × mesh_color.rgb`, alpha 1. Photogrammetry carries its own
+  light. The web's three.js decodes sRGB and writes sRGB, so it is the identity there too.
+- **Uniforms:** one block, `Mesh3DDrawableUBO`, 96 B: `matrix`, `color` (base colour factor) and `params`. One
+  texture, `u_image` (`idMesh3DImageTexture`), sampled linear with mipmaps and clamped. A primitive without one gets a
+  1 × 1 white texture.
+- **Not done yet:** no terrain haze, horizon fade or shading receive.
+
+**Wakes.** Replies ask for a frame through the orchestrator's `layerWake()` (see [3D objects](#3d-objects)). A frame
+that leaves parsed tiles waiting asks for the next.
+
+**Porting** (web fork, or other engines):
+- Keep the same URL rules, error target, budgets and stop codes. The ground rule must differ without terrain, as above.
+- The selection and content code is platform-free C++ (`src/mln/tiles3d/`).
+- The engine needs only a per-drawable matrix, one texture, and a way to clear depth inside the layer.
+
+**Tests.**
+- **Unit** `Tiles3D.*` (`test/tiles3d/tiles3d.test.cpp`): geodesy round trip, proxy and session URLs, tileset parsing
+  with an external tileset, Draco content in the map's frame with its ground grid and credits, the parent standing in
+  until every visible child loads, and culling.
+- **Fixture:** `metrics/integration/tiles/3dtiles/charlotte/` (`python3 scripts/parchment/make-tiles3d-fixture.py`,
+  which runs `@gltf-transform/cli draco` through npx). It is a 400 m block over uptown Charlotte at 198 m above the
+  ellipsoid: a plain-glTF root and four Draco quadrants, one through an external tileset.
+- **Render tests:** not written yet.
 
 ## GLSL uniform block check
 
