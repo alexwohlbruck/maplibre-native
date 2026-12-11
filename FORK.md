@@ -737,6 +737,19 @@ neighbouring tile's copy of a feature. The terrain symbol occlusion ramp, scaled
 `Transform.DrawnProjectionSpendsTheDepthRangeOnTheGroundInView` (the centre's depth under 0.995: 0.9922, from 0.99954). The render suites are
 unchanged.
 
+**A camera near the ground** (`terrain.47`). A fiftieth of the view's height is 1.8 m for the eye camera 1.5 m over
+the ground (107° field of view), which cut away the ground at the bottom of the view (`TerrainDrape.AGroundEyeKeepsTheGroundBeforeItSharp`
+drew it black). `getDrawnNearZ` is now the smaller of that and half the camera's height over the centre's ground plane
+(`cameraToCenterDistance × cos(pitch)`) times the cosine of the view's half diagonal, at least one pixel: no point of
+that plane in view is nearer than the height times that cosine. Higher cameras keep GL JS's plane. Test:
+`Transform.DrawnNearPlaneStaysShortOfTheGroundUnderALowCamera`.
+
+**The 3D layers off terrain** (`terrain.47`). Fill extrusions, objects, landmarks and the mesh drew off terrain with
+`nearClippedProjMatrix`, whose near plane was a tenth of the camera's distance to the centre (about 4 m at z20). A
+street-level camera in guidance lost the near part of every wall beside it and saw the bright ground through it, so the
+buildings looked washed out next to the web's. That matrix now takes the drawn projection's near plane
+(`getDrawnNearZ`), which is GL JS's for extrusions; the name stays for the layers that read it.
+
 **Label differences that remain:** see [Label placement](#label-placement), which also covers the far-field cover
 and the curving waterways once listed here.
 
@@ -1456,6 +1469,38 @@ they end, and the shading's caches do not invalidate a still view.
 `--release`. Android (`build-android.sh`, AGP's release variant is CMake `RelWithDebInfo`): upstream compiles the
 core with `-Oz`, for size; the fork compiles it with `-O2` (`android.cmake`), as iOS, with `-DNDEBUG`; LTO only with
 `--release` (`-Pmaplibre.lto`), as before.
+
+### Fixes in `terrain.47`
+
+Regressions on `parchment/main` since `terrain.43` and older test faults, each with its test:
+
+- **Metal scissor.** `mtl::RenderPass::currentScissorRect` was never initialised (upstream since #3676), so whether an
+  all-zero rect (what `PaintParameters` gets when none is set) reached the encoder, as a zero-size scissor that drew
+  nothing, depended on the memory. A pass now starts with the whole target as its scissor, and an empty rect means
+  scissoring off, as OpenGL's `ScissorTest` treats it. `DrawableOverrides.{StencilMarkedQuadMasksTheNextOne,
+  DepthOverrideTestsAndWritesInPlaceOfTheOwnMode}` failed for it.
+- **Collision debug boxes.** `SymbolBucket`'s constructor took the layout's symbol instances by `const &&`, which
+  copied; `1ca8937d7fa` made it a real move, and `SymbolLayout::addToDebugBuffers`, run after it, read the emptied
+  vector: no collision box or circle was drawn (21 render tests on Metal). It reads the bucket's instances now.
+- **Prefetch tiles at another zoom.** Under terrain a vector source lays its tiles out at a zoom per tile; the prefetch
+  cover, whose level of detail falls off from its own coarser zoom (upstream's globe 12bc), gave a tile the ideal cover
+  also held another overscaled zoom, and so a second tile and request for the same data. Prefetch tiles the ideal cover
+  holds are left out (`TilePyramid::update`). `DEMElevationProvider.StillCameraSettlesOnOneCover`.
+- **GL vertex arrays.** A segment keeps its vertex array (`terrain.32`) and binds it again when its index buffer changes;
+  `State<BindElementBuffer>` compares GL names, and a new buffer can take a deleted one's name, so the array kept the
+  deleted buffer. `VertexArray::bind` now always sends the element buffer. `DrawableGL.DrawsWithReplacedIndexBuffer`.
+- **Globe extrusions on GL ES.** The globe variant of the fill-extrusion vertex shader left the shading varyings
+  unwritten, and ANGLE refused to link the program, so no extrusion drew on the globe. It writes zeros.
+  `FeatureTracking.GlobeFillExtrusionAboveHorizon`.
+- **Debug tile borders on OpenGL** are drawn as polylines, as on Metal: OpenGL ES guarantees only 1 px lines (ANGLE,
+  the emulator), so they drew thin and 12 unit tests' images (`FeatureTracking.*`, `TileLOD.*`,
+  `Annotations.DebugSparse`) did not match on ANGLE. Five ANGLE render tests ignored for it now pass.
+- **Tests:** `Thread.PoolWaitAdd` (upstream's, unchanged by the fork) added tasks in a loop with no pause, though its
+  comment says every few milliseconds: on this Mac the four workers never emptied the pool while the adds ran, so
+  `waitForEmpty` waited for ever in the full run. It pauses a millisecond between adds. `TileCache.KeptAcrossLayerRelayout`
+  stopped once the map was loaded, before the cached tiles' revalidations were sent; it waits for them (5 s at most).
+  `Map.TerrainCarverRecarves` compares the cleared ground allowing one level per channel: on ANGLE the same view after
+  the camera moves away and back already differs by one level on 43 anti-aliased edge pixels, carving or not.
 
 ### Render quality
 
@@ -2308,6 +2353,14 @@ terrain exactly as before.
   web's (7.6 grey levels apart on average against 4.3).
 - **Decks:** the deck shader's relief term, waiting for this, now takes the terrain's `shading` too
   (`DeckPropsUBO.params.z`), as the web's `baked-bridge-layer.ts` passes `terrain.shading`.
+- **Street zooms:** the strength fades to 35% from z15.5 to z17.5 (`TerrainLayerTweaker`:
+  `shading × (1 − 0.65 × clamp((zoom − 15.5) / 2, 0, 1))`), where carved bridge beds and 3D geometry carry the
+  ground's shape. The web keeps the full strength.
+- **The normal's reads** (`terrain.47`): the four heights are bilinear reads of the DEM, 16 texel fetches a vertex.
+  `db5f8654243` replaced them with diagonal pairs (8 fetches) and `b22e5537500` with central differences over two DEM
+  texels sharing the elevation's four (12 fetches, capped at 1.35). Two texels of a same-zoom DEM span 64 tile units,
+  so the slopes came out sharper again and the three render tests failed on Metal and ANGLE; the step and the 1.5 cap
+  are the web's again.
 
 **Differences from GL JS.** Native binds a finer DEM under each mesh tile (the mesh tile's own zoom, where GL JS reads
 one below its terrain tile), and keeps one tile zoom up to the pitch threshold where GL JS's cover coarsens with
@@ -2362,6 +2415,14 @@ in (`FacadeOptions`: `glass`, `glassMix`, `night`, `windowLight`, `windowGlow`, 
   corners, unprojected onto the plane at the centre's ground height, clamped to 2,500 m × 2^(16 − zoom); floor = the
   ground there rounded to 25 m; `sunLightMatrix`) and the lights (same region as the occlusion), each with the web's
   key: a map is drawn again only when its key changes. The pure parts are `src/mln/shading/{sun_light,shading_frame}`.
+- *Corners past the horizon* (`terrain.47`): the web unprojects each corner where its ray crosses that plane, behind the
+  camera when the ray climbs (`screenPointToMercatorCoordinateAtZ`), and pulls it in to the reach; Native's
+  unprojection stopped a climbing ray at the camera, so past pitch 70 or so at street level the region shrank to the
+  ground around the camera (about 20 m) and the buildings ahead lost their shadows and looked washed out.
+  `TransformState::screenCoordinateToLatLngOnPlane` crosses the plane as the web does. Tests:
+  `Transform.ScreenCoordinateOnPlaneCrossesBehindTheCameraPastTheHorizon`, render `shading/street-level` (z19, pitch 75:
+  the near walls and their shadows) and `shading/street-level-shadows` (z20, pitch 72), against the web's images
+  (21.5% and 12.7% of the pixels apart before, outside the corner the web leaves empty past its far plane).
 - *Keys:* per cast tile the bucket id, the tile, the bucket's `paintRevision` (new, bumped by feature-state updates),
   the zoom term only while `fill-extrusion-height`/`-base` still change over the tile's level
   (`changesOverTileZoom`, from the expression's covering stops) and, on terrain, the DEM texture and mapping bound under
@@ -2977,6 +3038,46 @@ this section records what the merge changed and what the apps must do.
 - Leave terrain and shading set: the engine suspends them on the globe. Clear `nearFarZ` while the globe draws (plan
   view is Mercator only).
 
+### Sky
+
+The style's `sky` in Mercator (`terrain.47`), GL JS's `drawSky`. Upstream Native drew no sky, so with no background layer
+whatever the map left empty showed the clear colour: in Aerial, which has no layers of its own, the space above the
+terrain and the far terrain whose imagery had not come in were transparent, black on Android. The emulator was not to
+blame: Metal and ANGLE drew the same holes.
+
+- **Style:** `style::Sky` (`include/mln/style/sky.hpp`, `Converter<Sky>`): `sky-color` (`#88C6FC`), `horizon-color`
+  (white), `fog-color` (white) and `sky-horizon-blend` (0.8), each a constant or a zoom expression, evaluated at the
+  frame's zoom (`Sky::evaluate`). `Parser::parseSky`, `Style::Impl::getSky`, `UpdateParameters::sky`. The fog's
+  ground and horizon blends and `atmosphere-blend` are read by GL JS's spec but not drawn here; the apps haze the
+  terrain into `fog-color` with `Map::setTerrainHaze`.
+- **Pass** (`SkyPass`, `src/mln/renderer/sky_pass.{hpp,cpp}`): one triangle over the view, drawn first in the opaque
+  pass, with no depth, stencil or blending, so every layer covers it. Off on the globe (the globe sky draws there).
+- **Horizon** (GL JS's `getMercatorSkyHorizon`): how far above the view's centre the sky starts is the larger of
+  `cameraToCenter × min(tan(90° − pitch) × 0.85, tan(89.25° − pitch))` and where the ground meets the far plane,
+  `cameraToCenter × (cos pitch − cameraHeight / farZ) / sin pitch − 1`, with `cameraHeight = cameraToCenter × cos pitch`
+  plus the centre's altitude above sea level in pixels and `farZ` the drawn projection's (`TransformState::getFarZ`,
+  split out of `getProjMatrix`). The centre is the padded one; roll turns the line.
+- **Shader** (`SkyShader`: `shaders/sky.{vertex,fragment}.glsl`, `include/mln/shaders/mtl/sky.hpp`; `SkyDrawableUBO`,
+  80 B: sky, horizon and fog colours premultiplied, a point on the horizon and the direction up the sky in framebuffer
+  pixels with y down, the blend in pixels, the framebuffer height). `blend` is the distance above the line; at or
+  below 0 the fog colour, under `sky-horizon-blend × height / 2` pixels `mix(sky, horizon, (1 − blend / that)²)`,
+  above it the sky colour. GL ES flips `gl_FragCoord.y` with the framebuffer height.
+- **Terrain over the fog:** the terrain is drawn unblended, so an empty drape (far tiles without imagery) wrote
+  transparent pixels over the sky. `TerrainEvaluatedPropsUBO` grows to 96 B with `backdrop`, the sky's fog colour or
+  clear without a sky (`RenderTerrain::getBackdrop`), and the terrain fragment ends with `color += backdrop × (1 −
+  color.a)`: the drape laid over the fog, as blending would, without turning on blending, which tiled GPUs would pay for.
+
+**Differences from GL JS.** Below the horizon GL JS leaves what the map does not draw transparent (the page shows);
+Native fills it with `fog-color`. Native's far plane reaches nearly to the true horizon (its tangent clamp is 0.99), so
+at a steep pitch the sky starts higher than the web's: 101 px above the centre of a 256 px view at pitch 75, where
+GL JS's nearer far plane cuts the ground at 87.5 px. Either way it starts where the drawn ground ends.
+
+**Tests.** Render, Metal and ANGLE: `sky/horizon`, `sky/horizon-roll` (rolled, with a zoom-dependent blend; both
+with a clear fog, checked against the web fork's own render of the same style: the same colours, blend and roll, the
+horizon as above), `sky/ground` (no gap between the ground's far edge and the sky), `sky/terrain-empty-drape`
+(terrain with imagery that stops short of the horizon and no background: no transparent pixel). Unit:
+`SkyPass.*`, `StyleParser.Sky`.
+
 ### Globe sky
 
 A port of the web app's `GlobeSky` (`web/src/lib/map-globe/globe-sky.ts` and its modules), which the web adds as a
@@ -3114,6 +3215,12 @@ Google's terms also want its logo beside the mesh. The SDKs don't draw it; the a
 - **Culling:** a box with a half axis under 100 km is culled when all 8 corners fall outside the same side plane of
   the layer's clip matrix, or all lie behind the eye. Each corner goes through geodetic and Mercator, with height plus
   the ground offset. Larger boxes are never culled.
+- **Before the ground is measured** (`terrain.47`): no drawn tile has given the ground offset yet, so each box is culled
+  as if its lowest corner stood on the map's ground at the centre (`View::groundMeasured`, `groundHeight`: the terrain
+  there, or sea level), where it will be drawn. With the measured offset of 0 instead, a pitched camera lower than
+  the tiles' ellipsoid height (Charlotte's 198 m: z16.5, pitch 45 or 60, 256 px, no terrain) culled every tile, drew
+  none, and so never measured the ground. Until a measurement succeeds, `measureGround` tries every frame rather than
+  every 30. Tests: `Tiles3D.CullsUnmeasuredTilesOnTheMapGround`, `Mesh3DLayer.DrawsUnderAPitchedCameraBelowItsHeight`.
 - **Refining (REPLACE):** a tile refines when its error is over the target and it has children. It draws in place of
   its children until every visible child can draw: loaded, failed, culled, or empty. Children are asked for
   meanwhile, and the parent too when it isn't loaded. Partial children are drawn only when the parent can't be.
