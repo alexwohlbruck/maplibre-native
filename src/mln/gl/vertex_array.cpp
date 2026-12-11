@@ -7,6 +7,8 @@ namespace gl {
 
 void VertexArray::bind(Context& context, const gfx::IndexBuffer& indexBuffer, const AttributeBindingArray& bindings) {
     context.bindVertexArray = state->vertexArray;
+    // A new buffer can reuse a deleted one's name, which the array would otherwise take for the buffer it holds
+    state->indexBuffer.setDirty();
     state->indexBuffer = indexBuffer.getResource<gl::IndexBufferResource>().buffer;
 
     state->bindings.reserve(bindings.size());
