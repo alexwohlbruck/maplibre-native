@@ -13,6 +13,7 @@
 #include <mln/map/map_observer.hpp>
 #include <mln/map/map_options.hpp>
 #include <mln/map/objects.hpp>
+#include <mln/renderer/renderer.hpp>
 #include <mln/shading/shading_json.hpp>
 #include <mln/style/style.hpp>
 #include <mln/style/terrain.hpp>
@@ -23,9 +24,11 @@
 #include <rapidjson/stringbuffer.h>
 #include <rapidjson/writer.h>
 
+#include <array>
 #include <chrono>
 #include <cstdlib>
 #include <limits>
+#include <map>
 #include <cmath>
 #include <thread>
 
@@ -393,4 +396,48 @@ TEST(ClippingMasks, ReusesIntactMasksAcrossSources) {
     const auto result = frontend.render(map);
     // Both sources cover the exact same tile set, so source "b" reuses source "a"'s stencil masks.
     EXPECT_EQ(result.stats.stencilUpdates, 1);
+}
+
+namespace {
+
+std::string meshStyle() {
+    return R"({"version":8,"metadata":{"test":{}},"center":[-80.8431,35.2271],"zoom":16,"pitch":0,
+        "sources":{"mesh":{"type":"3d-tiles","url":"local://tiles/3dtiles/charlotte/tileset.json"}},
+        "layers":[{"id":"background","type":"background","paint":{"background-color":"#ff00ff"}},
+                  {"id":"mesh","type":"mesh-3d","source":"mesh"}]})";
+}
+
+std::size_t pixelsUnlike(const PremultipliedImage& image, std::array<uint8_t, 3> colour) {
+    std::size_t count = 0;
+    for (std::size_t i = 0; i < image.bytes(); i += 4) {
+        count += image.data[i] != colour[0] || image.data[i + 1] != colour[1] || image.data[i + 2] != colour[2];
+    }
+    return count;
+}
+
+} // namespace
+
+// Android's emulator removes every layer's drawables before each frame (RenderOrchestrator's Goldfish mitigation). The
+// photorealistic mesh builds them again from the tiles it keeps on the GPU, so it draws as on a device and asks for
+// each tile once; before, it dropped its tiles with their drawables and fetched them again every frame.
+TEST(Mesh3DLayer, DrawsWhenEveryFrameRemovesTheDrawables) {
+    const auto drawn = [](bool mitigation, std::map<std::string, int>& requests) {
+        ContinuousScene scene(meshStyle(), true);
+        auto respond = scene.fileSource->response;
+        scene.fileSource->response = [&, respond](const Resource& resource) {
+            requests[resource.url]++;
+            return respond(resource);
+        };
+        scene.frontend.getRenderer()->enableAndroidEmulatorGoldfishMitigation(mitigation);
+        // Every tile loaded and uploaded, a few a frame, however busy the machine
+        scene.framesOver(4000ms);
+        return settled(scene);
+    };
+    std::map<std::string, int> deviceRequests;
+    std::map<std::string, int> emulatorRequests;
+    const auto device = drawn(false, deviceRequests);
+    const auto emulator = drawn(true, emulatorRequests);
+    EXPECT_GT(pixelsUnlike(device, {255, 0, 255}), device.size.area() / 4) << "the mesh drew";
+    EXPECT_LT(differingPixels(emulator, device), device.size.area() / 200) << "pixels drawn differently";
+    EXPECT_EQ(deviceRequests, emulatorRequests);
 }

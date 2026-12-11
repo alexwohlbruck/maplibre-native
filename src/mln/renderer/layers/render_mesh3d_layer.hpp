@@ -17,7 +17,9 @@ class FileSource;
 
 namespace gfx {
 class Drawable;
+class IndexVectorBase;
 class Texture2D;
+class VertexVectorBase;
 } // namespace gfx
 
 /// Draws a `3d-tiles` source: loads its tilesets and glTF content through the map's FileSource, chooses tiles by
@@ -48,9 +50,18 @@ private:
     bool hasCrossfade() const override { return false; }
     bool is3D() const override { return true; }
 
+    /// A primitive part as it is on the GPU, kept so its drawable can be built again from it
+    struct Part {
+        std::shared_ptr<gfx::VertexVectorBase> vertices;
+        std::shared_ptr<gfx::IndexVectorBase> indices;
+        std::size_t vertexCount = 0;
+        std::size_t indexCount = 0;
+        int image = -1;
+        std::array<float, 4> color;
+    };
     struct TileDraw {
+        std::vector<Part> parts;
         std::vector<gfx::Drawable*> drawables;
-        std::vector<std::array<float, 4>> colors;
         std::vector<std::shared_ptr<gfx::Texture2D>> textures;
         std::size_t bytes = 0;
     };
@@ -60,6 +71,7 @@ private:
     void received(const std::shared_ptr<tiles3d::Tile>&, const std::shared_ptr<const std::string>& data);
     void stop();
     void uploadTile(tiles3d::Tile&, gfx::Context&);
+    void buildDrawables(const tiles3d::Tile&, TileDraw&, gfx::Context&);
     void unload(tiles3d::Tile&);
     void prune(tiles3d::Tile&);
     void evict(std::size_t budget);

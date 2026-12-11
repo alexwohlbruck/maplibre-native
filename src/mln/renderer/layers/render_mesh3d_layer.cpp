@@ -161,6 +161,8 @@ void RenderMesh3DLayer::prepare(const LayerPrepareParameters& parameters) {
 
 void RenderMesh3DLayer::reset(const std::string& url_) {
     removeAllDrawables();
+    uploaded.clear();
+    uploadedBytes = 0;
     inFlight.clear();
     parsed.clear();
     url = url_;
@@ -176,16 +178,13 @@ void RenderMesh3DLayer::reset(const std::string& url_) {
     root->depth = -1;
 }
 
+// The tiles stay on the GPU and their drawables are built again in the next update: Android's emulator removes every
+// layer's drawables before each frame (RenderOrchestrator's Goldfish mitigation)
 std::size_t RenderMesh3DLayer::removeAllDrawables() {
     for (auto& [tile, draw] : uploaded) {
-        (void)draw;
-        if (auto* t = const_cast<Tile3D*>(tile)) {
-            t->state = Tile3D::State::Unloaded;
-            t->mesh.reset();
-        }
+        (void)tile;
+        draw.drawables.clear();
     }
-    uploaded.clear();
-    uploadedBytes = 0;
     clearBefore = nullptr;
     clearAfter = nullptr;
     return RenderLayer::removeAllDrawables();
@@ -338,13 +337,44 @@ void RenderMesh3DLayer::uploadTile(Tile3D& tile, gfx::Context& context) {
         auto vertices = std::make_shared<gfx::VertexVector<tiles3d::MeshVertex>>();
         vertices->reserve(part.vertices.size());
         for (const auto& v : part.vertices) vertices->emplace_back(v);
-        auto indices = std::make_shared<gfx::IndexVectorBase>(std::vector<uint16_t>(part.indices));
+        draw.parts.push_back({.vertices = std::move(vertices),
+                              .indices = std::make_shared<gfx::IndexVectorBase>(std::vector<uint16_t>(part.indices)),
+                              .vertexCount = part.vertices.size(),
+                              .indexCount = part.indices.size(),
+                              .image = part.image,
+                              .color = part.color});
+    }
+    buildDrawables(tile, draw, context);
+    draw.bytes = content.bytes;
+    uploadedBytes += draw.bytes;
+    // Keep what the ground and credits read; the vertices and images live on the GPU now
+    auto kept = std::make_shared<tiles3d::MeshContent>();
+    kept->x = content.x;
+    kept->y = content.y;
+    kept->perMetre = content.perMetre;
+    kept->credits = content.credits;
+    kept->ground = content.ground;
+    tile.mesh = std::move(kept);
+    tile.state = Tile3D::State::Ready;
+    uploaded.emplace(&tile, std::move(draw));
+}
+
+void RenderMesh3DLayer::buildDrawables(const Tile3D& tile, TileDraw& draw, gfx::Context& context) {
+    for (const auto& part : draw.parts) {
         auto attributes = context.createVertexAttributeArray();
         if (const auto& attr = attributes->set(idMesh3DPositionVertexAttribute)) {
-            attr->setSharedRawData(vertices, offsetof(tiles3d::MeshVertex, position), 0, sizeof(tiles3d::MeshVertex), gfx::AttributeDataType::Float3);
+            attr->setSharedRawData(part.vertices,
+                                   offsetof(tiles3d::MeshVertex, position),
+                                   0,
+                                   sizeof(tiles3d::MeshVertex),
+                                   gfx::AttributeDataType::Float3);
         }
         if (const auto& attr = attributes->set(idMesh3DUVVertexAttribute)) {
-            attr->setSharedRawData(vertices, offsetof(tiles3d::MeshVertex, uv), 0, sizeof(tiles3d::MeshVertex), gfx::AttributeDataType::Float2);
+            attr->setSharedRawData(part.vertices,
+                                   offsetof(tiles3d::MeshVertex, uv),
+                                   0,
+                                   sizeof(tiles3d::MeshVertex),
+                                   gfx::AttributeDataType::Float2);
         }
         auto builder = context.createDrawableBuilder(getID());
         if (!builder) return;
@@ -361,9 +391,9 @@ void RenderMesh3DLayer::uploadTile(Tile3D& tile, gfx::Context& context) {
         builder->setEnableDepth(true);
         builder->setDepthType(gfx::DepthMaskType::ReadWrite);
         builder->setVertexAttributes(std::move(attributes));
-        builder->setRawVertices({}, part.vertices.size(), gfx::AttributeDataType::Float3);
-        const SegmentBase segment{0, 0, part.vertices.size(), part.indices.size()};
-        builder->setSegments(gfx::Triangles(), indices, &segment, 1);
+        builder->setRawVertices({}, part.vertexCount, gfx::AttributeDataType::Float3);
+        const SegmentBase segment{0, 0, part.vertexCount, part.indexCount};
+        builder->setSegments(gfx::Triangles(), part.indices, &segment, 1);
         builder->setTexture(part.image >= 0 ? draw.textures[part.image] : white, idMesh3DImageTexture);
         builder->flush(context);
         for (auto& drawable : builder->clearDrawables()) {
@@ -372,22 +402,10 @@ void RenderMesh3DLayer::uploadTile(Tile3D& tile, gfx::Context& context) {
                 .func = gfx::DepthFunctionType::LessEqual, .mask = gfx::DepthMaskType::ReadWrite, .range = {0, 1}});
             drawable->setEnabled(false);
             draw.drawables.push_back(drawable.get());
-            draw.colors.push_back(part.color);
             static_cast<LayerGroup&>(*layerGroup).addDrawable(std::move(drawable));
+            ++stats.drawablesAdded;
         }
     }
-    draw.bytes = content.bytes;
-    uploadedBytes += draw.bytes;
-    // Keep what the ground and credits read; the vertices and images live on the GPU now
-    auto kept = std::make_shared<tiles3d::MeshContent>();
-    kept->x = content.x;
-    kept->y = content.y;
-    kept->perMetre = content.perMetre;
-    kept->credits = content.credits;
-    kept->ground = content.ground;
-    tile.mesh = std::move(kept);
-    tile.state = Tile3D::State::Ready;
-    uploaded.emplace(&tile, std::move(draw));
 }
 
 void RenderMesh3DLayer::unload(Tile3D& tile) {
@@ -559,6 +577,7 @@ void RenderMesh3DLayer::update(gfx::ShaderRegistry& shaders,
 
     std::unordered_set<const Tile3D*> drawn(selection.draw.begin(), selection.draw.end());
     for (auto& [tile, draw] : uploaded) {
+        if (draw.drawables.empty()) buildDrawables(*tile, draw, context);
         const bool on = drawn.contains(tile);
         for (auto* drawable : draw.drawables) drawable->setEnabled(on);
     }
@@ -571,7 +590,7 @@ void RenderMesh3DLayer::update(gfx::ShaderRegistry& shaders,
         const auto matrix = anchorMatrix(camera, content.x, content.y, groundOffset * content.perMetre, content.perMetre);
         const auto& draw = uploaded.at(tile);
         for (std::size_t i = 0; i < draw.drawables.size(); i++) {
-            const Mesh3DDrawableUBO ubo{.matrix = matrix, .color = draw.colors[i], .params = {0, 0, 0, 0}};
+            const Mesh3DDrawableUBO ubo{.matrix = matrix, .color = draw.parts[i].color, .params = {0, 0, 0, 0}};
             draw.drawables[i]->mutableUniformBuffers().createOrUpdate(idMesh3DDrawableUBO, &ubo, context);
         }
     }
