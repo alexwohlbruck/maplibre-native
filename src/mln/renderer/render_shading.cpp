@@ -329,11 +329,12 @@ void RenderShading::prepare(gfx::Context& context,
                      {static_cast<double>(size.width), 0},
                      {static_cast<double>(size.width), static_cast<double>(size.height)},
                      {0, static_cast<double>(size.height)}}};
-                // The ground in sight: the view's corners on the ground at the centre's height
+                // The ground in sight: the view's corners on the ground at the centre's height. A corner past the
+                // horizon crosses that plane behind the camera, as on the web (screenPointToMercatorCoordinateAtZ).
                 const double groundHeight =
                     parameters.terrain ? parameters.terrain->getElevationForLatLng(state.getLatLng()).value_or(0) : 0;
                 for (std::size_t i = 0; i < 4; i++) {
-                    corners[i] = mercator(state.screenCoordinateToLatLng(screen[i], groundHeight, LatLng::Unwrapped));
+                    corners[i] = mercator(state.screenCoordinateToLatLngOnPlane(screen[i], groundHeight));
                 }
                 const auto region = shading::sunRegion(cx, cy, corners, zoom);
                 const double floor = std::round(groundHeight / 25) * 25;

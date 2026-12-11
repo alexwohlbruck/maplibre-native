@@ -291,6 +291,9 @@ public:
     TileCoordinate screenCoordinateToTileCoordinate(const ScreenCoordinate&,
                                                     uint8_t atZoom,
                                                     double targetZ = 0.0) const;
+    /// GL JS's screenPointToMercatorCoordinateAtZ in Mercator: where the ray through the point crosses the plane
+    /// `elevationMeters` up, behind the camera when the ray climbs past the horizon
+    LatLng screenCoordinateToLatLngOnPlane(const ScreenCoordinate&, double elevationMeters) const;
 
     double zoomScale(double zoom) const;
     double scaleZoom(double scale) const;
@@ -343,7 +346,12 @@ private:
 
     mat4 coordinatePointMatrix(const mat4& projMatrix) const;
     mat4 getPixelMatrix() const;
-    TileCoordinate mercatorScreenCoordinateToTileCoordinate(const ScreenCoordinate&, uint8_t atZoom, double targetZ) const;
+    /// `behindCamera`: a ray that climbs crosses the plane behind the camera, as GL JS's; otherwise it stops at the
+    /// near plane
+    TileCoordinate mercatorScreenCoordinateToTileCoordinate(const ScreenCoordinate&,
+                                                            uint8_t atZoom,
+                                                            double targetZ,
+                                                            bool behindCamera = false) const;
 
     void setScalePoint(double scale, const ScreenCoordinate& point);
 

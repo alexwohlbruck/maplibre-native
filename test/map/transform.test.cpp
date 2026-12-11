@@ -3340,3 +3340,27 @@ TEST(Transform, DrawnNearPlaneStaysShortOfTheGroundUnderALowCamera) {
     EXPECT_LT(state.getDrawnNearZ(), bottom);
     EXPECT_GE(state.getDrawnNearZ(), 1.0);
 }
+
+// GL JS's screenPointToMercatorCoordinateAtZ: a ray climbing past the horizon crosses the ground behind the camera,
+// where the clamped unprojection stops at the camera's own position; a ray going down crosses it ahead, as both do
+TEST(Transform, ScreenCoordinateOnPlaneCrossesBehindTheCameraPastTheHorizon) {
+    Transform transform;
+    transform.resize({256, 256});
+    transform.setMaxPitch(85);
+    transform.jumpTo(CameraOptions().withCenter(LatLng{40.7075, -74.011}).withZoom(20).withPitch(80));
+    const auto& state = transform.getState();
+    const double centre = state.getLatLng().latitude();
+
+    int climbing = 0;
+    for (const double y : {0.0, 256.0}) {
+        const double onPlane = state.screenCoordinateToLatLngOnPlane({128, y}, 0).latitude();
+        const double clamped = state.screenCoordinateToLatLng({128, y}, 0.0).latitude();
+        if (std::abs(onPlane - clamped) < 1e-9) {
+            continue;
+        }
+        climbing++;
+        EXPECT_GT(std::abs(onPlane - centre), std::abs(clamped - centre)) << "past the camera, farther out";
+        EXPECT_EQ(onPlane < centre, clamped < centre) << "on the camera's side of the centre";
+    }
+    EXPECT_EQ(1, climbing) << "one edge of the view looks past the horizon, the other at the ground";
+}

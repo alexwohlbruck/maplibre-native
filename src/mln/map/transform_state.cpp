@@ -963,7 +963,8 @@ TileCoordinate TransformState::screenCoordinateToTileCoordinate(const ScreenCoor
 
 TileCoordinate TransformState::mercatorScreenCoordinateToTileCoordinate(const ScreenCoordinate& point,
                                                                         uint8_t atZoom,
-                                                                        double targetZ) const {
+                                                                        double targetZ,
+                                                                        bool behindCamera) const {
     double flippedY = size.height - point.y;
 
     // since we don't know the correct projected z value for the point,
@@ -985,7 +986,8 @@ TileCoordinate TransformState::mercatorScreenCoordinateToTileCoordinate(const Sc
 
     double z0 = coord0[2] / w0;
     double z1 = coord1[2] / w1;
-    double t = z0 <= z1 ? 0 : (targetZ - z0) / (z1 - z0);
+    double t = behindCamera ? (z0 == z1 ? 0 : (targetZ - z0) / (z1 - z0))
+                            : (z0 <= z1 ? 0 : (targetZ - z0) / (z1 - z0));
 
     Point<double> p = util::interpolate(p0, p1, t) / scale * static_cast<double>(1 << atZoom);
     return {.p = {p.x, p.y}, .z = static_cast<double>(atZoom)};
@@ -1004,6 +1006,14 @@ LatLng TransformState::screenCoordinateToLatLng(const ScreenCoordinate& point,
                                                 LatLng::WrapMode wrapMode) const {
     auto coord = screenCoordinateToTileCoordinate(point, 0, elevationMeters);
     return Projection::unproject(coord.p, 1. / util::tileSize_D, wrapMode);
+}
+
+LatLng TransformState::screenCoordinateToLatLngOnPlane(const ScreenCoordinate& point, double elevationMeters) const {
+    if (size.isEmpty()) {
+        return {};
+    }
+    const auto coord = mercatorScreenCoordinateToTileCoordinate(point, 0, elevationMeters, true);
+    return Projection::unproject(coord.p, 1. / util::tileSize_D, LatLng::Unwrapped);
 }
 
 mat4 TransformState::coordinatePointMatrix(const mat4& projMatrix) const {
