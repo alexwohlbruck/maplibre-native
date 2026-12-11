@@ -1543,6 +1543,9 @@ Regressions on `parchment/main` since `terrain.43` and older test faults, each w
   gesture in progress), optionally a spell in `Battery`/`Performance` and back; `--load-mode` and `--quality` set the
   apps' modes; `--still` prints the settled camera.
 
+Every render and unit test passes on Metal and ANGLE: Metal render 1,645, ANGLE render 1,594, Metal unit 1,981, ANGLE
+unit 2,026.
+
 **Porting.** Native only. The web fork already follows the view in every mode. In an engine porting it: a layer tile
 with no DEM of its own zoom or above must not fall back to no elevation; compose one from what is loaded under it.
 
