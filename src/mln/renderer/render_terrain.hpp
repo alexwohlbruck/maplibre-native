@@ -30,6 +30,7 @@
 #include <functional>
 #include <vector>
 #include <cstdint>
+#include <deque>
 #include <unordered_map>
 
 namespace mln {
@@ -608,6 +609,10 @@ private:
     // deeper ancestor within the fallback tier - or terrain::drapeTextureReplaced says the
     // tile's drape target was replaced (it changed size) and so has a new texture
     std::unordered_map<OverscaledTileID, terrain::DEMBinding> tilesWithDrawables;
+    // Tiles that left the mesh cover, the most recent first: their drawables stay, switched off, for them to come back
+    // to, and so do the DEM textures they sample
+    std::deque<OverscaledTileID> retainedTiles;
+    static constexpr std::size_t maxRetainedTiles = 16;
 
     // Per-drawable scale/offset into the bound DEM texture ({1,0,0,0} unless
     // an ancestor tile's DEM is bound); read by the terrain layer tweaker

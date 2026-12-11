@@ -441,3 +441,26 @@ TEST(Mesh3DLayer, DrawsWhenEveryFrameRemovesTheDrawables) {
     EXPECT_LT(differingPixels(emulator, device), device.size.area() / 200) << "pixels drawn differently";
     EXPECT_EQ(deviceRequests, emulatorRequests);
 }
+
+// A pan away and back over terrain: the tiles that come back into view take their drape targets back, bake and all,
+// and the terrain and raster tiles their drawables. The return makes and bakes no drape; what it builds is the
+// background's tile quads and an object model at most (6 drawables before).
+class ReturningTiles : public testing::TestWithParam<const char*> {};
+
+TEST_P(ReturningTiles, APanBackMakesAndBakesNoDrapes) {
+    ContinuousScene scene(GetParam());
+    const auto before = settled(scene);
+    scene.map.moveBy({-256, 0});
+    scene.framesOver(1500ms);
+    const auto away = scene.stats();
+    scene.map.moveBy({256, 0});
+    const auto after = settled(scene);
+    const auto back = scene.stats();
+    EXPECT_EQ(away.numDrapeTargetsCreated, back.numDrapeTargetsCreated) << "drape targets made";
+    EXPECT_EQ(away.numDrapeTargetsRendered, back.numDrapeTargetsRendered) << "drapes baked";
+    EXPECT_GT(back.numDrapeTargetsReused, away.numDrapeTargetsReused) << "drape targets taken back";
+    EXPECT_LE(back.numDrawablesAdded - away.numDrawablesAdded, 2) << "drawables built";
+    EXPECT_LT(differingPixels(after, before), before.size.area() / 200) << "pixels drawn differently";
+}
+
+INSTANTIATE_TEST_SUITE_P(Scenes, ReturningTiles, testing::Values("objects/terrain", "terrain/fill-extrusion-occluded"));

@@ -787,11 +787,30 @@ void RenderTerrain::update(RenderOrchestrator& orchestrator,
         }
     }
 
-    // A loaded DEM tile worth a texture: a mesh tile itself; an ancestor of one, which the mesh
-    // falls back to while its own tile loads; or a descendant, which an elevated layer's tile
-    // deeper than the mesh tile samples (getTerrainData).
+    std::unordered_set<OverscaledTileID> currentTiles;
+    for (const auto& id : meshTiles) {
+        currentTiles.emplace(id.canonical.z, id.wrap, id.canonical);
+    }
+    // Tiles that left the cover keep their drawables, switched off, for a pan back; past the cap the oldest go
+    std::erase_if(retainedTiles, [&](const OverscaledTileID& id) { return currentTiles.contains(id); });
+    for (const auto& [tileID, binding] : tilesWithDrawables) {
+        (void)binding;
+        if (!currentTiles.contains(tileID) && std::ranges::find(retainedTiles, tileID) == retainedTiles.end()) {
+            retainedTiles.push_front(tileID);
+        }
+    }
+    if (retainedTiles.size() > maxRetainedTiles) {
+        retainedTiles.erase(retainedTiles.begin() + maxRetainedTiles, retainedTiles.end());
+    }
+    const std::unordered_set<OverscaledTileID> keptTiles(retainedTiles.begin(), retainedTiles.end());
+    std::vector<UnwrappedTileID> relatedTiles(meshTiles.begin(), meshTiles.end());
+    for (const auto& id : retainedTiles) relatedTiles.push_back(id.toUnwrapped());
+
+    // A loaded DEM tile worth a texture: a mesh tile itself (or one kept for a pan back); an ancestor of one, which the
+    // mesh falls back to while its own tile loads; or a descendant, which an elevated layer's tile deeper than the mesh
+    // tile samples (getTerrainData).
     const auto relatedToMesh = [&](const UnwrappedTileID& id) {
-        return std::any_of(meshTiles.begin(), meshTiles.end(), [&](const UnwrappedTileID& meshTile) {
+        return std::any_of(relatedTiles.begin(), relatedTiles.end(), [&](const UnwrappedTileID& meshTile) {
             return meshTile == id || meshTile.isChildOf(id) || id.isChildOf(meshTile);
         });
     };
@@ -861,21 +880,28 @@ void RenderTerrain::update(RenderOrchestrator& orchestrator,
         }
     }
 
-    // Drop drawables and cached DEM textures for tiles that left the mesh tile
-    // set, keeping everything else intact between frames
-    std::unordered_set<OverscaledTileID> currentTiles;
-    for (const auto& id : meshTiles) {
-        currentTiles.emplace(id.canonical.z, id.wrap, id.canonical);
-    }
-    lg->removeDrawablesIf(
-        [&](gfx::Drawable& drawable) { return drawable.getTileID() && !currentTiles.contains(*drawable.getTileID()); });
+    // Drop drawables and cached DEM textures for tiles that left the mesh tile set and are not kept, keeping
+    // everything else intact between frames; a kept tile's drawables are switched off until it comes back
+    const auto gone = [&](const gfx::Drawable& drawable) {
+        return drawable.getTileID() && !currentTiles.contains(*drawable.getTileID()) &&
+               !keptTiles.contains(*drawable.getTileID());
+    };
+    const auto show = [&](gfx::Drawable& drawable) {
+        const bool on = !drawable.getTileID() || currentTiles.contains(*drawable.getTileID());
+        if (drawable.getEnabled() == on) return false;
+        drawable.setEnabled(on);
+        return true;
+    };
+    lg->removeDrawablesIf(gone);
+    lg->visitDrawables(show);
     auto* depthLg = static_cast<LayerGroup*>(depthLayerGroup.get());
     if (depthLg) {
-        if (depthLg->removeDrawablesIf([&](gfx::Drawable& drawable) {
-                return drawable.getTileID() && !currentTiles.contains(*drawable.getTileID());
-            }) > 0) {
+        if (depthLg->removeDrawablesIf(gone) > 0) {
             depthDirty = true;
         }
+        bool depthShown = false;
+        depthLg->visitDrawables([&](gfx::Drawable& drawable) { depthShown |= show(drawable); });
+        depthDirty |= depthShown;
 #if !MLN_RENDER_BACKEND_OPENGL
         // A drawable dropped from one group alone, for any reason, leaves the two groups listing different
         // tiles, and the shared drawable buffer needs the same tiles in the same order (see
@@ -890,7 +916,7 @@ void RenderTerrain::update(RenderOrchestrator& orchestrator,
 #endif
     }
     for (auto it = tilesWithDrawables.begin(); it != tilesWithDrawables.end();) {
-        if (!currentTiles.contains(it->first)) {
+        if (!currentTiles.contains(it->first) && !keptTiles.contains(it->first)) {
             drawableDemCoords.erase(it->first);
             it = tilesWithDrawables.erase(it);
         } else {

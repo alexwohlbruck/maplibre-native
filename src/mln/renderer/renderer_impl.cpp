@@ -598,11 +598,14 @@ void Renderer::Impl::render(const RenderTree& renderTree, const std::shared_ptr<
         orchestrator.visitDebugLayerGroups([&](LayerGroupBase& layerGroup) { layerGroup.upload(*uploadPass); });
     }
 
-    // Each surface drawable represents one terrain tile; depth drawables live in a separate group.
+    // Each surface drawable switched on is a terrain tile drawn; depth drawables live in a separate group, and those of
+    // tiles kept for a pan back are off.
     context.renderingStats().numTerrainTiles = 0;
     if (const auto* terrain = orchestrator.getRenderTerrain()) {
         if (const auto& group = terrain->getLayerGroup()) {
-            context.renderingStats().numTerrainTiles = static_cast<int>(group->getDrawableCount());
+            static_cast<LayerGroup&>(*group).visitDrawables([&](const gfx::Drawable& drawable) {
+                context.renderingStats().numTerrainTiles += drawable.getEnabled() ? 1 : 0;
+            });
         }
     }
 

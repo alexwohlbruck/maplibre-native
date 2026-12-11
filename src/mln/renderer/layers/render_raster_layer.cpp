@@ -104,7 +104,7 @@ void RenderRasterLayer::layerIndexChanged(int32_t newLayerIndex, UniqueChangeReq
 void RenderRasterLayer::update(gfx::ShaderRegistry& shaders,
                                gfx::Context& context,
                                const TransformState& state,
-                               const std::shared_ptr<UpdateParameters>&,
+                               const std::shared_ptr<UpdateParameters>& parameters,
                                [[maybe_unused]] const PaintParameters& paintParameters,
                                [[maybe_unused]] const RenderTree& renderTree,
                                [[maybe_unused]] UniqueChangeRequestVec& changes) {
@@ -312,11 +312,12 @@ void RenderRasterLayer::update(gfx::ShaderRegistry& shaders,
             }
         }
     } else if (renderTiles) {
-        // Remove existing drawables that are no longer in the cover set
+        // Drawables of tiles no longer in the cover set are removed, or in a continuous map kept a while, switched off,
+        // for a pan back
         if (layerGroup) {
-            stats.drawablesRemoved += removeLayerGroupDrawablesIf(*layerGroup, [&](gfx::Drawable& drawable) {
-                return drawable.getTileID() && !hasRenderTile(*drawable.getTileID());
-            });
+            const bool retainOffscreen = parameters && parameters->mode == MapMode::Continuous;
+            stats.drawablesRemoved += pruneOrRetainDrawables(
+                static_cast<TileLayerGroup&>(*layerGroup), retainOffscreen, [](gfx::Drawable&) { return false; });
         } else {
             // Set up a tile layer group
             if (auto layerGroup_ = context.createTileLayerGroup(layerIndex, /*initialCapacity=*/64, getID(), true)) {
@@ -339,7 +340,9 @@ void RenderRasterLayer::update(gfx::ShaderRegistry& shaders,
             bool cleared = false;
             auto& bucket = static_cast<RasterBucket&>(*bucket_);
 
-            if (setRenderTileBucketID(tileID, bucket.getID())) {
+            // A tile coming back has no bucket ID yet: its kept drawables are rebuilt below only if the bucket changed
+            const auto previousBucketID = getRenderTileBucketID(tileID);
+            if (setRenderTileBucketID(tileID, bucket.getID()) && previousBucketID != util::SimpleIdentity::Empty) {
                 // Bucket ID changed, we need to rebuild the drawables
                 removeTile(renderPass, tileID);
                 cleared = true;
@@ -369,6 +372,7 @@ void RenderRasterLayer::update(gfx::ShaderRegistry& shaders,
                     if (drawable.getLayerTweaker() != layerTweaker) {
                         return false;
                     }
+                    drawable.setEnabled(true);
 
                     gfx::UniqueDrawableBuilder none;
                     if (!geometryChanged && !buildVertexData(none, &drawable, bucket, tileID)) {
