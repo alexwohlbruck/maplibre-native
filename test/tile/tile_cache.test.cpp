@@ -173,6 +173,16 @@ TEST(TileCache, KeptAcrossLayerRelayout) {
     // Pan back to center A: cached tiles must survive relayout (revalidating with priorEtag rather than fresh fetch).
     map.jumpTo(CameraOptions().withCenter(LatLng{0.0, 0.0}).withZoom(4.0));
     settle();
+    // A tile taken back from the cache draws at once and is revalidated after, so wait for the revalidations
+    const auto revalidated = [&] {
+        return std::ranges::all_of(centerATiles, [&](const auto& entry) {
+            return entry.first.find("/4/") == std::string::npos || conditionalRevalidations[entry.first] >= 1;
+        });
+    };
+    for (const auto deadline = Clock::now() + Seconds(5); !revalidated() && Clock::now() < deadline;) {
+        loop.runOnce();
+        frontend.renderOnce(map);
+    }
     for (const auto& [url, count] : centerATiles) {
         EXPECT_EQ(freshFetches[url], count) << "cached tile was evicted and re-fetched fresh after relayout: " << url;
         if (url.find("/4/") != std::string::npos) {
