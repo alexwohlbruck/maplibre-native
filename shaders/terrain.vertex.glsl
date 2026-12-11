@@ -48,31 +48,19 @@ out float v_relief;
 out highp vec4 v_sun;
 out highp vec2 v_occlusion;
 
-// Exact C1-continuous 2-texel central-difference relief normal reusing the 4 elevation texels
-// (8 extra VTFs, 12 total — no texel-edge saw-tooth discontinuity at any zoom).
-float relief_shade(ivec2 c, vec2 f, ivec2 hi, float tl, float tr, float bl, float br) {
-    float a0 = mix(dem_texel(u_dem, clamp(c + ivec2(-1, 0), ivec2(0), hi), u_unpack),
-                   dem_texel(u_dem, clamp(c + ivec2(-1, 1), ivec2(0), hi), u_unpack), f.y);
-    float a1 = mix(tl, bl, f.y);
-    float a2 = mix(tr, br, f.y);
-    float a3 = mix(dem_texel(u_dem, clamp(c + ivec2(2, 0), ivec2(0), hi), u_unpack),
-                   dem_texel(u_dem, clamp(c + ivec2(2, 1), ivec2(0), hi), u_unpack), f.y);
-    highp float dx = (mix(a2, a3, f.x) - mix(a0, a1, f.x)) * u_exaggeration;
-
-    float b0 = mix(dem_texel(u_dem, clamp(c + ivec2(0, -1), ivec2(0), hi), u_unpack),
-                   dem_texel(u_dem, clamp(c + ivec2(1, -1), ivec2(0), hi), u_unpack), f.x);
-    float b1 = mix(tl, tr, f.x);
-    float b2 = mix(bl, br, f.x);
-    float b3 = mix(dem_texel(u_dem, clamp(c + ivec2(0, 2), ivec2(0), hi), u_unpack),
-                   dem_texel(u_dem, clamp(c + ivec2(1, 2), ivec2(0), hi), u_unpack), f.x);
-    highp float dy = (mix(b2, b3, f.y) - mix(b0, b1, f.y)) * u_exaggeration;
-
-    highp float span_units = 2.0 / max(u_dem_tile_coords.x * u_dem_tile_coords.w, 1e-6);
-    highp vec3 n = normalize(vec3(-dx, -dy, span_units * u_relief_unit_metres));
+// The web's relief normal: central differences of the bilinear height 128 tile units either side (FORK.md)
+float relief_shade(vec2 pos) {
+    const float reach = 128.0;
+    float w = u_dem_tile_coords.w;
+    highp float dx = get_elevation(pos + vec2(reach, 0.0), u_dem, u_dem_tile_coords, u_unpack, w, u_exaggeration, 1.0) -
+                     get_elevation(pos - vec2(reach, 0.0), u_dem, u_dem_tile_coords, u_unpack, w, u_exaggeration, 1.0);
+    highp float dy = get_elevation(pos + vec2(0.0, reach), u_dem, u_dem_tile_coords, u_unpack, w, u_exaggeration, 1.0) -
+                     get_elevation(pos - vec2(0.0, reach), u_dem, u_dem_tile_coords, u_unpack, w, u_exaggeration, 1.0);
+    highp vec3 n = normalize(vec3(-dx, -dy, 2.0 * reach * u_relief_unit_metres));
     float floor_light = 1.0 - u_relief_intensity;
     float slope = mix(floor_light, 1.0, clamp(dot(n, u_relief.xyz), 0.0, 1.0));
     float level = mix(floor_light, 1.0, clamp(u_relief.z, 0.0, 1.0));
-    return clamp(mix(1.0, slope / max(level, 0.05), u_relief.w), 0.3, 1.35);
+    return clamp(mix(1.0, slope / max(level, 0.05), u_relief.w), 0.3, 1.5);
 }
 
 void main() {
@@ -103,7 +91,7 @@ void main() {
     // The view depth, for the distance haze
     v_depth = gl_Position.w;
     v_horizon_distance = gl_Position.w / u_camera_to_center_distance;
-    v_relief = u_relief.w > 0.0 ? relief_shade(c, f, hi, tl, tr, bl, br) : 1.0;
+    v_relief = u_relief.w > 0.0 ? relief_shade(pos) : 1.0;
     v_sun = u_sun_matrix * vec4(pos, v_elevation, 1.0);
     v_occlusion = (u_occlusion_matrix * vec4(pos, 0.0, 1.0)).xy;
 }
