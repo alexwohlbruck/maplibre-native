@@ -152,8 +152,8 @@ void RenderMesh3DLayer::evaluate(const PropertyEvaluationParameters&) {
     evaluatedProperties = std::move(properties);
 }
 
+// Not the base's: a `3d-tiles` source has no render tiles for it to read
 void RenderMesh3DLayer::prepare(const LayerPrepareParameters& parameters) {
-    RenderLayer::prepare(parameters);
     if (!parameters.source || parameters.source->baseImpl->type != style::SourceType::Tiles3D) return;
     const auto& source = static_cast<const RenderTiles3DSource&>(*parameters.source).impl();
     if (source.url != url) reset(source.url);
