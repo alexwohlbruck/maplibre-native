@@ -145,29 +145,27 @@ typedef NS_ENUM(NSInteger, MLNOrnamentVisibility) {
 
  The mode trades the sharpness of the first view for smooth interaction on weaker GPUs, so it
  is a per-map choice that depends on the hardware. It is not a style property. Besides spreading
- the loading work over several frames, it sets how deep the terrain mesh goes past a coarse
- elevation source and how many mesh tiles a frame may have, so it changes the final image:
- close-ups are sharper in ``MLNTerrainLoadModeQuality``, and tilted views keep more detail in
- the distance. It has no effect while the map is flat.
+ the loading work over several frames, it sets how many mesh tiles a frame may have, so it
+ changes the final image: tilted views keep more detail in the distance in
+ ``MLNTerrainLoadModeQuality``. In every mode the terrain mesh follows the view past a coarse
+ elevation source, as MapLibre GL JS does, so close-ups stay sharp. It has no effect while the
+ map is flat.
  */
 typedef NS_ENUM(NSUInteger, MLNTerrainLoadMode) {
   /**
    No limit: all revealed tiles and drapes build at once. The sharpest first view, which may
    stall a frame on a large burst, such as zooming in over new coverage. The terrain mesh
-   follows the view past a coarse elevation source, as MapLibre GL JS does, with up to 64 mesh
-   tiles. This is the default.
+   follows the view past a coarse elevation source with up to 64 mesh tiles. This is the default.
    */
   MLNTerrainLoadModeQuality,
   /**
-   At most 32 new tiles and 16 drape re-renders per frame, a middle ground that keeps a
-   near-instant first view while smoothing the worst stalls. The terrain mesh reaches zoom
-   level 15 over a coarse elevation source, with up to 48 mesh tiles.
+   At most 12 new tiles and 4 drape re-renders per frame, a middle ground that keeps a
+   near-instant first view while smoothing the worst stalls, with up to 48 mesh tiles.
    */
   MLNTerrainLoadModeBalanced,
   /**
    At most 8 new tiles and 4 drape re-renders per frame, the smoothest interaction on weak
-   GPUs, with the most visible fill-in. The terrain mesh reaches zoom level 14 over a coarse
-   elevation source, with up to 24 mesh tiles.
+   GPUs, with the most visible fill-in, with up to 24 mesh tiles.
    */
   MLNTerrainLoadModePerformance,
 };

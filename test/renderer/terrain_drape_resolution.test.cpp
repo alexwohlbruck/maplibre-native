@@ -6,6 +6,8 @@
 #include <mln/map/bound_options.hpp>
 #include <mln/map/camera.hpp>
 #include <mln/map/map_options.hpp>
+#include <mln/map/mode.hpp>
+#include <mln/map/render_quality.hpp>
 #include <mln/style/style.hpp>
 #include <mln/util/constants.hpp>
 #include <mln/util/image.hpp>
@@ -19,8 +21,8 @@ using namespace mln;
 
 namespace {
 
-// In Quality (the default load mode) the terrain mesh and its drape targets follow the view past the
-// DEM source's maxzoom, so a low-maxzoom DEM does not soften the draped map. Flat ground from a DEM
+// In every load mode the terrain mesh and its drape targets follow the view past the DEM source's
+// maxzoom, so a low-maxzoom DEM does not soften the draped map. Flat ground from a DEM
 // that stops at z9, under a raster of 2 px black and white stripes, seen straight down at zoom 16:
 // the stripes must still be black and white on screen. A mesh held at the DEM's z9, or three levels
 // past it at z12, drapes each 1024 px target over a tile 4096 px or more across in the view, and the
@@ -73,7 +75,11 @@ std::string makeTile(bool dem, bool high = false, uint32_t stripe = 2) {
 
 } // namespace
 
-TEST(TerrainDrape, QualityFollowsTheViewPastTheDEMMaxzoom) {
+// The apps pair Performance with battery quality when the device is hot or saving power; it once
+// held the mesh at z14, and the street-level map went blurry until the device cooled.
+class TerrainDrapeModes : public testing::TestWithParam<std::pair<TerrainLoadMode, RenderQuality>> {};
+
+TEST_P(TerrainDrapeModes, FollowsTheViewPastTheDEMMaxzoom) {
     util::RunLoop loop;
     auto fileSource = std::make_shared<StubFileSource>(ResourceOptions::Default(), ClientOptions());
     const std::string demTile = makeTile(true);
@@ -89,6 +95,8 @@ TEST(TerrainDrape, QualityFollowsTheViewPastTheDEMMaxzoom) {
                    MapObserver::nullObserver(),
                    fileSource,
                    MapOptions().withMapMode(MapMode::Static).withSize(frontend.getSize()));
+    map.setTerrainLoadMode(GetParam().first);
+    map.setRenderQuality(GetParam().second);
     map.getStyle().loadJSON(drapeStyle);
     map.jumpTo(CameraOptions().withCenter(LatLng{46.0, 10.0}).withZoom(16.0).withPitch(0.0));
 
@@ -113,6 +121,12 @@ TEST(TerrainDrape, QualityFollowsTheViewPastTheDEMMaxzoom) {
     EXPECT_GT(dark, 64 * 64 / 8) << "light " << light;
     EXPECT_GT(light, 64 * 64 / 8) << "dark " << dark;
 }
+
+INSTANTIATE_TEST_SUITE_P(LoadModes,
+                         TerrainDrapeModes,
+                         testing::Values(std::pair{TerrainLoadMode::Quality, RenderQuality::High},
+                                         std::pair{TerrainLoadMode::Balanced, RenderQuality::Balanced},
+                                         std::pair{TerrainLoadMode::Performance, RenderQuality::Battery}));
 
 namespace {
 

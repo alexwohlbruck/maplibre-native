@@ -55,10 +55,10 @@ enum class TileLodMode : uint8_t {
 /// choice. Default is Quality (no per-frame budget), which preserves the historical sharp
 /// snap-load behaviour.
 ///
-/// The mode also changes the final image: how deep the terrain mesh goes past a coarse DEM
-/// (TerrainLoadBudget::meshTargetZoom) sets how sharp draped content stays in close-ups, and
-/// how many mesh tiles a frame may have (TerrainLoadBudget::maxMeshTiles) sets how much
-/// detail tilted views keep in the distance.
+/// The mode also changes the final image: how many mesh tiles a frame may have
+/// (TerrainLoadBudget::maxMeshTiles) sets how much detail tilted views keep in the distance.
+/// In every mode the mesh follows the view past a coarse DEM, as maplibre-gl-js's does, so the
+/// ground under the camera stays sharp.
 enum class TerrainLoadMode : uint8_t {
     Quality,     ///< No per-frame budget: all revealed tiles/drapes build immediately. Sharp, may
                  ///< stall a frame on big bursts (zoom-in over new coverage). The mesh follows
@@ -67,7 +67,7 @@ enum class TerrainLoadMode : uint8_t {
     Balanced,    ///< Cap 12 new-tile builds + 4 drape re-renders per frame. The mesh follows the
                  ///< view past a coarser DEM, up to 48 mesh tiles.
     Performance, ///< Cap 8 new-tile builds + 4 drape re-renders per frame; smoothest on
-                 ///< weak GPUs, most progressive fill-in. Mesh to z14, up to 24 mesh tiles.
+                 ///< weak GPUs, most progressive fill-in. Up to 24 mesh tiles.
 };
 
 /// Budgets for a TerrainLoadMode. A per-frame value <= 0 means unlimited.
@@ -84,29 +84,18 @@ struct TerrainLoadBudget {
     /// it costs terrain render *distance*, which is why Quality keeps a generous cap rather
     /// than the aggressive one Performance uses.
     size_t maxMeshTiles;
-    /// The zoom the terrain mesh reaches over a coarser DEM (RenderTerrain::meshMaxZoom). Each
-    /// mesh tile drapes into its own target (1024 px for the nearest tiles, 512 px for the rest,
-    /// see RenderTerrain::fullSizeDrapeTilesOf), so how sharp draped content stays in a close-up
-    /// follows the zoom of the mesh tiles, not of the DEM; each level deeper also adds tiles to
-    /// the near field, and drape memory with them. A DEM at or past this zoom meshes at its own
-    /// maxzoom. The 22 of Quality and Balanced (util::DEFAULT_MAX_ZOOM, the deepest a map goes)
-    /// sets no limit: the mesh follows the view as maplibre-gl-js's terrain does, and only the
-    /// tile cap bounds it. Performance stops at most RenderTerrain::maxMeshOverzoomLevels past
-    /// the DEM.
-    uint8_t meshTargetZoom;
 };
 
 constexpr TerrainLoadBudget terrainLoadBudget(TerrainLoadMode mode) {
     switch (mode) {
         case TerrainLoadMode::Balanced:
-            return {
-                .newTileBuildsPerFrame = 12, .drapeRerendersPerFrame = 4, .maxMeshTiles = 48, .meshTargetZoom = 22};
+            return {.newTileBuildsPerFrame = 12, .drapeRerendersPerFrame = 4, .maxMeshTiles = 48};
         case TerrainLoadMode::Performance:
-            return {.newTileBuildsPerFrame = 8, .drapeRerendersPerFrame = 4, .maxMeshTiles = 24, .meshTargetZoom = 14};
+            return {.newTileBuildsPerFrame = 8, .drapeRerendersPerFrame = 4, .maxMeshTiles = 24};
         case TerrainLoadMode::Quality:
         default:
             // no per-frame budget, generous tile cap, mesh follows the view
-            return {.newTileBuildsPerFrame = 0, .drapeRerendersPerFrame = 0, .maxMeshTiles = 64, .meshTargetZoom = 22};
+            return {.newTileBuildsPerFrame = 0, .drapeRerendersPerFrame = 0, .maxMeshTiles = 64};
     }
 }
 

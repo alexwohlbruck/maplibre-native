@@ -259,7 +259,10 @@ RenderTerrain::DrapeSizes RenderTerrain::drapeSizesFor(MapMode mode,
     const size_t share = quality == RenderQuality::High ? 2 : quality == RenderQuality::Balanced ? 1 : 0;
     size_t nearest = fullSizeDrapeNearest * share / 2;
     size_t most = fullSizeDrapeMax * share / 2;
-    if (zoom < 9.0) {
+    if (quality == RenderQuality::Battery && zoom >= batteryFullSizeZoom) {
+        nearest = batteryFullSizeDrapes;
+        most = batteryFullSizeDrapes;
+    } else if (zoom < 9.0) {
         nearest = 0;
         most = 0;
     } else if (zoom < 11.0) {
@@ -369,11 +372,9 @@ std::set<UnwrappedTileID> RenderTerrain::computeMeshCover(
     // Deeper than the DEM goes, as maplibre-gl-js does: a tile past its maxzoom samples its DEM
     // ancestor through a sub-tile offset (the ancestor fallback in update()), and its drape
     // target covers a smaller area. Capped at the DEM's maxzoom, a close-up at z16 over a
-    // z12 DEM stretched each target 8x (dotted roads, blocky imagery). How deep depends on the
-    // load mode (meshMaxZoom): Quality and Balanced follow the view as gl-js does; Performance
-    // stops sooner, since each level deeper adds tiles, and drape memory with them.
-    const TerrainLoadMode loadMode = updateParameters ? updateParameters->terrainLoadMode : TerrainLoadMode::Quality;
-    const Range<uint8_t> zoomRange{0, meshMaxZoom(loadMode, demSource->getMaxZoom())};
+    // z12 DEM stretched each target 8x (dotted roads, blocky imagery). Every load mode follows the
+    // view, as gl-js does (to z22, clamping only the DEM lookup); the tile cap bounds the cost.
+    const Range<uint8_t> zoomRange{0, util::DEFAULT_MAX_ZOOM};
 
     // LOD parameters from the frame drive the same near-high/far-low zoom
     // selection every other source uses, so the near field drapes at a higher
@@ -429,7 +430,7 @@ std::set<UnwrappedTileID> RenderTerrain::computeMeshCover(
     // target per cover tile, so a cap on the mesh alone still allocated one for every tile it
     // dropped.
     // Before the cap drops any tile, the farthest tiles past the DEM's maxzoom go back to their
-    // parents (coarsenFarMeshTiles): the deeper mesh (meshMaxZoom) then costs detail in the
+    // parents (coarsenFarMeshTiles): the deeper mesh then costs detail in the
     // distance, where a tile covers little of the screen, instead of terrain render distance.
     // Never shallower than the DEM, which the per-tile lookup needs (see above), so the cover is
     // never coarser than it would be without the deeper mesh.

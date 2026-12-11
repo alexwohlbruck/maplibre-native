@@ -88,23 +88,6 @@ public:
     std::set<UnwrappedTileID> computeMeshCover(const TransformState& state,
                                                const std::shared_ptr<UpdateParameters>& updateParameters) const;
 
-    /// Zoom levels the terrain mesh goes past the DEM source's maxzoom at most, in the modes whose
-    /// TerrainLoadBudget::meshTargetZoom stops short of util::DEFAULT_MAX_ZOOM.
-    static constexpr uint8_t maxMeshOverzoomLevels = 3;
-
-    /// The deepest zoom of the terrain mesh over a DEM whose maxzoom is `demMaxZoom`: the load
-    /// mode's TerrainLoadBudget::meshTargetZoom, never shallower than the DEM. A target of
-    /// util::DEFAULT_MAX_ZOOM (Quality and Balanced) follows the view, as maplibre-gl-js's TerrainSourceCache
-    /// does (to z22, clamping only the DEM lookup); a lower one goes at most
-    /// maxMeshOverzoomLevels past the DEM. A mesh tile past the DEM samples its DEM ancestor
-    /// through a sub-tile offset.
-    static constexpr uint8_t meshMaxZoom(TerrainLoadMode mode, uint8_t demMaxZoom) {
-        const uint8_t target = terrainLoadBudget(mode).meshTargetZoom;
-        const int maxLevels = target >= util::DEFAULT_MAX_ZOOM ? target : static_cast<int>(maxMeshOverzoomLevels);
-        const int levels = std::clamp(target - demMaxZoom, 0, maxLevels);
-        return static_cast<uint8_t>(demMaxZoom + levels);
-    }
-
     /// {scale, x offset, y offset} mapping a position in `tile` (0..EXTENT) into normalized
     /// coordinates (0..1) of `demTile`, the tile itself or an ancestor: u = x * scale + x offset.
     /// A tile past the DEM's maxzoom, or still waiting for its own DEM, takes the sub-square of
@@ -120,6 +103,10 @@ public:
     /// view that keeps moving, and the most that have one at once in any view.
     static constexpr size_t fullSizeDrapeNearest = 16;
     static constexpr size_t fullSizeDrapeMax = 24;
+    /// At street zoom (`batteryFullSizeZoom` and closer) `Battery` gives this many of the nearest tiles full-size
+    /// drapes, the ground the camera looks at most closely; elsewhere it gives none.
+    static constexpr size_t batteryFullSizeDrapes = 4;
+    static constexpr double batteryFullSizeZoom = 15.0;
 
     /// The tiles of the cover that get a full-size drape target (1024 px, four times the memory of
     /// the half-size one every other tile has): the `nearest` tiles of the cover's finest zoom
@@ -151,7 +138,8 @@ public:
     /// map) has no earlier frame to keep steady and no later one to finish deferred swaps, even on
     /// a renderer that drew other views before: it is decided from scratch, the nearest
     /// `fullSizeDrapeMax` tiles of the finest zoom at once, and every swap is made in the frame.
-    /// A lower RenderQuality gives fewer tiles full-size targets: half as many at `Balanced`, none at `Battery`.
+    /// A lower RenderQuality gives fewer tiles full-size targets: half as many at `Balanced`, and at `Battery` only
+    /// `batteryFullSizeDrapes` at street zoom.
     /// Also scales full-size drape allocation by `zoom`: at street/building zooms (>= 13.5) midground
     /// `finestZoom - 1` tiles fill unused nearest slots so tilted views stay sharp; below zoom 11 the
     /// quota halves, and below zoom 9 all tiles use half-size targets.

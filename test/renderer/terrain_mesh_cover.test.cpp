@@ -116,48 +116,6 @@ TEST(TerrainMeshCover, CapKeepsTheTileUnderATiltedCamera) {
 }
 
 namespace {
-int meshMaxZoom(TerrainLoadMode mode, uint8_t demMaxZoom) {
-    return RenderTerrain::meshMaxZoom(mode, demMaxZoom);
-}
-
-constexpr TerrainLoadMode allModes[] = {
-    TerrainLoadMode::Quality, TerrainLoadMode::Balanced, TerrainLoadMode::Performance};
-} // namespace
-
-TEST(TerrainMeshCover, MeshGoesPastACoarseDEMAsFarAsTheModeAffords) {
-    // A z12 DEM: Performance meshes to z14; Balanced follows the view, as Quality does.
-    EXPECT_EQ(14, meshMaxZoom(TerrainLoadMode::Performance, 12));
-    EXPECT_EQ(util::DEFAULT_MAX_ZOOM, meshMaxZoom(TerrainLoadMode::Balanced, 12));
-}
-
-TEST(TerrainMeshCover, ADeepDEMGetsFewOrNoExtraLevels) {
-    // A z15 DEM (lidar) is already as deep as Performance goes.
-    EXPECT_EQ(15, meshMaxZoom(TerrainLoadMode::Performance, 15));
-}
-
-TEST(TerrainMeshCover, QualityAndBalancedFollowTheViewAsGlJsDoes) {
-    // maplibre-gl-js's TerrainSourceCache covers to z22 whatever the DEM's maxzoom, clamping only
-    // the DEM lookup; in Quality and Balanced only the tile cap (and the coarsening before it)
-    // bounds the mesh.
-    for (const auto mode : {TerrainLoadMode::Quality, TerrainLoadMode::Balanced}) {
-        for (const uint8_t demMaxZoom : {6, 12, 15, 18, 22}) {
-            EXPECT_EQ(util::DEFAULT_MAX_ZOOM, meshMaxZoom(mode, demMaxZoom));
-        }
-    }
-}
-
-TEST(TerrainMeshCover, MeshIsNeverShallowerThanTheDEM) {
-    for (const auto mode : allModes) {
-        EXPECT_LE(18, meshMaxZoom(mode, 18));
-    }
-    EXPECT_EQ(18, meshMaxZoom(TerrainLoadMode::Performance, 18));
-}
-
-TEST(TerrainMeshCover, PerformanceGoesAtMostThreeLevelsPastTheDEM) {
-    EXPECT_EQ(9, meshMaxZoom(TerrainLoadMode::Performance, 6));
-}
-
-namespace {
 // An 8x8 block of z17 tiles. Its middle is the corner (4, 4) in tile units: the 16 tiles nearest
 // it are the 4x4 block around it (squared distance up to 4.5 tile widths), the next 8 follow at 6.5
 // and the next 8 at 8.5, so the 16th and the 24th nearest each end a group of tied distances.
@@ -343,6 +301,23 @@ TEST(TerrainMeshCover, ALowerRenderQualityGivesFewerFullSizeDrapes) {
     EXPECT_EQ(0u, sizes(RenderQuality::Battery, MapMode::Static));
 }
 
+TEST(TerrainMeshCover, BatteryGivesTheGroundUnderTheCameraFullSizeDrapesAtStreetZoom) {
+    const auto cover = z17Block();
+    const auto origin = z17Point(4, 4);
+    for (const auto mode : {MapMode::Continuous, MapMode::Static}) {
+        const auto street =
+            RenderTerrain::drapeSizesFor(mode, 16, cover, origin, {}, RenderQuality::Battery, 17.5).fullSizeTiles;
+        EXPECT_EQ(RenderTerrain::batteryFullSizeDrapes, street.size());
+        // The 2x2 block of tiles that meet at the ground under the camera
+        for (const auto& id : street) {
+            EXPECT_TRUE(id.canonical.x >= 70003 && id.canonical.x <= 70004) << "a full-size drape away from the camera";
+            EXPECT_TRUE(id.canonical.y >= 40003 && id.canonical.y <= 40004) << "a full-size drape away from the camera";
+        }
+        EXPECT_TRUE(
+            RenderTerrain::drapeSizesFor(mode, 16, cover, origin, {}, RenderQuality::Battery, 14.0).fullSizeTiles.empty());
+    }
+}
+
 TEST(TerrainMeshCover, AMovingMapKeepsItsSizesSteadyAndPacesTheSwaps) {
     // The same pool in a map that keeps moving: the earlier sizes count, and the drape cap paces
     // the swaps (Quality's 0 stays unlimited).
@@ -517,7 +492,7 @@ TEST(TerrainMeshCover, TheMeshHasAVertexForEveryDEMPixelOneOrTwoLevelsPastTheDEM
     EXPECT_EQ(14, RenderTerrain::meshZoomForEveryDEMPixel(13, 256, 22));
     EXPECT_EQ(15, RenderTerrain::meshZoomForEveryDEMPixel(13, 512, 22));
     EXPECT_EQ(13, RenderTerrain::meshZoomForEveryDEMPixel(13, 128, 22));
-    // Never past the deepest mesh the load mode allows
+    // Never past the deepest mesh
     EXPECT_EQ(14, RenderTerrain::meshZoomForEveryDEMPixel(13, 512, 14));
 }
 
