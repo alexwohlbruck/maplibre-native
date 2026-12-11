@@ -68,11 +68,9 @@ TransformParameters::TransformParameters(const TransformState& state_)
     // taking into account odd viewport sizes.
     state.getProjMatrix(alignedProjMatrix, 1, true);
 
-    // Calculate a second projection matrix with the near plane moved further,
-    // to a tenth of the far value, so as not to waste depth buffer precision on
-    // very close empty space, for layer types (fill-extrusion) that use the
-    // depth buffer to emulate real-world space.
-    state.getProjMatrix(nearClippedProjMatrix, std::floor(0.1 * state.getCameraToCenterDistance()));
+    // The 3D layers' projection off terrain (fill-extrusion, objects, landmarks): GL JS's near plane, as the drawn
+    // projection's. A tenth of the camera's distance to the centre cut away the walls beside a street-level camera.
+    state.getProjMatrix(nearClippedProjMatrix, state.getDrawnNearZ());
 }
 
 PaintParameters::PaintParameters(gfx::Context& context_,
