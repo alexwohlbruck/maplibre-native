@@ -200,8 +200,17 @@ highp float facade_seed = u_facade_seed;
     vec2 pos = a_pos + decimals;
 
 #ifdef PROJECTION_GLOBE
-    // The shading is Mercator only; on the globe it stands aside (RenderShading).
+    // The shading is Mercator only; on the globe it stands aside (RenderShading). GL ES links a program only when the
+    // vertex stage writes every input the fragment stage reads.
     gl_Position = projectTileFor3D(pos, z);
+    v_ambient = vec3(0.0);
+    v_facing = 0.0;
+    v_sun = vec4(0.0);
+    v_dark = 0.0;
+    v_edge = vec3(0.0);
+    v_wall = vec3(0.0);
+    v_facade = vec2(0.0);
+    v_light = vec2(0.0);
 #else
     gl_Position = u_matrix * vec4(pos, z, 1);
 
