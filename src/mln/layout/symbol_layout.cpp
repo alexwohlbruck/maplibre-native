@@ -1494,11 +1494,8 @@ size_t SymbolLayout::addSymbols(SymbolBucket::Buffer& buffer,
 }
 
 void SymbolLayout::addToDebugBuffers(SymbolBucket& bucket) {
-    if (!hasSymbolInstances()) {
-        return;
-    }
-
-    for (const SymbolInstance& symbolInstance : symbolInstances) {
+    // The bucket has taken the layout's symbol instances
+    for (const SymbolInstance& symbolInstance : bucket.symbolInstances) {
         auto populateCollisionBox = [&](const auto& feature, bool isText) {
             SymbolBucket::CollisionBuffer& collisionBuffer =
                 feature.alongLine
