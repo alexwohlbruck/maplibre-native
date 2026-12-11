@@ -1502,6 +1502,50 @@ Regressions on `parchment/main` since `terrain.43` and older test faults, each w
   `Map.TerrainCarverRecarves` compares the cleared ground allowing one level per channel: on ANGLE the same view after
   the camera moves away and back already differs by one level on 43 anti-aliased edge pixels, carving or not.
 
+### Fixes in `terrain.49`
+
+- **Street level in Performance.** The apps switch to `RenderQuality::Battery` with `TerrainLoadMode::Performance`
+  when the device is hot or saving power. Performance stopped the terrain mesh at z14
+  (`TerrainLoadBudget::meshTargetZoom`, at most three levels past the DEM), and Battery gave every drape target the
+  512 px size: at z19 over Mapterhorn's z15 DEM one texel covered about 2 m of ground, about 20 device pixels on a
+  Mac, so roads, paths and parks went to blocks under sharp 3D walls, trees and labels, until the device cooled. Every
+  mode now follows the view past a coarse DEM, as GL JS does: `computeMeshCover` covers to `util::DEFAULT_MAX_ZOOM`, and
+  only the mode's tile cap (`maxMeshTiles`, 24 in Performance) with `coarsenFarMeshTiles` before it bounds the mesh.
+  `meshTargetZoom`, `RenderTerrain::meshMaxZoom` and `maxMeshOverzoomLevels` are gone. `Battery` now gives the 4
+  finest tiles nearest the camera full-size (1024 px) targets at z15 and closer
+  (`RenderTerrain::batteryFullSizeDrapes`, `batteryFullSizeZoom`), none elsewhere. Tests:
+  `LoadModes/TerrainDrapeModes.FollowsTheViewPastTheDEMMaxzoom` (2 px stripes over a z9 DEM at z16, in each mode with
+  the quality the apps pair it with), `TerrainMeshCover.BatteryGivesTheGroundUnderTheCameraFullSizeDrapesAtStreetZoom`,
+  `Scenes/ReturningTiles.AZoomInDrapesAsAMapThatStartedThere` (a pinch of 1.5 levels in `Balanced`/`High` and
+  `Performance`/`Battery` settles to the image of a map that opened at the end zoom).
+
+  Cost, `mbgl-pan --camera zoom --zoom-from 14 --zoom 19 --frames 300` over Romare Bearden Park, Charlotte (1000 × 680
+  @2x, pitch 0, gesture in progress; medians of 3 runs on Metal, M4 Pro under other build load). Performance/Battery
+  now bakes as Balanced does; Balanced is unchanged (its differences are run-to-run noise):
+
+  | Mode / quality | Drapes baked a frame | Targets made | Taken back | Drape CPU ms | Render ms mean |
+  |---|---|---|---|---|---|
+  | Balanced / High | 0.54 → 0.55 | 0.16 → 0.16 | 0.09 → 0.09 | 0.133 → 0.226 | 3.11 → 3.17 |
+  | Performance / Battery | 0.31 → 0.57 | 0.04 → 0.09 | 0.01 → 0.17 | 0.107 → 0.159 | 2.36 → 3.29 |
+
+- **Labels on a map opened at street level.** A layer tile samples the DEM tile of its own id or an ancestor
+  (`RenderTerrain::getTerrainData`). A tile of a source that ends shallower than the DEM in view, such as the z14
+  basemap overscaled at z19 over z15 DEM tiles, has neither unless the map passed through that zoom and still holds
+  it, so its symbols, lines, circles and extrusions drew at sea level (`dem_enabled = 0`): in Charlotte, 227 m under the
+  ground, where labels drew at about half size and dimmed as occluded, and stayed so. Such a tile now gets a DEM
+  composed from the deeper DEM tiles loaded under it (`RenderTerrain::composeDEMImage`: each texel the packed texel
+  nearest its centre, deeper tiles over shallower, 0 m where none is loaded, the border repeating the edge), made the
+  first frame it is asked for and kept while it is sampled and its tiles are unchanged (`composedDEMs`, keyed on their
+  ids and revisions). Tests: `TerrainElevation.AComposedDEMTakesEachQuarterFromTheChildLoadedThere`,
+  `.ALayerOfASourceEndingAboveTheDEMStandsOnTheGround` (a circle of a z12 GeoJSON tile over 2,600 m ground at z19: no
+  pixel drawn before).
+- `mbgl-pan --camera zoom --zoom-from <z> [--zoom-path z,z,...] [--pan-after px] [--hot-frames n]` scripts a pinch (a
+  gesture in progress), optionally a spell in `Battery`/`Performance` and back; `--load-mode` and `--quality` set the
+  apps' modes; `--still` prints the settled camera.
+
+**Porting.** Native only. The web fork already follows the view in every mode. In an engine porting it: a layer tile
+with no DEM of its own zoom or above must not fall back to no elevation; compose one from what is loaded under it.
+
 ### Render quality
 
 `Map::setRenderQuality(RenderQuality)` (`include/mln/map/render_quality.hpp`, `terrain.36`) trades the costliest
@@ -1513,7 +1557,7 @@ the shading's `shadowMapSize`.
 |---|---|---|---|---|---|
 | `High` | the shading's `shadowMapSize` (2048) | on | 16 / 24 | out to 850 px | from their zoom |
 | `Balanced` | at most 1024 px | on | 8 / 12 | out to 500 px | half a zoom level later |
-| `Battery` | off | off | none (all half size) | none (far models only) | never |
+| `Battery` | off | off | 4 / 4 at z15 and closer, else none | none (far models only) | never |
 
 Drape targets kept for tiles coming back (see "Where terrain's frame goes" above): 32 half-size targets' worth at
 `High`, 16 at `Balanced`, 8 at `Battery`. Labels, roads, the terrain's shape and the walls' lighting are the same in
@@ -1523,8 +1567,9 @@ every tier. On a Charlotte uptown view
 `shadingAt` in `map.cpp` (the shading handed to the renderer), `RenderTerrain::drapeSizesFor`, `nearPixelsAt` in the
 object layer and the landmarks' `detailed` rule. Apps: iOS `MLNMapView.renderQuality` (`MLNRenderQualityHigh`,
 `Balanced`, `Battery`), Android `MapLibreMap.setRenderQuality(MapLibreMap.RENDER_QUALITY_HIGH | _BALANCED | _BATTERY)`
-(JNI `nativeSetRenderQuality`). Render tests take `["setRenderQuality", "balanced"]`. Test:
-`TerrainMeshCover.ALowerRenderQualityGivesFewerFullSizeDrapes`.
+(JNI `nativeSetRenderQuality`). Render tests take `["setRenderQuality", "balanced"]`. Tests:
+`TerrainMeshCover.ALowerRenderQualityGivesFewerFullSizeDrapes`,
+`.BatteryGivesTheGroundUnderTheCameraFullSizeDrapesAtStreetZoom`.
 
 ### GPU timings
 
