@@ -53,6 +53,7 @@ enum class BuiltIn {
     ShadingBlurShader,
     ShadingGroundShader,
     GlobeDepthShader,
+    SkyShader,
     GlobeSkyShader,
     ObjectShader,
     ObjectOpaqueShader,

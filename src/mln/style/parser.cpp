@@ -6,6 +6,7 @@
 #include <mln/style/conversion/source.hpp>
 #include <mln/style/conversion/layer.hpp>
 #include <mln/style/conversion/light.hpp>
+#include <mln/style/conversion/sky.hpp>
 #include <mln/style/conversion/terrain.hpp>
 #include <mln/style/conversion/projection.hpp>
 #include <mln/style/conversion/sprite.hpp>
@@ -127,6 +128,10 @@ StyleParseResult Parser::parse(const std::string& json) {
 
     if (document.HasMember("terrain")) {
         parseTerrain(document["terrain"]);
+    }
+
+    if (document.HasMember("sky")) {
+        parseSky(document["sky"]);
     }
 
     if (document.HasMember("projection")) {
@@ -259,6 +264,15 @@ void Parser::parseLight(const JSValue& value) {
     }
 
     light = *converted;
+}
+
+void Parser::parseSky(const JSValue& value) {
+    conversion::Error error;
+    if (auto converted = conversion::convert<Sky>(value, error)) {
+        sky = std::move(*converted);
+    } else {
+        Log::Warning(Event::ParseStyle, error.message);
+    }
 }
 
 void Parser::parseTerrain(const JSValue& value) {

@@ -150,6 +150,8 @@ public:
     void matrixFor(mat4&, const UnwrappedTileID&) const;
     /// A near/far override (setNearFarZ) replaces `nearZ` and the computed far plane.
     void getProjMatrix(mat4& matrix, double nearZ = 1, bool aligned = false) const;
+    /// The drawn projection's far plane, in pixels from the camera
+    double getFarZ() const;
     /// GL JS's near plane, a fiftieth of the view's height: the drawn projection's, which the symbol occlusion ramp
     /// behind 3D terrain (calculate_visibility in the shader preludes) assumes. Closer for a camera near the ground,
     /// so that it never cuts the ground in view.

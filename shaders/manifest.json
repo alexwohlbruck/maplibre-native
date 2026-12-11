@@ -306,6 +306,13 @@
         "uses_ubos": true
     },
     {
+        "name": "SkyShader",
+        "header": "sky",
+        "glsl_vert": "sky.vertex.glsl",
+        "glsl_frag": "sky.fragment.glsl",
+        "uses_ubos": true
+    },
+    {
         "name": "GlobeSkyShader",
         "header": "globe_sky",
         "glsl_vert": "globe_sky.vertex.glsl",

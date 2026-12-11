@@ -307,6 +307,8 @@ list(APPEND INCLUDE_FILES
     ${PROJECT_SOURCE_DIR}/include/mln/map/camera.hpp
     ${PROJECT_SOURCE_DIR}/include/mln/map/decks.hpp
     ${PROJECT_SOURCE_DIR}/include/mln/map/globe_sky.hpp
+    ${PROJECT_SOURCE_DIR}/include/mln/style/sky.hpp
+    ${PROJECT_SOURCE_DIR}/include/mln/style/conversion/sky.hpp
     ${PROJECT_SOURCE_DIR}/include/mln/map/vehicle_puck.hpp
     ${PROJECT_SOURCE_DIR}/include/mln/map/change.hpp
     ${PROJECT_SOURCE_DIR}/include/mln/map/map_observer.hpp
@@ -762,6 +764,8 @@ list(APPEND SRC_FILES
     ${PROJECT_SOURCE_DIR}/src/mln/renderer/globe_depth_pass.hpp
     ${PROJECT_SOURCE_DIR}/src/mln/renderer/globe_sky_pass.cpp
     ${PROJECT_SOURCE_DIR}/src/mln/renderer/globe_sky_pass.hpp
+    ${PROJECT_SOURCE_DIR}/src/mln/renderer/sky_pass.cpp
+    ${PROJECT_SOURCE_DIR}/src/mln/renderer/sky_pass.hpp
     ${PROJECT_SOURCE_DIR}/src/mln/renderer/vehicle_puck_pass.cpp
     ${PROJECT_SOURCE_DIR}/src/mln/renderer/vehicle_puck_pass.hpp
     ${PROJECT_SOURCE_DIR}/src/mln/renderer/globe_tile_mesh.hpp
@@ -874,6 +878,7 @@ list(APPEND SRC_FILES
     ${PROJECT_SOURCE_DIR}/src/mln/storage/response.cpp
     ${PROJECT_SOURCE_DIR}/src/mln/style/collection.hpp
     ${PROJECT_SOURCE_DIR}/src/mln/style/terrain.cpp
+    ${PROJECT_SOURCE_DIR}/src/mln/style/sky.cpp
     ${PROJECT_SOURCE_DIR}/src/mln/style/terrain_impl.hpp
     ${PROJECT_SOURCE_DIR}/src/mln/style/conversion/color_ramp_property_value.cpp
     ${PROJECT_SOURCE_DIR}/src/mln/style/conversion/constant.cpp
@@ -897,6 +902,7 @@ list(APPEND SRC_FILES
     ${PROJECT_SOURCE_DIR}/src/mln/style/conversion/source_options.cpp
     ${PROJECT_SOURCE_DIR}/src/mln/style/conversion/stringify.hpp
     ${PROJECT_SOURCE_DIR}/src/mln/style/conversion/terrain.cpp
+    ${PROJECT_SOURCE_DIR}/src/mln/style/conversion/sky.cpp
     ${PROJECT_SOURCE_DIR}/src/mln/style/conversion/tileset.cpp
     ${PROJECT_SOURCE_DIR}/src/mln/style/conversion/transition_options.cpp
     ${PROJECT_SOURCE_DIR}/src/mln/style/custom_tile_loader.cpp

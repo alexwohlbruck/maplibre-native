@@ -52,6 +52,7 @@ MBGL_DEFINE_ENUM(BuiltIn, {
 {BuiltIn::ShadingBlurShader, "ShadingBlurShader"},
 {BuiltIn::ShadingGroundShader, "ShadingGroundShader"},
 {BuiltIn::GlobeDepthShader, "GlobeDepthShader"},
+{BuiltIn::SkyShader, "SkyShader"},
 {BuiltIn::GlobeSkyShader, "GlobeSkyShader"},
 {BuiltIn::ObjectShader, "ObjectShader"},
 {BuiltIn::ObjectOpaqueShader, "ObjectOpaqueShader"},

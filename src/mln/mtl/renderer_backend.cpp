@@ -38,6 +38,7 @@
 #include <mln/shaders/mtl/terrain_depth.hpp>
 #include <mln/shaders/mtl/tunnel.hpp>
 #include <mln/shaders/mtl/globe_sky.hpp>
+#include <mln/shaders/mtl/sky.hpp>
 #include <mln/shaders/mtl/vehicle_puck.hpp>
 #include <mln/shaders/mtl/mesh_3d.hpp>
 #include <mln/shaders/mtl/widevector.hpp>
@@ -148,7 +149,8 @@ void RendererBackend::initShaders(gfx::ShaderRegistry& shaders, const ProgramPar
                   shaders::BuiltIn::ShadingCastShader,
                   shaders::BuiltIn::ShadingCastInstancedShader,
                   shaders::BuiltIn::ShadingBlurShader,
-                  shaders::BuiltIn::ShadingGroundShader>(shaders, programParameters);
+                  shaders::BuiltIn::ShadingGroundShader,
+                  shaders::BuiltIn::SkyShader>(shaders, programParameters);
     if constexpr (util::GLOBE_ENABLED) {
         registerTypes<shaders::BuiltIn::GlobeDepthShader, shaders::BuiltIn::GlobeSkyShader>(shaders,
                                                                                           programParameters);

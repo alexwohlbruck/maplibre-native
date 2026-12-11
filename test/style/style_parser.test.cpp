@@ -390,3 +390,22 @@ TEST(StyleParser, ParchmentForkProperties) {
     EXPECT_TRUE(extrusion.getFillExtrusionFacadeStyle().isDataDriven());
     EXPECT_TRUE(extrusion.getFillExtrusionFacadeSeed().isDataDriven());
 }
+
+TEST(StyleParser, Sky) {
+    style::Parser parser;
+    parser.parse(R"JSON({"version": 8, "sources": {}, "layers": [], "sky": {
+        "sky-color": "#0000ff",
+        "fog-color": "rgba(255, 0, 0, 0.5)",
+        "sky-horizon-blend": ["interpolate", ["linear"], ["zoom"], 10, 0.2, 16, 0.8]
+    }})JSON");
+    ASSERT_TRUE(parser.sky);
+    const auto sky = parser.sky->evaluate(13);
+    EXPECT_EQ(Color::blue(), sky.skyColor);
+    EXPECT_EQ(Color::white(), sky.horizonColor) << "the spec's default";
+    EXPECT_EQ(*Color::parse("rgba(255, 0, 0, 0.5)"), sky.fogColor);
+    EXPECT_FLOAT_EQ(0.5f, sky.skyHorizonBlend);
+
+    style::Parser none;
+    none.parse(R"({"version": 8, "sources": {}, "layers": []})");
+    EXPECT_FALSE(none.sky);
+}

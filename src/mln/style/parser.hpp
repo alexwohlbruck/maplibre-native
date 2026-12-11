@@ -5,6 +5,7 @@
 #include <mln/style/sprite.hpp>
 #include <mln/style/source.hpp>
 #include <mln/style/light.hpp>
+#include <mln/style/sky.hpp>
 #include <mln/style/terrain.hpp>
 #include <mln/style/projection.hpp>
 
@@ -44,6 +45,7 @@ public:
     TransitionOptions transition{{util::DEFAULT_TRANSITION_DURATION}};
     Light light;
     std::optional<Terrain> terrain;
+    std::optional<Sky> sky;
     /// The root metadata's `parchment:deck-palette`.
     std::optional<DeckPalette> deckPalette;
     /// The root metadata's `parchment:object-anchor`.
@@ -69,6 +71,7 @@ private:
     void parseTransition(const JSValue&);
     void parseLight(const JSValue&);
     void parseTerrain(const JSValue&);
+    void parseSky(const JSValue&);
     void parseProjection(const JSValue&);
     void parseState(const JSValue&);
     void parseSources(const JSValue&);

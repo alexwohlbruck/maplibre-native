@@ -574,6 +574,7 @@ void Renderer::Impl::render(const RenderTree& renderTree, const std::shared_ptr<
             globeDepth->upload(*uploadPass);
         }
         orchestrator.getGlobeSkyPass().upload(*uploadPass);
+        orchestrator.getSkyPass().upload(*uploadPass);
         orchestrator.getVehiclePuckPass().upload(*uploadPass);
 
         // The terrain depth layer group is deliberately not registered with the
@@ -760,6 +761,11 @@ void Renderer::Impl::render(const RenderTree& renderTree, const std::shared_ptr<
         parameters.pass = RenderPass::Opaque;
         parameters.depthRangeSize = PaintParameters::depthRangeSizeFor(orchestrator.numLayerGroups(),
                                                                        parameters.terrain != nullptr);
+
+        // The sky first, as the web draws it, so every layer covers it
+        if (auto* sky = orchestrator.getSkyPass().getLayerGroup()) {
+            sky->render(orchestrator, parameters);
+        }
 
         // draw layer groups, opaque pass: front to back with the depth buffer, except on the globe,
         // where 2D layers carry no depth and are painted bottom to top. Draped groups render only

@@ -47,6 +47,7 @@
 #include <mln/shaders/gl/shading_blur.hpp>
 #include <mln/shaders/gl/shading_ground.hpp>
 #include <mln/shaders/gl/globe_depth.hpp>
+#include <mln/shaders/gl/sky.hpp>
 #include <mln/shaders/gl/globe_sky.hpp>
 #include <mln/shaders/gl/object.hpp>
 #include <mln/shaders/gl/object_opaque.hpp>

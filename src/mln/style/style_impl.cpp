@@ -138,6 +138,7 @@ void Style::Impl::parse(const std::string& json_) {
     setLight(std::make_unique<Light>(parser.light));
     setProjection(std::make_unique<Projection>(parser.projection));
 
+    sky = parser.sky;
     if (parser.terrain) {
         setTerrain(std::make_unique<Terrain>(*parser.terrain));
     } else {

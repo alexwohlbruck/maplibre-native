@@ -8,6 +8,7 @@
 #include <mln/style/source_observer.hpp>
 #include <mln/style/layer_observer.hpp>
 #include <mln/style/light_observer.hpp>
+#include <mln/style/sky.hpp>
 #include <mln/style/terrain_observer.hpp>
 #include <mln/style/projection_observer.hpp>
 #include <mln/sprite/sprite_loader_observer.hpp>
@@ -93,6 +94,7 @@ public:
 
     void setTerrain(std::unique_ptr<Terrain>);
     Terrain* getTerrain() const;
+    const std::optional<Sky>& getSky() const { return sky; }
     /// The deck palette the style's root metadata names, if any.
     const std::optional<DeckPalette>& getDeckPalette() const { return deckPalette; }
     /// The layer the root metadata puts the 3D objects under, while the style has it.
@@ -165,6 +167,7 @@ private:
     TransitionOptions transitionOptions;
     std::unique_ptr<Light> light;
     std::unique_ptr<Terrain> terrain;
+    std::optional<Sky> sky;
     std::optional<DeckPalette> deckPalette;
     std::optional<std::string> objectAnchor;
     std::unique_ptr<Projection> projection;

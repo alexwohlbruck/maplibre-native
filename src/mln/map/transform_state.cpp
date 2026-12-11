@@ -175,11 +175,10 @@ double TransformState::getDrawnNearZ() const {
     return std::min(nearZ, std::max(1.0, 0.5 * height * std::cos(halfDiagonal)));
 }
 
-void TransformState::getProjMatrix(mat4& projMatrix, double nearZ, bool aligned) const {
-    if (size.isEmpty()) {
-        return;
+double TransformState::getFarZ() const {
+    if (nearFarZ) {
+        return nearFarZ->farZ;
     }
-
     const double cameraToCenterDistance = getCameraToCenterDistance();
     const ScreenCoordinate offset = getCenterOffset();
 
@@ -201,10 +200,18 @@ void TransformState::getProjMatrix(mat4& projMatrix, double nearZ, bool aligned)
     // Calculate z distance of the farthest fragment that should be rendered.
     const double furthestDistance = cameraToSeaLevelDistance / (1 - tanMultiple);
     // Add a bit extra to avoid precision problems when a fragment's distance is exactly `furthestDistance`
-    double farZ = furthestDistance * 1.01;
+    return furthestDistance * 1.01;
+}
+
+void TransformState::getProjMatrix(mat4& projMatrix, double nearZ, bool aligned) const {
+    if (size.isEmpty()) {
+        return;
+    }
+
+    const ScreenCoordinate offset = getCenterOffset();
+    const double farZ = getFarZ();
     if (nearFarZ) {
         nearZ = nearFarZ->nearZ;
-        farZ = nearFarZ->farZ;
     }
 
     // Make sure the camera state is up-to-date

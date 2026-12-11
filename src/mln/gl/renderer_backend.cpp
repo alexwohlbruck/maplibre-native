@@ -164,7 +164,8 @@ void RendererBackend::initShaders(gfx::ShaderRegistry& shaders, const ProgramPar
                   shaders::BuiltIn::Mesh3DShader,
                   shaders::BuiltIn::ShadingCastShader,
                   shaders::BuiltIn::ShadingBlurShader,
-                  shaders::BuiltIn::ShadingGroundShader>(shaders, programParameters);
+                  shaders::BuiltIn::ShadingGroundShader,
+                  shaders::BuiltIn::SkyShader>(shaders, programParameters);
     if constexpr (util::GLOBE_ENABLED) {
         registerTypes<shaders::BuiltIn::GlobeDepthShader, shaders::BuiltIn::GlobeSkyShader>(shaders,
                                                                                           programParameters);

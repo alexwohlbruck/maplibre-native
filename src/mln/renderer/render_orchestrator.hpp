@@ -2,6 +2,7 @@
 
 #include <mln/renderer/globe_depth_pass.hpp>
 #include <mln/renderer/globe_sky_pass.hpp>
+#include <mln/renderer/sky_pass.hpp>
 #include <mln/renderer/vehicle_puck_pass.hpp>
 #include <mln/renderer/render_shading.hpp>
 #include <mln/renderer/layer_group.hpp>
@@ -129,6 +130,7 @@ public:
 
     LayerGroupBase* getGlobeDepthLayerGroup() const { return globeDepthPass.getLayerGroup(); }
     GlobeSkyPass& getGlobeSkyPass() { return globeSkyPass; }
+    SkyPass& getSkyPass() { return skyPass; }
     VehiclePuckPass& getVehiclePuckPass() { return vehiclePuckPass; }
 
     template <typename Func /* void(LayerGroupBase&) */>
@@ -315,6 +317,7 @@ private:
     RenderItem::DebugLayerGroupMap debugLayerGroups;
     GlobeDepthPass globeDepthPass;
     GlobeSkyPass globeSkyPass;
+    SkyPass skyPass;
     VehiclePuckPass vehiclePuckPass;
 
     gfx::RenderingStats::FrameRenderedFeaturesMap frameRenderedFeatures;

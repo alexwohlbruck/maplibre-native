@@ -192,6 +192,7 @@ void Map::Impl::onUpdate() {
         .transitionOptions = style->impl->getTransitionOptions(),
         .light = style->impl->getLight()->impl,
         .terrain = terrainImpl,
+        .sky = style->impl->getSky(),
         .images = style->impl->getImageImpls(),
         .sources = style->impl->getSourceImpls(),
         .layers = style->impl->getLayerImpls(),

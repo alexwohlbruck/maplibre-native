@@ -1,0 +1,41 @@
+{
+  "version": 8,
+  "metadata": {
+    "test": {
+      "height": 256,
+      "width": 256,
+      "maxPitch": 85,
+      "description": "The sky meets the ground's far edge: no gap between them"
+    }
+  },
+  "center": [
+    -80.8431,
+    35.2271
+  ],
+  "zoom": 14,
+  "pitch": 75,
+  "bearing": 30,
+  "sources": {
+    "osm": {
+      "type": "raster",
+      "tiles": [
+        "local://tiles/number/{z}.png"
+      ],
+      "maxzoom": 17,
+      "tileSize": 256
+    }
+  },
+  "layers": [
+    {
+      "id": "raster",
+      "type": "raster",
+      "source": "osm"
+    }
+  ],
+  "sky": {
+    "sky-color": "#2a7fd4",
+    "horizon-color": "#f5e6c8",
+    "fog-color": "rgba(0, 0, 0, 0)",
+    "sky-horizon-blend": 0.6
+  }
+}

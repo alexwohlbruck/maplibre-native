@@ -8,6 +8,7 @@
 #include <mln/map/shading_options.hpp>
 #include <mln/map/transform_state.hpp>
 #include <mln/style/light.hpp>
+#include <mln/style/sky.hpp>
 #include <mln/style/terrain.hpp>
 #include <mln/style/image.hpp>
 #include <mln/style/source.hpp>
@@ -48,6 +49,8 @@ public:
     const style::TransitionOptions transitionOptions;
     const Immutable<style::Light::Impl> light;
     const std::optional<Immutable<style::Terrain::Impl>> terrain;
+    // The style's sky, drawn above the horizon in Mercator
+    const std::optional<style::Sky> sky;
     const Immutable<std::vector<Immutable<style::Image::Impl>>> images;
     const Immutable<std::vector<Immutable<style::Source::Impl>>> sources;
     const Immutable<std::vector<Immutable<style::Layer::Impl>>> layers;

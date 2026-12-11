@@ -40,6 +40,7 @@ list(APPEND
         ${PROJECT_SOURCE_DIR}/include/mln/shaders/mtl/fill_extrusion.hpp
         ${PROJECT_SOURCE_DIR}/include/mln/shaders/mtl/globe_depth.hpp
         ${PROJECT_SOURCE_DIR}/include/mln/shaders/mtl/globe_sky.hpp
+        ${PROJECT_SOURCE_DIR}/include/mln/shaders/mtl/sky.hpp
         ${PROJECT_SOURCE_DIR}/include/mln/shaders/mtl/vehicle_puck.hpp
         ${PROJECT_SOURCE_DIR}/include/mln/shaders/mtl/mesh_3d.hpp
         ${PROJECT_SOURCE_DIR}/include/mln/shaders/mtl/heatmap.hpp
@@ -92,6 +93,7 @@ list(APPEND
         ${PROJECT_SOURCE_DIR}/src/mln/shaders/mtl/fill_extrusion.cpp
         ${PROJECT_SOURCE_DIR}/src/mln/shaders/mtl/globe_depth.cpp
         ${PROJECT_SOURCE_DIR}/src/mln/shaders/mtl/globe_sky.cpp
+        ${PROJECT_SOURCE_DIR}/src/mln/shaders/mtl/sky.cpp
         ${PROJECT_SOURCE_DIR}/src/mln/shaders/mtl/vehicle_puck.cpp
         ${PROJECT_SOURCE_DIR}/src/mln/shaders/mtl/mesh_3d.cpp
         ${PROJECT_SOURCE_DIR}/src/mln/shaders/mtl/heatmap.cpp

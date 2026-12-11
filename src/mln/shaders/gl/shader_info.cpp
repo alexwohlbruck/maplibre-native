@@ -1,6 +1,7 @@
 #include <mln/shaders/gl/shader_info.hpp>
 #include <mln/shaders/deck_layer_ubo.hpp>
 #include <mln/shaders/globe_sky_ubo.hpp>
+#include <mln/shaders/sky_ubo.hpp>
 #include <mln/shaders/vehicle_puck_ubo.hpp>
 #include <mln/shaders/mesh3d_layer_ubo.hpp>
 #include <mln/shaders/object_layer_ubo.hpp>
@@ -770,6 +771,16 @@ const std::vector<TextureInfo> ShadingGroundShaderInfo::textures = {
 };
 
 // Globe sky
+using SkyShaderInfo = ShaderInfo<BuiltIn::SkyShader, gfx::Backend::Type::OpenGL>;
+
+const std::vector<UniformBlockInfo> SkyShaderInfo::uniformBlocks = {
+    UniformBlockInfo{"SkyDrawableUBO", idSkyDrawableUBO},
+};
+const std::vector<AttributeInfo> SkyShaderInfo::attributes = {
+    AttributeInfo{"a_pos", idSkyPosVertexAttribute},
+};
+const std::vector<TextureInfo> SkyShaderInfo::textures = {};
+
 using GlobeSkyShaderInfo = ShaderInfo<BuiltIn::GlobeSkyShader, gfx::Backend::Type::OpenGL>;
 
 const std::vector<UniformBlockInfo> GlobeSkyShaderInfo::uniformBlocks = {

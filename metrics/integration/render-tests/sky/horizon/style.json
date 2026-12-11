@@ -1,0 +1,26 @@
+{
+  "version": 8,
+  "metadata": {
+    "test": {
+      "height": 256,
+      "width": 256,
+      "maxPitch": 85,
+      "description": "GL JS's sky gradient above the horizon, fog transparent. Checked against the web fork's render: same colours and blend; the horizon sits where Native's far plane cuts the ground, 101 px above the centre here where GL JS's nearer far plane cuts it at 87.5 px"
+    }
+  },
+  "center": [
+    -80.8431,
+    35.2271
+  ],
+  "zoom": 14,
+  "pitch": 75,
+  "bearing": 30,
+  "sources": {},
+  "layers": [],
+  "sky": {
+    "sky-color": "#2a7fd4",
+    "horizon-color": "#f5e6c8",
+    "fog-color": "rgba(0, 0, 0, 0)",
+    "sky-horizon-blend": 0.6
+  }
+}
