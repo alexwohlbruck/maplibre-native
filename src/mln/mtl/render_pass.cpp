@@ -52,6 +52,7 @@ RenderPass::RenderPass(CommandEncoder& commandEncoder_, const char* name, const 
             const auto& texture = rpd->colorAttachments()->object(0)->texture();
             width = texture->width();
             height = texture->height();
+            currentScissorRect = wholeTarget();
         }
     }
 
@@ -106,7 +107,7 @@ void RenderPass::resetState() {
 
     currentCullMode = MTL::CullModeNone;
     currentWinding = MTL::WindingClockwise;
-    currentScissorRect = {.x = 0, .y = 0, .width = 0, .height = 0};
+    currentScissorRect = wholeTarget();
     currentDepthRange.reset();
 }
 
@@ -268,7 +269,15 @@ void RenderPass::setFrontFacingWinding(const MTL::Winding winding) {
     }
 }
 
+MTL::ScissorRect RenderPass::wholeTarget() const {
+    return {.x = 0, .y = 0, .width = width, .height = height};
+}
+
 void RenderPass::setScissorRect(MTL::ScissorRect rect) {
+    // An empty rect turns scissoring off, as on OpenGL
+    if (rect.width == 0 && rect.height == 0 && rect.x == 0 && rect.y == 0) {
+        rect = wholeTarget();
+    }
     if (rect.x != currentScissorRect.x || rect.y != currentScissorRect.y || rect.width != currentScissorRect.width ||
         rect.height != currentScissorRect.height) {
         if (rect.width + rect.x > width) {

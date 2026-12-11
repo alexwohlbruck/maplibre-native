@@ -78,6 +78,7 @@ public:
 private:
     void pushDebugGroup(const char* name) override;
     void popDebugGroup() override;
+    MTL::ScissorRect wholeTarget() const;
 
 private:
     gfx::RenderPassDescriptor descriptor;
@@ -110,11 +111,12 @@ private:
 
     MTL::CullMode currentCullMode = MTL::CullModeNone;
     MTL::Winding currentWinding = MTL::WindingClockwise;
-    MTL::ScissorRect currentScissorRect;
+    /// The encoder's scissor; a new encoder's covers the whole target
+    MTL::ScissorRect currentScissorRect{};
     std::optional<Range<float>> currentDepthRange;
 
-    size_t width;
-    size_t height;
+    size_t width = 0;
+    size_t height = 0;
 };
 
 } // namespace mtl
