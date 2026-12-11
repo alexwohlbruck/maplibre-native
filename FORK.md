@@ -3060,6 +3060,16 @@ that leaves parsed tiles waiting asks for the next.
   ellipsoid: a plain-glTF root and four Draco quadrants, one through an external tileset.
 - **Render tests:** not written yet.
 
+**Known issues.**
+- **Android emulator:** the Goldfish mitigation (`RenderOrchestrator::androidGoldfishMitigationEnabled`, on in the
+  emulator with OpenGL) calls `removeAllDrawables` on every layer each frame. This layer then resets its uploaded
+  tiles, whose vertices it freed after upload, and fetches them again every frame, so nothing draws. Devices don't take
+  that path. Fix by keeping a tile's compressed GLB, or its CPU mesh, while the mitigation is on, and re-uploading from
+  that.
+- **Draped rasters and `maxzoom` under terrain:** found while wiring the apps. A draped raster layer with `maxzoom` 12
+  draws nothing in a pitched view under terrain at z11.5. It draws at pitch 0, with terrain off, at z10.5, or without
+  the `maxzoom`. The apps leave the imagery uncapped under the mesh for now.
+
 ## GLSL uniform block check
 
 OpenGL ES refuses shaders that Metal and desktop GL accept, so these mistakes only show on Android:
