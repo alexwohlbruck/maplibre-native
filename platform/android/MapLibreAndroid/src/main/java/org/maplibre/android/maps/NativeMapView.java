@@ -1790,6 +1790,13 @@ final class NativeMapView implements NativeMap {
   }
 
   @Keep
+  private void onMeshCreditsChanged() {
+    if (stateCallback != null) {
+      stateCallback.onMeshCreditsChanged();
+    }
+  }
+
+  @Keep
   private void onDidBecomeIdle() {
     if (stateCallback != null) {
       stateCallback.onDidBecomeIdle();
@@ -2447,6 +2454,18 @@ final class NativeMapView implements NativeMap {
   @Keep
   private native String[] nativeGetLandmarkCredits();
 
+  @NonNull
+  @Override
+  public String[] getMeshCredits() {
+    if (checkState("getMeshCredits")) {
+      return new String[0];
+    }
+    return nativeGetMeshCredits();
+  }
+
+  @Keep
+  private native String[] nativeGetMeshCredits();
+
   @Keep
   private native void nativeSetLandmarks(boolean enabled, String sourceId, String sourceLayer, String modelUrl,
                                          String beforeLayerId, boolean dark, float opacity, boolean reducedMotion,
@@ -2642,6 +2661,8 @@ final class NativeMapView implements NativeMap {
     void onDidFinishRenderingMap(boolean fully);
 
     void onDidBecomeIdle();
+
+    void onMeshCreditsChanged();
 
     void onDecksChanged();
 

@@ -89,6 +89,10 @@ void MLNMapViewImpl::onDidFailLoadingMap(mln::MapLoadError mapError, const std::
 
 void MLNMapViewImpl::onWillStartRenderingFrame() { [mapView mapViewWillStartRenderingFrame]; }
 
+void MLNMapViewImpl::onMeshCreditsChanged(const std::vector<std::string>&) {
+  [mapView mapViewDidChangeMeshCredits];
+}
+
 void MLNMapViewImpl::onDidFinishRenderingFrame(const mln::MapObserver::RenderFrameStatus& status) {
   const bool fullyRendered = status.mode == mln::MapObserver::RenderMode::Full;
   [mapView mapViewDidFinishRenderingFrameFullyRendered:fullyRendered

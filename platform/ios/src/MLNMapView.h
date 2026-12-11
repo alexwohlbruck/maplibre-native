@@ -1475,6 +1475,14 @@ of north, the map will automatically snap to exact north.
 @property (nonatomic, readonly) NSArray<NSString *> *landmarkCredits;
 
 /**
+ The data credits of the 3D tiles the style's `mesh-3d` layers draw, the most common first; empty
+ while none is drawn. Show them whenever they are non-empty: Google's Map Tiles API requires its
+ credits beside Photorealistic 3D Tiles. The attribution sheet lists them after the sources' own,
+ and `-mapView:didChangeMeshCredits:` tells the delegate when they change.
+ */
+@property (nonatomic, readonly) NSArray<NSString *> *meshCredits;
+
+/**
  Hands the globe sky one of its images, the web's `assets/map-globe` file for `kind`. Until an
  image is given the sky draws without it; once given it fades in over 600 ms.
  */

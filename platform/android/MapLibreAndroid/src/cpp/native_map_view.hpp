@@ -68,6 +68,7 @@ public:
     void onWillStartRenderingMap() override;
     void onDidFinishRenderingMap(MapObserver::RenderMode) override;
     void onDidBecomeIdle() override;
+    void onMeshCreditsChanged(const std::vector<std::string>&) override;
     void onDecksChanged(uint64_t version, bool covered) override;
     void onDeckRouteLaid(const std::string& id, const std::vector<mln::DeckRouteSpan>& spans) override;
     void onDidFinishLoadingStyle() override;
@@ -459,6 +460,7 @@ public:
     jni::Local<jni::Array<jni::String>> getIsolatedCollisionLayers(JNIEnv&);
 
     jni::Local<jni::Array<jni::String>> getLandmarkCredits(JNIEnv&);
+    jni::Local<jni::Array<jni::String>> getMeshCredits(JNIEnv&);
 
     void setShading(JNIEnv&, const jni::Array<jni::jfloat>& shading);
 

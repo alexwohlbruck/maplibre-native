@@ -52,6 +52,7 @@
 }
 -keepclassmembers class org.maplibre.android.maps.NativeMapView {
     void onDecksChanged();
+    void onMeshCreditsChanged();
     void onDeckRouteLaid(java.lang.String, double[]);
 }
 -keep interface org.maplibre.android.style.sources.VectorSource$OnFeaturesQueried { *; }

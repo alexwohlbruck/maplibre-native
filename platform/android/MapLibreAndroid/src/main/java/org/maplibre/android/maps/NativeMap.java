@@ -348,6 +348,8 @@ interface NativeMap {
   @NonNull
   String[] getLandmarkCredits();
 
+  String[] getMeshCredits();
+
   void setGlobeSky(@Nullable GlobeSkyOptions globeSky);
 
   void setGlobeSkyImage(@GlobeSkyOptions.Image int kind, @NonNull Bitmap image);

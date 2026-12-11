@@ -206,6 +206,9 @@ public class AttributionDialogManager implements View.OnClickListener, DialogInt
         .withAttributionData(attributions.toArray(new String[attributions.size()]))
         .build().getAttributions();
       // Plain text, which the parser drops: only linked sources survive it.
+      for (String credit : maplibreMap.getMeshCredits()) {
+        parsed.add(new Attribution(credit, ""));
+      }
       for (String credit : maplibreMap.getLandmarkCredits()) {
         parsed.add(new Attribution(credit, ""));
       }

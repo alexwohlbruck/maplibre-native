@@ -830,6 +830,24 @@ public class MapView extends FrameLayout implements NativeMapView.ViewCallback {
   }
 
   /**
+   * Set a callback that's invoked when the data credits of the 3D tiles drawn change.
+   *
+   * @param listener The callback; read the credits with {@link MapLibreMap#getMeshCredits()}.
+   */
+  public void addOnMeshCreditsChangedListener(@NonNull OnMeshCreditsChangedListener listener) {
+    mapChangeReceiver.addOnMeshCreditsChangedListener(listener);
+  }
+
+  /**
+   * Remove a callback added with {@link #addOnMeshCreditsChangedListener(OnMeshCreditsChangedListener)}.
+   *
+   * @param listener The callback to remove.
+   */
+  public void removeOnMeshCreditsChangedListener(@NonNull OnMeshCreditsChangedListener listener) {
+    mapChangeReceiver.removeOnMeshCreditsChangedListener(listener);
+  }
+
+  /**
    * Set a callback that's invoked when the map has entered the idle state.
    *
    * @param listener The callback that's invoked when the map has entered the idle state.
@@ -1328,6 +1346,20 @@ public class MapView extends FrameLayout implements NativeMapView.ViewCallback {
      * @param fully true if map is fully rendered, false if not fully rendered
      */
     void onDidFinishRenderingMap(boolean fully);
+  }
+
+  /**
+   * Interface definition for a callback to be invoked when the data credits of the 3D tiles drawn change.
+   * <p>
+   * {@link MapView#addOnMeshCreditsChangedListener(OnMeshCreditsChangedListener)}
+   * </p>
+   */
+  public interface OnMeshCreditsChangedListener {
+    /**
+     * Called when the data credits of the 3D tiles drawn changed; read them with
+     * {@link MapLibreMap#getMeshCredits()}.
+     */
+    void onMeshCreditsChanged();
   }
 
   /**
