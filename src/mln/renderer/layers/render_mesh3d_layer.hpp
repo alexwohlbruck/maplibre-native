@@ -6,6 +6,7 @@
 
 #include <functional>
 #include <memory>
+#include <optional>
 #include <string>
 #include <unordered_map>
 #include <vector>
@@ -75,6 +76,8 @@ private:
     void unload(tiles3d::Tile&);
     void prune(tiles3d::Tile&);
     void evict(std::size_t budget);
+    /// The map's ground at the centre: the terrain's height there, or sea level
+    static double mapGround(const TransformState&, const PaintParameters&);
     void measureGround(const std::vector<tiles3d::Tile*>& drawn, const TransformState&, const PaintParameters&);
     void ensureQuads(gfx::Context&);
     void updateCredits(const std::vector<tiles3d::Tile*>& drawn);
@@ -89,7 +92,8 @@ private:
     bool stopped = false;
     uint64_t frame = 0;
     double groundOffset = 0;
-    uint64_t groundMeasuredAt = 0;
+    /// The frame the ground was last measured in; empty until a drawn tile has given it
+    std::optional<uint64_t> groundMeasuredAt;
     std::vector<std::string> credits;
 
     gfx::ShaderProgramBasePtr shader;

@@ -18,6 +18,10 @@ struct View {
     double maxError = 16;
     /// Metres the mesh is raised by to meet the map's ground.
     double groundOffset = 0;
+    /// Whether `groundOffset` has been measured. Until it is, each box is culled as if its lowest point stood on the
+    /// map's ground, `groundHeight` metres up, as the mesh will once it is measured.
+    bool groundMeasured = true;
+    double groundHeight = 0;
     uint64_t frame = 0;
 };
 

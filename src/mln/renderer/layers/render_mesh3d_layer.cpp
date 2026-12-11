@@ -168,6 +168,7 @@ void RenderMesh3DLayer::reset(const std::string& url_) {
     url = url_;
     stopped = false;
     groundOffset = 0;
+    groundMeasuredAt.reset();
     rules = std::make_unique<tiles3d::UrlRules>(url);
     // The root tileset as a tile of its own, so loading it is loading any external tileset
     root = std::make_shared<Tile3D>();
@@ -454,11 +455,14 @@ void RenderMesh3DLayer::evict(std::size_t budget) {
     }
 }
 
+double RenderMesh3DLayer::mapGround(const TransformState& state, const PaintParameters& paint) {
+    return paint.terrain ? paint.terrain->getElevationForLatLng(state.getLatLng()).value_or(0) : 0;
+}
+
 void RenderMesh3DLayer::measureGround(const std::vector<Tile3D*>& drawn,
                                       const TransformState& state,
                                       const PaintParameters& paint) {
-    if (frame < groundMeasuredAt + groundEvery && groundMeasuredAt != 0) return;
-    groundMeasuredAt = frame;
+    if (groundMeasuredAt && frame < *groundMeasuredAt + groundEvery) return;
     const auto centre = state.getLatLng();
     const auto [cx, cy] = tiles3d::mercator(centre.longitude(), centre.latitude());
     const double step = groundSpacing * tiles3d::perMetreAt(centre.latitude());
@@ -480,8 +484,8 @@ void RenderMesh3DLayer::measureGround(const std::vector<Tile3D*>& drawn,
         }
     }
     if (!std::isfinite(lowest)) return;
-    const double ground = paint.terrain ? paint.terrain->getElevationForLatLng(centre).value_or(0) : 0;
-    const double offset = ground - lowest;
+    groundMeasuredAt = frame;
+    const double offset = mapGround(state, paint) - lowest;
     // With terrain the geoid is all that separates the two; without it the mesh's streets go to sea level
     if (!paint.terrain || std::abs(offset) <= maxGroundOffset) groundOffset = offset;
 }
@@ -551,6 +555,8 @@ void RenderMesh3DLayer::update(gfx::ShaderRegistry& shaders,
     view.sseFactor = size.height / (2 * std::tan(state.getFieldOfView() / 2));
     view.maxError = maxErrorFor(parameters->renderQuality);
     view.groundOffset = groundOffset;
+    view.groundMeasured = groundMeasuredAt.has_value();
+    view.groundHeight = mapGround(state, paint);
     view.frame = frame;
     if (const auto position = state.getFreeCameraOptions().position) {
         const auto [lng, lat] = tiles3d::lngLatOfMercator((*position)[0], (*position)[1]);

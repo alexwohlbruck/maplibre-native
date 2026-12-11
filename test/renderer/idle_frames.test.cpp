@@ -464,3 +464,16 @@ TEST_P(ReturningTiles, APanBackMakesAndBakesNoDrapes) {
 }
 
 INSTANTIATE_TEST_SUITE_P(Scenes, ReturningTiles, testing::Values("objects/terrain", "terrain/fill-extrusion-occluded"));
+
+// Without terrain the mesh's streets go to sea level, but only once a drawn tile has measured the ground. Until then a
+// pitched camera lower than the fixture's ellipsoid height (198 m) must still find its tiles in view, or none is ever
+// drawn to measure it.
+TEST(Mesh3DLayer, DrawsUnderAPitchedCameraBelowItsHeight) {
+    auto style = meshStyle();
+    const std::string flat = R"("zoom":16,"pitch":0)";
+    style.replace(style.find(flat), flat.size(), R"("zoom":16.5,"pitch":60)");
+    ContinuousScene scene(style, true);
+    scene.framesOver(3000ms);
+    const auto image = settled(scene);
+    EXPECT_GT(pixelsUnlike(image, {255, 0, 255}), image.size.area() / 2) << "the mesh drew";
+}

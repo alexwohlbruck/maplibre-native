@@ -75,11 +75,15 @@ private:
 
 bool visible(const Box& box, const View& view) {
     if (box.largestHalfAxis() > cullableHalfAxis) return true;
+    std::array<Geodetic, 8> corners{};
+    std::ranges::transform(box.corners(), corners.begin(), toGeodetic);
+    const double offset = view.groundMeasured
+                              ? view.groundOffset
+                              : view.groundHeight - std::ranges::min(corners, {}, &Geodetic::height).height;
     std::array<int, 5> outside{};
-    for (const auto& corner : box.corners()) {
-        const auto g = toGeodetic(corner);
+    for (const auto& g : corners) {
         const auto [x, y] = mercator(g.lng, g.lat);
-        const double z = (g.height + view.groundOffset) * perMetreAt(g.lat);
+        const double z = (g.height + offset) * perMetreAt(g.lat);
         const auto& m = view.clip;
         const double cx = m[0] * x + m[4] * y + m[8] * z + m[12];
         const double cy = m[1] * x + m[5] * y + m[9] * z + m[13];

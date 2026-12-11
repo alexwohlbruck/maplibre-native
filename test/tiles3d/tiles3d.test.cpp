@@ -155,3 +155,18 @@ TEST(Tiles3D, CullsTilesOffScreen) {
     EXPECT_FALSE(visible(root->volume, view));
     EXPECT_TRUE(select(*root, view).requests.empty());
 }
+
+// Before the ground is measured, a box is culled as if it stood on the map's ground, where the mesh will be drawn
+TEST(Tiles3D, CullsUnmeasuredTilesOnTheMapGround) {
+    UrlRules rules("local://tiles/3dtiles/charlotte/tileset.json");
+    const auto root = fixtureRoot(rules);
+    const auto& block = *root->children.front();
+    auto view = viewFrom(600);
+    // A clip whose top edge is 100 m up: clip y = height / 50 m − 1
+    view.clip = {0, 0, 0, 0, 0, 0, 0, 0, 0, 1 / (50 * perMetreAt(35.2271)), 0, 0, 0, -1, 0, 1};
+    EXPECT_FALSE(visible(block.volume, view)) << "the block at its own height, 198 m and up";
+    view.groundMeasured = false;
+    EXPECT_TRUE(visible(block.volume, view)) << "the block on the ground";
+    view.groundHeight = 150;
+    EXPECT_FALSE(visible(block.volume, view)) << "the block on ground 150 m up";
+}
