@@ -60,7 +60,8 @@ MBGL_DEFINE_ENUM(BuiltIn, {
 {BuiltIn::LandmarkCastShader, "LandmarkCastShader"},
 {BuiltIn::LandmarkGlowShader, "LandmarkGlowShader"},
 {BuiltIn::LightPoolShader, "LightPoolShader"},
-{BuiltIn::VehiclePuckShader, "VehiclePuckShader"}
+{BuiltIn::VehiclePuckShader, "VehiclePuckShader"},
+{BuiltIn::Mesh3DShader, "Mesh3DShader"}
 });
 
 } // namespace mln

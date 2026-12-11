@@ -264,6 +264,7 @@ private:
     /// Asks for a frame from any thread, on the render thread's own RunLoop where it has one
     std::function<void()> layerWake();
     std::vector<std::string> landmarkCredits;
+    std::vector<std::string> meshCredits;
     RenderLight renderLight;
     std::unique_ptr<RenderTerrain> renderTerrain;
     RenderShading renderShading;

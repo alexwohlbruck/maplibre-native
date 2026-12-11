@@ -9,6 +9,7 @@
 #include <mln/renderer/sources/render_image_source.hpp>
 #include <mln/renderer/sources/render_raster_dem_source.hpp>
 #include <mln/renderer/sources/render_raster_source.hpp>
+#include <mln/renderer/sources/render_tiles3d_source.hpp>
 #include <mln/renderer/sources/render_vector_source.hpp>
 #include <mln/renderer/tile_parameters.hpp>
 #include <mln/renderer/update_parameters.hpp>
@@ -53,6 +54,8 @@ std::unique_ptr<RenderSource> RenderSource::create(const Immutable<Source::Impl>
         case SourceType::CustomMVTVector:
             return std::make_unique<RenderCustomVectorSource>(staticImmutableCast<CustomVectorSource::Impl>(impl),
                                                               threadPool);
+        case SourceType::Tiles3D:
+            return std::make_unique<RenderTiles3DSource>(staticImmutableCast<Tiles3DSource::Impl>(impl));
     }
 
     // Not reachable, but placate GCC.

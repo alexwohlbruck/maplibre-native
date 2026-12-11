@@ -7,6 +7,7 @@
 #include <mln/layermanager/deck_layer_factory.hpp>
 #include <mln/layermanager/object_layer_factory.hpp>
 #include <mln/layermanager/landmark_layer_factory.hpp>
+#include <mln/layermanager/mesh3d_layer_factory.hpp>
 #include <mln/layermanager/fill_extrusion_layer_factory.hpp>
 #include <mln/layermanager/fill_layer_factory.hpp>
 #include <mln/layermanager/heatmap_layer_factory.hpp>
@@ -94,6 +95,7 @@ LayerManagerDefault::LayerManagerDefault() {
     addLayerType(std::make_unique<DeckLayerFactory>());
     addLayerType(std::make_unique<ObjectLayerFactory>());
     addLayerType(std::make_unique<LandmarkLayerFactory>());
+    addLayerType(std::make_unique<Mesh3DLayerFactory>());
 }
 
 void LayerManagerDefault::addLayerType(std::unique_ptr<LayerFactory> factory) {

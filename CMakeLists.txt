@@ -430,8 +430,12 @@ list(APPEND INCLUDE_FILES
     ${PROJECT_SOURCE_DIR}/include/mln/map/objects.hpp
     ${PROJECT_SOURCE_DIR}/include/mln/map/landmarks.hpp
     ${PROJECT_SOURCE_DIR}/include/mln/style/layers/landmark_layer.hpp
+    ${PROJECT_SOURCE_DIR}/include/mln/style/layers/mesh3d_layer.hpp
+    ${PROJECT_SOURCE_DIR}/include/mln/style/sources/tiles3d_source.hpp
+    ${PROJECT_SOURCE_DIR}/include/mln/shaders/mesh3d_layer_ubo.hpp
     ${PROJECT_SOURCE_DIR}/include/mln/shaders/landmark_layer_ubo.hpp
     ${PROJECT_SOURCE_DIR}/include/mln/layermanager/landmark_layer_factory.hpp
+    ${PROJECT_SOURCE_DIR}/include/mln/layermanager/mesh3d_layer_factory.hpp
     ${PROJECT_SOURCE_DIR}/include/mln/style/layers/raster_layer.hpp
     ${PROJECT_SOURCE_DIR}/include/mln/style/layers/symbol_layer.hpp
     ${PROJECT_SOURCE_DIR}/include/mln/style/light.hpp
@@ -659,7 +663,12 @@ list(APPEND SRC_FILES
     ${PROJECT_SOURCE_DIR}/src/mln/map/objects_controller.cpp
     ${PROJECT_SOURCE_DIR}/src/mln/map/objects_controller.hpp
     ${PROJECT_SOURCE_DIR}/src/mln/layermanager/landmark_layer_factory.cpp
+    ${PROJECT_SOURCE_DIR}/src/mln/layermanager/mesh3d_layer_factory.cpp
     ${PROJECT_SOURCE_DIR}/src/mln/renderer/layers/render_landmark_layer.cpp
+    ${PROJECT_SOURCE_DIR}/src/mln/renderer/layers/render_mesh3d_layer.cpp
+    ${PROJECT_SOURCE_DIR}/src/mln/renderer/layers/render_mesh3d_layer.hpp
+    ${PROJECT_SOURCE_DIR}/src/mln/renderer/sources/render_tiles3d_source.cpp
+    ${PROJECT_SOURCE_DIR}/src/mln/renderer/sources/render_tiles3d_source.hpp
     ${PROJECT_SOURCE_DIR}/src/mln/renderer/light_pools.cpp
     ${PROJECT_SOURCE_DIR}/src/mln/renderer/light_pools.hpp
     ${PROJECT_SOURCE_DIR}/src/mln/renderer/layers/render_landmark_layer.hpp
@@ -965,6 +974,19 @@ list(APPEND SRC_FILES
     ${PROJECT_SOURCE_DIR}/src/mln/style/layers/landmark_layer_impl.cpp
     ${PROJECT_SOURCE_DIR}/src/mln/style/layers/landmark_layer_impl.hpp
     ${PROJECT_SOURCE_DIR}/src/mln/style/layers/landmark_layer.cpp
+    ${PROJECT_SOURCE_DIR}/src/mln/style/layers/mesh3d_layer.cpp
+    ${PROJECT_SOURCE_DIR}/src/mln/style/layers/mesh3d_layer_impl.cpp
+    ${PROJECT_SOURCE_DIR}/src/mln/style/layers/mesh3d_layer_impl.hpp
+    ${PROJECT_SOURCE_DIR}/src/mln/style/sources/tiles3d_source.cpp
+    ${PROJECT_SOURCE_DIR}/src/mln/style/sources/tiles3d_source_impl.hpp
+    ${PROJECT_SOURCE_DIR}/src/mln/tiles3d/content.cpp
+    ${PROJECT_SOURCE_DIR}/src/mln/tiles3d/content.hpp
+    ${PROJECT_SOURCE_DIR}/src/mln/tiles3d/geodesy.cpp
+    ${PROJECT_SOURCE_DIR}/src/mln/tiles3d/geodesy.hpp
+    ${PROJECT_SOURCE_DIR}/src/mln/tiles3d/selection.cpp
+    ${PROJECT_SOURCE_DIR}/src/mln/tiles3d/selection.hpp
+    ${PROJECT_SOURCE_DIR}/src/mln/tiles3d/tileset.cpp
+    ${PROJECT_SOURCE_DIR}/src/mln/tiles3d/tileset.hpp
     ${PROJECT_SOURCE_DIR}/src/mln/style/layers/fill_extrusion_layer.cpp
     ${PROJECT_SOURCE_DIR}/src/mln/style/layers/fill_extrusion_layer_impl.cpp
     ${PROJECT_SOURCE_DIR}/src/mln/style/layers/fill_extrusion_layer_impl.hpp
@@ -1364,6 +1386,7 @@ target_include_directories(
 include(${PROJECT_SOURCE_DIR}/vendor/args.cmake)
 include(${PROJECT_SOURCE_DIR}/vendor/boost.cmake)
 include(${PROJECT_SOURCE_DIR}/vendor/csscolorparser.cmake)
+include(${PROJECT_SOURCE_DIR}/vendor/draco.cmake)
 include(${PROJECT_SOURCE_DIR}/vendor/earcut.hpp.cmake)
 include(${PROJECT_SOURCE_DIR}/vendor/eternal.cmake)
 include(${PROJECT_SOURCE_DIR}/vendor/rapidjson.cmake)
@@ -1396,6 +1419,7 @@ target_link_libraries(
         MapLibreNative::Base::cheap-ruler-cpp
         mbgl-compiler-options
         mbgl-vendor-boost
+        mbgl-vendor-draco
         mbgl-vendor-earcut.hpp
         mbgl-vendor-eternal
         mbgl-vendor-parsedate

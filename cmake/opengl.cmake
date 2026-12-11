@@ -40,6 +40,7 @@ list(APPEND
         ${PROJECT_SOURCE_DIR}/include/mln/shaders/gl/globe_depth.hpp
         ${PROJECT_SOURCE_DIR}/include/mln/shaders/gl/globe_sky.hpp
         ${PROJECT_SOURCE_DIR}/include/mln/shaders/gl/vehicle_puck.hpp
+        ${PROJECT_SOURCE_DIR}/include/mln/shaders/gl/mesh_3d.hpp
         ${PROJECT_SOURCE_DIR}/include/mln/shaders/gl/heatmap.hpp
         ${PROJECT_SOURCE_DIR}/include/mln/shaders/gl/heatmap_texture.hpp
         ${PROJECT_SOURCE_DIR}/include/mln/shaders/gl/hillshade_prepare.hpp

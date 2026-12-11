@@ -17,6 +17,7 @@
 #include <mln/layermanager/deck_layer_factory.hpp>
 #include <mln/layermanager/object_layer_factory.hpp>
 #include <mln/layermanager/landmark_layer_factory.hpp>
+#include <mln/layermanager/mesh3d_layer_factory.hpp>
 #include <string_view>
 #include <vector>
 
@@ -82,6 +83,7 @@ LayerManagerDarwin::LayerManagerDarwin() {
   addLayerTypeCoreOnly(std::make_unique<DeckLayerFactory>());
   addLayerTypeCoreOnly(std::make_unique<ObjectLayerFactory>());
   addLayerTypeCoreOnly(std::make_unique<LandmarkLayerFactory>());
+  addLayerTypeCoreOnly(std::make_unique<Mesh3DLayerFactory>());
 }
 
 LayerManagerDarwin::~LayerManagerDarwin() = default;

@@ -39,6 +39,7 @@
 #include <mln/shaders/mtl/tunnel.hpp>
 #include <mln/shaders/mtl/globe_sky.hpp>
 #include <mln/shaders/mtl/vehicle_puck.hpp>
+#include <mln/shaders/mtl/mesh_3d.hpp>
 #include <mln/shaders/mtl/widevector.hpp>
 
 #include <cassert>
@@ -143,6 +144,7 @@ void RendererBackend::initShaders(gfx::ShaderRegistry& shaders, const ProgramPar
                   shaders::BuiltIn::LandmarkGlowShader,
                   shaders::BuiltIn::LightPoolShader,
                   shaders::BuiltIn::VehiclePuckShader,
+                  shaders::BuiltIn::Mesh3DShader,
                   shaders::BuiltIn::ShadingCastShader,
                   shaders::BuiltIn::ShadingCastInstancedShader,
                   shaders::BuiltIn::ShadingBlurShader,

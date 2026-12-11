@@ -79,6 +79,7 @@ public:
     void onDeckRoutesLaid(const std::map<std::string, std::vector<DeckRouteSpan>>&) final;
     void onDeckLabelsChanged(std::shared_ptr<const decks::DeckLabels>) final;
     void onLandmarkCreditsChanged(const std::vector<std::string>&) final;
+    void onMeshCreditsChanged(const std::vector<std::string>&) final;
     void onTerrainTransitionTargetElevationChanged(double elevationMeters) final;
     void onStyleImageMissing(const std::string&, const std::function<void()>&) final;
     void onRemoveUnusedStyleImages(const std::vector<std::string>&) final;
@@ -154,6 +155,7 @@ public:
     std::optional<VehiclePuck> vehiclePuck;
     ObjectsController objects;
     LandmarksController landmarks;
+    std::vector<std::string> meshCredits;
     std::shared_ptr<const std::set<std::string>> isolatedCollisionLayers = std::make_shared<std::set<std::string>>();
     tunnels::TunnelController tunnels;
     std::optional<ShadingOptions> shading;

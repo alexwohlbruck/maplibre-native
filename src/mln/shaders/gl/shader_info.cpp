@@ -2,6 +2,7 @@
 #include <mln/shaders/deck_layer_ubo.hpp>
 #include <mln/shaders/globe_sky_ubo.hpp>
 #include <mln/shaders/vehicle_puck_ubo.hpp>
+#include <mln/shaders/mesh3d_layer_ubo.hpp>
 #include <mln/shaders/object_layer_ubo.hpp>
 #include <mln/shaders/landmark_layer_ubo.hpp>
 #include <mln/shaders/shader_defines.hpp>
@@ -927,6 +928,18 @@ const std::vector<AttributeInfo> VehiclePuckShaderInfo::attributes = {
     AttributeInfo{"a_paint", idVehiclePuckPaintVertexAttribute},
 };
 const std::vector<TextureInfo> VehiclePuckShaderInfo::textures = {};
+
+using Mesh3DShaderInfo = ShaderInfo<BuiltIn::Mesh3DShader, gfx::Backend::Type::OpenGL>;
+const std::vector<UniformBlockInfo> Mesh3DShaderInfo::uniformBlocks = {
+    UniformBlockInfo{"Mesh3DDrawableUBO", idMesh3DDrawableUBO},
+};
+const std::vector<AttributeInfo> Mesh3DShaderInfo::attributes = {
+    AttributeInfo{"a_position", idMesh3DPositionVertexAttribute},
+    AttributeInfo{"a_uv", idMesh3DUVVertexAttribute},
+};
+const std::vector<TextureInfo> Mesh3DShaderInfo::textures = {
+    TextureInfo{"u_image", idMesh3DImageTexture},
+};
 
 } // namespace shaders
 } // namespace mln

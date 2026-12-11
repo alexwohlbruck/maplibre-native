@@ -121,6 +121,8 @@ public:
     /// The credits of the landmark models drawn changed (see Map::getLandmarkCredits). Observers that forward to
     /// another thread must forward this too, or the map never shows them.
     virtual void onLandmarkCreditsChanged(const std::vector<std::string>& /*credits*/) {}
+    /// The data credits of the `mesh-3d` layers drawn changed (see Map::getMeshCredits); forwarded as above.
+    virtual void onMeshCreditsChanged(const std::vector<std::string>& /*credits*/) {}
 
     /// Style is missing an image
     using StyleImageMissingCallback = std::function<void()>;
