@@ -142,8 +142,11 @@ public:
                 .offset_t = 0.f,
                 .width_t = 0.f,
                 .pad1 = 0.f,
-                .elevation = {}
-            };
+                .elevation = {},
+                .tile_fade_remaining = 0.f,
+                .pad2 = 0.f,
+                .pad3 = 0.f,
+                .pad4 = 0.f};
 
 #if MLN_UBO_CONSOLIDATION
             drawable.setUBOIndex(i++);
@@ -410,7 +413,11 @@ void TileSourceRenderItem::updateDebugDrawables(DebugLayerGroupMap& debugLayerGr
                                                               .width = 4.f,
                                                               .floorwidth = 0,
                                                               .expressionMask = LineExpressionMask::None,
-                                                              .viewport_aligned = 0};
+                                                              .viewport_aligned = 0,
+                                                              .horizon_fade = 0,
+                                                              .pad1 = 0,
+                                                              .pad2 = 0,
+                                                              .pad3 = 0};
 
     // function to add polylines drawable
     const auto addPolylineDrawable = [&](TileLayerGroup* tileLayerGroup, const RenderTile& tile) {
