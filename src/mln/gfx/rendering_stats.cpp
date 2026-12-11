@@ -80,8 +80,10 @@ RenderingStats& RenderingStats::operator+=(const RenderingStats& r) {
     numNewTileBuildsDeferred += r.numNewTileBuildsDeferred;
     numTerrainCoverPendingFrames += r.numTerrainCoverPendingFrames;
     terrainUpdateTime += r.terrainUpdateTime;
-    terrainTweakerTime += r.terrainTweakerTime;
-    terrainDepthTime += r.terrainDepthTime;
+    drapeTime += r.drapeTime;
+    numDrapeTargetsCreated += r.numDrapeTargetsCreated;
+    numDrapeTargetsReused += r.numDrapeTargetsReused;
+    numDrawablesAdded += r.numDrawablesAdded;
 
     for (const auto& [sourceLayerID, layerFeatures] : r.frameRenderedFeatures) {
         RenderLayer::Stats::merge(frameRenderedFeatures[sourceLayerID], layerFeatures);
@@ -149,8 +151,10 @@ std::string RenderingStats::toString(std::string_view sep) const {
     optionalStatLine(ss, numNewTileBuildsDeferred, "numNewTileBuildsDeferred", sep);
     optionalStatLine(ss, numTerrainCoverPendingFrames, "numTerrainCoverPendingFrames", sep);
     optionalStatLine(ss, terrainUpdateTime, "terrainUpdateTime", sep);
-    optionalStatLine(ss, terrainTweakerTime, "terrainTweakerTime", sep);
-    optionalStatLine(ss, terrainDepthTime, "terrainDepthTime", sep);
+    optionalStatLine(ss, drapeTime, "drapeTime", sep);
+    optionalStatLine(ss, numDrapeTargetsCreated, "numDrapeTargetsCreated", sep);
+    optionalStatLine(ss, numDrapeTargetsReused, "numDrapeTargetsReused", sep);
+    optionalStatLine(ss, numDrawablesAdded, "numDrawablesAdded", sep);
     return ss.str();
 }
 #endif

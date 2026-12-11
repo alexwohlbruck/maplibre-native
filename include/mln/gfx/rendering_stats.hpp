@@ -173,11 +173,17 @@ struct RenderingStats {
     /// retry is bounded (4 in a row today), so a missing DEM source reads 4 and stops
     int numTerrainCoverPendingFrames = 0;
 
-    /// Per-phase CPU time of the terrain path this frame (seconds), for profiling
-    /// where the terrain overhead goes when nothing re-renders
-    double terrainUpdateTime = 0.0;  ///< RenderTerrain::update (tile/DEM/drawable management)
-    double terrainTweakerTime = 0.0; ///< terrain layer tweaker (surface + depth groups)
-    double terrainDepthTime = 0.0;   ///< terrain depth pass render
+    /// CPU seconds spent on the terrain path, summed over every frame: RenderTerrain::update, and the drapes (the
+    /// target pool, the per-target signatures and the drape targets pass, encoding included)
+    double terrainUpdateTime = 0.0;
+    double drapeTime = 0.0;
+    /// Drape targets made with a new texture, summed over every frame; one taken back from the pool's kept targets
+    /// (`numDrapeTargetsReused`) is not made
+    int numDrapeTargetsCreated = 0;
+    int numDrapeTargetsReused = 0;
+    /// Drawables the layers and the terrain built, summed over every frame. A pan back over tiles drawn moments ago
+    /// should build none
+    int numDrawablesAdded = 0;
     struct NDCBound {
         // NDC positive is up/right
         double minX = std::numeric_limits<double>::max();

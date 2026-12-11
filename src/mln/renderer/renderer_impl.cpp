@@ -33,6 +33,7 @@
 #include <mln/renderer/dem_elevation_provider.hpp>
 #include <mln/renderer/layers/terrain_layer_tweaker.hpp>
 #include <mln/util/tile_cover.hpp>
+#include <mln/util/monotonic_timer.hpp>
 
 #if MLN_RENDER_BACKEND_METAL
 #include <mln/mtl/renderer_backend.hpp>
@@ -299,6 +300,8 @@ void Renderer::Impl::render(const RenderTree& renderTree, const std::shared_ptr<
     // Number of terrain drape targets in this frame's cover; drives the re-enable follow-up
     // frame and the drape re-bake trigger below (0 while terrain is off or its cover is empty).
     std::size_t frameDrapeTargetCount = 0;
+    auto& drapeTime = context.renderingStats().drapeTime;
+    auto drapeStart = util::MonotonicTimer::now();
     if (auto* terrain = orchestrator.getRenderTerrain()) {
         // Drape targets must exist before RenderTerrain::update drapes into them,
         // so build the same mesh cover it will use - the elevation-aware LOD ideal
@@ -344,6 +347,7 @@ void Renderer::Impl::render(const RenderTree& renderTree, const std::shared_ptr<
         // terrain is disabled instead of holding their textures indefinitely
         texturePool.removeStaleRenderTargets({});
     }
+    drapeTime += (util::MonotonicTimer::now() - drapeStart).count();
 
     // - UPLOAD PASS -------------------------------------------------------------------------------
     // Uploads all required buffers and images before we do any actual rendering.
@@ -428,6 +432,7 @@ void Renderer::Impl::render(const RenderTree& renderTree, const std::shared_ptr<
         // on any transition (e.g. a single label fading in).
         const bool terrainActive = orchestrator.getRenderTerrain() != nullptr;
         bool drapedContentChanged = true;
+        drapeStart = util::MonotonicTimer::now();
         if (terrainActive) {
             const int32_t zoomLevel = static_cast<int32_t>(parameters.state.getZoom());
             // Single pass over all draped drawables: fold each covering-tile hash into the
@@ -523,6 +528,7 @@ void Renderer::Impl::render(const RenderTree& renderTree, const std::shared_ptr<
             parameters.perTargetDrapeSignature = &perTargetDrapeSignature;
             parameters.drapeLayerRevisions = &layerIdentities;
         }
+        drapeTime += (util::MonotonicTimer::now() - drapeStart).count();
         // Latch whether the drape cover had targets this frame, for the re-bake trigger above.
         terrainHadCoverLastFrame = frameDrapeTargetCount > 0;
 
@@ -681,6 +687,7 @@ void Renderer::Impl::render(const RenderTree& renderTree, const std::shared_ptr<
         // map's TerrainLoadMode; Quality (default) is unlimited. The targets the pool replaced
         // this frame bake over it too, and are already taken off it here.
         int drapeBudget = terrain::drapeRerenderBudget(drapeCap, replacedDrapeTiles.size());
+        const auto targetsStart = util::MonotonicTimer::now();
         orchestrator.visitRenderTargets([&](RenderTarget& renderTarget) {
             if (renderTarget.getDrapeTileID()) {
                 // Out of GPU memory for a drape texture (Metal returns no texture and the backend
@@ -715,6 +722,7 @@ void Renderer::Impl::render(const RenderTree& renderTree, const std::shared_ptr<
                 }
             }
         });
+        drapeTime += (util::MonotonicTimer::now() - targetsStart).count();
     };
 
     const auto commonClearPass = [&] {

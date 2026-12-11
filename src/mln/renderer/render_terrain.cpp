@@ -1075,6 +1075,7 @@ void RenderTerrain::update(RenderOrchestrator& orchestrator,
         auto drawable = createDrawableForTile(context, shaders, tileID, demTexture, renderTarget->getTexture());
         if (drawable) {
             lg->addDrawable(std::move(drawable));
+            context.renderingStats().numDrawablesAdded++;
             binding.drapeTexture = renderTarget->getTexture();
             tilesWithDrawables[tileID] = binding;
 #if !MLN_RENDER_BACKEND_OPENGL

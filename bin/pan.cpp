@@ -214,6 +214,11 @@ int main(int argc, char* argv[]) {
         return frontend.getBackend()->getContext().renderingStats().numVertexArraysCreated;
     };
     const auto vertexArraysBefore = vertexArraysAt();
+    const auto statsNow = [&] {
+        gfx::BackendScope scope{*frontend.getBackend()};
+        return frontend.getBackend()->getContext().renderingStats();
+    };
+    const auto statsBefore = statsNow();
     auto vertexArraysMark = vertexArraysBefore;
     const auto start = std::chrono::steady_clock::now();
     for (int i = 0; i < frames; i++) {
@@ -275,6 +280,20 @@ int main(int argc, char* argv[]) {
                 std::accumulate(allocations.begin(), allocations.end(), 0.0) / allocations.size(),
                 static_cast<unsigned long long>(allocations[allocations.size() / 2]),
                 static_cast<unsigned long long>(allocations[allocations.size() * 9 / 10]));
+    const auto statsAfter = statsNow();
+    const auto perFrame = [&](auto after, auto before) {
+        return static_cast<double>(after - before) / frames;
+    };
+    std::printf("drawables built: %.2f a frame\n",
+                perFrame(statsAfter.numDrawablesAdded, statsBefore.numDrawablesAdded));
+    std::printf(
+        "terrain cpu ms a frame: update %.3f  drapes %.3f | drape targets a frame: baked %.2f  made %.2f  reused "
+        "%.2f\n",
+        1000 * perFrame(statsAfter.terrainUpdateTime, statsBefore.terrainUpdateTime),
+        1000 * perFrame(statsAfter.drapeTime, statsBefore.drapeTime),
+        perFrame(statsAfter.numDrapeTargetsRendered, statsBefore.numDrapeTargetsRendered),
+        perFrame(statsAfter.numDrapeTargetsCreated, statsBefore.numDrapeTargetsCreated),
+        perFrame(statsAfter.numDrapeTargetsReused, statsBefore.numDrapeTargetsReused));
     if (timedFrames) {
         const char* names[] = {"3d", "terrain-depth", "shading", "targets", "opaque", "translucent"};
         std::printf("gpu ms: mean %.2f |", std::accumulate(gpu.begin(), gpu.end(), 0.0) / gpu.size());

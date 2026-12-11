@@ -65,6 +65,7 @@ TexturePool::Resizes TexturePool::createRenderTargets(gfx::Context& context,
             renderTarget->setClearColor(backgroundColor);
             renderTarget->setDrapeTileID(id);
             renderTargets[id] = std::move(renderTarget);
+            context.renderingStats().numDrapeTargetsCreated++;
         }
     }
     return resizes;

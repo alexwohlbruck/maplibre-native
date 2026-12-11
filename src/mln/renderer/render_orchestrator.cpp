@@ -1,4 +1,5 @@
 #include <mln/renderer/render_orchestrator.hpp>
+#include <mln/util/monotonic_timer.hpp>
 #include <mln/actor/scheduler.hpp>
 #include <mln/decks/deck_labels.hpp>
 #include <mln/decks/deck_surface_index.hpp>
@@ -1502,11 +1503,13 @@ void RenderOrchestrator::updateLayers(gfx::ShaderRegistry& shaders,
         } else if (renderLayer.baseImpl->getTypeInfo() == style::Mesh3DLayer::Impl::staticTypeInfo()) {
             static_cast<RenderMesh3DLayer&>(renderLayer).setInvalidate(wake);
         }
+        const auto addedBefore = renderLayer.stats.drawablesAdded;
         try {
             renderLayer.update(shaders, context, state, updateParameters, paintParameters, renderTree, changes);
         } catch (...) {
             observer->onRenderError(std::current_exception());
         }
+        context.renderingStats().numDrawablesAdded += static_cast<int>(renderLayer.stats.drawablesAdded - addedBefore);
         has3D = has3D || renderLayer.needsGlobeDepth();
 
         // Accumulate rendered features from each render layer, leaving each one empty.
@@ -1575,8 +1578,10 @@ void RenderOrchestrator::updateLayers(gfx::ShaderRegistry& shaders,
 
     // Update terrain if enabled
     if (renderTerrain && renderTerrain->isEnabled()) {
+        const auto terrainStart = util::MonotonicTimer::now();
         renderTerrain->update(
             *this, shaders, context, texturePool, state, updateParameters, renderTree, changes, gestureActiveFrame);
+        context.renderingStats().terrainUpdateTime += (util::MonotonicTimer::now() - terrainStart).count();
         if (renderTerrain->hasDeferredDEMRefresh()) {
             observer->onInvalidate();
         }
