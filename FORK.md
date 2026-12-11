@@ -1359,6 +1359,87 @@ Metal: render ms p90 12.07 to 10.44 ms (mean 6.75 to 6.48 ms), map-thread alloca
 the shading maps 0.4–0.7 and the drape targets 0.02–0.04 (they are re-rendered only when their content changes), so
 the drapes' GPU cost is small; the CPU difference is not yet split by cause.
 
+**Where terrain's frame goes** (`terrain.46`). `RenderingStats` now times the terrain path: `terrainUpdateTime`
+(`RenderTerrain::update`) and `drapeTime` (the drape target pool with the mesh cover it is built from, the per-target
+signatures, and the drape targets pass, encoding included), both CPU seconds summed over frames, and counts
+`numDrapeTargetsCreated` (a target with a new texture), `numDrapeTargetsReused` (one taken from the pool's kept
+targets) and `numDrawablesAdded` (every layer's `stats.drawablesAdded`, plus terrain tiles). `mbgl-pan` prints them a
+frame. `numTerrainTiles` counts the terrain drawables switched on, not those kept for a pan back. (`terrainTweakerTime`
+and `terrainDepthTime`, never written, are gone.)
+
+Profiled with `sample` on Metal over `mbgl-pan` (Charlotte uptown z17, pitch 60, the app's full scene, 393 × 852 @2x),
+the same style with and without terrain. With terrain the map thread spends, in shares of the thread:
+`TilePyramid::update` +7.4 points, of which the vector sources' per-tile covers (`util::tileCover` under an elevation
+provider, GL JS's per-tile zoom) +5.2: `TileZoomFunction` 2.0, the DEM's elevation ranges 2.7, the elevated frustum
+test 0.4; the drape targets (`RenderTarget::render`) +1.8; the terrain depth pass +1.3; the mesh cover +1.3 (`dilateCover`
+0.4). `drapeTime` is 0.06–0.15 ms a frame on Metal and 0.33–0.73 ms on ANGLE, `terrainUpdateTime` 0.01–0.05 ms. So
+the drapes themselves are cheap while the view keeps its tiles; they cost when tiles come in. Three changes:
+
+- **The tile zoom function's tile count.** `TileZoomFunction::operator()` integrated `cos^p` over the camera's pitch
+  range (ten `pow`/`cos`) for every node of the cover, though it depends only on the camera's distances, which are the
+  same for every tile of a Mercator cover. It is kept for the last pair of distances (`countedTileZ`,
+  `countedCenter3D`) and computed again only when they change, so the answers are bit for bit the same. The function's
+  share fell from 1.2% of the map thread to 0.1%, `util::tileCover` 3.7% → 2.0%, `TilePyramid::update` 7.4% → 4.5%
+  (Charlotte, following camera). Test: `TileLod.TilesOfSeveralCamerasGetTheirOwnCameraZooms`.
+- **Drape targets for tiles that come back.** `TexturePool` dropped a tile's target, its texture and its bake, the
+  frame the tile left the mesh cover, so a pan back made a new texture and rendered every draped layer into it again.
+  Now `createRenderTargets` first retires the targets of tiles that left (`retire`) to a list of kept targets, the
+  most recent first, within a budget in half-size targets (a full-size one counts 4): `TexturePool::keptBudgetFor`
+  gives 32 at `High` (a half-size target with its mips and stencil is about 2.3 MB, so up to about 75 MB), 16 at
+  `Balanced` and 8 at `Battery`, set each frame from the render quality (`setKeptBudget`).
+  A tile without a target takes its own kept one back if it is of the size wanted (`takeKept`), with its bake: its
+  `bakedCoverage` and `bakedSignature` still say what it holds, so the targets pass bakes it only if its content
+  changed while it was away. Failing that, a new tile takes a target the budget pushed out in the same call
+  (`spare`), which would otherwise be freed, rather than a new texture; `RenderTarget::setDrapeTileID` with another
+  tile forgets the bake (`hasRenderedContent` off, so it bakes at once whatever the drape budget). A kept target is
+  never taken by a new tile: on a pan back and forth the tiles entering on one side took the targets of those leaving
+  the other, and nothing was left to come back to. A target replaced for its size goes to the kept list too, so a
+  tile that changes size and back takes its old bake. Terrain off (`removeStaleRenderTargets({})`) and a failed
+  allocation (`renderTargetFailed`) drop every kept target.
+- **Terrain and raster drawables for tiles that come back.** `RenderTerrain::update` removed a tile's mesh drawable
+  (and on Metal its depth drawable) as soon as the tile left the cover. Now the last 16 tiles that left keep them,
+  switched off (`retainedTiles`, the most recent first), with their `tilesWithDrawables` binding; the surface and depth
+  groups keep the same tiles, so Metal's shared drawable buffer still lists both in the same order. Kept tiles count as
+  related to the mesh for the DEM textures, so the texture a kept drawable samples (and on OpenGL its array layer)
+  stays while it is kept, and a tile coming back is shown again unless `shouldRebind` or a replaced drape says
+  otherwise. `RenderRasterLayer` takes the other layers' `pruneOrRetainDrawables` (`terrain.44`): in a continuous map
+  the drawables of a tile that left are kept, switched off, for the 20 most recent tiles, a tile coming back is
+  switched on in `updateExisting`, and its drawables are built again only if its bucket changed (a new bucket's
+  vertices are newer than the drawables) or its masking did.
+
+Measured with `mbgl-pan` (Charlotte uptown z17 pitch 60, 400 frames; NYC Midtown z16.5 pitch 65, 600 frames;
+`--camera pan`, east and west so tiles leave and come back, and `follow`; medians of 3 interleaved runs of
+`terrain.45` with the counters against `terrain.46`; drape and target-pass ms a frame, drape targets a frame):
+
+| Backend, scene, camera | Drape CPU ms | Targets pass GPU ms | Targets made | Targets baked | Taken back |
+|---|---|---|---|---|---|
+| Metal, Charlotte, pan | 0.100 → 0.068 | 0.05 → 0.04 | 0.06 → 0.02 | 0.18 → 0.14 | 0 → 0.04 |
+| Metal, Charlotte, follow | 0.108 → 0.096 | 0.06 → 0.08 | 0.16 → 0.11 | 0.30 → 0.29 | 0 → 0.05 |
+| Metal, NYC, pan | 0.096 → 0.093 | 0.08 → 0.07 | 0.10 → 0.04 | 0.48 → 0.43 | 0 → 0.06 |
+| Metal, NYC, follow | 0.129 → 0.112 | 0.19 → 0.16 | 0.21 → 0.14 | 0.60 → 0.58 | 0 → 0.06 |
+| ANGLE, Charlotte, pan | 0.325 → 0.151 | 0.20 → 0.09 | 0.06 → 0.02 | 0.18 → 0.14 | 0 → 0.04 |
+| ANGLE, Charlotte, follow | 0.718 → 0.581 | 0.50 → 0.41 | 0.16 → 0.11 | 0.30 → 0.29 | 0 → 0.05 |
+| ANGLE, NYC, pan | 0.488 → 0.477 | 0.36 → 0.33 | 0.10 → 0.04 | 0.44 → 0.43 | 0 → 0.06 |
+| ANGLE, NYC, follow | 0.532 → 0.595 | 0.40 → 0.45 | 0.21 → 0.14 | 0.60 → 0.61 | 0 → 0.06 |
+
+Whole frames are not compared: on this machine, interleaved runs of the same GPU work differed by up to 80% in GPU
+time, far more than these changes move. On ANGLE vertex arrays made a frame fell from 0.3 to 0.2 (Charlotte pan) and
+1.3 to 1.2 (NYC follow). The following camera's zoom swings across an integer level, which bakes every drape again
+(as GL JS does), so its bakes barely move.
+
+The background layer's tile quads and object models swapping with their far variants are still built again on a
+pan back; both are cheap (a shared quad, a model's instances). What remains of the drapes' cost on a pan is tiles new
+to the view, and tiles whose vector layout zoom changes as the camera moves (GL JS's per-tile zoom gives a tile a new
+overscaled zoom, so its draped content is new and bakes again). Tests: `DrapeTargetPool.ATileComingBackTakesItsOwnTarget`,
+`.ANewTileTakesOnlyATargetTheBudgetPushesOut`, `.KeptTargetsStayWithinTheBudget` (OpenGL),
+`ReturningTiles.APanBackMakesAndBakesNoDrapes` (`objects/terrain`, `terrain/fill-extrusion-occluded`: a pan of a
+viewport's width and back makes and bakes no drape, takes targets back, builds at most 2 drawables, 6 before, and
+draws the same image).
+
+**Porting.** Native only; nothing changes in the web fork. In an engine porting it: keep a drape target's bake with
+the target (the coverage it was baked from), hand a kept target only to its own tile, and make a target given to
+another tile forget what it baked. Terrain tiles kept for a pan back must keep the elevation data they sample alive.
+
 **Frame cap on Android** (`terrain.33`). `MapView.setMaximumFps(fps)` slept the render thread for the rest of the frame
 interval after each frame. A frame asked for inside the interval is now held and asked for again when it ends
 (`MapRenderer.holdForMaximumFps`), so the render thread never sleeps; `0` or less removes the cap, and it may be changed
@@ -1389,7 +1470,9 @@ the shading's `shadowMapSize`.
 | `Balanced` | at most 1024 px | on | 8 / 12 | out to 500 px | half a zoom level later |
 | `Battery` | off | off | none (all half size) | none (far models only) | never |
 
-Labels, roads, the terrain's shape and the walls' lighting are the same in every tier. On a Charlotte uptown view
+Drape targets kept for tiles coming back (see "Where terrain's frame goes" above): 32 half-size targets' worth at
+`High`, 16 at `Balanced`, 8 at `Battery`. Labels, roads, the terrain's shape and the walls' lighting are the same in
+every tier. On a Charlotte uptown view
 (z17.5, pitch 60) `Balanced` changes 1.4% of the pixels (softer shadow edges, slightly blurrier far ground) and
 `Battery` 38% (no shadows or occlusion, so the ground and the walls' feet are flat-lit). Where each applies:
 `shadingAt` in `map.cpp` (the shading handed to the renderer), `RenderTerrain::drapeSizesFor`, `nearPixelsAt` in the
@@ -3089,14 +3172,22 @@ that leaves parsed tiles waiting asks for the next.
 - **Fixture:** `metrics/integration/tiles/3dtiles/charlotte/` (`python3 scripts/parchment/make-tiles3d-fixture.py`,
   which runs `@gltf-transform/cli draco` through npx). It is a 400 m block over uptown Charlotte at 198 m above the
   ellipsoid: a plain-glTF root and four Draco quadrants, one through an external tileset.
+- **Emulator:** `Mesh3DLayer.DrawsWhenEveryFrameRemovesTheDrawables` (`test/renderer/idle_frames.test.cpp`) draws
+  the fixture in a continuous map with and without the Goldfish mitigation: the same image, each tile asked for once
+  (before the fix: nothing drawn, every tile fetched 335 times).
 - **Render tests:** not written yet.
 
+**Android emulator** (`terrain.46`). Upstream's Goldfish mitigation (`RenderOrchestrator::androidGoldfishMitigationEnabled`,
+set by Android's `MapRenderer` when it runs in the emulator with OpenGL) calls `removeAllDrawables` on every layer before
+each frame, to keep the emulator's GL translation from crashing. This layer used to reset its uploaded tiles there,
+whose vertices it had freed after upload, so it fetched them again every frame and drew nothing. Now each uploaded tile
+keeps what is on the GPU: its textures and, per primitive part, the shared vertex and index vectors with their counts,
+image index and base colour (`TileDraw::parts`). `removeAllDrawables` forgets only the drawables (and the two depth
+clears); the next `update` builds them again from the parts (`buildDrawables`), which on the emulator is every frame,
+as for every other layer. No tile is unloaded, no request made, and the GPU buffers stay (the vectors already held them
+for the drawables, so memory is unchanged on devices). A new `3d-tiles` URL (`reset`) still drops everything.
+
 **Known issues.**
-- **Android emulator:** the Goldfish mitigation (`RenderOrchestrator::androidGoldfishMitigationEnabled`, on in the
-  emulator with OpenGL) calls `removeAllDrawables` on every layer each frame. This layer then resets its uploaded
-  tiles, whose vertices it freed after upload, and fetches them again every frame, so nothing draws. Devices don't take
-  that path. Fix by keeping a tile's compressed GLB, or its CPU mesh, while the mitigation is on, and re-uploading from
-  that.
 - **Draped rasters and `maxzoom` under terrain:** found while wiring the apps. A draped raster layer with `maxzoom` 12
   draws nothing in a pitched view under terrain at z11.5. It draws at pitch 0, with terrain off, at z10.5, or without
   the `maxzoom`. The apps leave the imagery uncapped under the mesh for now.
