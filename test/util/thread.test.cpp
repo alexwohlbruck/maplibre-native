@@ -376,6 +376,8 @@ TEST(Thread, PoolWaitAdd) {
         while (state->addActive) {
             pool->schedule([state] { state->executed++; });
             state->added++;
+            // Without a pause the adds can outpace the workers, and the pool never empties
+            std::this_thread::sleep_for(Milliseconds(1));
         }
     });
 
