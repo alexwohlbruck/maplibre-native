@@ -17,6 +17,7 @@
 #include <mln/util/mat4.hpp>
 #include <mln/util/geo.hpp>
 #include <mln/util/geometry.hpp>
+#include <mln/util/image.hpp>
 #include <mln/util/tileset.hpp>
 
 #include <algorithm>
@@ -450,10 +451,21 @@ public:
     };
 
     /**
-     * @brief Get the DEM texture and coordinate mapping covering the given tile,
-     * from the matching DEM tile or its closest available ancestor
+     * @brief Get the DEM texture and coordinate mapping covering the given tile: the matching DEM
+     * tile or its closest available ancestor, or failing both a DEM image composed from the deeper
+     * DEM tiles loaded under it (composeDEMImage)
      */
     std::optional<TerrainData> getTerrainData(const UnwrappedTileID&) const;
+
+    /// A DEM image of `dim` px (plus the 1 px border) for `tile`, which no loaded DEM tile covers whole,
+    /// taken from the DEM tiles loaded under it (`under`, its descendants), each texel the packed
+    /// texel nearest its centre, deeper tiles over shallower ones. Ground none of them covers reads
+    /// `fallback`. An overscaled tile of a source that ends shallower than the DEM in view (a z14
+    /// basemap at z19 over a z15 DEM) has no DEM of its own zoom unless the map passed through it.
+    static PremultipliedImage composeDEMImage(const UnwrappedTileID& tile,
+                                              int32_t dim,
+                                              const std::vector<std::pair<UnwrappedTileID, const DEMData*>>& under,
+                                              const std::array<uint8_t, 4>& fallback);
 
     /**
      * @brief A 1x1 DEM texture of 0 m bound when no DEM tile is available, so shaders
@@ -663,6 +675,18 @@ private:
         mutable uint64_t sampledAt = 0;
     };
     std::map<UnwrappedTileID, DEMTextureEntry> demTextures;
+    // DEM textures composed for tiles no loaded DEM tile covers whole (composeDEMImage), keyed on
+    // the DEM tiles under them; made in the frame's draw, so mutable, and dropped by update() once unused
+    struct ComposedDEM {
+        std::shared_ptr<gfx::Texture2D> texture;
+        uint64_t key = 0;
+        uint64_t checkedAt = 0;
+        uint64_t sampledAt = 0;
+    };
+    mutable std::map<UnwrappedTileID, ComposedDEM> composedDEMs;
+    std::optional<TerrainData> composedTerrainData(const UnwrappedTileID&) const;
+    // The context of the frame update() ran for, which getTerrainData composes DEM textures with
+    gfx::Context* frameContext = nullptr;
     // Retention cap for demTextures (~1MB per 514x514 DEM texture); entries not
     // used in the current frame are evicted least-recently-used first beyond
     // this, preventing unbounded growth while browsing (previously reached 2GB+)

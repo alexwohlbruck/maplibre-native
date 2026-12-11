@@ -824,6 +824,8 @@ void RenderTerrain::update(RenderOrchestrator& orchestrator,
     // unrelated to it gets none. The DEM source's cover is not capped where the mesh is, so it
     // holds such tiles.
     ++demUpdateCounter;
+    frameContext = &context;
+    std::erase_if(composedDEMs, [&](const auto& entry) { return entry.second.sampledAt + 1 < demUpdateCounter; });
     demRefreshDeferred = false;
     int demRefreshBudget =
         (cameraMoving && updateParameters && updateParameters->mode == MapMode::Continuous) ? 1 : (1 << 30);
@@ -1479,7 +1481,7 @@ std::optional<RenderTerrain::TerrainData> RenderTerrain::getTerrainData(const Un
         }
     }
     if (!entry || !entry->texture) {
-        return std::nullopt;
+        return composedTerrainData(tileID);
     }
     // The layer is about to draw with this texture: keep it out of the next update()'s eviction
     entry->sampledAt = demUpdateCounter;
@@ -1518,6 +1520,103 @@ PremultipliedImage flatDEMImage(Tileset::RasterEncoding encoding) {
 }
 
 } // namespace
+
+std::optional<RenderTerrain::TerrainData> RenderTerrain::composedTerrainData(const UnwrappedTileID& tileID) const {
+    if (!frameContext || !demSource || demDim <= 0) {
+        return std::nullopt;
+    }
+    auto& composed = composedDEMs[tileID];
+    if (composed.checkedAt != demUpdateCounter) {
+        composed.checkedAt = demUpdateCounter;
+        std::vector<std::pair<UnwrappedTileID, const DEMData*>> under;
+        std::size_t key = 1;
+        forEachLoadedDEMTile(demSource, [&](const LoadedDEMTile& tile) {
+            if (!tile.id.isChildOf(tileID) || tile.data->dim != demDim) return;
+            under.emplace_back(tile.id, tile.data);
+            util::hash_combine(key, std::hash<UnwrappedTileID>{}(tile.id));
+            util::hash_combine(key, tile.data->getContentRevision());
+            util::hash_combine(key, tile.data->getBorderRevision());
+        });
+        if (under.empty()) {
+            composedDEMs.erase(tileID);
+            return std::nullopt;
+        }
+        if (key != composed.key || !composed.texture) {
+            const auto flat = flatDEMImage(demEncoding);
+            auto image = std::make_shared<PremultipliedImage>(
+                composeDEMImage(tileID, demDim, under, {flat.data[0], flat.data[1], flat.data[2], flat.data[3]}));
+            if (!composed.texture) {
+                composed.texture = frameContext->createTexture2D();
+                composed.texture->setSamplerConfiguration({.filter = gfx::TextureFilterType::Nearest,
+                                                           .wrapU = gfx::TextureWrapType::Clamp,
+                                                           .wrapV = gfx::TextureWrapType::Clamp});
+            }
+            composed.texture->setImage(std::move(image));
+#if MLN_RENDER_BACKEND_OPENGL
+            if (composed.key != 0) composed.texture->upload();
+#endif
+            composed.key = key;
+        }
+    }
+    if (!composed.texture) {
+        return std::nullopt;
+    }
+    composed.sampledAt = demUpdateCounter;
+    return TerrainData{
+        .demTexture = composed.texture,
+        .demCoords = {{1.0f / util::EXTENT, 0.0f, 0.0f, 0.0f}},
+        .demDim = static_cast<float>(demDim),
+    };
+}
+
+PremultipliedImage RenderTerrain::composeDEMImage(const UnwrappedTileID& tile,
+                                                  const int32_t dim,
+                                                  const std::vector<std::pair<UnwrappedTileID, const DEMData*>>& under,
+                                                  const std::array<uint8_t, 4>& fallback) {
+    const int32_t stride = dim + 2;
+    PremultipliedImage image({static_cast<uint32_t>(stride), static_cast<uint32_t>(stride)});
+    for (std::size_t i = 0; i < image.bytes(); i += 4) {
+        std::copy(fallback.begin(), fallback.end(), image.data.get() + i);
+    }
+    auto ordered = under;
+    std::ranges::sort(ordered, [](const auto& a, const auto& b) { return a.first.canonical.z < b.first.canonical.z; });
+    for (const auto& [id, dem] : ordered) {
+        const int depth = id.canonical.z - tile.canonical.z;
+        if (depth <= 0 || depth > 16 || !dem->getImage()) continue;
+        const int64_t scale = int64_t{1} << depth;
+        const int64_t span = dim / scale;
+        if (span <= 0) continue;
+        const int64_t x0 = (static_cast<int64_t>(id.canonical.x) - (static_cast<int64_t>(tile.canonical.x) << depth)) * span;
+        const int64_t y0 = (static_cast<int64_t>(id.canonical.y) - (static_cast<int64_t>(tile.canonical.y) << depth)) * span;
+        const uint8_t* source = dem->getImage()->data.get();
+        const int64_t sourceStride = dem->stride;
+        for (int64_t y = 0; y < span; ++y) {
+            const int64_t sy = std::min<int64_t>(dim - 1, y * scale + scale / 2);
+            for (int64_t x = 0; x < span; ++x) {
+                const int64_t sx = std::min<int64_t>(dim - 1, x * scale + scale / 2);
+                const uint8_t* from = source + ((sy + 1) * sourceStride + (sx + 1)) * 4;
+                std::copy(from, from + 4, image.data.get() + ((y0 + y + 1) * stride + (x0 + x + 1)) * 4);
+            }
+        }
+    }
+    // The border repeats the edge texels: a composed tile has no neighbour backfilled into it
+    const auto copyTexel = [&](int32_t fromX, int32_t fromY, int32_t toX, int32_t toY) {
+        const uint8_t* from = image.data.get() + (fromY * stride + fromX) * 4;
+        std::copy(from, from + 4, image.data.get() + (toY * stride + toX) * 4);
+    };
+    for (int32_t i = 1; i <= dim; ++i) {
+        copyTexel(i, 1, i, 0);
+        copyTexel(i, dim, i, dim + 1);
+        copyTexel(1, i, 0, i);
+        copyTexel(dim, i, dim + 1, i);
+    }
+    copyTexel(1, 1, 0, 0);
+    copyTexel(dim, 1, dim + 1, 0);
+    copyTexel(1, dim, 0, dim + 1);
+    copyTexel(dim, dim, dim + 1, dim + 1);
+    return image;
+}
+
 
 const std::shared_ptr<gfx::Texture2D>& RenderTerrain::getPlaceholderDEMTexture(gfx::Context& context) {
     if (!placeholderDEMTexture) {

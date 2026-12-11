@@ -2,6 +2,7 @@
 #include <mln/test/stub_file_source.hpp>
 #include <mln/test/map_adapter.hpp>
 
+#include <mln/geometry/dem_data.hpp>
 #include <mln/gfx/headless_frontend.hpp>
 #include <mln/map/camera.hpp>
 #include <mln/map/map_options.hpp>
@@ -354,4 +355,114 @@ TEST(TerrainElevation, HeightsKeepTheTenthsOfAMetreTheGroundIsDrawnAt) {
     const auto elevation = map.getTerrainElevation(centre);
     ASSERT_TRUE(elevation);
     EXPECT_NEAR(*elevation, metres, 0.01);
+}
+
+namespace {
+
+// A Terrarium DEM image of `dim` px plus its border, every texel of `metres`.
+DEMData uniformDEM(int32_t dim, uint32_t metres) {
+    const uint32_t value = metres + 32768;
+    const auto stride = static_cast<uint32_t>(dim + 2);
+    PremultipliedImage image({stride, stride});
+    for (uint32_t i = 0; i < stride * stride; ++i) {
+        uint8_t* px = image.data.get() + i * 4;
+        px[0] = static_cast<uint8_t>(value >> 8);
+        px[1] = static_cast<uint8_t>(value & 0xff);
+        px[2] = 0;
+        px[3] = 255;
+    }
+    return DEMData(image, Tileset::RasterEncoding::Terrarium);
+}
+
+double terrariumMetres(const uint8_t* px) {
+    return px[0] * 256.0 + px[1] + px[2] / 256.0 - 32768.0;
+}
+
+} // namespace
+
+// A tile no loaded DEM tile covers whole (z2 here, with two of its z3 children loaded) gets a DEM
+// image made of those children: each quarter is its child's height, the rest the fallback.
+TEST(TerrainElevation, AComposedDEMTakesEachQuarterFromTheChildLoadedThere) {
+    constexpr int32_t dim = 8;
+    const UnwrappedTileID tile(2, 1, 1);
+    const DEMData west = uniformDEM(dim, 100);
+    const DEMData southEast = uniformDEM(dim, 300);
+    const std::vector<std::pair<UnwrappedTileID, const DEMData*>> under{
+        {UnwrappedTileID(3, 2, 2), &west}, {UnwrappedTileID(3, 3, 3), &southEast}};
+    const std::array<uint8_t, 4> zeroMetres{128, 0, 0, 255};
+    const auto image = RenderTerrain::composeDEMImage(tile, dim, under, zeroMetres);
+    ASSERT_EQ(image.size, Size(static_cast<uint32_t>(dim + 2), static_cast<uint32_t>(dim + 2)));
+    const auto metresAt = [&](int32_t x, int32_t y) {
+        return terrariumMetres(image.data.get() + ((y + 1) * (dim + 2) + (x + 1)) * 4);
+    };
+    EXPECT_EQ(100.0, metresAt(0, 0));
+    EXPECT_EQ(100.0, metresAt(3, 3));
+    EXPECT_EQ(0.0, metresAt(4, 0)) << "no tile is loaded in the north-east quarter";
+    EXPECT_EQ(300.0, metresAt(7, 7));
+    EXPECT_EQ(300.0, metresAt(dim, dim)) << "the border repeats the edge";
+}
+
+namespace {
+
+// Flat ground at 2,600 m from a z15 DEM, and a circle from a GeoJSON source that ends at z12.
+const char* shallowSourceStyle = R"STYLE({
+  "version": 8,
+  "sources": {
+    "dem": {
+      "type": "raster-dem",
+      "tiles": ["http://example.com/{z}-{x}-{y}.png"],
+      "encoding": "terrarium",
+      "minzoom": 15,
+      "maxzoom": 15,
+      "tileSize": 64
+    },
+    "point": {
+      "type": "geojson",
+      "maxzoom": 12,
+      "data": {"type": "Point", "coordinates": [10.0, 46.0]}
+    }
+  },
+  "terrain": {"source": "dem", "exaggeration": 1.0},
+  "layers": [
+    {"id": "background", "type": "background", "paint": {"background-color": "#ffffff"}},
+    {"id": "circle", "type": "circle", "source": "point",
+     "paint": {"circle-radius": 30, "circle-color": "#ff0000", "circle-pitch-alignment": "map"}}
+  ]
+})STYLE";
+
+} // namespace
+
+// A map opened at z19 loads only the z15 DEM tiles under the view, none of which covers the
+// circle's whole z12 tile: it drew at sea level, 2,600 m under the ground and out of sight (the
+// labels of a z14 basemap opened at street level drew at half size and dimmed). It stands on the
+// ground, as on a map that came down through z12 and still holds that DEM tile.
+TEST(TerrainElevation, ALayerOfASourceEndingAboveTheDEMStandsOnTheGround) {
+    util::RunLoop loop;
+    auto fileSource = std::make_shared<StubFileSource>(ResourceOptions::Default(), ClientOptions());
+    const std::string tile = makeUniformDEMTile(2600);
+    fileSource->tileResponse = [&](const Resource&) {
+        Response res;
+        res.data = std::make_shared<std::string>(tile);
+        return res;
+    };
+    HeadlessFrontend frontend{{256, 256}, 1};
+    MapAdapter map(frontend,
+                   MapObserver::nullObserver(),
+                   fileSource,
+                   MapOptions().withMapMode(MapMode::Static).withSize(frontend.getSize()));
+    map.getStyle().loadJSON(shallowSourceStyle);
+    map.setCenterClampedToGround(true);
+    map.jumpTo(CameraOptions().withCenter(LatLng{46.0, 10.0}).withZoom(19.0).withPitch(0.0));
+
+    std::size_t red = 0;
+    for (int i = 0; i < 20 && red < 1000; ++i) {
+        loop.runOnce();
+        const auto image = frontend.render(map).image;
+        red = 0;
+        for (std::size_t p = 0; p < image.bytes(); p += 4) {
+            red += image.data[p] > 200 && image.data[p + 1] < 60 && image.data[p + 2] < 60;
+        }
+    }
+    // A 30 px radius drawn on the ground at this zoom: about 2,800 px
+    EXPECT_GT(red, 1000u);
 }
