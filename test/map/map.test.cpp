@@ -755,10 +755,13 @@ std::string uniformDEMTile(uint32_t size, uint32_t metres) {
     return encodePNG(image);
 }
 
-size_t differences(const PremultipliedImage& a, const PremultipliedImage& b) {
+/// Pixels with a channel more than `tolerance` apart
+size_t differences(const PremultipliedImage& a, const PremultipliedImage& b, int tolerance = 0) {
     size_t count = 0;
     for (size_t i = 0; i < a.bytes(); i += 4) {
-        count += !std::equal(a.data.get() + i, a.data.get() + i + 4, b.data.get() + i);
+        count += !std::equal(a.data.get() + i, a.data.get() + i + 4, b.data.get() + i, [&](uint8_t x, uint8_t y) {
+            return std::abs(int(x) - int(y)) <= tolerance;
+        });
     }
     return count;
 }
@@ -828,7 +831,7 @@ TEST(Map, TerrainCarverRecarves) {
     carver.set("tunnels", {{"cut", cut(middleY)}}, {});
     const auto carved = renderUntil(900);
     EXPECT_NEAR(test.map.getTerrainElevation(middle).value_or(0), 900, 0.5) << "getElevation reads the carved ground";
-    EXPECT_GT(differences(carved, uncarved), 0u) << "the lines bend into the trench";
+    EXPECT_GT(differences(carved, uncarved, 1), 0u) << "the lines bend into the trench";
 
     // Moved 600 m north: parsed again from the tile's bytes, the ground under the old one comes back
     carver.set("tunnels", {{"moved", cut(middleY - 600 / terrain::metresPerUnit(middleY))}}, {});
@@ -837,7 +840,8 @@ TEST(Map, TerrainCarverRecarves) {
 
     carver.clear("tunnels");
     EXPECT_TRUE(carver.getCarvings()->empty());
-    EXPECT_EQ(differences(renderUntil(1000), uncarved), 0u) << "cleared, the ground is as it was";
+    // OpenGL ES may round an anti-aliased edge a level apart once the view has changed and come back, carved or not
+    EXPECT_EQ(differences(renderUntil(1000), uncarved, 1), 0u) << "cleared, the ground is as it was";
 }
 
 TEST(Map, FineDEMZoomsOnlyWhereCarvingsFocus) {
