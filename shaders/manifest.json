@@ -367,5 +367,12 @@
         "glsl_vert": "vehicle_puck.vertex.glsl",
         "glsl_frag": "vehicle_puck.fragment.glsl",
         "uses_ubos": true
+    },
+    {
+        "name": "Mesh3DShader",
+        "header": "mesh_3d",
+        "glsl_vert": "mesh_3d.vertex.glsl",
+        "glsl_frag": "mesh_3d.fragment.glsl",
+        "uses_ubos": true
     }
 ]

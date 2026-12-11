@@ -64,6 +64,7 @@ public:
   void onDidFinishLoadingMap() override;
   void onDidFailLoadingMap(mln::MapLoadError mapError, const std::string& what) override;
   void onWillStartRenderingFrame() override;
+  void onMeshCreditsChanged(const std::vector<std::string>&) override;
   void onDidFinishRenderingFrame(const mln::MapObserver::RenderFrameStatus&) override;
   void onWillStartRenderingMap() override;
   void onDidFinishRenderingMap(mln::MapObserver::RenderMode) override;

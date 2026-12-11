@@ -251,6 +251,14 @@ NS_ASSUME_NONNULL_BEGIN
  @param fullyRendered A Boolean value indicating whether the map is fully rendered or not.
  */
 - (void)mapViewDidFinishRenderingFrame:(MLNMapView *)mapView fullyRendered:(BOOL)fullyRendered;
+
+/**
+ Tells the delegate that the data credits of the 3D tiles drawn changed (`MLNMapView.meshCredits`).
+
+ @param mapView The map view whose 3D tiles changed.
+ @param credits The credits to show, the most common first; empty when no 3D tile is drawn.
+ */
+- (void)mapView:(MLNMapView *)mapView didChangeMeshCredits:(NSArray<NSString *> *)credits;
 /**
  Tells the delegate that the map view has just redrawn.
 

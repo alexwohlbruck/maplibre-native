@@ -788,6 +788,19 @@ public final class MapLibreMap {
   }
 
   /**
+   * The data credits of the 3D tiles the style's {@code mesh-3d} layers draw, the most common first;
+   * empty while none is drawn. Show them whenever they are non-empty: Google's Map Tiles API requires
+   * its credits beside Photorealistic 3D Tiles. The attribution dialog lists them after the sources' own;
+   * {@link MapView#addOnMeshCreditsChangedListener} tells when they change.
+   *
+   * @return the credits
+   */
+  @NonNull
+  public String[] getMeshCredits() {
+    return nativeMapView.getMeshCredits();
+  }
+
+  /**
    * Draws the globe sky over every layer while the map is a globe below zoom level 6, or none with
    * null, the default. Hand it its images with {@link #setGlobeSkyImage(int, Bitmap)}.
    *

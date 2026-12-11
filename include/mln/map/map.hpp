@@ -370,6 +370,9 @@ public:
     /// The credits the licences of the landmark models drawn ask the map to show, each once and sorted; empty when
     /// none is drawn. MapObserver::onLandmarkCreditsChanged tells when they change.
     const std::vector<std::string>& getLandmarkCredits() const;
+    /// The data credits of the 3D tiles the `mesh-3d` layers draw, the most common first; empty while none is drawn.
+    /// MapObserver::onMeshCreditsChanged tells when they change. An app must show them while they are non-empty.
+    const std::vector<std::string>& getMeshCredits() const;
 
     /// Shades the fill-extrusion layers marked `fill-extrusion-cast-shadows`: sun shadows on each other and the ground,
     /// ground occlusion round their footprints and, at night, the light lit buildings spill (see ShadingOptions). The

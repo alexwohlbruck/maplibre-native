@@ -108,6 +108,8 @@ public:
 
     /// The credits of the landmark models drawn changed (Map::getLandmarkCredits).
     virtual void onLandmarkCreditsChanged(const std::vector<std::string>& /*credits*/) {}
+    /// The data credits of the `mesh-3d` layers drawn changed (Map::getMeshCredits).
+    virtual void onMeshCreditsChanged(const std::vector<std::string>& /*credits*/) {}
 };
 
 } // namespace mln

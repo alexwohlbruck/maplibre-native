@@ -61,7 +61,8 @@ enum class BuiltIn {
     LandmarkCastShader,
     LandmarkGlowShader,
     LightPoolShader,
-    VehiclePuckShader
+    VehiclePuckShader,
+    Mesh3DShader
 };
 
 /// @brief Select shader source based on a program type and a desired

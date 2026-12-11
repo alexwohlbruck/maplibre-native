@@ -16,7 +16,8 @@ enum class SourceType : uint8_t {
     Annotations,
     Image,
     CustomVector,
-    CustomMVTVector
+    CustomMVTVector,
+    Tiles3D
 };
 
 enum class VisibilityType : bool {

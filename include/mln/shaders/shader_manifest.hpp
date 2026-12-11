@@ -56,4 +56,5 @@
 #include <mln/shaders/gl/landmark_glow.hpp>
 #include <mln/shaders/gl/light_pool.hpp>
 #include <mln/shaders/gl/vehicle_puck.hpp>
+#include <mln/shaders/gl/mesh_3d.hpp>
 #endif

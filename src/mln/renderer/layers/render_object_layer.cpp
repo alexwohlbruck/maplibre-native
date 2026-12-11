@@ -250,11 +250,24 @@ void RenderObjectLayer::scheduleLeaveWake(double delaySeconds) {
     if (!invalidate) return;
     const auto delay = std::chrono::duration_cast<Duration>(
         std::chrono::duration<double>(std::max(delaySeconds, 0.01)));
+#if !defined(__ANDROID__)
+    // Android's render thread has no RunLoop to time on (3b6ccc68a15); elsewhere the timer fires on this thread.
+    if (Scheduler::GetCurrent(false)) {
+        if (!leaveTimer) leaveTimer.emplace();
+        leaveTimer->start(delay, Duration::zero(), [token = std::weak_ptr<int>(alive), wake = invalidate] {
+            if (token.lock() && wake) wake();
+        });
+        return;
+    }
+#endif
     offLoopWakes().schedule(this, delay, alive, invalidate);
 }
 
 void RenderObjectLayer::cancelLeaveWake() {
     scheduledLeaveWake = -1;
+#if !defined(__ANDROID__)
+    if (leaveTimer) leaveTimer->stop();
+#endif
     offLoopWakes().cancel(this);
 }
 

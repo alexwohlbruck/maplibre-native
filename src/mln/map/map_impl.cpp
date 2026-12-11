@@ -722,6 +722,12 @@ void Map::Impl::onLandmarkCreditsChanged(const std::vector<std::string>& credits
     if (landmarks.setCredits(credits)) observer.onLandmarkCreditsChanged(credits);
 }
 
+void Map::Impl::onMeshCreditsChanged(const std::vector<std::string>& credits) {
+    if (credits == meshCredits) return;
+    meshCredits = credits;
+    observer.onMeshCreditsChanged(meshCredits);
+}
+
 void Map::Impl::onTerrainEyeElevationChanged(double elevationMeters) {
     terrainEyeElevation = elevationMeters;
     if (!std::isnan(elevationMeters)) {

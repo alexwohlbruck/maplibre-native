@@ -31,6 +31,8 @@ class MapChangeReceiver implements NativeMapView.StateCallback {
     = new CopyOnWriteArrayList<>();
   private final List<MapView.OnDidBecomeIdleListener> onDidBecomeIdleListenerList
       = new CopyOnWriteArrayList<>();
+  private final List<MapView.OnMeshCreditsChangedListener> onMeshCreditsChangedListenerList
+      = new CopyOnWriteArrayList<>();
   private final List<MapView.OnDecksChangedListener> onDecksChangedListenerList = new CopyOnWriteArrayList<>();
   private final List<MapView.OnDeckRouteLaidListener> onDeckRouteLaidListenerList = new CopyOnWriteArrayList<>();
   private final List<MapView.OnDidFinishLoadingStyleListener> onDidFinishLoadingStyleListenerList
@@ -231,6 +233,18 @@ class MapChangeReceiver implements NativeMapView.StateCallback {
       }
     } catch (Throwable err) {
       Logger.e(TAG, "Exception in onDeckRouteLaid", err);
+      throw err;
+    }
+  }
+
+  @Override
+  public void onMeshCreditsChanged() {
+    try {
+      for (MapView.OnMeshCreditsChangedListener listener : onMeshCreditsChangedListenerList) {
+        listener.onMeshCreditsChanged();
+      }
+    } catch (Throwable err) {
+      Logger.e(TAG, "Exception in onMeshCreditsChanged", err);
       throw err;
     }
   }
@@ -583,6 +597,14 @@ class MapChangeReceiver implements NativeMapView.StateCallback {
     onDeckRouteLaidListenerList.remove(listener);
   }
 
+  void addOnMeshCreditsChangedListener(MapView.OnMeshCreditsChangedListener listener) {
+    onMeshCreditsChangedListenerList.add(listener);
+  }
+
+  void removeOnMeshCreditsChangedListener(MapView.OnMeshCreditsChangedListener listener) {
+    onMeshCreditsChangedListenerList.remove(listener);
+  }
+
   void addOnDidBecomeIdleListener(MapView.OnDidBecomeIdleListener listener) {
     onDidBecomeIdleListenerList.add(listener);
   }
@@ -731,6 +753,7 @@ class MapChangeReceiver implements NativeMapView.StateCallback {
     onWillStartRenderingMapListenerList.clear();
     onDidFinishRenderingMapListenerList.clear();
     onDidBecomeIdleListenerList.clear();
+    onMeshCreditsChangedListenerList.clear();
     onDecksChangedListenerList.clear();
     onDeckRouteLaidListenerList.clear();
     onDidFinishLoadingStyleListenerList.clear();

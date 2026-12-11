@@ -230,6 +230,14 @@ void NativeMapView::onDidFinishRenderingMap(MapObserver::RenderMode mode) {
     });
 }
 
+void NativeMapView::onMeshCreditsChanged(const std::vector<std::string>&) {
+    assert(vm != nullptr);
+    withNativePeer(javaPeer, [=](auto& env, const jni::Class<NativeMapView>& cls, const auto& peer) {
+        static const auto onMeshCreditsChanged = cls.GetMethod<void()>(env, "onMeshCreditsChanged");
+        peer.Call(env, onMeshCreditsChanged);
+    });
+}
+
 void NativeMapView::onDidBecomeIdle() {
     assert(vm != nullptr);
     withNativePeer(javaPeer, [=](auto& env, const jni::Class<NativeMapView>& cls, const auto& peer) {
@@ -1745,6 +1753,15 @@ jni::Local<jni::Array<jni::String>> NativeMapView::getIsolatedCollisionLayers(JN
     return result;
 }
 
+jni::Local<jni::Array<jni::String>> NativeMapView::getMeshCredits(JNIEnv& env) {
+    const auto& credits = map->getMeshCredits();
+    auto result = jni::Array<jni::String>::New(env, credits.size());
+    for (std::size_t i = 0; i < credits.size(); ++i) {
+        result.Set(env, i, jni::Make<jni::String>(env, credits[i]));
+    }
+    return result;
+}
+
 jni::Local<jni::Array<jni::String>> NativeMapView::getLandmarkCredits(JNIEnv& env) {
     const auto& credits = map->getLandmarkCredits();
     auto result = jni::Array<jni::String>::New(env, credits.size());
@@ -2172,6 +2189,7 @@ void NativeMapView::registerNative(jni::JNIEnv& env) {
         METHOD(&NativeMapView::setGlobeSkyImage, "nativeSetGlobeSkyImage"),
         METHOD(&NativeMapView::getIsolatedCollisionLayers, "nativeGetIsolatedCollisionLayers"),
         METHOD(&NativeMapView::getLandmarkCredits, "nativeGetLandmarkCredits"),
+        METHOD(&NativeMapView::getMeshCredits, "nativeGetMeshCredits"),
         METHOD(&NativeMapView::setTunnels, "nativeSetTunnels"),
         METHOD(&NativeMapView::setShading, "nativeSetShading"),
         METHOD(&NativeMapView::setRenderQuality, "nativeSetRenderQuality"),

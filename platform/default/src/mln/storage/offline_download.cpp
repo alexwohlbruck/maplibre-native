@@ -220,6 +220,8 @@ OfflineRegionStatus OfflineDownload::getStatus() const {
             case SourceType::Annotations:
             case SourceType::CustomVector:
             case SourceType::CustomMVTVector:
+            // Google's terms forbid storing 3D tiles beyond what their headers allow
+            case SourceType::Tiles3D:
                 break;
         }
     }
@@ -335,6 +337,7 @@ void OfflineDownload::activateDownload() {
                 case SourceType::Annotations:
                 case SourceType::CustomVector:
                 case SourceType::CustomMVTVector:
+                case SourceType::Tiles3D:
                     break;
             }
         }

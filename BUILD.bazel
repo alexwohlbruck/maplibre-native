@@ -194,6 +194,7 @@ cc_library(
         "//vendor:eternal",
         "//vendor:expected-lite",
         "//vendor:maplibre-native-base",
+        "//vendor:draco",
         "//vendor:parsedate",
         "//vendor:pmtiles",
         "//vendor:polylabel",

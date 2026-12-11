@@ -1082,6 +1082,10 @@ const std::vector<std::string>& Map::getLandmarkCredits() const {
     return impl->landmarks.getCredits();
 }
 
+const std::vector<std::string>& Map::getMeshCredits() const {
+    return impl->meshCredits;
+}
+
 namespace {
 
 /// The shading as a quality tier draws it

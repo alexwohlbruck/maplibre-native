@@ -2971,7 +2971,7 @@ public:
     [attributionController addAction:action];
   }
   // Shown as written: a credit is the author's own wording.
-  for (NSString *credit in self.landmarkCredits) {
+  for (NSString *credit in [self.meshCredits arrayByAddingObjectsFromArray:self.landmarkCredits]) {
     [attributionController addAction:[UIAlertAction actionWithTitle:credit
                                                               style:UIAlertActionStyleDefault
                                                             handler:NULL]];
@@ -4285,6 +4285,15 @@ static void *windowScreenContext = &windowScreenContext;
 - (void)setLandmarks:(nullable MLNLandmarkOptions *)landmarks {
   MLNLogDebug(@"Setting landmarks: %@", landmarks);
   self.mbglMap.setLandmarks(landmarks ? std::optional<mln::LandmarkOptions>(landmarks.mbglOptions) : std::nullopt);
+}
+
+- (NSArray<NSString *> *)meshCredits {
+  const auto &credits = self.mbglMap.getMeshCredits();
+  NSMutableArray<NSString *> *array = [NSMutableArray arrayWithCapacity:credits.size()];
+  for (const auto &credit : credits) {
+    [array addObject:@(credit.c_str())];
+  }
+  return array;
 }
 
 - (NSArray<NSString *> *)landmarkCredits {
@@ -7443,6 +7452,15 @@ static void *windowScreenContext = &windowScreenContext;
 
   if ([self.delegate respondsToSelector:@selector(mapViewWillStartRenderingFrame:)]) {
     [self.delegate mapViewWillStartRenderingFrame:self];
+  }
+}
+
+- (void)mapViewDidChangeMeshCredits {
+  if (!_mbglMap) {
+    return;
+  }
+  if ([self.delegate respondsToSelector:@selector(mapView:didChangeMeshCredits:)]) {
+    [self.delegate mapView:self didChangeMeshCredits:self.meshCredits];
   }
 }
 

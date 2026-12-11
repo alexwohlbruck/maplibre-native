@@ -10,6 +10,7 @@
 #include <mln/style/sources/raster_dem_source.hpp>
 #include <mln/style/sources/vector_source.hpp>
 #include <mln/style/sources/image_source.hpp>
+#include <mln/style/sources/tiles3d_source.hpp>
 #include <mln/util/geo.hpp>
 
 namespace mln {
@@ -226,6 +227,17 @@ std::optional<std::unique_ptr<Source>> convertImageSource(const std::string& id,
 
     return {std::move(result)};
 }
+std::optional<std::unique_ptr<Source>> convertTiles3DSource(const std::string& id,
+                                                            const Convertible& value,
+                                                            Error& error) {
+    auto urlValue = objectMember(value, "url");
+    std::optional<std::string> url = urlValue ? toString(*urlValue) : std::nullopt;
+    if (!url) {
+        error.message = "3d-tiles source must have a url string";
+        return std::nullopt;
+    }
+    return {std::make_unique<Tiles3DSource>(id, *url)};
+}
 } // namespace
 
 std::optional<std::unique_ptr<Source>> Converter<std::unique_ptr<Source>>::operator()(const Convertible& value,
@@ -258,6 +270,8 @@ std::optional<std::unique_ptr<Source>> Converter<std::unique_ptr<Source>>::opera
         return convertGeoJSONSource(id, value, error);
     } else if (tname == "image") {
         return convertImageSource(id, value, error);
+    } else if (tname == "3d-tiles") {
+        return convertTiles3DSource(id, value, error);
     } else {
         error.message = "invalid source type";
         return std::nullopt;
