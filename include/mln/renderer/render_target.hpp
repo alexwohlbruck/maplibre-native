@@ -147,6 +147,8 @@ protected:
         /// stored quantized so a pinch within one zoom level does not invalidate the
         /// cache. See computeDrapeCoverage.
         double zoom = -1;
+        /// The colour the target is cleared to: the style's background when it is drawn as the clear colour
+        std::optional<Color> clearColor;
         /// Evaluated-property generation. Retained for reference but intentionally NOT
         /// part of sameContentAs: the drape cache must not re-render on paint changes
         /// (matches maplibre-gl-js). See computeDrapeCoverage.
@@ -159,7 +161,8 @@ protected:
         /// panning (measured ~4x overdraw / 11fps -> 1x / 44fps once removed). gl-js keys its
         /// terrain RTT cache on tile coverage + zoom, never on paint changes.
         bool sameContentAs(const DrapeCoverage& other) const {
-            return totalGroups == other.totalGroups && contentHash == other.contentHash && zoom == other.zoom;
+            return totalGroups == other.totalGroups && contentHash == other.contentHash && zoom == other.zoom &&
+                   clearColor == other.clearColor;
         }
         /// Whether this would draw less than `other`: no layer group improved, and at least one
         /// lost its content or fell back to a coarser ancestor. Compared per group, not summed
@@ -169,7 +172,7 @@ protected:
         }
         /// Whether a layer group's style revision changed between `other` and this.
         bool revisionChangedFrom(const DrapeCoverage& other) const {
-            return terrain::drapeRevisionChanged(groupRevisions, other.groupRevisions);
+            return clearColor != other.clearColor || terrain::drapeRevisionChanged(groupRevisions, other.groupRevisions);
         }
     };
     DrapeCoverage computeDrapeCoverage(RenderOrchestrator&, const PaintParameters&) const;

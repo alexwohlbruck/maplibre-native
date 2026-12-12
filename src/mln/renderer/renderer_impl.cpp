@@ -489,8 +489,12 @@ void Renderer::Impl::render(const RenderTree& renderTree, const std::shared_ptr<
                     drapedTiles.emplace_back(tile, h);
                 });
             });
+            // Every target clears to the style's background, which no drawable carries
+            const auto& clear = renderTreeParameters.backgroundColor;
+            const std::size_t clearHash = util::hash(clear.r, clear.g, clear.b, clear.a);
             util::hash_combine(signature, drapedGroupCount);
             util::hash_combine(signature, zoomLevel);
+            util::hash_combine(signature, clearHash);
             parameters.drapedContentSignature = signature;
             // Also treat the content as changed on the frame the drape cover reappears (fresh
             // targets after terrain was off / had an empty cover): the draped drawables still
@@ -523,6 +527,7 @@ void Renderer::Impl::render(const RenderTree& renderTree, const std::shared_ptr<
                     }
                     util::hash_combine(sig, drapedGroupCount);
                     util::hash_combine(sig, zoomLevel);
+                    util::hash_combine(sig, clearHash);
                     perTargetDrapeSignature[*tid] = sig;
                 });
             }

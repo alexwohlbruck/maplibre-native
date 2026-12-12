@@ -158,6 +158,7 @@ RenderTarget::DrapeCoverage RenderTarget::computeDrapeCoverage(RenderOrchestrato
     // every frame. Crossing an integer zoom changes the covering tiles (contentHash) and
     // re-renders anyway. Matches maplibre-gl-js (a terrain tile's texture is per tile-z).
     coverage.zoom = static_cast<double>(static_cast<int32_t>(parameters.state.getZoom()));
+    coverage.clearColor = backgroundColor;
     // NOTE: the paint-property epoch is deliberately NOT tracked here. gl-js keys its
     // terrain RTT cache on tile coverage + source revision, never on paint changes.
     // Tracking the global epoch re-rendered every drape target on any paint transition -
