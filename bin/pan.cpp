@@ -36,6 +36,7 @@
 #include <cmath>
 #include <fstream>
 #include <iostream>
+#include <map>
 #include <numeric>
 #include <sstream>
 
@@ -48,7 +49,42 @@ struct Frames : MapObserver {
     bool loaded = false;
     void onDidFinishRenderingFrame(const RenderFrameStatus&) override { drawn++; }
     void onDidFinishLoadingMap() override { loaded = true; }
+
+    /// Each tile's parse, from its start to its end (time queued behind other work included), in ms: the terrain
+    /// source's tiles and every other source's
+    std::string terrainSource;
+    std::vector<double> terrainParses, otherParses;
+    std::map<std::pair<std::string, OverscaledTileID>, std::chrono::steady_clock::time_point> parsing;
+    void onTileAction(TileOperation op, const OverscaledTileID& id, const std::string& source) override {
+        const auto key = std::pair{source, id};
+        if (op == TileOperation::StartParse) {
+            parsing[key] = std::chrono::steady_clock::now();
+        } else if (op == TileOperation::EndParse) {
+            const auto found = parsing.find(key);
+            if (found == parsing.end()) return;
+            const double ms = std::chrono::duration<double, std::milli>(std::chrono::steady_clock::now() -
+                                                                         found->second)
+                                  .count();
+            (source == terrainSource ? terrainParses : otherParses).push_back(ms);
+            parsing.erase(found);
+        }
+    }
 };
+
+void printParses(const char* name, std::vector<double> ms) {
+    if (ms.empty()) {
+        std::printf("%s parses: none\n", name);
+        return;
+    }
+    std::ranges::sort(ms);
+    std::printf("%s parses: %zu  ms start to end: mean %.2f  p50 %.2f  p90 %.2f  max %.2f\n",
+                name,
+                ms.size(),
+                std::accumulate(ms.begin(), ms.end(), 0.0) / ms.size(),
+                ms[ms.size() / 2],
+                ms[ms.size() * 9 / 10],
+                ms.back());
+}
 
 std::string readFile(const std::string& path) {
     std::ifstream file(path, std::ios::binary);
@@ -131,6 +167,9 @@ int main(int argc, char* argv[]) {
     const auto ratio = test.HasMember("pixelRatio") ? test["pixelRatio"].GetFloat() : 1.0f;
 
     Frames observer;
+    if (style.HasMember("terrain") && style["terrain"].HasMember("source")) {
+        observer.terrainSource = style["terrain"]["source"].GetString();
+    }
     HeadlessFrontend frontend(size, ratio);
     Map map(frontend,
             observer,
@@ -299,6 +338,8 @@ int main(int argc, char* argv[]) {
     const auto statsBefore = statsNow();
     auto vertexArraysMark = vertexArraysBefore;
     if (camera == "zoom") map.setGestureInProgress(true);
+    observer.terrainParses.clear();
+    observer.otherParses.clear();
     const auto start = std::chrono::steady_clock::now();
     for (int i = 0; i < frames; i++) {
         const auto allocationsBefore = test::threadAllocations();
@@ -381,5 +422,7 @@ int main(int argc, char* argv[]) {
         for (std::size_t p = 0; p < passes.size(); p++) std::printf(" %s %.2f", names[p], passes[p] / timedFrames);
         std::printf("\n");
     }
+    printParses("terrain", observer.terrainParses);
+    printParses("other", observer.otherParses);
     return 0;
 }
