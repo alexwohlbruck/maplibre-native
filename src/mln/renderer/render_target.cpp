@@ -103,6 +103,7 @@ void RenderTarget::setDrapeTileID(const UnwrappedTileID& id) {
         bakedSignature.reset();
         holdingForContent = false;
         hasRenderedContent = false;
+        bakedFrame = 0;
     }
     drapeTileID = id;
     // The terrain pass samples this target on ground seen at an angle and from afar, where a texel is

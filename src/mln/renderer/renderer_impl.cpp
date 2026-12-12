@@ -698,40 +698,47 @@ void Renderer::Impl::render(const RenderTree& renderTree, const std::shared_ptr<
         // this frame bake over it too, and are already taken off it here.
         int drapeBudget = terrain::drapeRerenderBudget(drapeCap, replacedDrapeTiles.size());
         const auto targetsStart = util::MonotonicTimer::now();
+        // The budget goes to the targets that baked longest ago first. In the pool's order, targets re-baked every
+        // frame (under a layer the app animates) took it every frame, and the ones after them never baked.
+        drapeTargetsScratch.clear();
         orchestrator.visitRenderTargets([&](RenderTarget& renderTarget) {
-            if (renderTarget.getDrapeTileID()) {
-                // Out of GPU memory for a drape texture (Metal returns no texture and the backend
-                // throws bad_alloc): go on without it, rather than abort the app. The target has no
-                // bake to keep - its texture never existed, or a replaced target's old one is gone -
-                // and it already recorded having baked, so the pool drops it and the next frame
-                // builds another, at half size if memory is short (by then the cover may be smaller).
-                // A replaced target's tile has already been rebuilt on the texture that failed, so
-                // it draws nothing for the frame (the terrain update runs before this pass).
-                RenderTarget::RenderResult res;
-                try {
-                    res = renderTarget.render(orchestrator, renderTree, parameters, /*canRerender=*/drapeBudget > 0);
-                } catch (const std::bad_alloc&) {
-                    // A tile that goes on failing, even at half size, is rebuilt and fails again each
-                    // frame it is drawn in: only the first failure of a run of them is logged, or asks
-                    // for another frame. The others do not, so their retry waits for the next repaint.
-                    if (texturePool.renderTargetFailed(*renderTarget.getDrapeTileID())) {
-                        Log::Warning(Event::Render,
-                                     "Terrain: out of memory for a drape target; rebuilding it next frame");
-                        drapeWorkDeferred = true;
-                    }
-                    return;
-                }
-                if (res == RenderTarget::RenderResult::Rendered) {
-                    // A replaced target was paid for before this pass
-                    if (!replacedDrapeTiles.contains(*renderTarget.getDrapeTileID())) {
-                        --drapeBudget;
-                    }
-                } else if (res == RenderTarget::RenderResult::Deferred) {
-                    drapeWorkDeferred = true;
-                    ++context.renderingStats().numDrapeTargetsDeferred;
-                }
-            }
+            if (renderTarget.getDrapeTileID()) drapeTargetsScratch.push_back(&renderTarget);
         });
+        std::ranges::stable_sort(drapeTargetsScratch, {}, &RenderTarget::getBakedFrame);
+        for (RenderTarget* target : drapeTargetsScratch) {
+            RenderTarget& renderTarget = *target;
+            // Out of GPU memory for a drape texture (Metal returns no texture and the backend
+            // throws bad_alloc): go on without it, rather than abort the app. The target has no
+            // bake to keep - its texture never existed, or a replaced target's old one is gone -
+            // and it already recorded having baked, so the pool drops it and the next frame
+            // builds another, at half size if memory is short (by then the cover may be smaller).
+            // A replaced target's tile has already been rebuilt on the texture that failed, so
+            // it draws nothing for the frame (the terrain update runs before this pass).
+            RenderTarget::RenderResult res;
+            try {
+                res = renderTarget.render(orchestrator, renderTree, parameters, /*canRerender=*/drapeBudget > 0);
+            } catch (const std::bad_alloc&) {
+                // A tile that goes on failing, even at half size, is rebuilt and fails again each
+                // frame it is drawn in: only the first failure of a run of them is logged, or asks
+                // for another frame. The others do not, so their retry waits for the next repaint.
+                if (texturePool.renderTargetFailed(*renderTarget.getDrapeTileID())) {
+                    Log::Warning(Event::Render,
+                                 "Terrain: out of memory for a drape target; rebuilding it next frame");
+                    drapeWorkDeferred = true;
+                }
+                continue;
+            }
+            if (res == RenderTarget::RenderResult::Rendered) {
+                renderTarget.setBakedFrame(frameCount + 1);
+                // A replaced target was paid for before this pass
+                if (!replacedDrapeTiles.contains(*renderTarget.getDrapeTileID())) {
+                    --drapeBudget;
+                }
+            } else if (res == RenderTarget::RenderResult::Deferred) {
+                drapeWorkDeferred = true;
+                ++context.renderingStats().numDrapeTargetsDeferred;
+            }
+        }
         drapeTime += (util::MonotonicTimer::now() - targetsStart).count();
     };
 
