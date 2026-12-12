@@ -506,9 +506,13 @@ std::unique_ptr<RenderTree> RenderOrchestrator::createRenderTree(
     // and, with a still camera, alternate between two tile sets for good. This way it
     // changes only when DEM data arrives, and the cover settles.
     const bool terrainEnabled = renderTerrain && renderTerrain->isEnabled();
+    if (renderTerrain) {
+        renderTerrain->beginFrame();
+    }
     const DEMElevationProvider elevationProvider{
         terrainEnabled ? getRenderSource(renderTerrain->getSourceID()) : nullptr,
-        terrainEnabled ? renderTerrain->getExaggeration() : 1.0};
+        terrainEnabled ? renderTerrain->getExaggeration() : 1.0,
+        terrainEnabled ? &renderTerrain->getFrameRanges() : nullptr};
     tileParameters.elevationProvider = terrainEnabled ? &elevationProvider : nullptr;
     // With the view pitched the finest tiles belong under the camera, where the screen is densest,
     // not at the map centre far ahead of it: the point the mesh-tile cap measures from. Every

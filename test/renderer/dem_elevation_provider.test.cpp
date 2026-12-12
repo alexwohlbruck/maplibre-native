@@ -489,3 +489,33 @@ TEST(DEMElevationProvider, TileWithNothingLoadedNearItTakesTheRangeOfTheNearestL
     EXPECT_EQ(span(lowRange, lowRange), test.elevation(inLowQuarter));
     EXPECT_EQ(span(lowRange, highRange), test.elevation(inOwnQuarter));
 }
+
+// Every source's cover and the mesh's ask for the same tiles each frame, so a frame keeps its answers (GL JS's
+// `Terrain._minMaxCache`). They are those of the DEM loaded when the frame began: a tile that arrives during the frame
+// is seen from the next, once RenderTerrain::beginFrame has cleared them. Another exaggeration is another frame's.
+TEST(DEMElevationProvider, AFrameKeepsItsAnswersUntilTheNextBegins) {
+    TerrainSourcesTest test;
+    const uint32_t x = 2 * 1100;
+    const uint32_t y = 2 * 1400;
+    const CanonicalTileID tile(12, x, y);
+    test.elevationOf = [&](const CanonicalTileID& id) {
+        return covers(id, tile) ? Range<int32_t>{100, 900} : Range<int32_t>{100, 100};
+    };
+
+    DEMElevationProvider::FrameRanges ranges;
+    const auto cached = [&](double exaggeration, const CanonicalTileID& id) {
+        return DEMElevationProvider{test.demRenderSource.get(), exaggeration, &ranges}.getTileElevationRange(id);
+    };
+    EXPECT_EQ(std::nullopt, cached(1, tile));
+
+    test.loadAround(tile);
+    ASSERT_EQ((Range<double>{100, 900}), test.elevation(tile));
+    EXPECT_EQ(std::nullopt, cached(1, tile));
+
+    ranges.clear();
+    EXPECT_EQ((Range<double>{100, 900}), cached(1, tile));
+    for (const auto& id : {CanonicalTileID(12, x - 1, y), CanonicalTileID(11, x / 2, y / 2), CanonicalTileID(14, 4 * x, 4 * y)}) {
+        EXPECT_EQ(test.elevation(id), cached(1, id));
+    }
+    EXPECT_EQ((Range<double>{200, 1800}), cached(2, tile));
+}

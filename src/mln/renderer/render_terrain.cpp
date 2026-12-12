@@ -361,7 +361,7 @@ std::set<UnwrappedTileID> RenderTerrain::computeMeshCover(
     // Elevation-aware visibility: terrain leaning towards the camera occupies
     // screen space its flat footprint does not, so the cover is tested against the
     // DEM height rather than the z=0 plane (as util::tileCover / gl-js do).
-    DEMElevationProvider elevationProvider(demSource, getExaggeration());
+    DEMElevationProvider elevationProvider(demSource, getExaggeration(), &frameRanges);
 
     // Cover at the tile size the DEM source selects tiles with, so the mesh lands on the zoom its
     // DEM tiles are on. Meshing shallower than the DEM leaves its tiles descendants, which the

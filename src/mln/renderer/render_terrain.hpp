@@ -11,6 +11,7 @@
 #include <mln/gfx/vertex_vector.hpp>
 #include <mln/gfx/index_buffer.hpp>
 #include <mln/gfx/index_vector.hpp>
+#include <mln/renderer/dem_elevation_provider.hpp>
 #include <mln/renderer/terrain_cache_policy.hpp>
 #include <mln/renderer/texture_pool.hpp>
 #include <mln/renderer/terrain_elevation_index.hpp>
@@ -237,6 +238,11 @@ public:
     /// getRenderTarget() lookup for each tile the pool lacks, and those tiles
     /// would get no terrain drawable.
     void setFrameMeshCover(std::set<UnwrappedTileID> cover) { frameMeshCover = std::move(cover); }
+
+    /// Starts a frame: the tiles' elevation ranges are looked up afresh (GL JS's `Terrain.beginFrame`)
+    void beginFrame() { frameRanges.clear(); }
+    /// The frame's elevation ranges, shared by every source's cover and the mesh cover
+    DEMElevationProvider::FrameRanges& getFrameRanges() const { return frameRanges; }
 
     /**
      * @brief Update terrain rendering (create/update drawables)
@@ -648,6 +654,7 @@ private:
 
     // Cached DEM source
     RenderSource* demSource = nullptr;
+    mutable DEMElevationProvider::FrameRanges frameRanges;
     /// Mesh cover for the current frame, set by Renderer::Impl before the drape
     /// target pool is built; consumed (and cleared) by update()
     std::optional<std::set<UnwrappedTileID>> frameMeshCover;

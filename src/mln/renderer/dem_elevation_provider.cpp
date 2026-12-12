@@ -4,13 +4,31 @@
 
 namespace mln {
 
-DEMElevationProvider::DEMElevationProvider(const RenderSource* demSource_, double exaggeration_)
+DEMElevationProvider::DEMElevationProvider(const RenderSource* demSource_, double exaggeration_, FrameRanges* frame_)
     : demSource(demSource_ && demSource_->baseImpl->type == style::SourceType::RasterDEM
                     ? static_cast<const RenderRasterDEMSource*>(demSource_)
                     : nullptr),
-      exaggeration(exaggeration_) {}
+      exaggeration(exaggeration_),
+      frame(demSource ? frame_ : nullptr) {
+    if (frame && (frame->source != demSource || frame->exaggeration != exaggeration)) {
+        frame->clear();
+        frame->source = demSource;
+        frame->exaggeration = exaggeration;
+    }
+}
 
 std::optional<Range<double>> DEMElevationProvider::getTileElevationRange(const CanonicalTileID& id) const {
+    if (!frame) {
+        return lookUp(id);
+    }
+    const auto [it, inserted] = frame->byTile.try_emplace(id);
+    if (inserted) {
+        it->second = lookUp(id);
+    }
+    return it->second;
+}
+
+std::optional<Range<double>> DEMElevationProvider::lookUp(const CanonicalTileID& id) const {
     if (!demSource) {
         return std::nullopt;
     }

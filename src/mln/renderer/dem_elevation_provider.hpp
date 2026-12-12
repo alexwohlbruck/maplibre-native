@@ -5,6 +5,7 @@
 #include <mln/util/tile_cover.hpp>
 
 #include <optional>
+#include <mln/util/containers.hpp>
 
 namespace mln {
 
@@ -36,15 +37,31 @@ class RenderRasterDEMSource;
 /// exactly as before).
 class DEMElevationProvider final : public util::TileElevationProvider {
 public:
+    /// A frame's answers by tile, as GL JS's `Terrain._minMaxCache`: every source's cover and the terrain mesh's
+    /// ask for the same tiles, each answer a walk up the tile's ancestors. Cleared every frame
+    /// (RenderTerrain::beginFrame), since a DEM tile may load between two frames; kept for one source and
+    /// exaggeration, and emptied when either changes.
+    struct FrameRanges {
+        const void* source = nullptr;
+        double exaggeration = 0;
+        /// Keeps its capacity when cleared, so a frame allocates nothing once the cover has been seen
+        mln::unordered_map<CanonicalTileID, std::optional<Range<double>>, std::hash<CanonicalTileID>> byTile;
+        void clear() { byTile.clear(); }
+    };
+
     /// `demSource` may be null (no terrain, or its source not yet resolved), in which
-    /// case every query reports unknown and the cover stays flat.
-    explicit DEMElevationProvider(const RenderSource* demSource, double exaggeration);
+    /// case every query reports unknown and the cover stays flat. With `frame`, answers are
+    /// kept there for the rest of the frame.
+    explicit DEMElevationProvider(const RenderSource* demSource, double exaggeration, FrameRanges* frame = nullptr);
 
     std::optional<Range<double>> getTileElevationRange(const CanonicalTileID&) const override;
 
 private:
+    std::optional<Range<double>> lookUp(const CanonicalTileID&) const;
+
     const RenderRasterDEMSource* demSource;
     double exaggeration;
+    FrameRanges* frame;
 };
 
 } // namespace mln
