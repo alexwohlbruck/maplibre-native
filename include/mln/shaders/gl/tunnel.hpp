@@ -10,7 +10,7 @@ struct ShaderSource<BuiltIn::TunnelShader, gfx::Backend::Type::OpenGL> {
     static constexpr const char* name = "TunnelShader";
     static constexpr const char* vertex = R"(layout (std140) uniform TunnelDrawableUBO {
     highp mat4 u_matrix;
-    highp vec4 u_light;
+    highp vec4 u_tunnel_light;
     highp mat4 u_sun_light;
 };
 
@@ -24,7 +24,7 @@ out highp float v_slope;
 
 void main() {
     vec3 n = normalize(a_normal);
-    float sun = dot(n, u_light.xyz) * 0.5 + 0.5;
+    float sun = dot(n, u_tunnel_light.xyz) * 0.5 + 0.5;
     float sky = n.z * 0.5 + 0.5;
     float lit = mix(0.62, 1.0, mix(sun, sky, 0.6));
     v_color = a_color * mix(max(lit, n.z), 1.0, smoothstep(0.85, 0.95, n.z));
@@ -104,7 +104,7 @@ vec4 ground_shade(highp vec4 sun, highp vec2 occlusion_uv) {
 
 layout (std140) uniform TunnelDrawableUBO {
     highp mat4 u_matrix;
-    highp vec4 u_light;
+    highp vec4 u_tunnel_light;
     highp mat4 u_sun_light;
 };
 

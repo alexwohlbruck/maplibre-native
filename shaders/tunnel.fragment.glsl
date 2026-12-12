@@ -2,7 +2,7 @@
 
 layout (std140) uniform TunnelDrawableUBO {
     highp mat4 u_matrix;
-    highp vec4 u_light;
+    highp vec4 u_tunnel_light;
     highp mat4 u_sun_light;
 };
 

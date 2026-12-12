@@ -2445,7 +2445,8 @@ sun_light` (144 bytes). The vertex shader carries `v_sun = u_sun_light × positi
 sqrt(1 − n.z²) / max(|n.z|, 0.2)`; the fragment shader is the deck's without the occlusion (the web passes the tunnels
 no occlusion map, so their grade bias is 0): `shadow = u_occlusion_ground.w × sun_shade(v_sun, v_slope)`, `colour ×
 (1 − shadow) + u_shadow_color × shadow`. `u_occlusion_ground.w` is the shadow's alpha times the ground's opacity, as
-the web's `shadowAlpha × groundOpacity()`. Test: `render-tests/tunnels/shadow-received` (the portal beside a casting
+the web's `shadowAlpha × groundOpacity()`. In GLSL the style light is `u_tunnel_light`: the shading's block declares `u_light`, and GL ES refuses two
+interface block members of one name in a program, which Metal and `check-glsl-ubo.mjs` do not catch. Test: `render-tests/tunnels/shadow-received` (the portal beside a casting
 building: the walls and ramp inside its shadow take the shadowed ground's tint). Its image is Native's, for the reason
 `tunnels/shadow`'s is; compared with the web's render of the same scene, both darken the walls inside the shadow.
 Test: `render-tests/tunnels/shadow` (the portal with `setShading`). Its image is Native's: with the shading on, the web
