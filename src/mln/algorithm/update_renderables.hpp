@@ -15,6 +15,9 @@
 namespace mln {
 namespace algorithm {
 
+// GL JS's `SourceCache.maxOverzooming`: how far up a held parent is looked for.
+constexpr int32_t maxHeldParentLevels = 10;
+
 template <typename GetTileFn,
           typename CreateTileFn,
           typename RetainTileFn,
@@ -30,8 +33,6 @@ void updateRenderables(GetTileFn getTile,
                        const Range<uint8_t>& zoomRange,
                        const std::optional<uint8_t>& maxParentOverscaleFactor = std::nullopt,
                        const bool holdParents = false) {
-    // GL JS's `SourceCache.maxOverzooming`: how far up a held parent is looked for.
-    constexpr int32_t maxHeldParentLevels = 10;
     std::unordered_set<OverscaledTileID> checked;
 
     // The renderable tiles of `prefetchedTiles` by the tiles they lie under, so that finding the

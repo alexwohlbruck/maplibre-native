@@ -106,6 +106,10 @@ void RasterTile::setUpdateParameters(const TileUpdateParameters& params) {
     loader.setUpdateParameters(params);
 }
 
+void RasterTile::requestAhead() {
+    loader.setPriority(Resource::Priority::High);
+}
+
 void RasterTile::cancel() {
     markObsolete();
 }

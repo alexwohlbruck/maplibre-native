@@ -30,6 +30,7 @@ public:
 
     void setNecessity(TileNecessity newNecessity);
     void setUpdateParameters(const TileUpdateParameters&);
+    void setPriority(Resource::Priority priority) { resource.setPriority(priority); }
 
 private:
     // called when the tile is one of the ideal tiles that we want to show

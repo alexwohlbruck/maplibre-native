@@ -69,6 +69,9 @@ public:
 
     virtual void setUpdateParameters(const TileUpdateParameters&) {}
 
+    // Asks for this tile ahead of the tiles already waiting for a connection. Called before it goes to the network.
+    virtual void requestAhead() {}
+
     // Mark this tile as no longer needed and cancel any pending work.
     virtual void cancel() = 0;
 

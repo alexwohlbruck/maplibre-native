@@ -92,6 +92,8 @@ private:
     std::map<UnwrappedTileID, std::reference_wrapper<Tile>> renderedTiles; // Sorted by tile id.
     mln::unordered_set<OverscaledTileID> retainScratch;
     mln::unordered_set<OverscaledTileID> ancestorsScratch;
+    // The parents that the ideal tiles still loading may be held on, during the walk over them
+    mln::unordered_set<OverscaledTileID> heldParentsScratch;
     mln::unordered_set<UnwrappedTileID> nextRenderedScratch;
     mln::unordered_set<UnwrappedTileID> drawnFromScratch;
     std::vector<UnwrappedTileID> emptyTileIDs;

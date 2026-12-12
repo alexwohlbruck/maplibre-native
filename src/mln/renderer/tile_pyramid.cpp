@@ -370,6 +370,8 @@ void TilePyramid::update(const std::vector<Immutable<style::LayerProperties>>& l
         if (!tile) {
             tile = createTile(tileID, observer);
             if (!tile) return nullptr;
+            // A parent held for tiles still loading: it stands in for several of them, so it goes ahead of them
+            if (heldParentsScratch.contains(tileID)) tile->requestAhead();
             tile->setSubdivisionGranularity(subdivisionGranularity);
             tile->setLayers(layers, parameters.globalState);
             tile->setLayoutGeneration(layoutGeneration);
@@ -465,6 +467,18 @@ void TilePyramid::update(const std::vector<Immutable<style::LayerProperties>>& l
     // As GL JS, a raster tile still loading or failed keeps its parent drawn and loading. A still waits for every
     // tile, so there it would only fetch parents nothing draws.
     const bool holdParents = type == SourceType::Raster && parameters.mode == MapMode::Continuous;
+    heldParentsScratch.clear();
+    if (holdParents) {
+        for (const auto& id : idealTiles) {
+            const Tile* ideal = getTileFn(id);
+            if (ideal && ideal->isRenderable()) continue;
+            for (int32_t z = id.overscaledZ - 1;
+                 z >= zoomRange.min && id.overscaledZ - z <= algorithm::maxHeldParentLevels;
+                 --z) {
+                heldParentsScratch.insert(id.scaledTo(static_cast<uint8_t>(z)));
+            }
+        }
+    }
     algorithm::updateRenderables(getTileFn,
                                  createTileFn,
                                  retainTileFn,
@@ -474,6 +488,7 @@ void TilePyramid::update(const std::vector<Immutable<style::LayerProperties>>& l
                                  zoomRange,
                                  maxParentTileOverscaleFactor,
                                  holdParents);
+    heldParentsScratch.clear();
 
     for (auto it = renderedTiles.begin(); it != renderedTiles.end();) {
         if (nextRenderedScratch.contains(it->first)) {

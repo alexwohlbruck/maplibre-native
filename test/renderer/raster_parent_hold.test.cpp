@@ -68,6 +68,7 @@ int zoomOf(const std::string& url) {
 struct ParentHoldTest {
     std::map<int, Answer> answers{{parentZoom, Answer::Data}, {childZoom, Answer::Data}};
     std::map<int, int> networkRequests;
+    std::map<int, Resource::Priority> priorities;
     util::RunLoop loop;
     std::shared_ptr<CachingStubFileSource> fileSource = std::make_shared<CachingStubFileSource>();
     HeadlessFrontend frontend{
@@ -85,6 +86,7 @@ struct ParentHoldTest {
                 return res;
             }
             const int z = zoomOf(resource.url);
+            priorities.try_emplace(z, resource.priority);
             const auto answer = answers.contains(z) ? answers.at(z) : Answer::Data;
             if (answer == Answer::Stall) {
                 return std::nullopt;
@@ -197,4 +199,15 @@ TEST(RasterParentHold, AFailedChildShowsItsParentAndIsAskedForAgain) {
     test.answers[childZoom] = Answer::Data;
     test.jumpTo(here, childZoom);
     EXPECT_TRUE(test.showsOnly(child));
+}
+
+// Platforms cap the requests in flight, and a slow imagery server keeps the tiles in view waiting their turn for long.
+// A parent held for them stands in for several, so it is asked for ahead of them.
+TEST(RasterParentHold, AHeldParentIsAskedForAheadOfTheTilesInView) {
+    ParentHoldTest test;
+    test.answers[childZoom] = Answer::Stall;
+    test.jumpTo(here, childZoom);
+    ASSERT_TRUE(test.showsOnly(parent));
+    EXPECT_EQ(Resource::Priority::High, test.priorities.at(parentZoom));
+    EXPECT_EQ(Resource::Priority::Regular, test.priorities.at(childZoom));
 }
