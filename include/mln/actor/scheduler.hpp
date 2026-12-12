@@ -102,6 +102,10 @@ public:
     /// on the same thread-unsafe object.
     [[nodiscard]] static std::shared_ptr<Scheduler> GetSequenced();
 
+    /// The threads that decode DEM tiles for every map (GL JS's terrain worker), apart from the tile workers so a
+    /// long vector-tile parse never delays the terrain. Made on first use and ended with its last holder.
+    [[nodiscard]] static std::shared_ptr<Scheduler> GetTerrain();
+
     /// Set a function to be called when an exception occurs on a thread controlled by the scheduler
     void setExceptionHandler(std::function<void(const std::exception_ptr)> handler_) { handler = std::move(handler_); }
 

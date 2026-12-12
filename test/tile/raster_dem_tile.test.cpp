@@ -15,6 +15,13 @@
 #include <mln/gfx/dynamic_texture_atlas.hpp>
 #include <mln/util/tile_cover.hpp>
 
+#include <mln/util/image.hpp>
+
+#include <atomic>
+#include <chrono>
+#include <future>
+#include <thread>
+
 using namespace mln;
 
 class RasterDEMTileTest {
@@ -183,4 +190,35 @@ TEST(RasterDEMTile, onParsedEmpty) {
     EXPECT_FALSE(tile.isRenderable());
     EXPECT_TRUE(tile.isLoaded());
     EXPECT_TRUE(tile.isComplete());
+}
+
+// DEM tiles decode on a thread of their own, the terrain worker, shared by every map: while every tile worker is
+// busy with a long parse, the terrain still gets its heights (GL JS's terrain worker).
+TEST(RasterDEMTile, DecodesOnTheTerrainWorkerWhileTheTileWorkersAreBusy) {
+    RasterDEMTileTest test;
+    const auto terrain = Scheduler::GetTerrain();
+    EXPECT_EQ(terrain, Scheduler::GetTerrain());
+    EXPECT_NE(terrain, Scheduler::GetBackground());
+    test.tileParameters.terrainWorker.emplace(terrain, test.uniqueID);
+
+    std::promise<void> release;
+    const std::shared_future<void> released = release.get_future().share();
+    std::atomic<int> busy{0};
+    constexpr int tileWorkers = 4;
+    for (int i = 0; i < tileWorkers; ++i) {
+        test.tileParameters.threadPool.schedule([&busy, released] {
+            ++busy;
+            released.wait();
+        });
+    }
+    const auto deadline = std::chrono::steady_clock::now() + std::chrono::seconds(5);
+    while (busy < tileWorkers && std::chrono::steady_clock::now() < deadline) std::this_thread::yield();
+    ASSERT_EQ(tileWorkers, busy.load());
+
+    RasterDEMTile tile(OverscaledTileID(0, 0, 0), "testSource", test.tileParameters, test.tileset);
+    tile.setData(std::make_shared<std::string>(encodePNG(PremultipliedImage({16, 16}))));
+    while (!tile.isRenderable() && std::chrono::steady_clock::now() < deadline) test.loop.runOnce();
+    const bool decoded = tile.isRenderable();
+    release.set_value();
+    EXPECT_TRUE(decoded);
 }

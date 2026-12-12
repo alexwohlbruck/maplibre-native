@@ -49,6 +49,8 @@ public:
     std::shared_ptr<GlyphManager> glyphManager;
     const uint8_t prefetchZoomDelta;
     TaggedScheduler threadPool;
+    /// Where DEM tiles decode: the terrain worker (Scheduler::GetTerrain), or the thread pool without one
+    std::optional<TaggedScheduler> terrainWorker = std::nullopt;
     double tileLodMinRadius = 3;
     double tileLodScale = 1;
     double tileLodPitchThreshold = (60.0 / 180.0) * std::numbers::pi;

@@ -53,7 +53,9 @@ RasterDEMTile::RasterDEMTile(const OverscaledTileID& id_,
              parameters.elevationProvider ? Resource::Priority::High : Resource::Priority::Regular),
       threadPool(parameters.threadPool),
       mailbox(std::make_shared<Mailbox>(*Scheduler::GetCurrent())),
-      worker(parameters.threadPool, ActorRef<RasterDEMTile>(*this, mailbox)),
+      // On the terrain worker, so a decode never waits behind the tile workers' vector parses (GL JS's terrain
+      // worker)
+      worker(parameters.terrainWorker.value_or(parameters.threadPool), ActorRef<RasterDEMTile>(*this, mailbox)),
       carvings(parameters.carvings),
       fineFrom(fineAncestor(id_, tileset)) {
     encoding = tileset.rasterEncoding.value_or(Tileset::RasterEncoding::Mapbox);

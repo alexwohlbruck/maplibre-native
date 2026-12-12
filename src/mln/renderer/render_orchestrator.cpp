@@ -315,6 +315,9 @@ RenderOrchestrator::~RenderOrchestrator() {
     wakeToken.reset();
     renderSources.clear();
     threadPool.waitForEmpty();
+    if (terrainWorker) {
+        terrainWorker->waitForEmpty();
+    }
 }
 
 void RenderOrchestrator::setObserver(RendererObserver* observer_) {
@@ -393,6 +396,11 @@ std::unique_ptr<RenderTree> RenderOrchestrator::createRenderTree(
     evaluationParameters.globalStateChanged = globalStateChanged;
     evaluationParameters.changedGlobalStateKeys = changedGlobalStateKeys;
 
+    if (!terrainWorker && std::ranges::any_of(*updateParameters->sources, [](const auto& source) {
+            return source->type == style::SourceType::RasterDEM;
+        })) {
+        terrainWorker.emplace(Scheduler::GetTerrain(), threadPool.tag);
+    }
     TileParameters tileParameters{.pixelRatio = updateParameters->pixelRatio,
                                   .debugOptions = updateParameters->debugOptions,
                                   .transformState = updateParameters->transformState,
@@ -403,6 +411,7 @@ std::unique_ptr<RenderTree> RenderOrchestrator::createRenderTree(
                                   .glyphManager = glyphManager,
                                   .prefetchZoomDelta = updateParameters->prefetchZoomDelta,
                                   .threadPool = threadPool,
+                                  .terrainWorker = terrainWorker,
                                   .tileLodMinRadius = updateParameters->tileLodMinRadius,
                                   .tileLodScale = updateParameters->tileLodScale,
                                   .tileLodPitchThreshold = updateParameters->tileLodPitchThreshold,

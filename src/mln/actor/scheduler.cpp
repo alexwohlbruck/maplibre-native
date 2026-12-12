@@ -48,6 +48,20 @@ std::shared_ptr<Scheduler> Scheduler::GetBackground() {
 }
 
 // static
+std::shared_ptr<Scheduler> Scheduler::GetTerrain() {
+    static std::weak_ptr<Scheduler> weak;
+    static std::mutex mtx;
+
+    std::scoped_lock lock(mtx);
+    std::shared_ptr<Scheduler> scheduler = weak.lock();
+    if (!scheduler) {
+        // As many threads as the tile workers: one thread queued a pinch's burst of DEM tiles twice as long
+        weak = scheduler = std::make_shared<ParallelScheduler>(3);
+    }
+    return scheduler;
+}
+
+// static
 std::shared_ptr<Scheduler> Scheduler::GetSequenced() {
     constexpr std::size_t kSchedulersCount = 10;
     static std::vector<std::weak_ptr<Scheduler>> weaks(kSchedulersCount);

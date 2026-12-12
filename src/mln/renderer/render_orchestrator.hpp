@@ -307,6 +307,8 @@ private:
     RenderLayerReferences layersFollowingPlacement;
 
     TaggedScheduler threadPool;
+    /// Decodes the DEM tiles; started with the first raster-dem source
+    std::optional<TaggedScheduler> terrainWorker;
 
     std::vector<std::unique_ptr<ChangeRequest>> pendingChanges;
 
