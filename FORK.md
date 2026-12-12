@@ -167,8 +167,23 @@ re-renders the same tiles once the engine has evicted them, which is the steady 
   WebP encoding adds 27–31 ms a tile, which is more than the render itself.
 - **Tile size:** WebP is 10–32 KB p50 and PNG about 3× that.
 - **Process start:** the first tile takes 1–1.4 s while shaders compile, so restart workers only on a style change.
-- **x86-64 isn't measured yet.** Emulated amd64 timings on Apple silicon mean nothing; build and benchmark on a real x86
-  host with `--arch amd64`.
+**Measured on linux/amd64 (2026-12-12)** on Parchment's production host (Hetzner, shared x86 vCPUs, other services
+running). The build (`--arch amd64 --runtime --jobs 2` with `DOCKER_CPUS=2 DOCKER_MEMORY=4g`) took about 20 minutes;
+`mbgl.node` is 14.4 MB and the runtime image 670 MB. The protocol is the same: `bench.mjs --variant flat --zooms 12,15,17
+--encode webp --passes 2`, sources primed into the disk cache, one container with `--cpus` set to the worker count, the
+4-worker runs with `--stride 4 --warm 0 --offset 0..3`, and the 1-vCPU run with `--warm 1`.
+
+| Setup | Tiles/s, pass 1 / 2 | Per tile with WebP, p50 / p95 | Memory per worker |
+|---|---|---|---|
+| 4 workers, 4 vCPUs, light | 30.7 / 36.0 | 96–100 / 208–229 ms | 0.65 GB |
+| 4 workers, 4 vCPUs, dark | 31.0 / 35.5 | 94–99 / 211–233 ms | 0.63–0.65 GB |
+
+- **Render only** (1 vCPU, p50 / p95): z12 17 / 25 ms, z15 28 / 43 ms, z17 20 / 25 ms, close to arm64.
+- **WebP encoding** is 65–83 ms a tile, about 2.5× arm64's, so x86 throughput is about half and encoding is most of
+  the cost. The first tile takes 1.4–1.5 s.
+- **Label seams.** A 256-point render at zoom z − 1 is a quarter of an engine tile, so labels are cut at its edges.
+  Render a whole engine tile (512 points, 2 × 2 tiles) per pass and set `symbol-avoid-edges` on the symbol layers: a label
+  whose anchor is in the next tile isn't in this tile's data, so a buffer around the render doesn't help.
 
 **Porting:** nothing to port. After an upstream merge, rebuild with `build-node-linux.sh` and rerun `bench.mjs` on a
 few tiles, since nothing else builds this headless EGL configuration.
