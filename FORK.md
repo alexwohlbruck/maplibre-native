@@ -1701,6 +1701,32 @@ unit 2,055 (one new render test, eight new unit tests).
 **Porting.** GL JS already holds raster parents and has no drape budget; nothing to port to the web. In an engine with
 a per-frame cap on re-rendered drapes, hand the cap out oldest bake first.
 
+### Fixes in `terrain.53`
+
+- **Held raster parents are asked for ahead of the tiles in view.** `terrain.52` held a raster tile's parents while it
+  loaded, but in the apps the parents of slow NAIP tiles were still never fetched. Every raster tile request went out at
+  `Resource::Priority::Regular`, first in first out, and the platforms cap the requests in flight (20 in
+  `OnlineFileSource`, 8 connections a host on Apple's). NAIP renders every tile on request, so the 54 tiles of an iPad
+  view at z18 queued first and each parent waited behind all of them: on a slow server a parent could not arrive
+  before the children it stood in for, and stalled tiles still showed the prefetched tile four zooms up. The unit tests
+  missed it because their stub file source answers at once and queues nothing. Now `TilePyramid::update` collects,
+  before the walk over the ideal tiles, the parents (up to `algorithm::maxHeldParentLevels`) of every ideal tile not
+  yet drawable, and a tile it creates among them calls `Tile::requestAhead()`: a raster tile asks with
+  `Resource::Priority::High` (`TileLoader::setPriority`), which the online file source dequeues before the regular
+  requests. It is set before the parent's cache lookup returns, so no request is reissued; the priority drops back to
+  regular once the tile has data, as it does for every tile. Measured with the default resource loader (database and
+  online file source) against a proxy that stalls one tile in six of the view: in 25 s, no parent was requested
+  before, 16 z17 parents after.
+
+Test: `RasterParentHold.AHeldParentIsAskedForAheadOfTheTilesInView` (the parent's network request goes out `High` and
+the stalled child's `Regular`; `Regular` for both before).
+
+Every render and unit test passes on Metal and ANGLE: Metal render 1,649, ANGLE render 1,598, Metal unit 2,011, ANGLE
+unit 2,056 (one new unit test).
+
+**Porting.** GL JS leaves request order to the browser, which also caps requests a host; a native engine with a request
+queue should put a parent held for loading tiles ahead of them.
+
 ### Render quality
 
 `Map::setRenderQuality(RenderQuality)` (`include/mln/map/render_quality.hpp`, `terrain.36`) trades the costliest
