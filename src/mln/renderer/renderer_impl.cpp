@@ -409,9 +409,6 @@ void Renderer::Impl::render(const RenderTree& renderTree, const std::shared_ptr<
     // across frames and rebuilt only when the drape content changes (below). parameters
     // points into it for the drape targets pass.
 
-    // The draped layer groups this frame; none draws no terrain surface (see drawableOpaquePass)
-    std::size_t frameDrapedGroups = 0;
-
     // Upload layer groups
     {
         const auto uploadPass = parameters.encoder->createUploadPass("layerGroup-upload",
@@ -495,7 +492,6 @@ void Renderer::Impl::render(const RenderTree& renderTree, const std::shared_ptr<
             // Every target clears to the style's background, which no drawable carries
             const auto& clear = renderTreeParameters.backgroundColor;
             const std::size_t clearHash = util::hash(clear.r, clear.g, clear.b, clear.a);
-            frameDrapedGroups = drapedGroupCount;
             util::hash_combine(signature, drapedGroupCount);
             util::hash_combine(signature, zoomLevel);
             util::hash_combine(signature, clearHash);
@@ -766,9 +762,17 @@ void Renderer::Impl::render(const RenderTree& renderTree, const std::shared_ptr<
     // Actually render the layers
     // Drawables
     // With no draped layer the web's drape beneath (`drapeBeneath`) draws no terrain pass, so 3D layers stand on
-    // ground that is not drawn
-    const LayerGroupBase* undrapedTerrain = parameters.terrain && frameDrapedGroups == 0 &&
-                                                    !renderTreeParameters.solidBackground
+    // ground that is not drawn. Judged from the style's layers, as the web's, not from the groups built so far.
+    const auto drapes = [](const LayerRenderItem& item) {
+        const RenderLayer& layer = item.layer.get();
+        if (layer.isMuted()) return false;
+        const std::string_view type = layer.baseImpl->getTypeInfo()->type;
+        if (type == "line") return !layer.getLayerGroup() || layer.getLayerGroup()->shouldRenderToTerrain();
+        return type == "background" || type == "fill" || type == "raster" || type == "hillshade" ||
+               type == "color-relief";
+    };
+    const LayerGroupBase* undrapedTerrain = parameters.terrain && !renderTreeParameters.solidBackground &&
+                                                    std::ranges::none_of(renderTree.getLayerRenderItemMap(), drapes)
                                                 ? orchestrator.getRenderTerrain()->getLayerGroup().get()
                                                 : nullptr;
 

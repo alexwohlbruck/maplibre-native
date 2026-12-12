@@ -1599,8 +1599,11 @@ zoom range is not a render item, so its group leaves the orchestrator, as the we
 out. The one difference was a style with terrain and nothing draped: the web draws no terrain at all, so 3D layers
 stand on ground that is not drawn and nothing in front hides them, where Native drew the mesh with an empty drape,
 which wrote depth. `Renderer::Impl::render` now skips the terrain surface group in the opaque and translucent passes
-when the frame has no draped group and no solid background (a bottom `background` drawn as the clear colour,
-`RenderTreeParameters::solidBackground`, which the drapes are cleared to, counts as draped); the depth pass the
+when no render item is a draped layer: one not muted of type background, fill, raster, hillshade or colour relief, or
+a line whose group is draped (or not built yet). As on the web it is judged from the style's layers, not from the groups
+built so far: judged from the groups, a frame whose background group was not built yet drew no ground, and the ANGLE
+render suite lost `decks/shadow` and `tunnels/shadow*` two runs in three. A bottom `background` drawn as the clear
+colour (`RenderTreeParameters::solidBackground`), which the drapes are cleared to, counts as draped; the depth pass the
 symbols' occlusion reads still runs, as the web's. The per-run mode (`drapeBeneath: false`) is not ported: the app
 does not use it. Tests: `render-tests/terrain/drape-beneath` (a line after the extrusions in the style still drapes
 beneath them) and `terrain/drape-beneath-none` (a block behind a ridge drawn whole), both against the web's images

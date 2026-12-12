@@ -235,6 +235,7 @@ public:
     /// Muted (Map::setLayerMuted): laid out and placed, but drawn by no pass. A pass that walks the render
     /// items rather than the orchestrator's layer groups (a shadow caster list) must skip it.
     bool isMuted() const noexcept { return baseImpl->muted; }
+    const LayerGroupBasePtr& getLayerGroup() const noexcept { return layerGroup; }
 
     /// Remove all the drawables for tiles
     virtual std::size_t removeAllDrawables();
