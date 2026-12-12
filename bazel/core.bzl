@@ -581,6 +581,8 @@ MLN_CORE_SOURCE = [
     "src/mln/tiles3d/geodesy.hpp",
     "src/mln/tiles3d/selection.cpp",
     "src/mln/tiles3d/selection.hpp",
+    "src/mln/tiles3d/session.cpp",
+    "src/mln/tiles3d/session.hpp",
     "src/mln/tiles3d/tileset.cpp",
     "src/mln/tiles3d/tileset.hpp",
     "src/mln/style/layer_impl.hpp",

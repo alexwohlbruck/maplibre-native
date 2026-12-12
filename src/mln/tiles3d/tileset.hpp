@@ -49,8 +49,14 @@ class UrlRules {
 public:
     explicit UrlRules(std::string rootUrl);
 
-    /// `ref` against the tileset at `base`, sent back through the proxy beside the root and given the session.
+    /// `ref` against the tileset at `base`, sent back through the proxy beside the root and given the session: the
+    /// first one a link carried, which only the root's links do.
     std::string resolve(const std::string& base, const std::string& ref);
+    /// `url` as it is requested now: after a renewal, with the fresh session in place of whatever it carries, since
+    /// the links read before still name the expired one.
+    std::string sign(const std::string& url) const;
+    /// A fresh session from the root, for every later request
+    void renew(std::string session);
     const std::string& root() const { return rootUrl; }
     const std::optional<std::string>& session() const { return session_; }
 
@@ -58,6 +64,7 @@ private:
     std::string rootUrl;
     std::string proxyBase;
     std::optional<std::string> session_;
+    bool renewed = false;
 };
 
 /// The tileset JSON at `url`, its tiles under `parent`'s transform. Throws `std::runtime_error` on malformed JSON.

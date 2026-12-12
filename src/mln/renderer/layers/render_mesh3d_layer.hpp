@@ -1,5 +1,7 @@
 #pragma once
 
+#include <mln/util/chrono.hpp>
+
 #include <mln/renderer/render_layer.hpp>
 #include <mln/style/layers/mesh3d_layer_impl.hpp>
 #include <mln/tiles3d/tileset.hpp>
@@ -68,9 +70,14 @@ private:
     };
 
     void reset(const std::string& url);
+    static std::shared_ptr<tiles3d::Tile> rootTile(const std::string& url);
     void request(tiles3d::Tile&, FileSource&);
     void received(const std::shared_ptr<tiles3d::Tile>&, const std::shared_ptr<const std::string>& data);
     void stop();
+    /// Asks the root again, without the expired session, for a fresh one (the web app's `ProxyAuthPlugin.renew`)
+    void renew(FileSource&);
+    /// The tile tree read again from the renewed root, when the paths the old one named refuse the fresh session
+    void rebuildFromRenewedRoot();
     void uploadTile(tiles3d::Tile&, gfx::Context&);
     void buildDrawables(const tiles3d::Tile&, TileDraw&, gfx::Context&);
     void unload(tiles3d::Tile&);
@@ -90,6 +97,12 @@ private:
     std::unordered_map<const tiles3d::Tile*, TileDraw> uploaded;
     std::size_t uploadedBytes = 0;
     bool stopped = false;
+    /// Google called the session expired: no tile is asked for until the root has given a fresh one
+    bool sessionExpired = false;
+    std::unique_ptr<AsyncRequest> renewal;
+    std::optional<TimePoint> renewedAt;
+    /// The root the last renewal fetched, until a tile asked for with its session has answered
+    std::shared_ptr<const std::string> renewedRoot;
     uint64_t frame = 0;
     double groundOffset = 0;
     /// The frame the ground was last measured in; empty until a drawn tile has given it

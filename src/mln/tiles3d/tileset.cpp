@@ -46,6 +46,25 @@ std::string withParam(const std::string& url, std::string_view name, const std::
     return url + (url.find('?') == std::string::npos ? "?" : "&") + std::string(name) + "=" + value;
 }
 
+std::string withoutParam(const std::string& url, std::string_view name) {
+    const auto q = url.find('?');
+    if (q == std::string::npos) return url;
+    std::string kept;
+    std::string_view query = std::string_view(url).substr(q + 1);
+    while (!query.empty()) {
+        const auto amp = query.find('&');
+        const auto pair = query.substr(0, amp);
+        const auto eq = pair.find('=');
+        if (pair.substr(0, eq) != name) {
+            kept += kept.empty() ? "" : "&";
+            kept += pair;
+        }
+        if (amp == std::string_view::npos) break;
+        query.remove_prefix(amp + 1);
+    }
+    return url.substr(0, q) + (kept.empty() ? "" : "?" + kept);
+}
+
 Vec3 vec3(const rapidjson::Value& array, rapidjson::SizeType at) {
     return {array[at].GetDouble(), array[at + 1].GetDouble(), array[at + 2].GetDouble()};
 }
@@ -198,7 +217,7 @@ std::string UrlRules::resolve(const std::string& base, const std::string& ref) {
         url = proxyBase + url.substr(origin.size() + googlePrefix.size());
     }
     if (auto found = queryParam(url, "session")) {
-        session_ = std::move(found);
+        if (!session_) session_ = std::move(found);
     } else if (session_) {
         url = withParam(url, "session", *session_);
     }
@@ -206,6 +225,16 @@ std::string UrlRules::resolve(const std::string& base, const std::string& ref) {
         if (auto key = queryParam(rootUrl, "key")) url = withParam(url, "key", *key);
     }
     return url;
+}
+
+std::string UrlRules::sign(const std::string& url) const {
+    if (!renewed || !session_) return url;
+    return withParam(withoutParam(url, "session"), "session", *session_);
+}
+
+void UrlRules::renew(std::string session) {
+    session_ = std::move(session);
+    renewed = true;
 }
 
 std::shared_ptr<Tile> parseTileset(std::string_view json, const std::string& url, UrlRules& rules, const Tile* parent) {

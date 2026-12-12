@@ -22,6 +22,7 @@
 #include <mln/storage/response.hpp>
 #include <mln/tiles3d/content.hpp>
 #include <mln/tiles3d/selection.hpp>
+#include <mln/tiles3d/session.hpp>
 #include <mln/util/async_request.hpp>
 #include <mln/util/constants.hpp>
 #include <mln/util/logging.hpp>
@@ -82,15 +83,6 @@ double maxErrorFor(RenderQuality quality) {
 
 std::size_t budgetFor(RenderQuality quality) {
     return quality == RenderQuality::High ? std::size_t{256} << 20 : std::size_t{128} << 20;
-}
-
-/// A 401, 403, 429 or 501 from the proxy: signed out, no permission, the day's budget spent, or no Google key.
-bool stops(const Response::Error& error) {
-    if (error.reason == Response::Error::Reason::RateLimit) return true;
-    for (const char* code : {"401", "403", "501"}) {
-        if (error.message == std::string("HTTP status code ") + code) return true;
-    }
-    return false;
 }
 
 bool transient(const Response::Error& error) {
@@ -167,16 +159,25 @@ void RenderMesh3DLayer::reset(const std::string& url_) {
     parsed.clear();
     url = url_;
     stopped = false;
+    sessionExpired = false;
+    renewal.reset();
+    renewedAt.reset();
+    renewedRoot.reset();
     groundOffset = 0;
     groundMeasuredAt.reset();
     rules = std::make_unique<tiles3d::UrlRules>(url);
+    root = rootTile(url);
+}
+
+std::shared_ptr<tiles3d::Tile> RenderMesh3DLayer::rootTile(const std::string& url) {
     // The root tileset as a tile of its own, so loading it is loading any external tileset
-    root = std::make_shared<Tile3D>();
+    auto root = std::make_shared<Tile3D>();
     root->content = Tile3D::Content::Tileset;
     root->url = url;
     root->geometricError = std::numeric_limits<double>::infinity();
     root->volume.halfAxes = {tiles3d::Vec3{1e8, 0, 0}, tiles3d::Vec3{0, 1e8, 0}, tiles3d::Vec3{0, 0, 1e8}};
     root->depth = -1;
+    return root;
 }
 
 // The tiles stay on the GPU and their drawables are built again in the next update: Android's emulator removes every
@@ -193,19 +194,41 @@ std::size_t RenderMesh3DLayer::removeAllDrawables() {
 
 void RenderMesh3DLayer::request(Tile3D& tile, FileSource& fileSource) {
     tile.state = Tile3D::State::Loading;
-    Resource resource(Resource::Kind::Unknown, tile.url);
+    Resource resource(Resource::Kind::Unknown, rules->sign(tile.url));
     // Google's terms allow keeping tiles only as their caching headers say, which the platform's HTTP cache honours
     resource.storagePolicy = Resource::StoragePolicy::Volatile;
     const std::weak_ptr<Tile3D> weak = tile.shared_from_this();
     const std::weak_ptr<int> layer = alive;
-    inFlight[&tile] = fileSource.request(resource, [this, weak, layer](const Response& response) {
+    auto sentSession = tiles3d::sessionParamOf(resource.url);
+    inFlight[&tile] = fileSource.request(resource, [this, weak, layer, sentSession](const Response& response) {
         if (!layer.lock()) return;
         auto held = weak.lock();
         if (!held) return;
         if (response.error) {
-            if (stops(*response.error)) {
+            const auto now = Clock::now();
+            const auto verdict = tiles3d::verdictFor({.status = tiles3d::statusOf(response),
+                                                      .sentSession = sentSession,
+                                                      .session = rules->session(),
+                                                      .renewing = sessionExpired || renewal,
+                                                      .renewedAt = renewedAt,
+                                                      .now = now});
+            if (verdict == tiles3d::SessionVerdict::Keep && renewedRoot && sentSession && sentSession == rules->session() &&
+                tiles3d::statusOf(response) == 400) {
+                rebuildFromRenewedRoot();
+                if (invalidate) invalidate();
+                return;
+            }
+            if (verdict == tiles3d::SessionVerdict::Refuse) {
                 Log::Warning(Event::Render, "3D tiles stopped: " + response.error->message);
                 stop();
+            } else if (verdict == tiles3d::SessionVerdict::Renew || verdict == tiles3d::SessionVerdict::Retry) {
+                // Asked again, once, with the fresh session: a second 400 within the interval is kept
+                if (verdict == tiles3d::SessionVerdict::Renew) {
+                    sessionExpired = true;
+                    renewedAt = now;
+                }
+                held->state = Tile3D::State::Unloaded;
+                inFlight.erase(held.get());
             } else if (!transient(*response.error)) {
                 held->state = Tile3D::State::Failed;
                 inFlight.erase(held.get());
@@ -215,6 +238,8 @@ void RenderMesh3DLayer::request(Tile3D& tile, FileSource& fileSource) {
             return;
         }
         if (response.notModified) return;
+        // The fresh session works on the paths read before it
+        if (sentSession && sentSession == rules->session()) renewedRoot.reset();
         const auto data = response.data;
         inFlight.erase(held.get());
         if (!data || response.noContent) {
@@ -265,6 +290,41 @@ void RenderMesh3DLayer::received(const std::shared_ptr<Tile3D>& tile, const std:
             }
             if (invalidate) invalidate();
         });
+}
+
+void RenderMesh3DLayer::renew(FileSource& fileSource) {
+    sessionExpired = false;
+    Resource resource(Resource::Kind::Unknown, rules->root());
+    resource.storagePolicy = Resource::StoragePolicy::Volatile;
+    // The root's links name the session; a stored copy names the expired one
+    resource.loadingMethod = Resource::LoadingMethod::NetworkOnly;
+    const std::weak_ptr<int> layer = alive;
+    renewal = fileSource.request(resource, [this, layer](const Response& response) {
+        if (!layer.lock()) return;
+        if (const auto status = tiles3d::statusOf(response); status && tiles3d::isRefusal(*status)) {
+            Log::Warning(Event::Render, "3D tiles stopped: " + response.error->message);
+            stop();
+        } else if (!response.error && response.data) {
+            if (auto session = tiles3d::sessionOf(*response.data)) {
+                rules->renew(std::move(*session));
+                renewedRoot = response.data;
+            }
+        }
+        renewal.reset();
+        if (invalidate) invalidate();
+    });
+}
+
+void RenderMesh3DLayer::rebuildFromRenewedRoot() {
+    const auto json = std::move(renewedRoot);
+    removeAllDrawables();
+    uploaded.clear();
+    uploadedBytes = 0;
+    inFlight.clear();
+    parsed.clear();
+    root = rootTile(url);
+    root->state = Tile3D::State::Loading;
+    received(root, json);
 }
 
 void RenderMesh3DLayer::stop() {
@@ -564,7 +624,8 @@ void RenderMesh3DLayer::update(gfx::ShaderRegistry& shaders,
     }
     auto selection = tiles3d::select(*root, view);
 
-    if (!stopped && parameters->fileSource) {
+    if (!stopped && sessionExpired && !renewal && parameters->fileSource) renew(*parameters->fileSource);
+    if (!stopped && !sessionExpired && !renewal && parameters->fileSource) {
         for (const auto& wanted : selection.requests) {
             if (inFlight.size() >= maxRequests) break;
             request(*wanted.tile, *parameters->fileSource);

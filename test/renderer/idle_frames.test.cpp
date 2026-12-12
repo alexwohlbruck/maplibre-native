@@ -20,6 +20,7 @@
 #include <mln/style/style.hpp>
 #include <mln/style/terrain.hpp>
 #include <mln/util/io.hpp>
+#include <mln/tiles3d/session.hpp>
 #include <mln/util/run_loop.hpp>
 
 #include <rapidjson/document.h>
@@ -32,6 +33,7 @@
 #include <limits>
 #include <map>
 #include <cmath>
+#include <regex>
 #include <thread>
 
 using namespace mln;
@@ -442,6 +444,116 @@ TEST(Mesh3DLayer, DrawsWhenEveryFrameRemovesTheDrawables) {
     EXPECT_GT(pixelsUnlike(device, {255, 0, 255}), device.size.area() / 4) << "the mesh drew";
     EXPECT_LT(differingPixels(emulator, device), device.size.area() / 200) << "pixels drawn differently";
     EXPECT_EQ(deviceRequests, emulatorRequests);
+}
+
+namespace {
+
+/// The charlotte fixture as Google serves it: each root answer's links name a new session (S1, S2, …) and the root that
+/// named them (`tree=1`, `tree=2`, …), and a tile `answer` refuses, given its session and URL, is answered with that
+/// status, as Google answers an expired session with a 400.
+struct GoogleSessions {
+    int roots = 0;
+    std::map<std::string, int> sessionsAsked;
+    std::function<std::optional<int>(const std::string& session, const std::string& url)> answer;
+
+    void serve(ContinuousScene& scene) {
+        scene.fileSource->response = [this](const Resource& resource) -> std::optional<Response> {
+            Response response;
+            const std::string path = resource.url.substr(0, resource.url.find('?'));
+            auto data = ContinuousScene::fixture(resource.url);
+            if (path.ends_with("charlotte/tileset.json")) {
+                ++roots;
+                const std::string query = "?session=S" + std::to_string(roots) + "&tree=" + std::to_string(roots);
+                static const std::regex uri(R"re("uri"\s*:\s*"([^"?]+)")re");
+                response.data = std::make_shared<std::string>(
+                    std::regex_replace(*data, uri, "\"uri\": \"$1" + query + "\""));
+                return response;
+            }
+            const auto session = tiles3d::sessionParamOf(resource.url);
+            if (path.find("3dtiles") != std::string::npos) {
+                sessionsAsked[session.value_or("")]++;
+                if (const auto status = answer(session.value_or(""), resource.url)) {
+                    response.error = std::make_unique<Response::Error>(Response::Error::Reason::Other,
+                                                                       "HTTP status code " + std::to_string(*status));
+                    return response;
+                }
+            }
+            if (data) {
+                response.data = std::move(data);
+            } else {
+                response.noContent = true;
+            }
+            return response;
+        };
+    }
+};
+
+} // namespace
+
+// Google's Photorealistic 3D session expires after 3 to 4 hours, and a tile asked for with it gets a 400. The web app
+// then asks the root again, without the session, takes the fresh session from its links for every later request,
+// and asks for the failed tiles once more (web/src/lib/imagery/photorealistic-session.ts). Here the first session is
+// expired from the start: the root is asked twice, and the mesh draws from tiles asked for with the second session,
+// on the paths the first root's tilesets named.
+TEST(Mesh3DLayer, AnExpiredSessionIsRenewedFromTheRoot) {
+    ContinuousScene scene(meshStyle(), true);
+    GoogleSessions google;
+    google.answer = [](const std::string& session, const std::string&) {
+        return session == "S1" ? std::optional<int>(400) : std::nullopt;
+    };
+    google.serve(scene);
+    scene.framesOver(4000ms);
+    const auto image = settled(scene);
+    EXPECT_EQ(2, google.roots);
+    EXPECT_GT(google.sessionsAsked["S1"], 0);
+    EXPECT_GT(google.sessionsAsked["S2"], 0);
+    EXPECT_GT(pixelsUnlike(image, {255, 0, 255}), image.size.area() / 4) << "the mesh drew";
+}
+
+// Should the paths an old root named refuse the fresh session, the tile tree is read again from the root the renewal
+// fetched, so every path is one the fresh session names: no further root request, and the mesh draws.
+TEST(Mesh3DLayer, PathsThatRefuseTheFreshSessionAreReadAgainFromTheRenewedRoot) {
+    ContinuousScene scene(meshStyle(), true);
+    GoogleSessions google;
+    google.answer = [](const std::string& session, const std::string& url) {
+        const bool oldPath = url.find("tree=1") != std::string::npos;
+        return session == "S1" || (oldPath && session != "S1") ? std::optional<int>(400) : std::nullopt;
+    };
+    google.serve(scene);
+    scene.framesOver(4000ms);
+    const auto image = settled(scene);
+    EXPECT_EQ(2, google.roots);
+    EXPECT_GT(google.sessionsAsked["S2"], 0);
+    EXPECT_GT(pixelsUnlike(image, {255, 0, 255}), image.size.area() / 4) << "the mesh drew";
+}
+
+// A tile still refused with the fresh session is not asked for again, and the root is asked at most once every 10
+// minutes, each root request being billed.
+TEST(Mesh3DLayer, ASessionIsRenewedAtMostOnceAnInterval) {
+    ContinuousScene scene(meshStyle(), true);
+    GoogleSessions google;
+    google.answer = [](const std::string&, const std::string&) { return std::optional<int>(400); };
+    google.serve(scene);
+    scene.framesOver(3000ms);
+    const auto asked = google.sessionsAsked;
+    scene.framesOver(1000ms);
+    EXPECT_EQ(2, google.roots);
+    EXPECT_EQ(asked, google.sessionsAsked) << "tiles asked for again";
+}
+
+// A refusal (signed out, no permission, the day's budget spent, no Google key) still stops the source: no renewal.
+TEST(Mesh3DLayer, ARefusalStopsWithoutRenewing) {
+    for (const int status : {401, 403, 429, 501}) {
+        ContinuousScene scene(meshStyle(), true);
+        GoogleSessions google;
+        google.answer = [status](const std::string&, const std::string&) { return std::optional<int>(status); };
+        google.serve(scene);
+        scene.framesOver(2000ms);
+        EXPECT_EQ(1, google.roots) << status;
+        const auto asked = google.sessionsAsked;
+        scene.framesOver(1000ms);
+        EXPECT_EQ(asked, google.sessionsAsked) << status;
+    }
 }
 
 // A pan away and back over terrain: the tiles that come back into view take their drape targets back, bake and all,

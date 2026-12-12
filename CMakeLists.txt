@@ -991,6 +991,8 @@ list(APPEND SRC_FILES
     ${PROJECT_SOURCE_DIR}/src/mln/tiles3d/geodesy.hpp
     ${PROJECT_SOURCE_DIR}/src/mln/tiles3d/selection.cpp
     ${PROJECT_SOURCE_DIR}/src/mln/tiles3d/selection.hpp
+    ${PROJECT_SOURCE_DIR}/src/mln/tiles3d/session.cpp
+    ${PROJECT_SOURCE_DIR}/src/mln/tiles3d/session.hpp
     ${PROJECT_SOURCE_DIR}/src/mln/tiles3d/tileset.cpp
     ${PROJECT_SOURCE_DIR}/src/mln/tiles3d/tileset.hpp
     ${PROJECT_SOURCE_DIR}/src/mln/style/layers/fill_extrusion_layer.cpp

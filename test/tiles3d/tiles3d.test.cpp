@@ -1,7 +1,9 @@
 #include <mln/test/util.hpp>
 
 #include <mln/tiles3d/content.hpp>
+#include <mln/storage/response.hpp>
 #include <mln/tiles3d/selection.hpp>
+#include <mln/tiles3d/session.hpp>
 #include <mln/tiles3d/tileset.hpp>
 #include <mln/util/io.hpp>
 
@@ -169,4 +171,95 @@ TEST(Tiles3D, CullsUnmeasuredTilesOnTheMapGround) {
     EXPECT_TRUE(visible(block.volume, view)) << "the block on the ground";
     view.groundHeight = 150;
     EXPECT_FALSE(visible(block.volume, view)) << "the block on ground 150 m up";
+}
+
+namespace {
+
+SessionAttempt expiredAttempt() {
+    return {.status = 400,
+            .sentSession = "old",
+            .session = "old",
+            .renewing = false,
+            .renewedAt = std::nullopt,
+            .now = TimePoint{} + 3 * renewInterval};
+}
+
+} // namespace
+
+// The web app's photorealistic-session suite: Google answers a request whose session expired with a 400.
+TEST(Tiles3DSession, RenewsASessionGoogleCallsExpired) {
+    EXPECT_EQ(SessionVerdict::Renew, verdictFor(expiredAttempt()));
+}
+
+TEST(Tiles3DSession, StopsOnARefusalEvenMidSession) {
+    for (const int status : {401, 403, 429, 501}) {
+        auto attempt = expiredAttempt();
+        attempt.status = status;
+        EXPECT_EQ(SessionVerdict::Refuse, verdictFor(attempt)) << status;
+    }
+}
+
+TEST(Tiles3DSession, KeepsABadRequestThatCarriedNoSession) {
+    auto attempt = expiredAttempt();
+    attempt.sentSession.reset();
+    EXPECT_EQ(SessionVerdict::Keep, verdictFor(attempt));
+}
+
+TEST(Tiles3DSession, KeepsAnswersThatAreNotAboutTheSession) {
+    for (const std::optional<int> status : {std::optional<int>(404), std::optional<int>(500), std::optional<int>()}) {
+        auto attempt = expiredAttempt();
+        attempt.status = status;
+        EXPECT_EQ(SessionVerdict::Keep, verdictFor(attempt));
+    }
+}
+
+TEST(Tiles3DSession, RetriesWithTheCurrentSessionWhileARenewalRunsOrAfterOneLanded) {
+    auto renewing = expiredAttempt();
+    renewing.renewing = true;
+    EXPECT_EQ(SessionVerdict::Retry, verdictFor(renewing));
+    auto landed = expiredAttempt();
+    landed.session = "new";
+    EXPECT_EQ(SessionVerdict::Retry, verdictFor(landed));
+}
+
+TEST(Tiles3DSession, RenewsAtMostOnceAnInterval) {
+    auto attempt = expiredAttempt();
+    attempt.renewedAt = attempt.now - renewInterval + Seconds(1);
+    EXPECT_EQ(SessionVerdict::Keep, verdictFor(attempt));
+    attempt.renewedAt = attempt.now - renewInterval;
+    EXPECT_EQ(SessionVerdict::Renew, verdictFor(attempt));
+}
+
+TEST(Tiles3DSession, ReadsTheStatusOfAFailedResponse) {
+    Response response;
+    EXPECT_EQ(std::nullopt, statusOf(response));
+    response.error = std::make_unique<Response::Error>(Response::Error::Reason::Other, "HTTP status code 400");
+    EXPECT_EQ(400, statusOf(response));
+    response.error = std::make_unique<Response::Error>(Response::Error::Reason::RateLimit, "HTTP status code 429");
+    EXPECT_EQ(429, statusOf(response));
+    response.error = std::make_unique<Response::Error>(Response::Error::Reason::Connection, "offline");
+    EXPECT_EQ(std::nullopt, statusOf(response));
+}
+
+TEST(Tiles3DSession, FindsTheSessionInTheRootsLinks) {
+    EXPECT_EQ(std::optional<std::string>("fresh"),
+              sessionOf(R"({"root":{"children":[{"children":[{"content":{"uri":"/v1/3dtiles/datasets/a/files/x.json?session=fresh"}}]}]}})"));
+    EXPECT_EQ(std::nullopt, sessionOf(R"({"root":{"content":{"uri":"/v1/3dtiles/x.glb"}}})"));
+    EXPECT_EQ(std::nullopt, sessionOf("not json"));
+}
+
+// The links read before a renewal still name the expired session; every request made after it carries the new one.
+TEST(Tiles3DSession, ARenewedSessionReplacesTheOneALinkCarries) {
+    UrlRules rules("https://api.example/proxy/google/3dtiles/root.json");
+    const auto a = rules.resolve(rules.root(), "/v1/3dtiles/datasets/CgA/files/a.json?session=S1");
+    const auto b = rules.resolve(a, "/v1/3dtiles/datasets/CgA/files/b.glb");
+    EXPECT_EQ(rules.sign(a), a);
+    // A later link naming another session does not take over before a renewal
+    rules.resolve(rules.root(), "/v1/3dtiles/datasets/CgA/files/c.json?session=S0");
+    EXPECT_EQ(rules.session(), std::optional<std::string>("S1"));
+    rules.renew("S2");
+    EXPECT_EQ(rules.sign(a), "https://api.example/proxy/google/3dtiles/datasets/CgA/files/a.json?session=S2");
+    EXPECT_EQ(rules.sign(b), "https://api.example/proxy/google/3dtiles/datasets/CgA/files/b.glb?session=S2");
+    EXPECT_EQ(rules.sign(rules.resolve(rules.root(), "https://tile.googleapis.com/v1/3dtiles/datasets/X/files/d.glb?key=k&session=S1")),
+              "https://api.example/proxy/google/3dtiles/datasets/X/files/d.glb?key=k&session=S2");
 }
