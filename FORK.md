@@ -1727,6 +1727,37 @@ unit 2,056 (one new unit test).
 **Porting.** GL JS leaves request order to the browser, which also caps requests a host; a native engine with a request
 queue should put a parent held for loading tiles ahead of them.
 
+### Fixes in `terrain.54`
+
+- **Drapes baked on the frames after a change run the draped layers' tweakers.** `Renderer::Impl::render` skipped the
+  tweakers of the draped layer groups whenever the frame's draped content signature was unchanged
+  (`skipDrapedTweaker`), on the grounds that no drape re-renders then. Many drapes do bake on such frames: the targets
+  the per-frame budget put off (`TerrainLoadMode::Balanced` and `Performance`, 4 a frame; see `terrain.52`), a target
+  keeping an older bake while content loads once the loading ends, a target the pool made, and a target whose bake had
+  a shader still linking. On the Android apps' GL ES those bakes came out blank: on a still directions screen at
+  2560 × 1600 (the Pixel Tablet emulator, Balanced), most drape tiles of the view showed only the background, and
+  the route line stopped at their edges. Running every tweaker on every frame filled them; turning off the GL uniform
+  allocator's relocation (`UniformBufferAllocator::defragment`) did not. Metal and ANGLE draw those bakes whole, so the
+  GL ES half was not traced further. The tweakers are now skipped only on a frame in which no drape target can bake:
+  the signature is unchanged and no target `mayBakeUnchanged()`, which is a target that has not baked yet, one the budget
+  deferred or whose bake had a shader still linking (`bakeOwed`, set on `Deferred` and on an incomplete bake, cleared
+  when it bakes), or one holding an older bake for content still coming (`holdingForContent`). A still, loaded map still
+  skips them. `RenderingStats::numDrapeTargetsRenderedWithoutTweakers` counts drape targets rendered on a frame that
+  skipped them; it stays 0.
+- **The landmark tiles requested and cancelled over and over** were the two style loads the Android app makes when it
+  opens (the bundled style, then the refreshed one): each relays out every source. A still map after them loads and
+  relays out nothing.
+
+Test: `TerrainIdleDrapes.DrapesBakedOnTheFramesAfterAChangeRunTheirTweakers` (Quality and Balanced; every ground tile
+held back, then all released in one frame, so the drapes bake over the following unchanged frames; with the old rule
+712 bakes in Quality and 3,708 in Balanced skipped the tweakers, now none, and the ground is painted whole).
+
+Every render and unit test passes on Metal and ANGLE: Metal render 1,649, ANGLE render 1,598, Metal unit 2,012, ANGLE
+unit 2,057 (one new unit test).
+
+**Porting.** An engine that skips the uniform updates of layers drawn only into drapes must not skip them on a frame
+in which any drape renders, including drapes put off from an earlier frame.
+
 ### Render quality
 
 `Map::setRenderQuality(RenderQuality)` (`include/mln/map/render_quality.hpp`, `terrain.36`) trades the costliest
