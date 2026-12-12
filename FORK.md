@@ -1549,6 +1549,39 @@ unit 2,026.
 **Porting.** Native only. The web fork already follows the view in every mode. In an engine porting it: a layer tile
 with no DEM of its own zoom or above must not fall back to no elevation; compose one from what is loaded under it.
 
+### Fixes in `terrain.50`
+
+- **Drapes after a style or paint change.** Where the renderer owns its context (iOS, Android, the headless
+  frontend), a style's bottom `background` layer with a solid colour is not drawn: it becomes the clear colour of the
+  frame and of every drape target (`RenderOrchestrator::backgroundLayerAsColor`, `TexturePool::createRenderTargets`).
+  No drawable carries that colour, so neither the drape signatures (`PaintParameters::drapedContentSignature`,
+  `perTargetDrapeSignature`) nor a target's `DrapeCoverage` changed with it, and a target whose draped drawables did not
+  change (a tile with only land on it, whose layers were already loaded and unchanged) kept its old bake for good. The
+  apps load their dark style over the light one when the appearance changes, so such tiles stayed in the light style,
+  in view or coming back into view with a kept target. Both signatures now fold the clear colour in, and
+  `DrapeCoverage::clearColor` is part of `sameContentAs` and counts as a revision change (`revisionChangedFrom`), so the
+  keep-the-better-bake rule never keeps a bake of another colour.
+- **The end of a paint transition.** A drape bakes a layer once per style revision, on the frame its style changed,
+  which is the frame its paint transition starts on; only a raster layer's transition end was another revision.
+  A vector layer whose constant paint changed (a `line-color` set at runtime) kept the colour it was changing from.
+  A layer whose style object was replaced (`RenderLayer::transition(…, newImpl)` sets `restyleTransitioning`) now
+  takes another revision when that transition ends; a layer only just added does not, so loading a style bakes no
+  more than before.
+
+Tests (`test/renderer/idle_frames.test.cpp`, `AppearanceChange.*`, a draped GeoJSON scene over terrain loaded in a
+light style, then its dark style or a paint change, each compared with the map opened in the end state):
+`.DrapesInViewTakeTheNewStyle` (99% of pixels in the light style before), `.TilesComingBackAfterTheChangeTakeTheNewStyle`
+(a pan away, the change, a pan back: 11%), `.TilesLeavingAndComingBackAfterTheChangeTakeTheNewStyle` (passed before),
+`.AChangeDuringAPanTakesTheNewStyle` (76%), `.ALayerChangedAloneTakesItsNewColours` (3%, the transition end) and
+`.PaintChangesWhileTilesAreAwayReachThemWhenTheyComeBack` (11%). They are unit tests rather than render tests because
+kept targets and drawables exist only in a continuous map.
+
+Every render and unit test passes on Metal and ANGLE: Metal render 1,645, ANGLE render 1,594, Metal unit 1,987, ANGLE
+unit 2,032.
+
+**Porting.** Native only; GL JS draws the background as a layer into its drapes. In an engine porting it: whatever a
+drape target is cleared to is part of what it bakes, and a paint transition's end is a change of look.
+
 ### Render quality
 
 `Map::setRenderQuality(RenderQuality)` (`include/mln/map/render_quality.hpp`, `terrain.36`) trades the costliest
