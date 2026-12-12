@@ -193,6 +193,8 @@ public:
     /// Bumped each time the layer's style object is replaced (the app changed its paint or
     /// layout). An address would not do: the new object often lands where the old one was freed.
     std::uint64_t styleRevision = 0;
+    /// Whether the running transition began with a new style object, whose end is then a revision of its own
+    bool restyleTransitioning = false;
 
     virtual void markContextDestroyed();
 

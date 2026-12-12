@@ -659,16 +659,17 @@ std::unique_ptr<RenderTree> RenderOrchestrator::createRenderTree(
             const bool wasInTransition = layer.hasTransition();
             layer.evaluate(evaluationParameters);
             // A drape over terrain bakes a layer once per revision of its style
-            // (RenderLayer::styleRevision), on the frame the style changed. That is the frame a
-            // paint transition starts on, so the drape kept the paint the transition started
-            // from: a raster basemap whose brightness the app changed kept its old look. The
-            // paint a raster layer's transition ends on is another revision. Only a raster
-            // layer's: a fill-pattern layer baked again on this frame comes out without its
-            // pattern (TerrainDrape.APatternDrapedDuringAZoomLevelFadeSettlesOnTheFinalScale),
-            // and every layer ends a transition 300 ms after it is added.
+            // (RenderLayer::styleRevision), on the frame the style changed, which is the frame its
+            // paint transition starts on. The paint the transition ends on is another revision when
+            // the style was replaced, or for a raster layer, but not when the layer was just added:
+            // every layer ends a transition 300 ms after it is added.
             if (wasInTransition && !layer.hasTransition() &&
-                layer.baseImpl->getTypeInfo() == style::RasterLayer::Impl::staticTypeInfo()) {
+                (layer.restyleTransitioning ||
+                 layer.baseImpl->getTypeInfo() == style::RasterLayer::Impl::staticTypeInfo())) {
                 ++layer.styleRevision;
+            }
+            if (!layer.hasTransition()) {
+                layer.restyleTransitioning = false;
             }
             if (previousMask != layer.evaluatedProperties->constantsMask() ||
                 (previousSkip && !layer.evaluatedProperties->skipBucketGeometry)) {
