@@ -409,6 +409,9 @@ void Renderer::Impl::render(const RenderTree& renderTree, const std::shared_ptr<
     // across frames and rebuilt only when the drape content changes (below). parameters
     // points into it for the drape targets pass.
 
+    // The draped layer groups this frame; none draws no terrain surface (see drawableOpaquePass)
+    std::size_t frameDrapedGroups = 0;
+
     // Upload layer groups
     {
         const auto uploadPass = parameters.encoder->createUploadPass("layerGroup-upload",
@@ -492,6 +495,7 @@ void Renderer::Impl::render(const RenderTree& renderTree, const std::shared_ptr<
             // Every target clears to the style's background, which no drawable carries
             const auto& clear = renderTreeParameters.backgroundColor;
             const std::size_t clearHash = util::hash(clear.r, clear.g, clear.b, clear.a);
+            frameDrapedGroups = drapedGroupCount;
             util::hash_combine(signature, drapedGroupCount);
             util::hash_combine(signature, zoomLevel);
             util::hash_combine(signature, clearHash);
@@ -761,6 +765,13 @@ void Renderer::Impl::render(const RenderTree& renderTree, const std::shared_ptr<
 
     // Actually render the layers
     // Drawables
+    // With no draped layer the web's drape beneath (`drapeBeneath`) draws no terrain pass, so 3D layers stand on
+    // ground that is not drawn
+    const LayerGroupBase* undrapedTerrain = parameters.terrain && frameDrapedGroups == 0 &&
+                                                    !renderTreeParameters.solidBackground
+                                                ? orchestrator.getRenderTerrain()->getLayerGroup().get()
+                                                : nullptr;
+
     const auto drawableOpaquePass = [&] {
         const auto debugGroup(parameters.renderPass->createDebugGroup("drawables-opaque"));
         parameters.pass = RenderPass::Opaque;
@@ -776,8 +787,9 @@ void Renderer::Impl::render(const RenderTree& renderTree, const std::shared_ptr<
         // where 2D layers carry no depth and are painted bottom to top. Draped groups render only
         // into the terrain render targets.
         const auto drawsOpaque = [&](LayerGroupBase& layerGroup) {
-            return !parameters.terrain || layerGroup.getType() != LayerGroupBase::Type::TileLayerGroup ||
-                   !layerGroup.shouldRenderToTerrain();
+            return &layerGroup != undrapedTerrain &&
+                   (!parameters.terrain || layerGroup.getType() != LayerGroupBase::Type::TileLayerGroup ||
+                    !layerGroup.shouldRenderToTerrain());
         };
         if (renderTreeParameters.transformParams.state.isGlobeRendering()) {
             parameters.currentLayer = static_cast<uint32_t>(orchestrator.numLayerGroups()) - 1;
@@ -872,8 +884,9 @@ void Renderer::Impl::render(const RenderTree& renderTree, const std::shared_ptr<
         orchestrator.visitLayerGroups([&](LayerGroupBase& layerGroup) {
             if (puckLayers.contains(layerGroup.getName())) {
                 puckGroups.emplace_back(&layerGroup, parameters.currentLayer);
-            } else if (!parameters.terrain || layerGroup.getType() != LayerGroupBase::Type::TileLayerGroup ||
-                       !layerGroup.shouldRenderToTerrain()) {
+            } else if (&layerGroup != undrapedTerrain &&
+                       (!parameters.terrain || layerGroup.getType() != LayerGroupBase::Type::TileLayerGroup ||
+                        !layerGroup.shouldRenderToTerrain())) {
                 // The flat ground's shading goes under the bottom-most casting layer
                 if (layerGroup.getName() == shading.getGroundLayer()) {
                     shading.drawGround(parameters);

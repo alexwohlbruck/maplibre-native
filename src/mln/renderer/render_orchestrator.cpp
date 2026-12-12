@@ -813,6 +813,7 @@ std::unique_ptr<RenderTree> RenderOrchestrator::createRenderTree(
                     const auto& solidBackground = layer.getSolidBackground();
                     if (solidBackground) {
                         renderTreeParameters->backgroundColor = *solidBackground;
+                        renderTreeParameters->solidBackground = true;
                         continue; // This layer is shown with background color,
                                   // and it shall not be added to render items.
                     }

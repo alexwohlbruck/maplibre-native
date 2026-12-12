@@ -5,7 +5,8 @@
 //
 // The web fork is the copy Parchment's web app installs (`PARCHMENT_WEB`, default ../parchment/web), with its
 // Playwright. `local://` URLs are served from the flat fixtures in metrics/integration, or else from cache-style.db
-// (the glyphs). Supports the test metadata `width`, `height`, `pixelRatio`, `maxPitch` and `centerClampedToGround`.
+// (the glyphs). Supports the test metadata `width`, `height`, `pixelRatio`, `maxPitch`, `centerClampedToGround` and `drapeBeneath`
+// (the web app's map option; off by default, as in GL JS).
 // Operations are run only with `--bundle`: a module of the web app's own code (bundled with bun, `maplibre-gl` left
 // to the page's) that may export `style(spec)` to rewrite the style, `attach(map, maplibregl)` before it loads,
 // `operation(map, op)` returning whether it ran an operation, and `settled(map)`. `["wait"]` and the end of the
@@ -76,7 +77,7 @@ const hooks = ${bundle ? "await import('/bundle.js')" : '{}'}
 const map = new maplibregl.Map({ container: 'map', style: hooks.style ? hooks.style(${JSON.stringify(style)}) : ${JSON.stringify(style)},
   interactive: false, attributionControl: false, fadeDuration: 0, pixelRatio: ${test.pixelRatio ?? 1},
   canvasContextAttributes: { preserveDrawingBuffer: true }, centerClampedToGround: ${test.centerClampedToGround ?? true},
-  maxPitch: ${test.maxPitch ?? 60} })
+  drapeBeneath: ${test.drapeBeneath ?? false}, maxPitch: ${test.maxPitch ?? 60} })
 map.on('error', e => console.log('maperror', e.error?.message))
 hooks.attach?.(map, maplibregl)
 const idle = () => new Promise(r => map.once('idle', r))

@@ -79,6 +79,8 @@ public:
     bool has3D = false;
     uint32_t opaquePassCutOff = 0;
     Color backgroundColor;
+    /// The style's background is drawn as backgroundColor, the clear colour, rather than as a layer: draped too
+    bool solidBackground = false;
     float symbolFadeChange = 0.0f;
     bool needsRepaint = false;
     bool loaded = false;

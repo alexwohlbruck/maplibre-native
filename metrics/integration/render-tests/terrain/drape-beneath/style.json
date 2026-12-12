@@ -1,0 +1,226 @@
+{
+  "version": 8,
+  "center": [
+    11.52517,
+    47.34487
+  ],
+  "zoom": 12,
+  "pitch": 60,
+  "bearing": 0,
+  "terrain": {
+    "source": "terrain",
+    "exaggeration": 1
+  },
+  "metadata": {
+    "test": {
+      "height": 512,
+      "width": 512,
+      "drapeBeneath": true,
+      "description": "The web app's drapeBeneath: every background, fill and line layer goes into the one drape under every other layer. The green line comes after the red blocks in the style, and still draws beneath them, as with drapeBeneath on the web (without it the web drapes the line in a second terrain pass over the blocks).",
+      "centerClampedToGround": true,
+      "allowed": 0.002,
+      "nativeAllowedReason": "The blocks' edges and the line's anti-aliasing land a pixel apart on the two engines (0.11% of pixels); the order is the same."
+    }
+  },
+  "sources": {
+    "terrain": {
+      "type": "raster-dem",
+      "tiles": [
+        "local://tiles/terrain-shading/{z}-{x}-{y}.terrain.png"
+      ],
+      "maxzoom": 12,
+      "tileSize": 256
+    },
+    "line": {
+      "type": "geojson",
+      "data": {
+        "type": "Feature",
+        "properties": {},
+        "geometry": {
+          "type": "LineString",
+          "coordinates": [
+            [
+              11.5,
+              47.345
+            ],
+            [
+              11.55,
+              47.345
+            ]
+          ]
+        }
+      }
+    },
+    "area": {
+      "type": "geojson",
+      "data": {
+        "type": "Feature",
+        "properties": {},
+        "geometry": {
+          "type": "Polygon",
+          "coordinates": [
+            [
+              [
+                11.505,
+                47.335
+              ],
+              [
+                11.545,
+                47.335
+              ],
+              [
+                11.545,
+                47.36
+              ],
+              [
+                11.505,
+                47.36
+              ],
+              [
+                11.505,
+                47.335
+              ]
+            ]
+          ]
+        }
+      }
+    },
+    "blocks": {
+      "type": "geojson",
+      "data": {
+        "type": "FeatureCollection",
+        "features": [
+          {
+            "type": "Feature",
+            "properties": {},
+            "geometry": {
+              "type": "Polygon",
+              "coordinates": [
+                [
+                  [
+                    11.5115,
+                    47.344
+                  ],
+                  [
+                    11.5145,
+                    47.344
+                  ],
+                  [
+                    11.5145,
+                    47.346
+                  ],
+                  [
+                    11.5115,
+                    47.346
+                  ],
+                  [
+                    11.5115,
+                    47.344
+                  ]
+                ]
+              ]
+            }
+          },
+          {
+            "type": "Feature",
+            "properties": {},
+            "geometry": {
+              "type": "Polygon",
+              "coordinates": [
+                [
+                  [
+                    11.5235,
+                    47.344
+                  ],
+                  [
+                    11.5265,
+                    47.344
+                  ],
+                  [
+                    11.5265,
+                    47.346
+                  ],
+                  [
+                    11.5235,
+                    47.346
+                  ],
+                  [
+                    11.5235,
+                    47.344
+                  ]
+                ]
+              ]
+            }
+          },
+          {
+            "type": "Feature",
+            "properties": {},
+            "geometry": {
+              "type": "Polygon",
+              "coordinates": [
+                [
+                  [
+                    11.5355,
+                    47.344
+                  ],
+                  [
+                    11.5385,
+                    47.344
+                  ],
+                  [
+                    11.5385,
+                    47.346
+                  ],
+                  [
+                    11.5355,
+                    47.346
+                  ],
+                  [
+                    11.5355,
+                    47.344
+                  ]
+                ]
+              ]
+            }
+          }
+        ]
+      }
+    }
+  },
+  "layers": [
+    {
+      "id": "background",
+      "type": "background",
+      "paint": {
+        "background-color": "white"
+      }
+    },
+    {
+      "id": "area",
+      "type": "fill",
+      "source": "area",
+      "paint": {
+        "fill-color": "#9fc5e8"
+      }
+    },
+    {
+      "id": "blocks",
+      "type": "fill-extrusion",
+      "source": "blocks",
+      "paint": {
+        "fill-extrusion-color": "#c0392b",
+        "fill-extrusion-height": 120,
+        "fill-extrusion-base": 0
+      }
+    },
+    {
+      "id": "line",
+      "type": "line",
+      "source": "line",
+      "paint": {
+        "line-color": "#27ae60",
+        "line-width": 12
+      }
+    }
+  ]
+}

@@ -1,0 +1,90 @@
+{
+  "version": 8,
+  "center": [
+    11.52517,
+    47.34487
+  ],
+  "zoom": 12,
+  "pitch": 60,
+  "bearing": 0,
+  "terrain": {
+    "source": "terrain",
+    "exaggeration": 1
+  },
+  "metadata": {
+    "test": {
+      "height": 512,
+      "width": 512,
+      "drapeBeneath": true,
+      "description": "With drapeBeneath and no draped layer (no background, fill, line, raster, hillshade or colour relief) the web draws no terrain pass at all: the extrusion standing in the valley behind the ridge (terrain/fill-extrusion-occluded) is drawn whole, with no ground in front to hide it.",
+      "centerClampedToGround": true
+    }
+  },
+  "sources": {
+    "terrain": {
+      "type": "raster-dem",
+      "tiles": [
+        "local://tiles/terrain-shading/{z}-{x}-{y}.terrain.png"
+      ],
+      "maxzoom": 12,
+      "tileSize": 256
+    },
+    "block": {
+      "type": "geojson",
+      "data": {
+        "type": "FeatureCollection",
+        "features": [
+          {
+            "type": "Feature",
+            "properties": {
+              "height": 1300
+            },
+            "geometry": {
+              "type": "Polygon",
+              "coordinates": [
+                [
+                  [
+                    11.521,
+                    47.3525
+                  ],
+                  [
+                    11.529,
+                    47.3525
+                  ],
+                  [
+                    11.529,
+                    47.3565
+                  ],
+                  [
+                    11.521,
+                    47.3565
+                  ],
+                  [
+                    11.521,
+                    47.3525
+                  ]
+                ]
+              ]
+            }
+          }
+        ]
+      }
+    }
+  },
+  "layers": [
+    {
+      "id": "block",
+      "type": "fill-extrusion",
+      "source": "block",
+      "paint": {
+        "fill-extrusion-color": "#c0392b",
+        "fill-extrusion-height": [
+          "get",
+          "height"
+        ],
+        "fill-extrusion-base": 0,
+        "fill-extrusion-opacity": 1.0
+      }
+    }
+  ]
+}
