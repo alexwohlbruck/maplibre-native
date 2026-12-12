@@ -1,6 +1,7 @@
 // Spike S1 benchmark: renders 256-point raster tiles at ratio 2 (512 px) from Parchment's style.
 //   node bench.mjs --style style.json --variant flat|full|terrain --zooms 10,14,16,18 --out /out [--grid 4] [--warm 1]
 //   --offset N shifts the grid diagonally (parallel workers take disjoint tiles).
+//   --passes N repeats the whole tile set in the same process; each pass reports wall time and tiles/s.
 //   --stride N spaces the grid's tiles N apart so no two share source tiles.
 //   --encode webp skips PNG; --warm 0 skips re-renders (throughput runs).
 // Env: TILES_ORIGIN (default https://api.parchment.app/proxy/barrelman), ASSETS_DIR (web/public), CACHE_DIR.
@@ -28,6 +29,7 @@ const { values: args } = parseArgs({
     encode: { type: 'string', default: 'both' },
     stride: { type: 'string', default: '1' },
     offset: { type: 'string', default: '0' },
+    passes: { type: 'string', default: '1' },
   },
 })
 
@@ -84,11 +86,12 @@ function cached(url, fetcher) {
   })
 }
 
+// callback() with no arguments means no content; callback(null, {}) hands the engine a null body and crashes glyph parsing.
 function request(req, callback) {
   const url = req.url
   if (url.startsWith(ASSETS)) {
     const file = join(ASSETS_DIR, decodeURIComponent(url.slice(ASSETS.length).split('?')[0]))
-    if (!existsSync(file)) return callback(null, {})
+    if (!existsSync(file)) return callback()
     return callback(null, { data: readFileSync(file) })
   }
   cached(url, async () => {
@@ -99,7 +102,7 @@ function request(req, callback) {
     net.bytes += buf.length
     return buf
   }).then(
-    (data) => callback(null, data?.length ? { data } : {}),
+    (data) => (data?.length ? callback(null, { data }) : callback()),
     (err) => callback(err),
   )
 }
@@ -146,8 +149,13 @@ const grid = Number(args.grid)
 const stride = Number(args.stride)
 const offset = Number(args.offset)
 const results = []
+const passes = []
 let first = null
 
+for (let pass = 0; pass < Number(args.passes); pass++) {
+const passStart = performance.now()
+const total = []
+let passTiles = 0
 for (const z of args.zooms.split(',').map(Number)) {
   const row = { z, cold: [], warm: [], png: [], webp: [], pngMs: [], webpMs: [] }
   for (const place of args.places.split(',')) {
@@ -156,7 +164,8 @@ for (const z of args.zooms.split(',').map(Number)) {
     for (let dy = 0; dy < grid; dy++) {
       for (let dx = 0; dx < grid; dx++) {
         const x = cx + offset + (dx - (grid >> 1)) * stride, y = cy + offset + (dy - (grid >> 1)) * stride
-        let t = performance.now()
+        const tileStart = performance.now()
+        let t = tileStart
         const px = await renderTile(z, x, y)
         const cold = performance.now() - t
         if (first === null) first = cold
@@ -171,6 +180,8 @@ for (const z of args.zooms.split(',').map(Number)) {
         const webp = await sharp(px, raw).webp({ quality: 90, smartSubsample: true }).toBuffer()
         row.webpMs.push(performance.now() - t)
         row.webp.push(webp.length)
+        passTiles++
+        total.push(performance.now() - tileStart)
         if (args.encode === 'webp') continue
         t = performance.now()
         const png = await sharp(px, raw).png({ compressionLevel: 6 }).toBuffer()
@@ -192,8 +203,14 @@ for (const z of args.zooms.split(',').map(Number)) {
     webpKbP50: ms(pct(row.webp, 50) / 1024), webpKbP95: ms(pct(row.webp, 95) / 1024),
     pngKbP50: ms(pct(row.png, 50) / 1024), pngKbP95: ms(pct(row.png, 95) / 1024),
   }
-  results.push(summary)
-  console.error(JSON.stringify(summary))
+  if (pass === 0) results.push(summary)
+  console.error(JSON.stringify({ pass, ...summary }))
+}
+const passMs = performance.now() - passStart
+passes.push({
+  pass, tiles: passTiles, wallMs: ms(passMs), tilesPerSec: Number(((passTiles * 1000) / passMs).toFixed(1)),
+  tileP50: ms(pct(total, 50)), tileP95: ms(pct(total, 95)),
+})
 }
 
 const wall = performance.now() - wall0
@@ -208,6 +225,7 @@ const report = {
   cores: Number(((cpu.user + cpu.system) / 1000 / wall).toFixed(2)),
   maxRssMb: Math.round(process.resourceUsage().maxRSS / 1024),
   net,
+  passes,
   results,
 }
 console.log(JSON.stringify(report))
