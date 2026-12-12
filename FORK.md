@@ -170,8 +170,8 @@ re-renders the same tiles once the engine has evicted them, which is the steady 
 - **x86-64 isn't measured yet.** Emulated amd64 timings on Apple silicon mean nothing; build and benchmark on a real x86
   host with `--arch amd64`.
 
-**Porting:** nothing to port. After an upstream merge, rebuild with `build-node-linux.sh`. Upstream's CI builds
-`platform/node` with GLX, not with this headless EGL configuration.
+**Porting:** nothing to port. After an upstream merge, rebuild with `build-node-linux.sh` and rerun `bench.mjs` on a
+few tiles, since nothing else builds this headless EGL configuration.
 
 ## Spec additions
 
