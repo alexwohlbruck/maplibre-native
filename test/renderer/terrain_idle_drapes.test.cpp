@@ -50,8 +50,17 @@ std::string solidTile(uint8_t r, uint8_t g, uint8_t b) {
     return encodePNG(image);
 }
 
+// Counts the drapes baked on frames that skipped the draped layers' tweakers.
+struct BakeObserver : MapObserver {
+    int bakedWithoutTweakers = 0;
+    void onDidFinishRenderingFrame(const RenderFrameStatus& status) override {
+        if (status.renderingStats) bakedWithoutTweakers += status.renderingStats->numDrapeTargetsRenderedWithoutTweakers;
+    }
+};
+
 // A desktop-sized map at zoom 14 that renders a frame only when the map asks for one, as the apps' views do.
 struct IdleDrapeTest {
+    BakeObserver observer;
     util::RunLoop loop;
     std::shared_ptr<StubFileSource> fileSource = std::make_shared<StubFileSource>(ResourceOptions::Default(),
                                                                                   ClientOptions());
@@ -61,9 +70,11 @@ struct IdleDrapeTest {
     // Coarser zooms leave the ground white, as a basemap's leave out its streets
     std::string coarseGround = solidTile(240, 240, 240);
     std::map<std::string, std::chrono::steady_clock::time_point> firstAsked;
+    // While set, the ground tiles are held back; cleared, they all come at once
+    bool holdGround = false;
     HeadlessFrontend frontend{{2560, 1600}, 1};
     MapAdapter map{frontend,
-                   MapObserver::nullObserver(),
+                   observer,
                    fileSource,
                    MapOptions().withMapMode(MapMode::Continuous).withSize(frontend.getSize())};
 
@@ -74,6 +85,7 @@ struct IdleDrapeTest {
                 res.data = std::make_shared<std::string>(dem);
                 return res;
             }
+            if (holdGround) return std::nullopt;
             // Up to a second and a half late, a different delay for each tile
             const auto asked = firstAsked.try_emplace(resource.url, std::chrono::steady_clock::now()).first->second;
             const auto delay = std::chrono::milliseconds(std::hash<std::string>{}(resource.url) % 1500);
@@ -177,5 +189,27 @@ TEST(TerrainIdleDrapes, ARouteDrawnAgainWhileStillIsDraped) {
                 image.data.get() + ((image.size.height / 2) * image.size.width + image.size.width / 2) * 4;
             EXPECT_EQ(!north, IdleDrapeTest::red(middle)) << name(mode) << ": only the line drawn last shows";
         }
+    }
+}
+
+// Every ground tile arrives in the same frame, and the drape budget bakes the drapes over the frames after it, in which
+// nothing draped changes. Those bakes run the draped layers' tweakers too: without them they came out blank on GL ES
+// (the Android apps' Balanced load mode), which the desktop backends draw whole anyway.
+TEST(TerrainIdleDrapes, DrapesBakedOnTheFramesAfterAChangeRunTheirTweakers) {
+    for (const auto mode : {TerrainLoadMode::Quality, TerrainLoadMode::Balanced}) {
+        IdleDrapeTest test(mode);
+        test.holdGround = true;
+        test.settle();
+        // Asked for long enough ago that none of them waits for its delay
+        const auto longAgo = std::chrono::steady_clock::now() - std::chrono::seconds(10);
+        test.firstAsked.clear();
+        test.fileSource->tileResponse = [&, inner = test.fileSource->tileResponse](const Resource& resource) {
+            test.firstAsked.try_emplace(resource.url, longAgo);
+            return inner(resource);
+        };
+        test.holdGround = false;
+        const auto image = test.settle();
+        EXPECT_LT(IdleDrapeTest::share(image, IdleDrapeTest::white), 0.001) << name(mode) << ": unpainted ground";
+        EXPECT_EQ(0, test.observer.bakedWithoutTweakers) << name(mode);
     }
 }

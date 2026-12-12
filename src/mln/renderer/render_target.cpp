@@ -104,6 +104,7 @@ void RenderTarget::setDrapeTileID(const UnwrappedTileID& id) {
         holdingForContent = false;
         hasRenderedContent = false;
         bakedFrame = 0;
+        bakeOwed = false;
     }
     drapeTileID = id;
     // The terrain pass samples this target on ground seen at an angle and from afar, where a texel is
@@ -398,12 +399,14 @@ RenderTarget::RenderResult RenderTarget::render(RenderOrchestrator& orchestrator
         // rendered on a subsequent frame. A never-rendered target falls through (rendering
         // it now avoids a blank tile), so bursts of *new* targets are not deferred.
         if (!canRerender && hasRenderedContent) {
+            bakeOwed = true;
             return RenderResult::Deferred;
         }
 
         bakedCoverage = coverage;
         bakedSignature = targetSignature;
         holdingForContent = false;
+        bakeOwed = false;
 
         // Committed to re-rendering this drape (a cache miss). Count it so the
         // measure-first overlay can show drape churn per frame.
@@ -472,6 +475,7 @@ RenderTarget::RenderResult RenderTarget::render(RenderOrchestrator& orchestrator
             bakedSignature.reset();
             bakedCoverage = {};
             drapeIncomplete = true;
+            bakeOwed = true;
         }
         parameters.currentDrapeTile = {{0, 0, 0, 0}};
         parameters.currentDrapeTileID.reset();

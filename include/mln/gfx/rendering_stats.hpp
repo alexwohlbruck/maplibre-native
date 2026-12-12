@@ -124,6 +124,9 @@ struct RenderingStats {
     /// Number of terrain drape targets actually re-rendered this frame (cache
     /// misses); panning a static terrain scene should keep this at 0
     int numDrapeTargetsRendered = 0;
+    /// Drape targets rendered on a frame that skipped the draped layers' tweakers; always 0, since those bakes came
+    /// out blank on GL ES
+    int numDrapeTargetsRenderedWithoutTweakers = 0;
 
     /// Number of mip chains rebuilt for a mipmapped render target (a terrain drape target),
     /// one each time it is rendered: still frames and pans that re-render nothing leave it alone

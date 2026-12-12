@@ -65,6 +65,7 @@ RenderingStats& RenderingStats::operator+=(const RenderingStats& r) {
     stencilClears += r.stencilClears;
     stencilUpdates += r.stencilUpdates;
     numDrapeTargetsRendered += r.numDrapeTargetsRendered;
+    numDrapeTargetsRenderedWithoutTweakers += r.numDrapeTargetsRenderedWithoutTweakers;
     numMipmapChainsBuilt += r.numMipmapChainsBuilt;
     numShadingMapsDrawn += r.numShadingMapsDrawn;
     numVertexArraysCreated += r.numVertexArraysCreated;
@@ -136,6 +137,7 @@ std::string RenderingStats::toString(std::string_view sep) const {
     optionalStatLine(ss, stencilClears, "stencilClears", sep);
     optionalStatLine(ss, stencilUpdates, "stencilUpdates", sep);
     optionalStatLine(ss, numDrapeTargetsRendered, "numDrapeTargetsRendered", sep);
+    optionalStatLine(ss, numDrapeTargetsRenderedWithoutTweakers, "numDrapeTargetsRenderedWithoutTweakers", sep);
     optionalStatLine(ss, numMipmapChainsBuilt, "numMipmapChainsBuilt", sep);
     optionalStatLine(ss, numShadingMapsDrawn, "numShadingMapsDrawn", sep);
     optionalStatLine(ss, numVertexArraysCreated, "numVertexArraysCreated", sep);

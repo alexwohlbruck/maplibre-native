@@ -208,6 +208,8 @@ void Renderer::Impl::render(const RenderTree& renderTree, const std::shared_ptr<
     // Set when the drape render budget defers a target this frame, so a follow-up frame is
     // requested (via needsRepaint) to let the deferred targets catch up progressively.
     bool drapeWorkDeferred = false;
+    // Whether this frame skips the draped layers' tweakers, which it may only when no drape bakes
+    bool drapedTweakersSkipped = false;
 
     if (renderState == RenderState::Never) {
         observer->onWillStartRenderingMap();
@@ -538,17 +540,23 @@ void Renderer::Impl::render(const RenderTree& renderTree, const std::shared_ptr<
         // Latch whether the drape cover had targets this frame, for the re-bake trigger above.
         terrainHadCoverLastFrame = frameDrapeTargetCount > 0;
 
+        // Skip the draped layer groups' tweakers when no drape bakes this frame: drapes are camera-independent
+        // (tile-local matrix), so the recomputed per-drawable camera UBOs would go unused. A drape bakes when the
+        // drape content changed, and also on the frames after it, when the budget put a target off or a target kept an
+        // older bake while content loaded: baked without its tweakers, a drape came out blank on GL ES.
+        drapedTweakersSkipped = terrainActive && !drapedContentChanged;
+        if (drapedTweakersSkipped) {
+            orchestrator.visitRenderTargets([&](RenderTarget& renderTarget) {
+                if (renderTarget.getDrapeTileID() && renderTarget.mayBakeUnchanged()) drapedTweakersSkipped = false;
+            });
+        }
+
         // Tweakers are run in the upload pass so they can set up uniforms.
         parameters.currentLayer = 0;
         orchestrator.visitLayerGroups([&](LayerGroupBase& layerGroup) {
-            // Skip a draped layer group's tweaker when the drape content is unchanged: its
-            // cached drape texture is not re-rendered this frame, and drapes are
-            // camera-independent (tile-local matrix), so the recomputed per-drawable camera
-            // UBOs would go unused. A real change moves the signature and re-runs the tweaker
-            // the same frame the drape re-renders, keeping the two consistent.
             // A draped line's hidden parts are drawn on screen, so its tweaker runs every frame.
-            const bool skipDrapedTweaker = terrainActive && !drapedContentChanged &&
-                                           layerGroup.shouldRenderToTerrain() && !layerGroup.drawsOccluded();
+            const bool skipDrapedTweaker = drapedTweakersSkipped && layerGroup.shouldRenderToTerrain() &&
+                                           !layerGroup.drawsOccluded();
             if (!skipDrapedTweaker) {
                 layerGroup.runTweakers(renderTree, parameters);
             }
@@ -730,6 +738,7 @@ void Renderer::Impl::render(const RenderTree& renderTree, const std::shared_ptr<
             }
             if (res == RenderTarget::RenderResult::Rendered) {
                 renderTarget.setBakedFrame(frameCount + 1);
+                if (drapedTweakersSkipped) ++context.renderingStats().numDrapeTargetsRenderedWithoutTweakers;
                 // A replaced target was paid for before this pass
                 if (!replacedDrapeTiles.contains(*renderTarget.getDrapeTileID())) {
                     --drapeBudget;

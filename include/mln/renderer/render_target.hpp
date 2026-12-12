@@ -122,6 +122,10 @@ public:
     /// Whether `render` has run at least once, so the texture holds the result
     bool hasBeenRendered() const noexcept { return hasRenderedContent; }
 
+    /// Whether this drape target may bake on a frame in which nothing draped changes: it has not baked yet, the budget
+    /// put it off, it keeps an older bake while content loads, or its last bake had a shader still linking
+    bool mayBakeUnchanged() const noexcept { return !hasRenderedContent || bakeOwed || holdingForContent; }
+
     /// The renderer's frame in which this drape target last baked, 0 before it has. The drape budget goes to the
     /// targets that baked longest ago first.
     uint64_t getBakedFrame() const noexcept { return bakedFrame; }
@@ -214,6 +218,8 @@ protected:
     // a never-rendered target is always rendered to avoid showing a blank tile.
     bool hasRenderedContent = false;
     uint64_t bakedFrame = 0;
+    // Deferred by the budget, or left incomplete: it bakes on a later frame whatever the signatures say
+    bool bakeOwed = false;
 
 public:
     void setRenderOnce(bool value) { renderOnce = value; }
