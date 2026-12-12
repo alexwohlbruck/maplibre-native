@@ -28,7 +28,10 @@ void updateRenderables(GetTileFn getTile,
                        const IdealTileIDs& idealTileIDs,
                        const PrefetchedTileMap& prefetchedTiles,
                        const Range<uint8_t>& zoomRange,
-                       const std::optional<uint8_t>& maxParentOverscaleFactor = std::nullopt) {
+                       const std::optional<uint8_t>& maxParentOverscaleFactor = std::nullopt,
+                       const bool holdParents = false) {
+    // GL JS's `SourceCache.maxOverzooming`: how far up a held parent is looked for.
+    constexpr int32_t maxHeldParentLevels = 10;
     std::unordered_set<OverscaledTileID> checked;
 
     // The renderable tiles of `prefetchedTiles` by the tiles they lie under, so that finding the
@@ -138,6 +141,10 @@ void updateRenderables(GetTileFn getTile,
                         break;
                     }
 
+                    if (holdParents && idealDataTileID.overscaledZ - overscaledZ > maxHeldParentLevels) {
+                        break;
+                    }
+
                     if (checked.find(parentDataTileID) != checked.end()) {
                         // Break parent tile ascent, this route has been checked
                         // by another child tile before.
@@ -152,7 +159,10 @@ void updateRenderables(GetTileFn getTile,
                     }
 
                     if (tile) {
-                        if (!parentIsLoaded) {
+                        if (holdParents) {
+                            // From the network: held to the cache only, a parent in flight is aborted.
+                            retainTile(*tile, TileNecessity::Required);
+                        } else if (!parentIsLoaded) {
                             // We haven't completed loading the child, so we
                             // only do an optional (cache) request in an attempt
                             // to quickly load data that we can show.

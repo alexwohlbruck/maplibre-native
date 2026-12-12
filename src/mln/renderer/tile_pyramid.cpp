@@ -328,6 +328,8 @@ void TilePyramid::update(const std::vector<Immutable<style::LayerProperties>>& l
         if (retainScratch.emplace(tile.id).second) {
             tile.setUpdateParameters({.minimumUpdateInterval = minimumUpdateInterval, .isVolatile = isVolatile});
             tile.setNecessity(necessity);
+        } else if (necessity == TileNecessity::Required) {
+            tile.setNecessity(necessity);
         }
 
         if (tile.getLayoutGeneration() != layoutGeneration) {
@@ -460,6 +462,9 @@ void TilePyramid::update(const std::vector<Immutable<style::LayerProperties>>& l
             maxParentTileOverscaleFactor);
     }
 
+    // As GL JS, a raster tile still loading or failed keeps its parent drawn and loading. A still waits for every
+    // tile, so there it would only fetch parents nothing draws.
+    const bool holdParents = type == SourceType::Raster && parameters.mode == MapMode::Continuous;
     algorithm::updateRenderables(getTileFn,
                                  createTileFn,
                                  retainTileFn,
@@ -467,7 +472,8 @@ void TilePyramid::update(const std::vector<Immutable<style::LayerProperties>>& l
                                  idealTiles,
                                  tiles,
                                  zoomRange,
-                                 maxParentTileOverscaleFactor);
+                                 maxParentTileOverscaleFactor,
+                                 holdParents);
 
     for (auto it = renderedTiles.begin(); it != renderedTiles.end();) {
         if (nextRenderedScratch.contains(it->first)) {

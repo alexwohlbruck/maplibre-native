@@ -1482,3 +1482,113 @@ TEST(UpdateRenderables, LoadedTilesDeeperThanTheChildrenStillStandInForIdealTile
     EXPECT_EQ((RenderTileAction{{10, 1, 3}, *under0}), rendered[0]);
     EXPECT_EQ((RenderTileAction{{10, 7, 1}, *under1}), rendered[1]);
 }
+
+// Held parents, as raster sources take them in a continuous map: once an ideal tile still loading has tried the
+// cache, its parent is fetched, not held to the cache, and so is every parent up to the first drawable one.
+TEST(UpdateRenderables, HeldParentsAreFetchedWhileTheChildLoads) {
+    ActionLog log;
+    MockSource source;
+    auto getTileData = getTileDataFn(log, source.dataTiles);
+    auto createTileData = createTileDataFn(log, source.dataTiles);
+    auto retainTileData = retainTileDataFn(log);
+    auto renderTile = renderTileFn(log);
+
+    source.zoomRange.max = 4;
+    source.idealTiles.emplace(OverscaledTileID{3, 0, 0});
+    source.createTileData(OverscaledTileID{3, 0, 0})->triedOptional = true; // not in the cache, still loading
+    auto tile_1 = source.createTileData(OverscaledTileID{1, 0, 0});
+    tile_1->renderable = true;
+
+    algorithm::updateRenderables(getTileData,
+                                 createTileData,
+                                 retainTileData,
+                                 renderTile,
+                                 source.idealTiles,
+                                 source.dataTiles,
+                                 source.zoomRange,
+                                 std::nullopt,
+                                 true);
+    EXPECT_EQ(ActionLog({
+                  GetTileDataAction{{3, 0, {3, 0, 0}}, Found},
+                  RetainTileDataAction{{3, 0, {3, 0, 0}}, TileNecessity::Required},
+                  GetTileDataAction{{4, 0, {4, 0, 0}}, NotFound},
+                  GetTileDataAction{{4, 0, {4, 0, 1}}, NotFound},
+                  GetTileDataAction{{4, 0, {4, 1, 0}}, NotFound},
+                  GetTileDataAction{{4, 0, {4, 1, 1}}, NotFound},
+                  GetTileDataAction{{2, 0, {2, 0, 0}}, NotFound},
+                  CreateTileDataAction{{2, 0, {2, 0, 0}}},
+                  RetainTileDataAction{{2, 0, {2, 0, 0}}, TileNecessity::Required},
+                  GetTileDataAction{{1, 0, {1, 0, 0}}, Found},
+                  RetainTileDataAction{{1, 0, {1, 0, 0}}, TileNecessity::Required},
+                  RenderTileAction{{1, 0, 0}, *tile_1},
+              }),
+              log);
+}
+
+// A parent already loading stays required, so its request is not aborted when the map zooms in past it.
+TEST(UpdateRenderables, HeldParentStillLoadingStaysRequired) {
+    ActionLog log;
+    MockSource source;
+    auto getTileData = getTileDataFn(log, source.dataTiles);
+    auto createTileData = createTileDataFn(log, source.dataTiles);
+    auto retainTileData = retainTileDataFn(log);
+    auto renderTile = renderTileFn(log);
+
+    source.zoomRange.max = 2;
+    source.idealTiles.emplace(OverscaledTileID{2, 0, 0});
+    source.createTileData(OverscaledTileID{2, 0, 0});
+    source.createTileData(OverscaledTileID{1, 0, 0})->triedOptional = true;
+    source.createTileData(OverscaledTileID{0, 0, 0})->renderable = true;
+
+    for (const bool hold : {false, true}) {
+        log.clear();
+        algorithm::updateRenderables(getTileData,
+                                     createTileData,
+                                     retainTileData,
+                                     renderTile,
+                                     source.idealTiles,
+                                     source.dataTiles,
+                                     source.zoomRange,
+                                     std::nullopt,
+                                     hold);
+        EXPECT_NE(std::find(log.begin(),
+                            log.end(),
+                            ActionLogEntry{RetainTileDataAction{
+                                {1, 0, {1, 0, 0}}, hold ? TileNecessity::Required : TileNecessity::Optional}}),
+                  log.end())
+            << "hold " << hold;
+    }
+}
+
+// Held parents stop ten levels up, as GL JS's do.
+TEST(UpdateRenderables, HeldParentsStopTenLevelsUp) {
+    ActionLog log;
+    MockSource source;
+    auto getTileData = getTileDataFn(log, source.dataTiles);
+    auto createTileData = createTileDataFn(log, source.dataTiles);
+    auto retainTileData = retainTileDataFn(log);
+    auto renderTile = renderTileFn(log);
+
+    source.zoomRange.max = 16;
+    source.idealTiles.emplace(OverscaledTileID{16, 0, 0});
+    for (uint8_t z = 0; z <= 16; ++z) {
+        source.createTileData(OverscaledTileID{z, 0, 0})->triedOptional = true;
+    }
+
+    algorithm::updateRenderables(getTileData,
+                                 createTileData,
+                                 retainTileData,
+                                 renderTile,
+                                 source.idealTiles,
+                                 source.dataTiles,
+                                 source.zoomRange,
+                                 std::nullopt,
+                                 true);
+    uint8_t highest = 16;
+    for (const auto& entry : log) {
+        if (entry.is<RetainTileDataAction>()) {
+            highest = std::min(highest, entry.get<RetainTileDataAction>().tileID.canonical.z);
+        }
+    }
+    EXPECT_EQ(6, highest);
+}
