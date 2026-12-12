@@ -1655,6 +1655,52 @@ unit 2,047 (three new render tests, fifteen new unit tests with the Photorealist
 to as draped. Terrain worker: one decode thread for DEM tiles, apart from the vector parses. Range cache: one map per
 frame from tile to range, cleared before the first cover asks.
 
+### Fixes in `terrain.52`
+
+- **A raster tile still loading keeps its parent drawn.** When an ideal tile is not yet drawable,
+  `algorithm::updateRenderables` walks up its parents for one to draw instead. Upstream only asks the cache for a parent
+  until the child has loaded (`TileNecessity::Optional`), and lowering a parent to `Optional` aborts its network
+  request (`TileLoader::makeOptional`). So a slow imagery tile left its parents unrequested, and the map drew the
+  prefetched tile four zooms up (`prefetchZoomDelta`), a blurry wedge, or nothing where that had not loaded either. A
+  zoom in did the same to the tiles of the level it left: they became parents, their requests in flight were aborted,
+  and the frame fell back to the prefetched zoom. Moving Sentinel-2 to the bottom of the imagery stack showed both: the
+  z15 tiles cancelled, very low zooms drawn. GL JS requests every parent of a child that was requested, up to
+  `SourceCache.maxOverzooming` (10) levels up, and keeps loading it (`_updateRetainedTiles`). With `holdParents`
+  (`TilePyramid::update`: raster sources in continuous mode), every parent the walk holds is `Required`, at most
+  `maxHeldParentLevels` = 10 levels above the ideal tile. A parent is still created only once the tile below it has
+  tried the cache (or loaded), as upstream does, so the chain grows a cache lookup at a time and stops at the first
+  drawable tile; creating the whole chain at once requested it down past the prefetched tile before that had loaded,
+  and dropped and requested parts of it again (`Map.PrefetchTiles` saw 32 to 37 requests for its 10). The prefetch
+  pass keeps upstream's walk. A tile already retained `Optional` that the walk then needs `Required` is raised to it
+  (`retainTileFn`); the first retain used to win. Still renders (static and tile mode) are unchanged: they wait for
+  every tile, so a parent would only be fetched and never drawn. A child that fails or does not exist was already
+  covered: it counts as loaded, so its parent is fetched, and the tile cache keeps no tile that cannot draw, so the
+  child is asked for again when it comes back into view.
+- **The drape budget goes to the drapes waiting longest.** Under a per-frame drape budget (`TerrainLoadMode::Balanced`
+  and `Performance`: 4 re-renders a frame), the drape pass visited the targets in the pool's order and spent the budget
+  on the first dirty ones. A draped layer the app changes every frame keeps the same targets dirty every frame (one
+  short animated line dirties about 10 of the 48 targets of a 2560 × 1600 view at z14), so those took the whole budget
+  every frame and the others were deferred for as long as the animation ran: 55% of the ground stayed unpainted
+  while the view was still, though a frame was asked for every time. Each drape target now records the frame it last
+  baked (`RenderTarget::getBakedFrame`, 0 until it has, reset when the pool gives the target another tile), and the
+  pass visits the drape targets oldest bake first (a stable sort, so ties keep the pool's order). A deferred target
+  moves ahead of every target that baked after it, so each dirty target bakes within `ceil(dirty / budget)` frames.
+  Quality mode has no budget and visits as before.
+
+Tests: `RasterParentHold.AStalledChildKeepsItsParentDrawn` and `.ZoomingInKeepsTheParentsLoading` (a continuous map
+whose child tiles never answer: only the prefetched zoom-0 tile was drawn before), `.AFailedChildShowsItsParentAndIsAskedForAgain`
+(passed before), `UpdateRenderables.HeldParents*` (the walk's necessities and its ten-level stop),
+`render-tests/raster-loading/missing-child-shows-parent` (a still with no children: the parent overscaled), and
+`TerrainIdleDrapes.AnAnimatedLayerDoesNotStarveTheOtherDrapes` (55% unpainted before). `TerrainIdleDrapes.ARouteDrawnAgainWhileStillIsDraped`
+draws a route the way the apps' directions screen does (data set, casing and line removed and added again under the
+same ids, the camera still) and passed before on Metal and GL ES; no route lost in Quality mode was reproduced.
+
+Every render and unit test passes on Metal and ANGLE: Metal render 1,649, ANGLE render 1,598, Metal unit 2,010, ANGLE
+unit 2,055 (one new render test, eight new unit tests).
+
+**Porting.** GL JS already holds raster parents and has no drape budget; nothing to port to the web. In an engine with
+a per-frame cap on re-rendered drapes, hand the cap out oldest bake first.
+
 ### Render quality
 
 `Map::setRenderQuality(RenderQuality)` (`include/mln/map/render_quality.hpp`, `terrain.36`) trades the costliest
