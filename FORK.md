@@ -328,9 +328,9 @@ done (iOS/Android). Done features have a section under [Ported features](#ported
 | Label placement | Line labels collide along their projected, offset path (`placeCollisionCircles`), laid out along the offset line with GL JS's label-plane font size | done (iOS/Android; see [Label placement](#label-placement)) |
 | Label placement | GL JS's per-tile cover past `78.5° − fov / 2` of pitch without terrain | done (iOS/Android; see [Label placement](#label-placement)) |
 | Terrain and draping | Terrain carving: `TerrainCarver`, carving on parse, fine DEM zooms, `GroundSampler` (web `lib/map-terrain`; decks and tunnels P2) | done (core; the tunnels (P4) are its first owner, road beds and roofed decks follow in P5; see [Terrain carving](#terrain-carving)) |
-| Terrain and draping | [Drape beneath (`drapeBeneath` map option)](https://github.com/alexwohlbruck/maplibre-gl-js/blob/v6.20.0-transit.1-terrain.7/FORK.md#drape-beneath-drapebeneath-map-option) | not started |
-| Terrain and draping | [Terrain worker (DEM decodes on a dedicated worker)](https://github.com/alexwohlbruck/maplibre-gl-js/blob/v6.20.0-transit.1-terrain.7/FORK.md#terrain-worker-dem-decodes-on-a-dedicated-worker) | not started |
-| Terrain and draping | [Per-frame elevation-range cache](https://github.com/alexwohlbruck/maplibre-gl-js/blob/v6.20.0-transit.1-terrain.7/FORK.md#per-frame-elevation-range-cache) | not started |
+| Terrain and draping | [Drape beneath (`drapeBeneath` map option)](https://github.com/alexwohlbruck/maplibre-gl-js/blob/v6.20.0-transit.1-terrain.7/FORK.md#drape-beneath-drapebeneath-map-option) | done (iOS/Android; Native's only mode, the one the app sets; no terrain pass without a draped layer, `terrain.51`; render-tested on Metal against the web; see [Terrain worker, range cache and drape beneath](#terrain-worker-range-cache-and-drape-beneath-terrain51)) |
+| Terrain and draping | [Terrain worker (DEM decodes on a dedicated worker)](https://github.com/alexwohlbruck/maplibre-gl-js/blob/v6.20.0-transit.1-terrain.7/FORK.md#terrain-worker-dem-decodes-on-a-dedicated-worker) | done (iOS/Android, `terrain.51`; `Scheduler::GetTerrain`; see [Terrain worker, range cache and drape beneath](#terrain-worker-range-cache-and-drape-beneath-terrain51)) |
+| Terrain and draping | [Per-frame elevation-range cache](https://github.com/alexwohlbruck/maplibre-gl-js/blob/v6.20.0-transit.1-terrain.7/FORK.md#per-frame-elevation-range-cache) | done (iOS/Android, `terrain.51`; `DEMElevationProvider::FrameRanges`; see [Terrain worker, range cache and drape beneath](#terrain-worker-range-cache-and-drape-beneath-terrain51)) |
 | Terrain and draping | [Building ground elevation from a CPU-computed buffer, at a tile-agreed anchor](https://github.com/alexwohlbruck/maplibre-gl-js/blob/v6.20.0-transit.1-terrain.7/FORK.md#building-ground-elevation-from-a-cpu-computed-buffer-at-a-tile-agreed-anchor) | done (Metal render-tested; GL ES matches Metal in the ANGLE render tests, `terrain.32`; see [Building ground](#building-ground)) |
 | Terrain and draping | [`fill-extrusion-ground`: standing at the anchor instead of the footprint](https://github.com/alexwohlbruck/maplibre-gl-js/blob/v6.20.0-transit.1-terrain.7/FORK.md#fill-extrusion-ground-standing-at-the-anchor-instead-of-the-footprint) | done (as above; see [Building ground](#building-ground)) |
 | Terrain and draping | [Anchors kept on the GPU for custom layers](https://github.com/alexwohlbruck/maplibre-gl-js/blob/v6.20.0-transit.1-terrain.7/FORK.md#anchors-kept-on-the-gpu-for-custom-layers) | not taken: Native's custom layers never see buckets, and the objects and landmarks (core layers) read the ground from the terrain's height index, as the web's do |
@@ -359,6 +359,7 @@ done (iOS/Android). Done features have a section under [Ported features](#ported
 | Bridge decks and tunnels | The `parchment-decks` layer, deck shader, `Map::setDecks`, flat-bridge muting, palette from style metadata (B9a phase P3) | done (core, iOS/Android APIs; render-tested on Metal and on the Android emulator's OpenGL ES). See [Bridge decks](#bridge-decks) |
 | Bridge decks and tunnels | Road beds and roofed decks carved; `DeckSurfaceIndex` (`deckSurfaceAt`, `deckStandOn`), objects standing on decks, raised overlay lines, road labels on the decks; the route overlay (`setDeckRoute`, travelled, laid spans); iOS/Android calls (B9a phases P5–P8) | done (core, iOS/Android APIs; render-tested on Metal against the web). See [Road beds and roofed decks](#road-beds-and-roofed-decks-p5) |
 | Bridge decks and tunnels | Deck sun shadows cast, and the sun's shadow and ground occlusion received (B9a phase P9) | done (core; render-tested on Metal against the web). See [Shadows and occlusion](#shadows-and-occlusion-p9) |
+| Bridge decks and tunnels | Tunnel walls cast sun shadows (`terrain.30`) and take the sun's shadow (`terrain.51`), as the web's `TunnelLayer` (`MeshShadow`, `receiveSun`) | done (core; render-tested on Metal). See [Tunnel cuts](#tunnel-cuts) |
 | Bridge decks and tunnels | Tunnel cuts: the `parchment-tunnels` layer, portal meshes, the stencil sequence, tunnel carving, flat-tunnel muting, `Map::setTunnels` (B9a phase P4; the web draws them app-side) | done (iOS/Android APIs; render-tested on Metal and on the Android emulator's OpenGL ES). See [Tunnel cuts](#tunnel-cuts) |
 | Globe | Upstream globe (`release/2026.11.2-globe`: the `projection` root property, vertical-perspective camera, subdivided tile meshes, globe placement and queries) | done (merged; iOS/Android; render-tested on Metal). See [Globe](#globe) |
 | 3D objects | The web app's object layer (`web/src/lib/map-objects`): furniture, street trees and rows, woods, shrubs, flower beds, solar arrays, fences, walls, hedges, guard rails, catenary, power lines, sport props, golf flags, road fixtures; their sun shadows and ground occlusion (B9; the web draws them app-side) | done (core, iOS/Android APIs; render-tested on Metal against the web). See [3D objects](#3d-objects) |
@@ -1582,6 +1583,72 @@ unit 2,032.
 **Porting.** Native only; GL JS draws the background as a layer into its drapes. In an engine porting it: whatever a
 drape target is cleared to is part of what it bakes, and a paint transition's end is a change of look.
 
+### Terrain worker, range cache and drape beneath (`terrain.51`)
+
+The last three items of the web fork's "Terrain and draping" section, and the tunnel walls taking the sun's shadow
+(see [Tunnel cuts](#tunnel-cuts)).
+
+**Drape beneath.** The web fork's `MapOptions.drapeBeneath` (off by default in GL JS, on in the web app) puts every
+background, fill, line, raster, hillshade and colour-relief layer into one drape under every other layer, with one
+terrain pass, keys the drape on the draped layers alone, and draws no terrain pass when no layer is draped. Native's
+terrain (upstream `feature/terrain-3d`) has always drawn this way, and has no other mode: every draped layer group
+renders into each tile's drape target (`RenderTarget::renderDrapedLayerGroups`), the terrain mesh is drawn once at
+`RenderTerrain::TERRAIN_LAYER_INDEX` (−1000), under every layer, and the drape signatures fold only the draped groups
+(`drapedGroupCount`), so a label or circle entering its zoom range bakes nothing. A layer hidden, muted or out of its
+zoom range is not a render item, so its group leaves the orchestrator, as the web's `_renderableLayerIds` leaves it
+out. The one difference was a style with terrain and nothing draped: the web draws no terrain at all, so 3D layers
+stand on ground that is not drawn and nothing in front hides them, where Native drew the mesh with an empty drape,
+which wrote depth. `Renderer::Impl::render` now skips the terrain surface group in the opaque and translucent passes
+when the frame has no draped group and no solid background (a bottom `background` drawn as the clear colour,
+`RenderTreeParameters::solidBackground`, which the drapes are cleared to, counts as draped); the depth pass the
+symbols' occlusion reads still runs, as the web's. The per-run mode (`drapeBeneath: false`) is not ported: the app
+does not use it. Tests: `render-tests/terrain/drape-beneath` (a line after the extrusions in the style still drapes
+beneath them) and `terrain/drape-beneath-none` (a block behind a ridge drawn whole), both against the web's images
+(`render-web-reference.mjs` now reads the test metadata `drapeBeneath`).
+
+**Terrain worker.** As the web's terrain worker beside the tile workers, `Scheduler::GetTerrain()` is a pool of its
+own shared by every map (a weak singleton, as `GetBackground`'s pool): made on first use, ended with its last holder.
+It has as many threads as the tile workers (4, `ParallelScheduler(3)`) where the web has one worker: on one thread a
+pinch's burst of about 30 DEM tiles queued, and a decode took twice as long from start to end as on the shared pool
+(below). Each `RenderOrchestrator` starts holding it with the first raster-dem source in its style
+(the web's `RasterDEMTileSource.onAdd` warms the worker), tags it with the map's tag, waits for it to empty when the
+map goes, and hands it to the tiles in `TileParameters::terrainWorker`; `RasterDEMTile` runs its
+`RasterDEMTileWorker` (decode, border backfill, carving, fine-zoom upsampling) there, or on the thread pool without
+one. Every raster-dem source's tiles go there, hillshade's too, as on the web. The superseded queue the web removed is
+not ported. Test: `RasterDEMTile.DecodesOnTheTerrainWorkerWhileTheTileWorkersAreBusy` (every tile worker held by a
+long task, a DEM tile still decodes). `mbgl-pan` prints each tile's parse time from start to end (queue included),
+the terrain source's and the others'.
+
+**Per-frame elevation-range cache.** Every source's tile cover and the terrain mesh's ask `DEMElevationProvider` for
+the same tiles each frame, and each answer walks the tile's ancestors through two hash maps
+(`RenderRasterDEMSource::getElevationRange`, then `getNearbyElevationRange`). As GL JS's `Terrain._minMaxCache`, the
+answers of a frame are kept by tile (`DEMElevationProvider::FrameRanges`, owned by `RenderTerrain`, the "no DEM"
+answer too): `RenderOrchestrator::createRenderTree` calls `RenderTerrain::beginFrame()`, which clears them, before the
+sources update, and the mesh cover (`RenderTerrain::computeMeshCover`, in the same frame) reads the same ones. They
+are kept for one DEM source and exaggeration, and emptied when either changes. A DEM tile arriving between frames is
+seen from the next. Test: `DEMElevationProvider.AFrameKeepsItsAnswersUntilTheNextBegins`.
+
+Measured with `mbgl-pan` on Metal over the Charlotte scene (`frame-path` style: terrain, shading, objects, landmarks,
+decks; 1000 × 680 @2x, balanced load mode), `terrain.50` and `terrain.51` run alternately, three runs each, on an
+otherwise idle machine:
+
+| Camera | Measure | `terrain.50` | `terrain.51` |
+|---|---|---|---|
+| Pan, z17, pitch 60, 400 frames | Render ms a frame, mean | 2.76–3.76 | 2.82–3.63 |
+| | Map-thread allocations a frame, mean | 3,030–3,057 | 3,034–3,046 |
+| Pinch z14 → 19, pitch 0, 300 frames | DEM tile parse, start to end, mean (p90) | 6.5–8.1 ms (10–22) | 6.9–7.7 ms (12.6–13.0) |
+| | Vector tile parse, mean | 11.5–13.6 ms | 12.0–14.0 ms |
+
+The range cache moves nothing measurable here (the frame-to-frame spread is larger than the 2.7% of the map thread the
+lookups took at `terrain.46`); a first version kept the answers in a `std::unordered_map`, whose `clear` frees every
+node, and added 180 allocations a frame, so the map is `mln::unordered_map` (unordered_dense keeps its capacity). On
+the terrain worker, one thread gave 15.7–16.3 ms (p90 33–35) and two 9.1–10.7 ms (p90 17–22); four keep the shared
+pool's latency, and no vector parse can hold a DEM decode back (the unit test).
+
+**Porting.** Drape beneath: draw nothing for terrain when nothing is draped, and count whatever the drapes are cleared
+to as draped. Terrain worker: one decode thread for DEM tiles, apart from the vector parses. Range cache: one map per
+frame from tile to range, cleared before the first cover asks.
+
 ### Render quality
 
 `Map::setRenderQuality(RenderQuality)` (`include/mln/map/render_quality.hpp`, `terrain.36`) trades the costliest
@@ -2367,7 +2434,20 @@ now callable on every backend (it was GL-only), so `Map.TunnelsRedrawAfterTheirD
 **Sun shadows.** `RenderTunnelLayer` is a `ShadingCaster`, as the web's `TunnelLayer` is (`MeshShadow`): the walls,
 with the deck's cast program (`DeckCastShader`, not lifted, scale 1 since the walls are built at the terrain's
 exaggeration) and the deck casts' depth bias, in a cast group of their own, drawn into the sun's map about the tunnels'
-origin. `castKey` is a count bumped with every set of walls, and the origin. The walls do not receive the shading yet.
+origin. `castKey` is a count bumped with every set of walls, and the origin.
+
+**Taking the sun's shadow** (`terrain.51`). As the web's `TunnelLayer.receiveSun` hands the sun's frame to the deck mesh
+program, every coloured step (walls, bore, exposed floors) is shaded by the sun's map: `RenderTunnelLayer::receive`
+(called by `RenderShading::prepare` after the decks) gives the tweaker the shading's uniforms (`ShadingUBO`, at
+`idTunnelShadingUBO`), the sun's depth map (`idTunnelSunShadowTexture`, the 1×1 stand-in without one) and the sun's
+light matrix translated to the tunnels' origin (identity without a sun map); `TunnelDrawableUBO` gains `mat4
+sun_light` (144 bytes). The vertex shader carries `v_sun = u_sun_light × position` and the deck's slope, `v_slope =
+sqrt(1 − n.z²) / max(|n.z|, 0.2)`; the fragment shader is the deck's without the occlusion (the web passes the tunnels
+no occlusion map, so their grade bias is 0): `shadow = u_occlusion_ground.w × sun_shade(v_sun, v_slope)`, `colour ×
+(1 − shadow) + u_shadow_color × shadow`. `u_occlusion_ground.w` is the shadow's alpha times the ground's opacity, as
+the web's `shadowAlpha × groundOpacity()`. Test: `render-tests/tunnels/shadow-received` (the portal beside a casting
+building: the walls and ramp inside its shadow take the shadowed ground's tint). Its image is Native's, for the reason
+`tunnels/shadow`'s is; compared with the web's render of the same scene, both darken the walls inside the shadow.
 Test: `render-tests/tunnels/shadow` (the portal with `setShading`). Its image is Native's: with the shading on, the web
 reference harness leaves the cut uncarved and the walls shorter, though their shadow falls the same way.
 
@@ -2382,8 +2462,7 @@ portals in continuous mode.
   that fails to load reads as empty, as a 404 does on the web.
 - No fine-terrain hold: the web holds fine DEM tiles for up to 10 s until the cuts in view are known; here a fine tile
   outside every focus area parses empty and parses again when a cut's focus reaches it (see [Terrain carving](#terrain-carving)).
-- The walls cast no shadow and receive none (sun shadows are B6/P9). The road beds riding in the cut tiles are carved
-  first (P5).
+- The road beds riding in the cut tiles are carved first (P5).
 - The web rebuilds after a 16 ms settle timer on tile and camera events; here the keys, origin and exaggeration are
   checked every frame.
 
@@ -3261,6 +3340,27 @@ Google's terms also want its logo beside the mesh. The SDKs don't draw it; the a
   proxy serves `<api>/proxy/google/3dtiles/root.json`.
 - The first `session` query parameter seen is added to every later URL that lacks one, as Google requires (the web's
   `GoogleCloudAuthPlugin`). A `key` on the root URL is carried the same way, for direct use without a proxy.
+- **Renewing the session** (`terrain.51`, the web's `photorealistic-session.ts`). Google's session expires after 3 to
+  4 hours, and a tile asked for with it gets a 400; before, the tile failed, and new areas stopped loading until the
+  style loaded again. Each request is signed when it is sent (`UrlRules::sign`), and its failure judged by
+  `tiles3d::verdictFor` (`src/mln/tiles3d/session.{hpp,cpp}`), as the web's `photorealisticVerdict`:
+  - a 401, 403, 429 or 501 refuses: the source stops, as before;
+  - a 400 on a request that carried a session, with none being fetched and none fetched in the last 10 minutes
+    (`renewInterval`), renews: the tile goes back to unloaded, no tile is asked for until the root has answered, and
+    the root is asked again without a session (`Resource::LoadingMethod::NetworkOnly`, `StoragePolicy::Volatile`).
+    The session in its links (`tiles3d::sessionOf`, the first found walking down from the root) replaces the old one
+    on every later request (`UrlRules::renew`): `sign` puts it in place of whatever session a URL read before carries;
+  - the same 400 while a renewal runs, or on a request sent with a session since replaced, retries: the tile goes back
+    to unloaded and is asked for again, with the fresh session, when next wanted;
+  - any other answer, and a 400 within 10 minutes of a renewal with the current session, is kept: the tile fails as
+    before. So each tile is asked again once per renewal, and the root, which Google bills, at most once every 10
+    minutes. A refusal from the root stops the source; a root without a session in its links leaves the old one.
+- **Reused paths.** The links read before a renewal name Google's paths from the old root. Whether Google serves them
+  with the new session was not checked against its servers (the proxy needs a signed-in premium session); the web
+  assumes it does and only re-signs them. Native handles both: the renewal keeps the root it fetched, and if the
+  first answer to a request signed with the new session is a 400, the old paths do not take it, so the tile tree is
+  read again from that root (`rebuildFromRenewedRoot`: drawables, uploads and open requests dropped, as on a new URL),
+  without asking for the root again. The first success with the new session drops the kept root.
 - Requests go through the map's `FileSource` as `Resource::Kind::Unknown` with `StoragePolicy::Volatile`. So the app's
   bearer token and headers apply: iOS `MLNNetworkConfiguration`, Android's OkHttp client. Nothing reaches the ambient
   database cache; only the platform's HTTP cache keeps tiles, honouring `Cache-Control`, `Expires` and `ETag`.
@@ -3360,6 +3460,11 @@ that leaves parsed tiles waiting asks for the next.
 - **Fixture:** `metrics/integration/tiles/3dtiles/charlotte/` (`python3 scripts/parchment/make-tiles3d-fixture.py`,
   which runs `@gltf-transform/cli draco` through npx). It is a 400 m block over uptown Charlotte at 198 m above the
   ellipsoid: a plain-glTF root and four Draco quadrants, one through an external tileset.
+- **Session** `Tiles3DSession.*` (the web's `photorealistic-session.test.ts`: renew, refuse, keep, retry, the interval;
+  statuses read from responses; the session in a root's links; a renewed session replacing the one a stored link
+  carries). `Mesh3DLayer.AnExpiredSessionIsRenewedFromTheRoot`, `.PathsThatRefuseTheFreshSessionAreReadAgainFromTheRenewedRoot`,
+  `.ASessionIsRenewedAtMostOnceAnInterval` and `.ARefusalStopsWithoutRenewing` serve the fixture as Google would, each
+  root answer naming a new session, and check the root requests, the sessions tiles were asked with and the image.
 - **Emulator:** `Mesh3DLayer.DrawsWhenEveryFrameRemovesTheDrawables` (`test/renderer/idle_frames.test.cpp`) draws
   the fixture in a continuous map with and without the Goldfish mitigation: the same image, each tile asked for once
   (before the fix: nothing drawn, every tile fetched 335 times).
