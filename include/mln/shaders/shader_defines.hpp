@@ -292,6 +292,7 @@ enum {
 
 enum {
     idTunnelDrawableUBO = getEnumValue(drawableReservedUBOCount, drawableUBOStartId), // UBO
+    idTunnelShadingUBO,
     tunnelUBOCount
 };
 
@@ -441,6 +442,11 @@ enum {
     idTerrainOcclusionTexture,
     idTerrainLightsTexture,
     terrainTextureCount
+};
+
+enum {
+    idTunnelSunShadowTexture,
+    tunnelTextureCount
 };
 
 enum {

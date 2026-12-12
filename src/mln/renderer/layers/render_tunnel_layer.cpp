@@ -364,6 +364,21 @@ void RenderTunnelLayer::uploadCasts(gfx::UploadPass& uploadPass) {
     if (castGroup) castGroup->upload(uploadPass);
 }
 
+void RenderTunnelLayer::receive(gfx::Context&, const RenderShading& shading) {
+    if (!tweaker) return;
+    std::array<float, 16> sunLight{1, 0, 0, 0, 0, 1, 0, 0, 0, 0, 1, 0, 0, 0, 0, 1};
+    if (const auto* sun = shading.getSunLight()) {
+        mat4 about;
+        matrix::identity(about);
+        matrix::translate(about, about, origin[0], origin[1], 0);
+        mat4 light;
+        std::copy(sun->light.begin(), sun->light.end(), light.begin());
+        matrix::multiply(light, light, about);
+        sunLight = util::cast<float>(light);
+    }
+    tweaker->setShading(shading.getUniformBuffer(true), shading.getSunTexture(), sunLight);
+}
+
 void RenderTunnelLayer::buildExposedFloors(gfx::Context& context, const std::vector<tunnels::FloorRange>& ranges) {
     const std::string name = getID() + "/" + exposedFloorsStep.name;
     stats.drawablesRemoved += static_cast<LayerGroup&>(*layerGroup).removeDrawablesIf([&](gfx::Drawable& drawable) {

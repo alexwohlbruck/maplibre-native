@@ -12,6 +12,9 @@ const std::array<AttributeInfo, 3> TunnelShaderSource::attributes = {
     AttributeInfo{1, gfx::AttributeDataType::Float3, tunnelUBOCount + 0, idTunnelNormalVertexAttribute},
     AttributeInfo{2, gfx::AttributeDataType::Float3, tunnelUBOCount + 0, idTunnelColorVertexAttribute},
 };
+const std::array<TextureInfo, 1> TunnelShaderSource::textures = {
+    TextureInfo{0, idTunnelSunShadowTexture},
+};
 
 } // namespace shaders
 } // namespace mln

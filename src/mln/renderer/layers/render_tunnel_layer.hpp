@@ -53,12 +53,12 @@ public:
     /// so the ground goes back as it does when the web's layer builds nothing
     void release();
 
-    // ShadingCaster: the walls standing out of the ground cast into the sun's map, as the web's do
+    // ShadingCaster: the walls standing out of the ground cast into the sun's map and take its shadow, as the web's do
     bool hasCasts() const override;
     void castKey(std::vector<double>&) const override;
     void drawCast(bool sun, RenderOrchestrator&, PaintParameters&, const shading::Mat4& toClip, double least) override;
     void uploadCasts(gfx::UploadPass&) override;
-    void receive(gfx::Context&, const RenderShading&) override {}
+    void receive(gfx::Context&, const RenderShading&) override;
 
     /// One draw of the stencil sequence
     struct Step {

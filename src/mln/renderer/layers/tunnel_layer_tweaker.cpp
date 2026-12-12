@@ -58,9 +58,12 @@ void TunnelLayerTweaker::execute(LayerGroupBase& layerGroup, const PaintParamete
     matrix::remapClipZToUnitRange(matrix);
 #endif
     const TunnelDrawableUBO drawableUBO{.matrix = util::cast<float>(matrix),
-                                        .light = lightDirection(parameters.evaluatedLight, state)};
+                                        .light = lightDirection(parameters.evaluatedLight, state),
+                                        .sun_light = sunLight};
     visitLayerGroupDrawables(layerGroup, [&](gfx::Drawable& drawable) {
         drawable.mutableUniformBuffers().createOrUpdate(idTunnelDrawableUBO, &drawableUBO, parameters.context);
+        drawable.mutableUniformBuffers().set(idTunnelShadingUBO, shadingUBO);
+        drawable.setTexture(sunTexture, idTunnelSunShadowTexture);
     });
 }
 

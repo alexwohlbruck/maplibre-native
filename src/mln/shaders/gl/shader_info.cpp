@@ -679,13 +679,16 @@ using TunnelShaderInfo = ShaderInfo<BuiltIn::TunnelShader, gfx::Backend::Type::O
 
 const std::vector<UniformBlockInfo> TunnelShaderInfo::uniformBlocks = {
     UniformBlockInfo{"TunnelDrawableUBO", idTunnelDrawableUBO},
+    UniformBlockInfo{"ShadingUBO", idTunnelShadingUBO},
 };
 const std::vector<AttributeInfo> TunnelShaderInfo::attributes = {
     AttributeInfo{"a_pos", idTunnelPosVertexAttribute},
     AttributeInfo{"a_normal", idTunnelNormalVertexAttribute},
     AttributeInfo{"a_color", idTunnelColorVertexAttribute},
 };
-const std::vector<TextureInfo> TunnelShaderInfo::textures = {};
+const std::vector<TextureInfo> TunnelShaderInfo::textures = {
+    TextureInfo{"u_sun_shadow", idTunnelSunShadowTexture},
+};
 
 // Deck
 using DeckShaderInfo = ShaderInfo<BuiltIn::DeckShader, gfx::Backend::Type::OpenGL>;

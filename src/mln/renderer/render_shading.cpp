@@ -406,6 +406,7 @@ void RenderShading::prepare(gfx::Context& context,
     for (RenderObjectLayer& layer : objectLayers) layer.receive(context, *this);
     for (RenderLandmarkLayer& layer : landmarkLayers) layer.receive(context, *this);
     for (RenderDeckLayer& layer : deckLayers) layer.receive(context, *this);
+    for (RenderTunnelLayer& layer : tunnelLayers) layer.receive(context, *this);
 }
 
 void RenderShading::updateUniforms(gfx::Context& context, const PaintParameters& parameters) {
