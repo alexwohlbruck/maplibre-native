@@ -1648,6 +1648,9 @@ node, and added 180 allocations a frame, so the map is `mln::unordered_map` (uno
 the terrain worker, one thread gave 15.7–16.3 ms (p90 33–35) and two 9.1–10.7 ms (p90 17–22); four keep the shared
 pool's latency, and no vector parse can hold a DEM decode back (the unit test).
 
+Every render and unit test passes on Metal and ANGLE: Metal render 1,648, ANGLE render 1,597, Metal unit 2,002, ANGLE
+unit 2,047 (three new render tests, fifteen new unit tests with the Photorealistic 3D session's).
+
 **Porting.** Drape beneath: draw nothing for terrain when nothing is draped, and count whatever the drapes are cleared
 to as draped. Terrain worker: one decode thread for DEM tiles, apart from the vector parses. Range cache: one map per
 frame from tile to range, cleared before the first cover asks.
