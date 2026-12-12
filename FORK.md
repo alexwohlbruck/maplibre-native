@@ -115,6 +115,64 @@ why GitHub warned at 56.7 MB. An upstream merge that changes it takes upstream's
 upstream tracks the file directly and every upstream merge would conflict. The Android render-test app zips those
 directories too (`render-test/android/app/src/main/assets/to_zip.txt`).
 
+## Server renderer
+
+The watch apps draw Parchment's style as raster tiles that the server renders with this fork (Parchment's
+`docs/native/features/31-watch.md`, 31i), so every fork style property renders as the apps draw it. The server is
+`platform/node` built for Linux: headless OpenGL ES through EGL on Mesa `llvmpipe` (CPU, no GPU, no X11). It's a build
+target only, with no engine change.
+
+```sh
+scripts/parchment/build-node-linux.sh --runtime              # linux/arm64, plus the runtime image
+scripts/parchment/build-node-linux.sh --arch amd64 --runtime # linux/amd64: run it on an x86 host
+```
+
+- **Build.** Docker image `parchment-node-builder:<arch>` (Ubuntu 24.04, clang, lld, Node 22), with the CMake build in
+  the volume `parchment-node-build-<arch>`. The flags are `MLN_WITH_NODE`, `MLN_WITH_OPENGL`, `MLN_WITH_EGL`, and
+  `MLN_WITH_X11`/`WAYLAND`/`GLFW` off, plus `-DEGL_NO_X11`. A worktree borrows the main checkout's `vendor/`. The
+  container is capped by `DOCKER_CPUS` (6) and `DOCKER_MEMORY` (8g), with 5 jobs by default. A cold arm64 build takes about
+  30 minutes. The output is `dist-parchment/node/linux-<arch>/`: `lib/node-v127/mbgl.node` (Node 22's ABI, 13.8 MB
+  stripped), `index.js` and `package.json`. The builder image (1.2 GB) and volume (0.4 GB) can be deleted between
+  builds; the script recreates them.
+- **Runtime image.** `parchment-render-base:<arch>`, 501 MB: Ubuntu 24.04 and Node 22, with `libegl1 libegl-mesa0
+  libgles2 libopengl0 libgl1-mesa-dri libgbm1`, curl, libuv, png, jpeg, webp, ICU and SQLite. It sets
+  `EGL_PLATFORM=surfaceless`, `LIBGL_ALWAYS_SOFTWARE=1` and `GALLIUM_DRIVER=llvmpipe`, and installs the module at
+  `/render/node_modules/@maplibre/maplibre-gl-native`. Parchment's `render/` service builds on it and adds `sharp`
+  for WebP.
+- **Rendering a tile.** Use one `new mbgl.Map({ request, ratio: 2, mode: 'tile' })` per worker process. A 256-point tile
+  z/x/y is `render({ zoom: z - 1, center: <tile centre>, width: 256, height: 256 })`, which gives 512 × 512 px. Symbols
+  are placed across tile edges in `mode: 'tile'`.
+- **The `request` callback.** Answer "nothing here" (a missing file, a 204 or a 404) with `callback()` and **no
+  arguments**, which sets `Response::noContent`. Never use `callback(null, {})`: that response has no data and isn't
+  `noContent`, so `GlyphManager::processResponse` dereferences a null body in `parseGlyphPBF` and the process segfaults.
+  The first label that needs a glyph range we don't ship (for example `Geist SemiBold/32768-33023.pbf`) triggers it.
+- **Turn off for raster tiles:** terrain, hillshade, sky, the globe, `fill-extrusion`, and the landmark, furniture and
+  indoor sources. Extrusions lean away from each tile's own centre and break at tile seams, and terrain with hillshade
+  costs about 10× per tile (p95 over 1 s).
+- **Threads.** `llvmpipe` starts its own rasteriser threads. With one worker per vCPU, set `LP_NUM_THREADS=0`, which
+  roughly halves p95 on one vCPU.
+
+**Measured (S1, 2026-12-11)** on linux/arm64 in OrbStack on an Apple M-series host. The flat Charlotte light and dark
+styles were rendered at `ratio: 2`, with source tiles read from a local disk cache and WebP at quality 90 through
+`sharp`. The scripts are `scripts/parchment/node-linux/bench.mjs` and `--passes 2`. Pass 1 is a fresh process; pass 2
+re-renders the same tiles once the engine has evicted them, which is the steady state.
+
+| Setup | Tiles/s, pass 1 / 2 | Per tile with WebP, p50 / p95 | Memory per worker |
+|---|---|---|---|
+| 1 worker, 1 vCPU | 20.5 / 22.7 | 39 / 92 ms | 0.9 GB |
+| 4 workers, 4 vCPUs, light | 74.6 / 77.0 | 39–45 / 93–101 ms | 0.9–1.0 GB |
+| 4 workers, 4 vCPUs, dark | 78.3 / 83.5 | 38–42 / 90–95 ms | 0.85–0.9 GB |
+
+- **Render only** (1 vCPU, p50 / p95): z12 7 / 20 ms, z15 14 / 45 ms, z17 19 / 81 ms. The z18 p95 is 85 ms.
+  WebP encoding adds 27–31 ms a tile, which is more than the render itself.
+- **Tile size:** WebP is 10–32 KB p50 and PNG about 3× that.
+- **Process start:** the first tile takes 1–1.4 s while shaders compile, so restart workers only on a style change.
+- **x86-64 isn't measured yet.** Emulated amd64 timings on Apple silicon mean nothing; build and benchmark on a real x86
+  host with `--arch amd64`.
+
+**Porting:** nothing to port. After an upstream merge, rebuild with `build-node-linux.sh`. Upstream's CI builds
+`platform/node` with GLX, not with this headless EGL configuration.
+
 ## Spec additions
 
 The web fork's style properties (its `src/style-spec/fork_extensions.ts`) live in `scripts/style-spec-parchment.mjs`, with
