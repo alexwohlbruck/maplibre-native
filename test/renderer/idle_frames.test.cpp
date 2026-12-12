@@ -499,6 +499,133 @@ TEST_P(ReturningTiles, AZoomInDrapesAsAMapThatStartedThere) {
 
 INSTANTIATE_TEST_SUITE_P(Scenes, ReturningTiles, testing::Values("objects/terrain", "terrain/fill-extrusion-occluded"));
 
+namespace {
+
+// A draped scene over terrain in one of two looks, as the apps switch between their light and dark styles: the same
+// sources and layer ids, other colours.
+std::string appearanceStyle(bool dark) {
+    std::string style = R"({"version":8,"metadata":{"test":{}},"center":[11.52517,47.34487],"zoom":11.5,"pitch":45,
+        "sources":{
+            "terrain":{"type":"raster-dem","tiles":["local://tiles/terrain-shading/{z}-{x}-{y}.terrain.png"],
+                       "maxzoom":12,"tileSize":256},
+            "shapes":{"type":"geojson","data":{"type":"FeatureCollection","features":[
+                {"type":"Feature","properties":{"kind":"park"},"geometry":{"type":"Polygon",
+                    "coordinates":[[[11.3,47.2],[11.5,47.2],[11.5,47.5],[11.3,47.5],[11.3,47.2]]]}},
+                {"type":"Feature","properties":{"kind":"water"},"geometry":{"type":"Polygon",
+                    "coordinates":[[[11.55,47.25],[11.8,47.25],[11.8,47.45],[11.55,47.45],[11.55,47.25]]]}},
+                {"type":"Feature","properties":{},"geometry":{"type":"LineString",
+                    "coordinates":[[11.2,47.2],[11.9,47.5]]}}]}}},
+        "terrain":{"source":"terrain","exaggeration":1},
+        "layers":[
+            {"id":"background","type":"background","paint":{"background-color":"BACKGROUND"}},
+            {"id":"areas","type":"fill","source":"shapes","filter":["has","kind"],
+             "paint":{"fill-color":["match",["get","kind"],"park","PARK","WATER"]}},
+            {"id":"roads","type":"line","source":"shapes","filter":["!",["has","kind"]],
+             "paint":{"line-color":"ROAD","line-width":6}}]})";
+    const auto replace = [&](const std::string& from, const std::string& to) {
+        style.replace(style.find(from), from.size(), to);
+    };
+    replace("BACKGROUND", dark ? "#1c2230" : "#f4f1ea");
+    replace("PARK", dark ? "#25402c" : "#cfe8c4");
+    replace("WATER", dark ? "#0e1a33" : "#a8c8f0");
+    replace("ROAD", dark ? "#5560a0" : "#ffffff");
+    return style;
+}
+
+PremultipliedImage openedInDark() {
+    ContinuousScene scene(appearanceStyle(true), true);
+    return settled(scene);
+}
+
+} // namespace
+
+// The apps load their dark style over the light one when the appearance changes. Every drape then shows the dark
+// style, whether its tile was in view at the change or came back into view after it, with its kept target and bake.
+TEST(AppearanceChange, DrapesInViewTakeTheNewStyle) {
+    ContinuousScene scene(appearanceStyle(false), true);
+    settled(scene);
+    scene.map.getStyle().loadJSON(appearanceStyle(true));
+    const auto after = settled(scene);
+    const auto expected = openedInDark();
+    EXPECT_LT(differingPixels(after, expected), after.size.area() / 200) << "pixels drawn in the light style";
+}
+
+TEST(AppearanceChange, TilesComingBackAfterTheChangeTakeTheNewStyle) {
+    ContinuousScene scene(appearanceStyle(false), true);
+    settled(scene);
+    scene.map.moveBy({-256, 0});
+    scene.framesOver(1500ms);
+    scene.map.getStyle().loadJSON(appearanceStyle(true));
+    scene.framesOver(1500ms);
+    scene.map.moveBy({256, 0});
+    const auto after = settled(scene);
+    const auto expected = openedInDark();
+    EXPECT_LT(differingPixels(after, expected), after.size.area() / 200) << "pixels drawn in the light style";
+}
+
+TEST(AppearanceChange, TilesLeavingAndComingBackAfterTheChangeTakeTheNewStyle) {
+    ContinuousScene scene(appearanceStyle(false), true);
+    settled(scene);
+    scene.map.getStyle().loadJSON(appearanceStyle(true));
+    scene.framesOver(100ms);
+    scene.map.moveBy({-256, 0});
+    scene.framesOver(1500ms);
+    scene.map.moveBy({256, 0});
+    const auto after = settled(scene);
+    const auto expected = openedInDark();
+    EXPECT_LT(differingPixels(after, expected), after.size.area() / 200) << "pixels drawn in the light style";
+}
+
+TEST(AppearanceChange, AChangeDuringAPanTakesTheNewStyle) {
+    ContinuousScene scene(appearanceStyle(false), true);
+    settled(scene);
+    scene.map.setGestureInProgress(true);
+    for (int step = 0; step < 40; ++step) {
+        if (step == 10) scene.map.getStyle().loadJSON(appearanceStyle(true));
+        scene.map.moveBy({step < 20 ? -16.0 : 16.0, 0});
+        scene.framesOver(16ms);
+    }
+    scene.map.setGestureInProgress(false);
+    const auto after = settled(scene);
+    const auto expected = openedInDark();
+    EXPECT_LT(differingPixels(after, expected), after.size.area() / 200) << "pixels drawn in the light style";
+}
+
+TEST(AppearanceChange, ALayerChangedAloneTakesItsNewColours) {
+    ContinuousScene scene(appearanceStyle(false), true);
+    settled(scene);
+    auto& style = scene.map.getStyle();
+    EXPECT_FALSE(style.setLayerPropertiesFromJSON(
+        "areas", R"({"paint":{"fill-color":["match",["get","kind"],"park","#25402c","#0e1a33"]}})"));
+    EXPECT_FALSE(style.setLayerPropertiesFromJSON("roads", R"({"paint":{"line-color":"#5560a0"}})"));
+    const auto after = settled(scene);
+    auto expectedStyle = appearanceStyle(false);
+    for (const auto& [from, to] : {std::pair{"#cfe8c4", "#25402c"}, std::pair{"#a8c8f0", "#0e1a33"},
+                                  std::pair{"#ffffff", "#5560a0"}}) {
+        expectedStyle.replace(expectedStyle.find(from), 7, to);
+    }
+    ContinuousScene fresh(expectedStyle, true);
+    const auto expected = settled(fresh);
+    EXPECT_LT(differingPixels(after, expected), after.size.area() / 200) << "pixels drawn in the old colours";
+}
+
+TEST(AppearanceChange, PaintChangesWhileTilesAreAwayReachThemWhenTheyComeBack) {
+    ContinuousScene scene(appearanceStyle(false), true);
+    settled(scene);
+    scene.map.moveBy({-256, 0});
+    scene.framesOver(1500ms);
+    auto& style = scene.map.getStyle();
+    EXPECT_FALSE(style.setLayerPropertiesFromJSON("background", R"({"paint":{"background-color":"#1c2230"}})"));
+    EXPECT_FALSE(style.setLayerPropertiesFromJSON(
+        "areas", R"({"paint":{"fill-color":["match",["get","kind"],"park","#25402c","#0e1a33"]}})"));
+    EXPECT_FALSE(style.setLayerPropertiesFromJSON("roads", R"({"paint":{"line-color":"#5560a0"}})"));
+    scene.framesOver(1500ms);
+    scene.map.moveBy({256, 0});
+    const auto after = settled(scene);
+    const auto expected = openedInDark();
+    EXPECT_LT(differingPixels(after, expected), after.size.area() / 200) << "pixels drawn in the light style";
+}
+
 // Without terrain the mesh's streets go to sea level, but only once a drawn tile has measured the ground. Until then a
 // pitched camera lower than the fixture's ellipsoid height (198 m) must still find its tiles in view, or none is ever
 // drawn to measure it.
