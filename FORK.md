@@ -1758,6 +1758,23 @@ unit 2,057 (one new unit test).
 **Porting.** An engine that skips the uniform updates of layers drawn only into drapes must not skip them on a frame
 in which any drape renders, including drapes put off from an earlier frame.
 
+### Fixes in `terrain.55`
+
+- **A route laid over a deck whose top tilts across had a sawtooth edge.** `routeOverlay` gave all four corners of each
+  3 m quad the height of the drawn top under the route's centreline, plus the 6 or 8 cm lift. Where a deck's top
+  tilts across its width (a sidewalk or road deck on sloping ground), its true depth, written before the routes, stood
+  above that height on the uphill side, so the route and casing were hidden along it in one triangle per quad: in
+  guidance at zoom 19–20 the route's edge was serrated. Each corner now takes the drawn top under itself
+  (`topZ(surface, hit.segment, corner)`, the centreline's height where no top covers it), as does its `lift`. The web's
+  `route-overlay.ts` makes the same change, and `route_overlay.json` is regenerated from it.
+
+Test: `RouteOverlay.EachCornerLiesOnTheDrawnTopUnderIt` (a deck 0.6 m higher on one edge than the other; every vertex
+its lift over the top under it). `RouteOverlay.MatchesTheWebMeshAndSpansForMeasuredRoutes` passes against the new
+golden.
+
+**Porting.** Lay a draped overlay's corners on the surface under each corner, not under its centreline, whenever the
+overlay is depth-tested against that surface with a lift smaller than the surface's tilt across the overlay's width.
+
 ### Render quality
 
 `Map::setRenderQuality(RenderQuality)` (`include/mln/map/render_quality.hpp`, `terrain.36`) trades the costliest
@@ -2257,7 +2274,7 @@ widens a span at both ends, as the web's `route-overlay.ts` now does; before, on
 no relayout). The route mesh is rebuilt when the routes or the deck version change: each line clipped to the drawn
 surfaces' bounds, densified to 3 m, moved by its offset, laid on its own deck (`onOwnDeck`, centred), kept only where it
 runs with the deck within 30° and may ride; casing 4.4 m wide 6 cm up (slot 16), route 3 m wide 8 cm up (slot 15),
-about the first part's origin. The stretches laid go to `RendererObserver::onDeckRoutesLaid` (every route id, empty
+each corner over the drawn top under it (`topZ`; the centreline's height off every top), about the first part's origin. The stretches laid go to `RendererObserver::onDeckRoutesLaid` (every route id, empty
 while the decks don't cover) and on to `MapObserver::onDeckRouteLaid` per id.
 
 **Drawing.** `RouteVertex` is `DeckVertex` plus `along` (44 bytes): the deck shader has a seventh attribute,
