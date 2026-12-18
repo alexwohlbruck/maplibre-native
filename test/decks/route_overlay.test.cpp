@@ -118,6 +118,25 @@ TEST(RouteOverlay, TheRouteIsLaidBesideItsLineByItsOffsetToTheRightOfTravel) {
     EXPECT_NEAR(sum / static_cast<double>(mesh.size()) / scale, 2, 0.05);
 }
 
+TEST(RouteOverlay, EachCornerLiesOnTheDrawnTopUnderIt) {
+    DeckSurface tilted = testSurface({at(0), at(100)}, {10, 10});
+    // The left edge 0.6 m higher than the right: 5 cm a metre across the deck
+    for (auto& top : *tilted.tops) {
+        top[0][2] += 0.3;
+        top[3][2] += 0.3;
+        top[1][2] -= 0.3;
+        top[2][2] -= 0.3;
+    }
+    std::vector<RouteVertex> mesh;
+    routeOverlay(mesh, {route({at(10), at(90)})}, {&tilted}, origin);
+    ASSERT_FALSE(mesh.empty());
+    for (const auto& v : mesh) {
+        const double across = v.position[1] / scale;
+        const double lift = v.slots[0] == 16 ? 0.06 : 0.08;
+        EXPECT_NEAR(v.position[2] / scale, 10 + 0.05 * across + lift, 1e-3) << across;
+    }
+}
+
 TEST(RouteOverlay, MatchesTheWebMeshAndSpansForMeasuredRoutes) {
     const mln::JSDocument golden = readGolden("route_overlay.json");
     const Point goldenOrigin = readPoint(golden["origin"]);

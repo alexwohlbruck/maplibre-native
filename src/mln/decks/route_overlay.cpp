@@ -149,17 +149,20 @@ std::vector<std::vector<RouteSpan>> routeOverlay(std::vector<RouteVertex>& out,
                 for (const std::size_t j : {0, 1, 2, 0, 2, 3}) {
                     const auto& [p, hit, side, s] = corners[j];
                     const DeckSurface& surface = *surfaces[hit.deck];
+                    const Point corner{p[0] + nx * side * width / 2, p[1] + ny * side * width / 2};
+                    // On the drawn top under the corner: a top tilted across would otherwise cover the route's low edge
+                    const double z = topZ(surface, hit.segment, corner).value_or(hit.z);
                     out.push_back({
-                        .position = {static_cast<float>(p[0] + nx * side * width / 2 - origin[0]),
-                                     static_cast<float>(p[1] + ny * side * width / 2 - origin[1]),
-                                     static_cast<float>((hit.z + lift) * scale)},
+                        .position = {static_cast<float>(corner[0] - origin[0]),
+                                     static_cast<float>(corner[1] - origin[1]),
+                                     static_cast<float>((z + lift) * scale)},
                         .normal = {0, 0, 127, 0},
                         .slots = {material, material, 0, 0},
                         .bias = static_cast<float>(atHit(surface.bias, hit)),
                         .spread = {static_cast<float>(nx * side),
                                    static_cast<float>(ny * side),
                                    static_cast<float>(width / 2)},
-                        .lift = static_cast<float>((surface.lift ? atHit(surface.lift, hit) : hit.z + lift) * scale),
+                        .lift = static_cast<float>((surface.lift ? atHit(surface.lift, hit) : z + lift) * scale),
                         .along = static_cast<float>(s),
                     });
                 }
