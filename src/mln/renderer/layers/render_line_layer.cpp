@@ -497,11 +497,14 @@ void RenderLineLayer::update(gfx::ShaderRegistry& shaders,
         }
     };
 
+    std::string dbgTiles; // DRAPEDBG
+    const bool dbgRoute = getID() == "guidance-route";
     for (const RenderTile& tile : *renderTiles) {
         const auto& tileID = tile.getOverscaledTileID();
 
         const LayerRenderData* renderData = getRenderDataForPass(tile, renderPass);
         if (!renderData) {
+            if (dbgRoute) dbgTiles += util::toString(tileID) + ":nodata ";
             removeTile(renderPass, tileID);
             continue;
         }
@@ -509,6 +512,7 @@ void RenderLineLayer::update(gfx::ShaderRegistry& shaders,
         auto& bucket = static_cast<LineBucket&>(*renderData->bucket);
         // A bucket laid out before the layer took its profile has no heights to draw with
         if (!bucket.sharedTriangles->elements() || (elevatedNow && !bucket.isElevated())) {
+            if (dbgRoute) dbgTiles += util::toString(tileID) + ":empty ";
             removeTile(renderPass, tileID);
             continue;
         }
@@ -538,6 +542,7 @@ void RenderLineLayer::update(gfx::ShaderRegistry& shaders,
             return true;
         };
         if (updateTile(renderPass, tileID, std::move(updateExisting))) {
+            if (dbgRoute) dbgTiles += util::toString(tileID) + ":ok ";
             continue;
         }
 
@@ -545,8 +550,10 @@ void RenderLineLayer::update(gfx::ShaderRegistry& shaders,
         // the per-frame tile budget is spent; retried next frame (follow-up frame requested),
         // with the terrain drape keeping the parent/prior texture meanwhile.
         if (!context.allowNewTileBuild(std::hash<OverscaledTileID>{}(tileID))) {
+            if (dbgRoute) dbgTiles += util::toString(tileID) + ":deferred ";
             continue;
         }
+        if (dbgRoute) dbgTiles += util::toString(tileID) + ":built ";
 
         std::optional<LineElevationPass> elevationPass;
         bool occludedPass = false;
@@ -787,6 +794,13 @@ void RenderLineLayer::update(gfx::ShaderRegistry& shaders,
                     addDrawable(std::move(drawable), LineLayerTweaker::LineType::Simple);
                 }
             }
+        }
+    }
+    if (dbgRoute) {
+        static std::string last;
+        if (dbgTiles != last) {
+            last = dbgTiles;
+            Log::Warning(Event::Render, "DRAPEDBG tiles " + dbgTiles);
         }
     }
 }

@@ -16,6 +16,28 @@
 #include <mln/util/string.hpp>
 
 #include <cmath>
+#include <unordered_map>
+#include <mln/util/logging.hpp>
+
+namespace {
+// DRAPEDBG: temporary instrumentation
+void drapeTrace(mln::RenderOrchestrator& orchestrator, const mln::UnwrappedTileID& tid, const char* why, std::size_t sig) {
+    std::size_t routeDrawables = 0;
+    orchestrator.visitLayerGroups([&](mln::LayerGroupBase& g) {
+        if (g.getName() != "guidance-route" || g.getType() != mln::LayerGroupBase::Type::TileLayerGroup) return;
+        static_cast<mln::TileLayerGroup&>(g).visitDrawables([&](const mln::gfx::Drawable& d) {
+            if (d.getTileID() && mln::PaintParameters::tilesOverlap(d.getTileID()->toUnwrapped(), tid)) routeDrawables++;
+        });
+    });
+    if (!routeDrawables) return;
+    static std::unordered_map<std::string, std::string> last;
+    const std::string key = mln::util::toString(tid.canonical);
+    std::string msg = std::string(why) + " route=" + std::to_string(routeDrawables) + " sig=" + std::to_string(sig);
+    if (last[key] == msg) return;
+    last[key] = msg;
+    mln::Log::Warning(mln::Event::Render, "DRAPEDBG " + key + " " + msg);
+}
+} // namespace
 
 namespace mln {
 
@@ -346,6 +368,7 @@ RenderTarget::RenderResult RenderTarget::render(RenderOrchestrator& orchestrator
         // building one. A decision to keep the bake (below) holds only while it is.
         const bool contentComing = !renderTree.getParameters().loaded || context.newTileBuildWasDeferred();
         if (bakedSignature && *bakedSignature == targetSignature && (!holdingForContent || contentComing)) {
+            drapeTrace(orchestrator, *drapeTileID, holdingForContent ? "skip-sig-holding" : "skip-sig", targetSignature);
             return RenderResult::Skipped;
         }
 
@@ -364,6 +387,7 @@ RenderTarget::RenderResult RenderTarget::render(RenderOrchestrator& orchestrator
         if (coverage.sameContentAs(bakedCoverage)) {
             bakedSignature = targetSignature;
             holdingForContent = false;
+            drapeTrace(orchestrator, *drapeTileID, "skip-same", targetSignature);
             return RenderResult::Skipped;
         }
 
@@ -389,6 +413,7 @@ RenderTarget::RenderResult RenderTarget::render(RenderOrchestrator& orchestrator
             // evaluation, preserving the anti-flicker intent.
             bakedSignature = targetSignature;
             holdingForContent = true;
+            drapeTrace(orchestrator, *drapeTileID, "hold-worse", targetSignature);
             return RenderResult::Skipped;
         }
 
@@ -400,6 +425,7 @@ RenderTarget::RenderResult RenderTarget::render(RenderOrchestrator& orchestrator
         // it now avoids a blank tile), so bursts of *new* targets are not deferred.
         if (!canRerender && hasRenderedContent) {
             bakeOwed = true;
+            drapeTrace(orchestrator, *drapeTileID, "deferred", targetSignature);
             return RenderResult::Deferred;
         }
 
@@ -477,6 +503,7 @@ RenderTarget::RenderResult RenderTarget::render(RenderOrchestrator& orchestrator
             drapeIncomplete = true;
             bakeOwed = true;
         }
+        drapeTrace(orchestrator, *drapeTileID, pendingDuringDrape ? "baked-incomplete" : "baked", bakedSignature ? *bakedSignature : 0);
         parameters.currentDrapeTile = {{0, 0, 0, 0}};
         parameters.currentDrapeTileID.reset();
         // Leaving drape placement: the masks just built do not apply to what renders next
