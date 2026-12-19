@@ -28,6 +28,7 @@ final class VulkanRendererStrategy {
   static SurfaceViewMapRenderer createSurfaceViewRenderer(@NonNull Context context,
                                                           String localFontFamily,
                                                           boolean renderSurfaceOnTop,
+                                                          int antialiasingSampleCount,
                                                           Runnable initCallback) {
     MapLibreVulkanSurfaceView surfaceView = new MapLibreVulkanSurfaceView(context);
     surfaceView.setZOrderMediaOverlay(renderSurfaceOnTop);

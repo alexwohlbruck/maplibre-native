@@ -40,7 +40,8 @@ public class GLTextureViewRenderThread extends TextureViewRenderThread {
   @UiThread
   public GLTextureViewRenderThread(@NonNull TextureView textureView, @NonNull TextureViewMapRenderer mapRenderer) {
     super(textureView, mapRenderer);
-    this.eglHolder = new EGLHolder(new WeakReference<>(textureView), mapRenderer.isTranslucentSurface());
+    this.eglHolder = new EGLHolder(new WeakReference<>(textureView), mapRenderer.isTranslucentSurface(),
+      mapRenderer.getAntialiasingSampleCount());
   }
 
   // Thread implementation
@@ -213,6 +214,7 @@ public class GLTextureViewRenderThread extends TextureViewRenderThread {
     private static final int EGL_CONTEXT_CLIENT_VERSION = 0x3098;
     private final WeakReference<TextureView> textureViewWeakRef;
     private boolean translucentSurface;
+    private final int antialiasingSampleCount;
 
     private EGL10 egl;
     @Nullable
@@ -221,9 +223,10 @@ public class GLTextureViewRenderThread extends TextureViewRenderThread {
     private EGLContext eglContext = EGL10.EGL_NO_CONTEXT;
     private EGLSurface eglSurface = EGL10.EGL_NO_SURFACE;
 
-    EGLHolder(WeakReference<TextureView> textureViewWeakRef, boolean translucentSurface) {
+    EGLHolder(WeakReference<TextureView> textureViewWeakRef, boolean translucentSurface, int antialiasingSampleCount) {
       this.textureViewWeakRef = textureViewWeakRef;
       this.translucentSurface = translucentSurface;
+      this.antialiasingSampleCount = antialiasingSampleCount;
     }
 
     void prepare() {
@@ -248,7 +251,7 @@ public class GLTextureViewRenderThread extends TextureViewRenderThread {
         eglConfig = null;
         eglContext = EGL10.EGL_NO_CONTEXT;
       } else if (eglContext == EGL10.EGL_NO_CONTEXT) {
-        eglConfig = new EGLConfigChooser(translucentSurface).chooseConfig(egl, eglDisplay);
+        eglConfig = new EGLConfigChooser(translucentSurface, antialiasingSampleCount).chooseConfig(egl, eglDisplay);
         int[] attrib_list = {EGL_CONTEXT_CLIENT_VERSION, 2, EGL10.EGL_NONE};
         eglContext = egl.eglCreateContext(eglDisplay, eglConfig, EGL10.EGL_NO_CONTEXT, attrib_list);
       }

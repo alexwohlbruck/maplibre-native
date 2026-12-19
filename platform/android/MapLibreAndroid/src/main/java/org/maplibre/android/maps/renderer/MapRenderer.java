@@ -72,11 +72,11 @@ public abstract class MapRenderer implements MapRendererScheduler {
       TextureView textureView = new TextureView(context);
       boolean translucentSurface = options.getTranslucentTextureSurface();
       renderer = MapRendererFactory.newTextureViewMapRenderer(context, textureView, localFontFamily,
-              translucentSurface, initCallback);
+              translucentSurface, options.getAntialiasingSampleCount(), initCallback);
     } else {
       boolean renderSurfaceOnTop = options.getRenderSurfaceOnTop();
       renderer = MapRendererFactory.newSurfaceViewMapRenderer(context, localFontFamily,
-              renderSurfaceOnTop, initCallback);
+              renderSurfaceOnTop, options.getAntialiasingSampleCount(), initCallback);
     }
 
     return renderer;

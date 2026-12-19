@@ -86,6 +86,7 @@ public class MapLibreMapOptions implements Parcelable {
 
   private boolean textureMode;
   private boolean translucentTextureSurface;
+  private int antialiasingSampleCount;
 
   @ColorInt
   private int foregroundLoadColor;
@@ -152,6 +153,7 @@ public class MapLibreMapOptions implements Parcelable {
     apiBaseUri = in.readString();
     textureMode = in.readByte() != 0;
     translucentTextureSurface = in.readByte() != 0;
+    antialiasingSampleCount = in.readInt();
     prefetchesTiles = in.readByte() != 0;
     prefetchZoomDelta = in.readInt();
     zMediaOverlay = in.readByte() != 0;
@@ -713,6 +715,20 @@ public class MapLibreMapOptions implements Parcelable {
   @NonNull
   public MapLibreMapOptions translucentTextureSurface(boolean translucentTextureSurface) {
     this.translucentTextureSurface = translucentTextureSurface;
+    return this;
+  }
+
+  /**
+   * Multisample anti-aliasing for the map's surface, in samples per pixel: 4 smooths the edges of 3D buildings,
+   * terrain and lines; 0 (the default) draws without. Fixed when the surface is created; a device that cannot give
+   * the count gets the nearest lower one, or none. OpenGL ES only.
+   *
+   * @param antialiasingSampleCount 0, 2, 4 or 8
+   * @return This
+   */
+  @NonNull
+  public MapLibreMapOptions antialiasingSampleCount(int antialiasingSampleCount) {
+    this.antialiasingSampleCount = antialiasingSampleCount;
     return this;
   }
 
@@ -1332,6 +1348,13 @@ public class MapLibreMapOptions implements Parcelable {
   }
 
   /**
+   * @return the MSAA samples asked for with {@link #antialiasingSampleCount(int)}
+   */
+  public int getAntialiasingSampleCount() {
+    return antialiasingSampleCount;
+  }
+
+  /**
    * Returns the current configured foreground color that is used during map creation.
    *
    * @return the load color
@@ -1424,6 +1447,7 @@ public class MapLibreMapOptions implements Parcelable {
     dest.writeString(apiBaseUri);
     dest.writeByte((byte) (textureMode ? 1 : 0));
     dest.writeByte((byte) (translucentTextureSurface ? 1 : 0));
+    dest.writeInt(antialiasingSampleCount);
     dest.writeByte((byte) (prefetchesTiles ? 1 : 0));
     dest.writeInt(prefetchZoomDelta);
     dest.writeByte((byte) (zMediaOverlay ? 1 : 0));
@@ -1630,6 +1654,7 @@ public class MapLibreMapOptions implements Parcelable {
     result = 31 * result + (apiBaseUri != null ? apiBaseUri.hashCode() : 0);
     result = 31 * result + (textureMode ? 1 : 0);
     result = 31 * result + (translucentTextureSurface ? 1 : 0);
+    result = 31 * result + antialiasingSampleCount;
     result = 31 * result + (prefetchesTiles ? 1 : 0);
     result = 31 * result + prefetchZoomDelta;
     result = 31 * result + (zMediaOverlay ? 1 : 0);

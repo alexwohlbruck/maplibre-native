@@ -13,11 +13,21 @@ public class GLSurfaceViewMapRenderer extends SurfaceViewMapRenderer {
   public GLSurfaceViewMapRenderer(Context context,
                                 @NonNull MapLibreGLSurfaceView surfaceView,
                                 String localIdeographFontFamily) {
+    this(context, surfaceView, localIdeographFontFamily, 0);
+  }
+
+  /**
+   * @param antialiasingSampleCount MSAA samples for the surface, 0 for none
+   */
+  public GLSurfaceViewMapRenderer(Context context,
+                                @NonNull MapLibreGLSurfaceView surfaceView,
+                                String localIdeographFontFamily,
+                                int antialiasingSampleCount) {
     super(context, surfaceView, localIdeographFontFamily);
 
     surfaceView.setEGLContextFactory(new EGLContextFactory());
     surfaceView.setEGLWindowSurfaceFactory(new EGLWindowSurfaceFactory());
-    surfaceView.setEGLConfigChooser(new EGLConfigChooser());
+    surfaceView.setEGLConfigChooser(new EGLConfigChooser(false, antialiasingSampleCount));
     surfaceView.setRenderer(this);
     surfaceView.setRenderingRefreshMode(MapRenderer.RenderingRefreshMode.WHEN_DIRTY);
     surfaceView.setPreserveEGLContextOnPause(true);

@@ -30,12 +30,13 @@ final class RendererStrategy {
   static SurfaceViewMapRenderer createSurfaceViewRenderer(@NonNull Context context,
                                                           String localFontFamily,
                                                           boolean renderSurfaceOnTop,
+                                                          int antialiasingSampleCount,
                                                           Runnable initCallback) {
     if (RenderingEngine.getCurrentType() == RenderingEngine.Type.VULKAN) {
       return VulkanRendererStrategy.createSurfaceViewRenderer(
-          context, localFontFamily, renderSurfaceOnTop, initCallback);
+          context, localFontFamily, renderSurfaceOnTop, antialiasingSampleCount, initCallback);
     }
     return OpenGLRendererStrategy.createSurfaceViewRenderer(
-        context, localFontFamily, renderSurfaceOnTop, initCallback);
+        context, localFontFamily, renderSurfaceOnTop, antialiasingSampleCount, initCallback);
   }
 }

@@ -18,6 +18,7 @@ import org.maplibre.android.maps.renderer.MapRenderer;
 public class TextureViewMapRenderer extends MapRenderer {
   private TextureViewRenderThread renderThread;
   private boolean translucentSurface;
+  private int antialiasingSampleCount;
   private TextureView textureView;
 
   /**
@@ -32,9 +33,21 @@ public class TextureViewMapRenderer extends MapRenderer {
                                 @NonNull TextureView textureView,
                                 String localIdeographFontFamily,
                                 boolean translucentSurface) {
+    this(context, textureView, localIdeographFontFamily, translucentSurface, 0);
+  }
+
+  /**
+   * @param antialiasingSampleCount MSAA samples for the surface, 0 for none
+   */
+  public TextureViewMapRenderer(@NonNull Context context,
+                                @NonNull TextureView textureView,
+                                String localIdeographFontFamily,
+                                boolean translucentSurface,
+                                int antialiasingSampleCount) {
     super(context, localIdeographFontFamily);
     this.textureView = textureView;
     this.translucentSurface = translucentSurface;
+    this.antialiasingSampleCount = antialiasingSampleCount;
 
   }
 
@@ -134,6 +147,10 @@ public class TextureViewMapRenderer extends MapRenderer {
 
   public boolean isTranslucentSurface() {
     return translucentSurface;
+  }
+
+  public int getAntialiasingSampleCount() {
+    return antialiasingSampleCount;
   }
 
   /**

@@ -448,8 +448,44 @@ std::unique_ptr<uint8_t[]> Context::readFramebuffer(const Size size,
     // values tightly packed into the buffer to avoid buffer overruns.
     pixelStorePack = {1};
 
+    // ES 3.0 refuses glReadPixels on a multisampled framebuffer (an MSAA window surface): resolve it first.
+    GLint sampleBuffers = 0;
+    MBGL_CHECK_ERROR(glGetIntegerv(GL_SAMPLE_BUFFERS, &sampleBuffers));
+    GLint source = 0;
+    GLuint resolved = 0;
+    GLuint resolvedColor = 0;
+    if (sampleBuffers > 0) {
+        MBGL_CHECK_ERROR(glGetIntegerv(GL_FRAMEBUFFER_BINDING, &source));
+        MBGL_CHECK_ERROR(glGenRenderbuffers(1, &resolvedColor));
+        bindRenderbuffer = resolvedColor;
+        MBGL_CHECK_ERROR(glRenderbufferStorage(GL_RENDERBUFFER, GL_RGBA8, size.width, size.height));
+        bindRenderbuffer = 0;
+        MBGL_CHECK_ERROR(glGenFramebuffers(1, &resolved));
+        MBGL_CHECK_ERROR(glBindFramebuffer(GL_DRAW_FRAMEBUFFER, resolved));
+        MBGL_CHECK_ERROR(
+            glFramebufferRenderbuffer(GL_DRAW_FRAMEBUFFER, GL_COLOR_ATTACHMENT0, GL_RENDERBUFFER, resolvedColor));
+        MBGL_CHECK_ERROR(glBindFramebuffer(GL_READ_FRAMEBUFFER, source));
+        MBGL_CHECK_ERROR(glBlitFramebuffer(0,
+                                           0,
+                                           size.width,
+                                           size.height,
+                                           0,
+                                           0,
+                                           size.width,
+                                           size.height,
+                                           GL_COLOR_BUFFER_BIT,
+                                           GL_NEAREST));
+        MBGL_CHECK_ERROR(glBindFramebuffer(GL_FRAMEBUFFER, resolved));
+    }
+
     MBGL_CHECK_ERROR(glReadPixels(
         0, 0, size.width, size.height, Enum<gfx::TexturePixelType>::to(format), GL_UNSIGNED_BYTE, data.get()));
+
+    if (resolved) {
+        MBGL_CHECK_ERROR(glBindFramebuffer(GL_FRAMEBUFFER, source));
+        MBGL_CHECK_ERROR(glDeleteFramebuffers(1, &resolved));
+        MBGL_CHECK_ERROR(glDeleteRenderbuffers(1, &resolvedColor));
+    }
 
     if (flip) {
         auto tmp = std::make_unique<uint8_t[]>(stride);

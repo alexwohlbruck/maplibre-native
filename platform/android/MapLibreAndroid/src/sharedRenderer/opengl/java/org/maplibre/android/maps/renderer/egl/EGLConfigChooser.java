@@ -51,14 +51,24 @@ public class EGLConfigChooser implements GLSurfaceView.EGLConfigChooser {
   private static final int EGL_OPENGL_ES3_BIT = 0x0040;
 
   private boolean translucentSurface;
+  private int antialiasingSampleCount;
 
   public EGLConfigChooser() {
     this(false);
   }
 
   public EGLConfigChooser(boolean translucentSurface) {
+    this(translucentSurface, 0);
+  }
+
+  /**
+   * @param antialiasingSampleCount MSAA samples to ask for (0 or 1 for none). The nearest supported count at or
+   *                                below it is chosen, falling back to no multisampling.
+   */
+  public EGLConfigChooser(boolean translucentSurface, int antialiasingSampleCount) {
     super();
     this.translucentSurface = translucentSurface;
+    this.antialiasingSampleCount = antialiasingSampleCount > 1 ? antialiasingSampleCount : 0;
   }
 
   @Override
@@ -135,14 +145,16 @@ public class EGLConfigChooser implements GLSurfaceView.EGLConfigChooser {
   private EGLConfig chooseBestMatchConfig(@NonNull EGL10 egl, EGLDisplay display, EGLConfig[] configs) {
     class Config implements Comparable<Config> {
       private final BufferFormat bufferFormat;
+      private final int sampleShortfall;
       private final DepthStencilFormat depthStencilFormat;
       private final boolean isCaveat;
       private final int index;
       private final EGLConfig config;
 
-      public Config(BufferFormat bufferFormat, DepthStencilFormat depthStencilFormat,
+      public Config(BufferFormat bufferFormat, int sampleShortfall, DepthStencilFormat depthStencilFormat,
                     boolean isCaveat, int index, EGLConfig config) {
         this.bufferFormat = bufferFormat;
+        this.sampleShortfall = sampleShortfall;
         this.depthStencilFormat = depthStencilFormat;
         this.isCaveat = isCaveat;
         this.index = index;
@@ -153,6 +165,11 @@ public class EGLConfigChooser implements GLSurfaceView.EGLConfigChooser {
       @Override
       public int compareTo(@NonNull Config other) {
         int i = compare(bufferFormat.value, other.bufferFormat.value);
+        if (i != 0) {
+          return i;
+        }
+
+        i = compare(sampleShortfall, other.sampleShortfall);
         if (i != 0) {
           return i;
         }
@@ -200,8 +217,7 @@ public class EGLConfigChooser implements GLSurfaceView.EGLConfigChooser {
 
       boolean configOk = (depth == 24) || (depth == 16);
       configOk &= stencil == 8;
-      configOk &= sampleBuffers == 0;
-      configOk &= samples == 0;
+      configOk &= sampleBuffers == 0 ? samples == 0 : (sampleBuffers == 1 && samples <= antialiasingSampleCount);
 
       // Filter our configs first for depth, stencil and anti-aliasing
       if (configOk) {
@@ -231,7 +247,8 @@ public class EGLConfigChooser implements GLSurfaceView.EGLConfigChooser {
 
         // Ignore formats we don't recognise
         if (bufferFormat != BufferFormat.Unknown) {
-          matches.add(new Config(bufferFormat, depthStencilFormat, isCaveat, i, config));
+          matches.add(new Config(bufferFormat, antialiasingSampleCount - samples, depthStencilFormat, isCaveat, i,
+            config));
         }
       }
 
@@ -246,6 +263,8 @@ public class EGLConfigChooser implements GLSurfaceView.EGLConfigChooser {
     }
 
     Config bestMatch = matches.get(0);
+    Logger.i(TAG, String.format(MapLibreConstants.MAPLIBRE_LOCALE, "MSAA samples: %d of %d asked",
+      antialiasingSampleCount - bestMatch.sampleShortfall, antialiasingSampleCount));
 
     if (bestMatch.isCaveat) {
       Logger.w(TAG, "Chosen config has a caveat.");
