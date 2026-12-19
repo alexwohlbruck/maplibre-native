@@ -29,6 +29,8 @@ public:
     const MTLCommandBufferPtr& getCommandBuffer() const { return commandBuffer; }
     const MTLRenderCommandEncoderPtr& getMetalEncoder() const { return encoder; }
     const gfx::RenderPassDescriptor& getDescriptor() const { return descriptor; }
+    /// Samples per pixel of the pass's colour target: more than 1 on a multisampled screen
+    NS::UInteger getSampleCount() const { return sampleCount; }
 
     /// Apply the given depth/stencil state, if different from the current value
     /// The state may be null, restoring the default state.
@@ -117,6 +119,7 @@ private:
 
     size_t width = 0;
     size_t height = 0;
+    NS::UInteger sampleCount = 1;
 };
 
 } // namespace mtl

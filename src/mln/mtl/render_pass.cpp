@@ -52,6 +52,7 @@ RenderPass::RenderPass(CommandEncoder& commandEncoder_, const char* name, const 
             const auto& texture = rpd->colorAttachments()->object(0)->texture();
             width = texture->width();
             height = texture->height();
+            sampleCount = texture->sampleCount();
             currentScissorRect = wholeTarget();
         }
     }

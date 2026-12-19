@@ -3332,6 +3332,16 @@ static void *windowScreenContext = &windowScreenContext;
   return static_cast<MLNRenderQuality>(_mbglMap->getRenderQuality());
 }
 
+- (void)setAntialiasingSampleCount:(NSUInteger)antialiasingSampleCount {
+  if (_mbglView->setSampleCount(antialiasingSampleCount)) {
+    _mbglMap->triggerRepaint();
+  }
+}
+
+- (NSUInteger)antialiasingSampleCount {
+  return _mbglView->getSampleCount();
+}
+
 - (void)setPlacementInterval:(NSTimeInterval)placementInterval {
   if (placementInterval > 0) {
     _mbglMap->setPlacementInterval(

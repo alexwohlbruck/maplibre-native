@@ -51,6 +51,10 @@ public:
   // Called when UIView's layout has changed.
   virtual void layoutChanged() {};
 
+  // MSAA samples per pixel for the view; returns whether the drawn count changed.
+  virtual bool setSampleCount(NSUInteger) { return false; }
+  virtual NSUInteger getSampleCount() const { return 1; }
+
   // Called by the view delegate when it's time to render.
   void render();
 

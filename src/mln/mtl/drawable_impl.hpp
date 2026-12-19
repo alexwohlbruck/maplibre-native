@@ -58,6 +58,7 @@ public:
     VertexBufferResource* noBindingBuffer = nullptr;
 
     MTLRenderPipelineStatePtr pipelineState;
+    NS::UInteger pipelineSampleCount = 0;
 
     std::optional<gfx::RenderPassDescriptor> renderPassDescriptor;
 

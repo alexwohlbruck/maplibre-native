@@ -264,10 +264,11 @@ void Drawable::draw(PaintParameters& parameters) const {
 
     renderPass.setScissorRect(getMetalScissorRect(parameters.scissorRect));
 
-    if (!impl->pipelineState) {
+    if (!impl->pipelineState || impl->pipelineSampleCount != renderPass.getSampleCount()) {
         const auto colorMode = resolveColorMode();
         impl->pipelineState = shaderMTL.getRenderPipelineState(
             renderable, impl->vertexDesc, colorMode, mln::util::hash(colorMode.hash(), impl->vertexDescHash));
+        impl->pipelineSampleCount = renderPass.getSampleCount();
     }
     if (impl->pipelineState) {
         renderPass.setRenderPipelineState(impl->pipelineState);

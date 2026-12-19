@@ -94,10 +94,12 @@ MTLRenderPipelineStatePtr ShaderProgram::getRenderPipelineState(const gfx::Rende
     auto colorFormat = MTL::PixelFormat::PixelFormatBGRA8Unorm;
     std::optional<MTL::PixelFormat> depthFormat = std::nullopt;
     std::optional<MTL::PixelFormat> stencilFormat = std::nullopt;
+    NS::UInteger sampleCount = 1;
     if (const auto& rpd = renderableResource.getRenderPassDescriptor()) {
         if (auto* colorTarget = rpd->colorAttachments()->object(0)) {
             if (auto* tex = colorTarget->texture()) {
                 colorFormat = tex->pixelFormat();
+                sampleCount = tex->sampleCount();
             }
         }
         if (auto* depthTarget = rpd->depthAttachment()) {
@@ -113,7 +115,7 @@ MTLRenderPipelineStatePtr ShaderProgram::getRenderPipelineState(const gfx::Rende
     }
 
     // A pipeline state is only valid for the attachment formats it was built with. The caller's
-    // reuse hash covers the colour mode and vertex layout; fold the renderable's colour, depth
+    // reuse hash covers the colour mode and vertex layout; fold the renderable's sample count, colour, depth
     // and stencil formats in too, or a state built for the BGRA8 + stencil screen gets reused for
     // an RGBA8 offscreen target (terrain drape targets, hillshade prepare targets) and Metal's
     // API validation aborts on the mismatch.
@@ -123,7 +125,8 @@ MTLRenderPipelineStatePtr ShaderProgram::getRenderPipelineState(const gfx::Rende
             reuseHash.value(),
             static_cast<std::size_t>(colorFormat),
             static_cast<std::size_t>(depthFormat.value_or(MTL::PixelFormat::PixelFormatInvalid)),
-            static_cast<std::size_t>(stencilFormat.value_or(MTL::PixelFormat::PixelFormatInvalid)));
+            static_cast<std::size_t>(stencilFormat.value_or(MTL::PixelFormat::PixelFormatInvalid)),
+            static_cast<std::size_t>(sampleCount));
         if (auto it = renderPipelineStateCache.find(*cacheKey); it != renderPipelineStateCache.end()) {
             return it->second;
         }
@@ -134,6 +137,7 @@ MTLRenderPipelineStatePtr ShaderProgram::getRenderPipelineState(const gfx::Rende
     desc->setVertexFunction(vertexFunction.get());
     desc->setFragmentFunction(fragmentFunction.get());
     desc->setVertexDescriptor(vertexDescriptor.get());
+    desc->setRasterSampleCount(sampleCount);
 
     if (auto* colorTarget = desc->colorAttachments()->object(0)) {
         const auto blendEnabled = !colorMode.blendFunction.is<gfx::ColorMode::Replace>();

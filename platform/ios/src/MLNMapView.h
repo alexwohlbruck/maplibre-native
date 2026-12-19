@@ -645,6 +645,16 @@ MLN_EXPORT
 @property (nonatomic, assign) MLNRenderQuality renderQuality;
 
 /**
+ Multisample anti-aliasing for the map, in samples per pixel: 4 smooths the
+ edges of 3D buildings, terrain and lines; 0 or 1 draws without. A count the
+ device cannot give falls back to the nearest lower one. It may be changed at
+ any time. Metal only.
+
+ The default value of this property is `0`.
+ */
+@property (nonatomic, assign) NSUInteger antialiasingSampleCount;
+
+/**
  Minimum time in seconds between consecutive symbol placements while the map is
  continuously rendering (for example while a navigation camera jumps every
  frame). Values less than or equal to 0 lift the floor.
