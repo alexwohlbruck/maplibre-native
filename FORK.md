@@ -1813,7 +1813,7 @@ sampled as textures or depth, not shown.
 
 | | API | When it can change | Behaviour |
 |---|---|---|---|
-| Android (OpenGL ES) | `MapLibreMapOptions.antialiasingSampleCount(int)` (0, the default, is none) | when the surface is created | `EGLConfigChooser(translucent, samples)` accepts configs with `samples <= asked`, ranked by colour format first, then fewest missing samples, then depth/stencil; falls back to 0. Logs `MSAA samples: n of m asked`. Both `GLSurfaceView` and `TextureView` (`textureMode`) surfaces; the Vulkan strategies take the argument and ignore it |
+| Android (OpenGL ES) | `MapLibreMapOptions.antialiasingSampleCount(int)` (0, the default, is none) | when the surface is created | `EGLConfigChooser(translucent, samples)` calls `eglChooseConfig` once per count from the one asked down to 2 (halving), with `EGL_SAMPLE_BUFFERS 1, EGL_SAMPLES n`, since drivers can leave multisampled configs out of a listing that doesn't ask for them; among matches it accepts `samples <= asked`, ranked by colour format first, then fewest missing samples, then depth/stencil. Logs `MSAA samples: n of m asked`, or `none of m available` before falling back to a 0-sample config. If the window surface still has `GL_SAMPLES <= 1`, the backend draws into its own multisampled framebuffer instead (see below). Both `GLSurfaceView` and `TextureView` (`textureMode`) surfaces; the Vulkan strategies take the argument and ignore it |
 | iOS (Metal) | `MLNMapView.antialiasingSampleCount` (0 or 1 is none) | any time | The view builds the screen's render pass itself: a `MTLTextureType2DMultisample` colour (`colorPixelFormat`) and `Depth32Float_Stencil8` target, `MTLStorageModeMemoryless` on Apple GPUs (private otherwise), cleared on load, colour `MultisampleResolve`d into the drawable, depth/stencil `DontCare`. MTKView's own depth target is dropped (`depthStencilPixelFormat = Invalid`) while multisampling. The count is the nearest `supportsTextureSampleCount` at or below the one asked |
 
 Core changes for Metal: `ShaderProgram::getRenderPipelineState` sets `rasterSampleCount` from the pass's colour
@@ -1822,6 +1822,18 @@ its cached pipeline state (and the clip-mask states theirs) when the pass's samp
 built for, so the count can change between frames. For OpenGL ES, `gl::Context::readFramebuffer` resolves a
 multisampled framebuffer into a temporary single-sampled one (`glBlitFramebuffer`) before `glReadPixels`, which ES 3.0
 refuses on a multisampled read framebuffer (snapshots).
+
+**Android fallback framebuffer.** Some GLES drivers (the Android emulator's, and Android Auto's head-unit surface on
+it) expose no multisampled window config at all. `MapRenderer` passes the option to the native renderer
+(`nativeSetAntialiasingSampleCount`), and `AndroidGLRendererBackend::screenFramebuffer()` checks `GL_SAMPLES` on
+framebuffer 0 once per surface. When it is `<= 1` and the count asked is `>= 2`, the backend allocates an FBO with
+two `glRenderbufferStorageMultisample` renderbuffers (`GL_RGBA8` colour, `GL_DEPTH24_STENCIL8`), at
+`min(asked, GL_MAX_SAMPLES)` samples and the surface's size, rebuilt when the size changes. The renderable's `bind()`
+binds that FBO instead of 0; `swap()` first resolves it: `glBlitFramebuffer` colour into framebuffer 0 (`GL_NEAREST`,
+same size), then `glInvalidateFramebuffer` on both attachments so tiled GPUs skip the store. The buffers are deleted
+with the backend, and dropped without GL calls on `markContextLost`. Snapshots go through the existing
+`readFramebuffer` resolve. Cost: one full-screen blit per frame plus `samples x` colour and depth memory, which is why
+a multisampled window config is preferred whenever one exists.
 
 Memory: memoryless targets cost nothing on Apple GPUs. On OpenGL ES the window surface's multisampled buffer is the
 driver's; tiled GPUs (Mali, Adreno, PowerVR) resolve it on-chip at `eglSwapBuffers`. Parchment asks for 4 at the
