@@ -1794,6 +1794,14 @@ overlay is depth-tested against that surface with a lift smaller than the surfac
 **Porting.** Keep a layer's drawables across paint changes that leave their shader variant alone, and give a per-frame
 build budget an ageing rule so the last layer in style order still gets its tiles.
 
+### Fixes in `terrain.57`
+
+- **On the Android emulator the guided route still came and went.** The emulator mitigation
+  (`RenderOrchestrator::enableAndroidEmulatorGoldfishMitigation`, on whenever `inEmulator()`) drops every layer's
+  drawables at the start of each frame, so every tile is new every frame and the new-tile budget, sized for real devices,
+  could never cover them: the layers last in style order, the guided route among them, drew for one frame in 8 under
+  `terrain.56`'s ageing. With the mitigation on, the budget is unlimited. Devices are unaffected.
+
 ### Render quality
 
 `Map::setRenderQuality(RenderQuality)` (`include/mln/map/render_quality.hpp`, `terrain.36`) trades the costliest
