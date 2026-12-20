@@ -40,6 +40,10 @@ public:
 
     ~LineLayerTweaker() override = default;
 
+    /// The program and binder layout its drawables were built for (`RenderLineLayer::drawableStructure`); a tweaker made
+    /// for a paint change that keeps it takes over the drawables instead of rebuilding them.
+    std::size_t structure = 0;
+
     void execute(LayerGroupBase&, const PaintParameters&) override;
 
 #if MLN_RENDER_BACKEND_METAL

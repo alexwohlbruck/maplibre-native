@@ -28,6 +28,7 @@
 #include <mln/tile/tile.hpp>
 #include <mln/util/convert.hpp>
 #include <mln/util/intersection_tests.hpp>
+#include <mln/util/hash.hpp>
 #include <mln/util/logging.hpp>
 #include <mln/util/math.hpp>
 
@@ -308,6 +309,23 @@ void RenderLineLayer::updateColorRamp() {
     ++styleRevision;
 }
 
+std::size_t RenderLineLayer::drawableStructure() const {
+    const auto& evaluated = static_cast<const LineLayerProperties&>(*evaluatedProperties).evaluated;
+    std::size_t key = 0;
+    util::hash_combine(key, evaluated.get<LineDasharray>().from.empty());
+    util::hash_combine(key, unevaluated.get<LineGradient>().getValue().isUndefined());
+    util::hash_combine(key, unevaluated.get<LinePattern>().isUndefined());
+    util::hash_combine(key, evaluated.get<LineColor>().isConstant());
+    util::hash_combine(key, evaluated.get<LineBlur>().isConstant());
+    util::hash_combine(key, evaluated.get<LineOpacity>().isConstant());
+    util::hash_combine(key, evaluated.get<LineGapWidth>().isConstant());
+    util::hash_combine(key, evaluated.get<LineOffset>().isConstant());
+    util::hash_combine(key, evaluated.get<LineWidth>().isConstant());
+    util::hash_combine(key, evaluated.get<LineFloorWidth>().isConstant());
+    util::hash_combine(key, evaluated.get<LinePattern>().isConstant());
+    return key;
+}
+
 float RenderLineLayer::getLineWidth(const GeometryTileFeature& feature,
                                     const float zoom,
                                     const FeatureState& featureState) const {
@@ -356,8 +374,10 @@ void RenderLineLayer::update(gfx::ShaderRegistry& shaders,
     }
     auto* tileLayerGroup = static_cast<TileLayerGroup*>(layerGroup.get());
 
+    const std::size_t structure = drawableStructure();
     if (!layerTweaker) {
         auto tweaker = std::make_shared<LineLayerTweaker>(getID(), evaluatedProperties, tileFades);
+        tweaker->structure = structure;
 #if MLN_RENDER_BACKEND_METAL
         tweaker->updateGPUExpressions(unevaluated, parameters->timePoint);
 #endif // MLN_RENDER_BACKEND_METAL
@@ -497,14 +517,11 @@ void RenderLineLayer::update(gfx::ShaderRegistry& shaders,
         }
     };
 
-    std::string dbgTiles; // DRAPEDBG
-    const bool dbgRoute = getID() == "guidance-route";
     for (const RenderTile& tile : *renderTiles) {
         const auto& tileID = tile.getOverscaledTileID();
 
         const LayerRenderData* renderData = getRenderDataForPass(tile, renderPass);
         if (!renderData) {
-            if (dbgRoute) dbgTiles += util::toString(tileID) + ":nodata ";
             removeTile(renderPass, tileID);
             continue;
         }
@@ -512,7 +529,6 @@ void RenderLineLayer::update(gfx::ShaderRegistry& shaders,
         auto& bucket = static_cast<LineBucket&>(*renderData->bucket);
         // A bucket laid out before the layer took its profile has no heights to draw with
         if (!bucket.sharedTriangles->elements() || (elevatedNow && !bucket.isElevated())) {
-            if (dbgRoute) dbgTiles += util::toString(tileID) + ":empty ";
             removeTile(renderPass, tileID);
             continue;
         }
@@ -534,15 +550,23 @@ void RenderLineLayer::update(gfx::ShaderRegistry& shaders,
 
         auto updateExisting = [&](gfx::Drawable& drawable) {
             // A drawable produced on a previous style/bucket should not be updated.
-            if (drawable.getLayerTweaker() != layerTweaker || drawable.getBucket().get() != &bucket) {
+            if (drawable.getBucket().get() != &bucket) {
                 return false;
+            }
+            // A paint change that keeps the program and binders hands the drawables to the new tweaker; rebuilding
+            // them sends every tile back through the new-tile budget.
+            if (drawable.getLayerTweaker() != layerTweaker) {
+                const auto* previous = static_cast<const LineLayerTweaker*>(drawable.getLayerTweaker().get());
+                if (!previous || previous->structure != structure) {
+                    return false;
+                }
+                drawable.setLayerTweaker(layerTweaker);
             }
             drawable.setEnabled(true);
             drawable.setRenderTile(renderTilesOwner, &tile);
             return true;
         };
         if (updateTile(renderPass, tileID, std::move(updateExisting))) {
-            if (dbgRoute) dbgTiles += util::toString(tileID) + ":ok ";
             continue;
         }
 
@@ -550,10 +574,8 @@ void RenderLineLayer::update(gfx::ShaderRegistry& shaders,
         // the per-frame tile budget is spent; retried next frame (follow-up frame requested),
         // with the terrain drape keeping the parent/prior texture meanwhile.
         if (!context.allowNewTileBuild(std::hash<OverscaledTileID>{}(tileID))) {
-            if (dbgRoute) dbgTiles += util::toString(tileID) + ":deferred ";
             continue;
         }
-        if (dbgRoute) dbgTiles += util::toString(tileID) + ":built ";
 
         std::optional<LineElevationPass> elevationPass;
         bool occludedPass = false;
@@ -794,13 +816,6 @@ void RenderLineLayer::update(gfx::ShaderRegistry& shaders,
                     addDrawable(std::move(drawable), LineLayerTweaker::LineType::Simple);
                 }
             }
-        }
-    }
-    if (dbgRoute) {
-        static std::string last;
-        if (dbgTiles != last) {
-            last = dbgTiles;
-            Log::Warning(Event::Render, "DRAPEDBG tiles " + dbgTiles);
         }
     }
 }

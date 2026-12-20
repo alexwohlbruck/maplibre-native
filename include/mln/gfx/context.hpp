@@ -16,6 +16,7 @@
 #include <string>
 #include <mutex>
 #include <shared_mutex>
+#include <unordered_map>
 #include <unordered_set>
 
 namespace mln {
@@ -123,6 +124,12 @@ public:
     // lets an extra tile through, which is harmless. Every layer of a deferred tile is
     // refused, so the deferred tiles are recorded too, to count each one once.
     void resetNewTileBuildBudget(int maxNewTiles) {
+        std::unordered_map<std::size_t, int> aged;
+        for (const auto key : newTilesDeferred) {
+            const auto found = deferredFrames.find(key);
+            aged[key] = (found != deferredFrames.end() ? found->second : 0) + 1;
+        }
+        deferredFrames = std::move(aged);
         newTileBudget = maxNewTiles;
         newTileBuildDeferred = false;
         newTilesAllowed.clear();
@@ -131,6 +138,13 @@ public:
     bool allowNewTileBuild(std::size_t tileKey) {
         if (newTilesAllowed.contains(tileKey)) {
             return true; // another layer already started this tile this frame
+        }
+        // A tile put off for long builds anyway: the budget goes to layers in style order, and while the earlier ones
+        // keep finding new tiles every frame (the camera easing under terrain), a later layer's tile never got a turn.
+        if (const auto aged = deferredFrames.find(tileKey);
+            aged != deferredFrames.end() && aged->second >= maxDeferredFrames) {
+            newTilesAllowed.insert(tileKey);
+            return true;
         }
         if (newTileBudget <= 0) {
             newTileBuildDeferred = true;
@@ -264,6 +278,9 @@ protected:
     bool programsPending = false;
     std::unordered_set<std::size_t> newTilesAllowed;
     std::unordered_set<std::size_t> newTilesDeferred;
+    /// Consecutive frames each tile now waiting has been put off.
+    std::unordered_map<std::size_t, int> deferredFrames;
+    static constexpr int maxDeferredFrames = 8;
 };
 
 } // namespace gfx

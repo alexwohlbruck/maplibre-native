@@ -1775,6 +1775,24 @@ golden.
 **Porting.** Lay a draped overlay's corners on the surface under each corner, not under its centreline, whenever the
 overlay is depth-tested against that surface with a lift smaller than the surface's tilt across the overlay's width.
 
+### Fixes in `terrain.56`
+
+- **A line repainted often was never drawn near the camera.** Any paint change replaces a layer's tweaker
+  (`RenderLayer::layerChanged`), and `RenderLineLayer::update` rebuilt every drawable whose tweaker was not the current
+  one. Each rebuild goes through the new-tile budget (`Context::allowNewTileBuild`), and the guided route's gradient
+  changes every metre driven, so its tiles were rebuilt, put off and rebuilt again: in guidance the route near the car
+  was missing, and only its `line-occlusion-opacity` pass showed, as a jagged band along building bases. A paint change
+  that keeps the drawables' program and binders now hands them to the new tweaker (`LineLayerTweaker::structure`, from
+  `RenderLineLayer::drawableStructure`: dasharray, gradient and pattern on or off, and which data-driven paint
+  properties are constant); any other still rebuilds.
+- **No tile starves under the new-tile budget.** The budget goes to layers in style order, so while earlier layers find
+  new tiles every frame (the camera easing under terrain), a later layer's tile could wait for good. A tile put off for
+  8 frames in a row (`Context::maxDeferredFrames`) now builds over the budget (`deferredFrames`, aged in
+  `resetNewTileBuildBudget`).
+
+**Porting.** Keep a layer's drawables across paint changes that leave their shader variant alone, and give a per-frame
+build budget an ageing rule so the last layer in style order still gets its tiles.
+
 ### Render quality
 
 `Map::setRenderQuality(RenderQuality)` (`include/mln/map/render_quality.hpp`, `terrain.36`) trades the costliest

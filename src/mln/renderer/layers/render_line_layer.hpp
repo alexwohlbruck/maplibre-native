@@ -67,6 +67,8 @@ private:
 
     std::shared_ptr<TileFades> tileFades = std::make_shared<TileFades>();
 
+    /// Which program and binder layout this layer's drawables need under its current paint.
+    std::size_t drawableStructure() const;
     float getLineWidth(const GeometryTileFeature &, float, const FeatureState &) const;
     void updateColorRamp();
 
