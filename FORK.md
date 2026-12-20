@@ -343,6 +343,7 @@ done (iOS/Android). Done features have a section under [Ported features](#ported
 | Performance | [Parse a tile's layers as they are read (main thread)](https://github.com/alexwohlbruck/maplibre-gl-js/blob/v6.20.0-transit.1-terrain.7/FORK.md#parse-a-tiles-layers-as-they-are-read-main-thread) | done (`VectorMVTTileData::getLayer` decodes only the requested layer, and `GeometryTile::setFeatureState` checks `states` before calling `getLayer`, caching the parsed layer across style layers that share a source-layer) |
 | Performance | [Labels placed less often while the camera moves](https://github.com/alexwohlbruck/maplibre-gl-js/blob/v6.20.0-transit.1-terrain.7/FORK.md#labels-placed-less-often-while-the-camera-moves) | done (core; `PlacementController::placementIsRecent` doubles the update period when `isChanging() && !isScaling()`; Native's `getUpdatePeriod` already floors at 300 ms) |
 | Performance | [Placement interval floor (`setPlacementInterval`)](https://github.com/alexwohlbruck/maplibre-gl-js/blob/v6.20.0-transit.1-terrain.7/FORK.md#placement-interval-floor-setplacementinterval) | done (core `Map::setPlacementInterval`, iOS `MLNMapView.placementInterval`, Android `MapLibreMap.setPlacementInterval`; floors `PlacementController::placementIsRecent` except on a zero-duration forced placement) |
+| Rendering | Multisample anti-aliasing of the screen pass (`antialiasingSampleCount`; the web's `canvasContextAttributes.antialias`) | done (iOS any time, memoryless Metal targets; Android at surface creation, EGL config; see [Anti-aliasing (MSAA)](#anti-aliasing-msaa)) |
 | Performance | [Covering tiles shared between sources](https://github.com/alexwohlbruck/maplibre-gl-js/blob/v6.20.0-transit.1-terrain.7/FORK.md#covering-tiles-shared-between-sources) | done (core; per-frame `TileParameters::tileCoverCache` shared across sources in `TilePyramid::update`) |
 | Performance | [Symbol layers indexed by source](https://github.com/alexwohlbruck/maplibre-gl-js/blob/v6.20.0-transit.1-terrain.7/FORK.md#symbol-layers-indexed-by-source) | not started |
 | Performance | [Source features read a range at a time](https://github.com/alexwohlbruck/maplibre-gl-js/blob/v6.20.0-transit.1-terrain.7/FORK.md#source-features-read-a-range-at-a-time) | not started |
@@ -1817,6 +1818,48 @@ object layer and the landmarks' `detailed` rule. Apps: iOS `MLNMapView.renderQua
 (JNI `nativeSetRenderQuality`). Render tests take `["setRenderQuality", "balanced"]`. Tests:
 `TerrainMeshCover.ALowerRenderQualityGivesFewerFullSizeDrapes`,
 `.BatteryGivesTheGroundUnderTheCameraFullSizeDrapesAtStreetZoom`.
+
+### Anti-aliasing (MSAA)
+
+Upstream draws the screen single-sampled on both platforms: Android's `EGLConfigChooser` rejected every config with
+`EGL_SAMPLE_BUFFERS`/`EGL_SAMPLES`, and iOS never set a sample count. Fill-extrusion walls, the terrain's silhouette,
+3D objects, landmarks, decks and the route's depth-tested edge against them had stair-stepped edges, worst on a 1x car
+screen. The draped ground (fills, lines) is drawn into the drape targets, whose lines carry the line shader's own
+feathered edge, so it needs no multisampling. `antialiasingSampleCount` multisamples the screen pass only; the
+offscreen targets (drapes, terrain depth, shadow maps, heatmap/hillshade prepare) stay single-sampled, since they are
+sampled as textures or depth, not shown.
+
+| | API | When it can change | Behaviour |
+|---|---|---|---|
+| Android (OpenGL ES) | `MapLibreMapOptions.antialiasingSampleCount(int)` (0, the default, is none) | when the surface is created | `EGLConfigChooser(translucent, samples)` calls `eglChooseConfig` once per count from the one asked down to 2 (halving), with `EGL_SAMPLE_BUFFERS 1, EGL_SAMPLES n`, since drivers can leave multisampled configs out of a listing that doesn't ask for them; among matches it accepts `samples <= asked`, ranked by colour format first, then fewest missing samples, then depth/stencil. Logs `MSAA samples: n of m asked`, or `none of m available` before falling back to a 0-sample config. If the window surface still has `GL_SAMPLES <= 1`, the backend draws into its own multisampled framebuffer instead (see below). Both `GLSurfaceView` and `TextureView` (`textureMode`) surfaces; the Vulkan strategies take the argument and ignore it |
+| iOS (Metal) | `MLNMapView.antialiasingSampleCount` (0 or 1 is none) | any time | The view builds the screen's render pass itself: a `MTLTextureType2DMultisample` colour (`colorPixelFormat`) and `Depth32Float_Stencil8` target, `MTLStorageModeMemoryless` on Apple GPUs (private otherwise), cleared on load, colour `MultisampleResolve`d into the drawable, depth/stencil `DontCare`. MTKView's own depth target is dropped (`depthStencilPixelFormat = Invalid`) while multisampling. The count is the nearest `supportsTextureSampleCount` at or below the one asked |
+
+Core changes for Metal: `ShaderProgram::getRenderPipelineState` sets `rasterSampleCount` from the pass's colour
+texture and folds it into the pipeline cache key; `mtl::RenderPass::getSampleCount()` reports it; a drawable rebuilds
+its cached pipeline state (and the clip-mask states theirs) when the pass's sample count differs from the one it was
+built for, so the count can change between frames. For OpenGL ES, `gl::Context::readFramebuffer` resolves a
+multisampled framebuffer into a temporary single-sampled one (`glBlitFramebuffer`) before `glReadPixels`, which ES 3.0
+refuses on a multisampled read framebuffer (snapshots).
+
+**Android fallback framebuffer.** Some GLES drivers (the Android emulator's, and Android Auto's head-unit surface on
+it) expose no multisampled window config at all. `MapRenderer` passes the option to the native renderer
+(`nativeSetAntialiasingSampleCount`), and `AndroidGLRendererBackend::screenFramebuffer()` checks `GL_SAMPLES` on
+framebuffer 0 once per surface. When it is `<= 1` and the count asked is `>= 2`, the backend allocates an FBO with
+two `glRenderbufferStorageMultisample` renderbuffers (`GL_RGBA8` colour, `GL_DEPTH24_STENCIL8`), at
+`min(asked, GL_MAX_SAMPLES)` samples and the surface's size, rebuilt when the size changes. The renderable's `bind()`
+binds that FBO instead of 0; `swap()` first resolves it: `glBlitFramebuffer` colour into framebuffer 0 (`GL_NEAREST`,
+same size), then `glInvalidateFramebuffer` on both attachments so tiled GPUs skip the store. The buffers are deleted
+with the backend, and dropped without GL calls on `markContextLost`. Snapshots go through the existing
+`readFramebuffer` resolve. Cost: one full-screen blit per frame plus `samples x` colour and depth memory, which is why
+a multisampled window config is preferred whenever one exists.
+
+Memory: memoryless targets cost nothing on Apple GPUs. On OpenGL ES the window surface's multisampled buffer is the
+driver's; tiled GPUs (Mali, Adreno, PowerVR) resolve it on-chip at `eglSwapBuffers`. Parchment asks for 4 at the
+`High` and `Balanced` render qualities and 2 at `Battery`.
+
+**Porting.** The web fork needs nothing: GL JS's `canvasContextAttributes.antialias` multisamples the WebGL canvas,
+which is the only target that reaches the screen. Any new screen pass must load and store its multisampled targets
+(or be folded into the one pass), since the iOS targets are memoryless.
 
 ### GPU timings
 

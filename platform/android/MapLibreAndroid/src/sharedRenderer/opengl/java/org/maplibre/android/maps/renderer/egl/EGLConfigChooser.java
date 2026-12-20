@@ -51,36 +51,57 @@ public class EGLConfigChooser implements GLSurfaceView.EGLConfigChooser {
   private static final int EGL_OPENGL_ES3_BIT = 0x0040;
 
   private boolean translucentSurface;
+  private int antialiasingSampleCount;
 
   public EGLConfigChooser() {
     this(false);
   }
 
   public EGLConfigChooser(boolean translucentSurface) {
+    this(translucentSurface, 0);
+  }
+
+  /**
+   * @param antialiasingSampleCount MSAA samples to ask for (0 or 1 for none). The nearest supported count at or
+   *                                below it is chosen, falling back to no multisampling.
+   */
+  public EGLConfigChooser(boolean translucentSurface, int antialiasingSampleCount) {
     super();
     this.translucentSurface = translucentSurface;
+    this.antialiasingSampleCount = antialiasingSampleCount > 1 ? antialiasingSampleCount : 0;
   }
 
   @Override
   public EGLConfig chooseConfig(@NonNull EGL10 egl, EGLDisplay display) {
-    int[] configAttribs = getConfigAttributes();
+    // Drivers may leave multisampled configs out of a listing that does not ask for them, so ask for each count.
+    for (int samples = antialiasingSampleCount; samples > 1; samples /= 2) {
+      EGLConfig config = chooseConfig(egl, display, getConfigAttributes(samples));
+      if (config != null) {
+        return config;
+      }
+    }
+    if (antialiasingSampleCount > 1) {
+      Logger.i(TAG, String.format(MapLibreConstants.MAPLIBRE_LOCALE, "MSAA samples: none of %d available",
+        antialiasingSampleCount));
+    }
+    EGLConfig config = chooseConfig(egl, display, getConfigAttributes(0));
+    if (config == null) {
+      Logger.e(TAG, "No config chosen");
+    }
+    return config;
+  }
 
+  private EGLConfig chooseConfig(@NonNull EGL10 egl, EGLDisplay display, int[] configAttribs) {
     // Determine number of possible configurations
     int[] numConfigs = getNumberOfConfigurations(egl, display, configAttribs);
     if (numConfigs[0] < 1) {
-      Logger.e(TAG, "eglChooseConfig() returned no configs.");
+      return null;
     }
 
     // Get all possible configurations
     EGLConfig[] possibleConfigurations = getPossibleConfigurations(egl, display, configAttribs, numConfigs);
 
-    // Choose best match
-    EGLConfig config = chooseBestMatchConfig(egl, display, possibleConfigurations);
-    if (config == null) {
-      Logger.e(TAG, "No config chosen");
-    }
-
-    return config;
+    return chooseBestMatchConfig(egl, display, possibleConfigurations);
   }
 
   @NonNull
@@ -135,14 +156,16 @@ public class EGLConfigChooser implements GLSurfaceView.EGLConfigChooser {
   private EGLConfig chooseBestMatchConfig(@NonNull EGL10 egl, EGLDisplay display, EGLConfig[] configs) {
     class Config implements Comparable<Config> {
       private final BufferFormat bufferFormat;
+      private final int sampleShortfall;
       private final DepthStencilFormat depthStencilFormat;
       private final boolean isCaveat;
       private final int index;
       private final EGLConfig config;
 
-      public Config(BufferFormat bufferFormat, DepthStencilFormat depthStencilFormat,
+      public Config(BufferFormat bufferFormat, int sampleShortfall, DepthStencilFormat depthStencilFormat,
                     boolean isCaveat, int index, EGLConfig config) {
         this.bufferFormat = bufferFormat;
+        this.sampleShortfall = sampleShortfall;
         this.depthStencilFormat = depthStencilFormat;
         this.isCaveat = isCaveat;
         this.index = index;
@@ -153,6 +176,11 @@ public class EGLConfigChooser implements GLSurfaceView.EGLConfigChooser {
       @Override
       public int compareTo(@NonNull Config other) {
         int i = compare(bufferFormat.value, other.bufferFormat.value);
+        if (i != 0) {
+          return i;
+        }
+
+        i = compare(sampleShortfall, other.sampleShortfall);
         if (i != 0) {
           return i;
         }
@@ -200,8 +228,7 @@ public class EGLConfigChooser implements GLSurfaceView.EGLConfigChooser {
 
       boolean configOk = (depth == 24) || (depth == 16);
       configOk &= stencil == 8;
-      configOk &= sampleBuffers == 0;
-      configOk &= samples == 0;
+      configOk &= sampleBuffers == 0 ? samples == 0 : samples <= antialiasingSampleCount;
 
       // Filter our configs first for depth, stencil and anti-aliasing
       if (configOk) {
@@ -231,7 +258,8 @@ public class EGLConfigChooser implements GLSurfaceView.EGLConfigChooser {
 
         // Ignore formats we don't recognise
         if (bufferFormat != BufferFormat.Unknown) {
-          matches.add(new Config(bufferFormat, depthStencilFormat, isCaveat, i, config));
+          matches.add(new Config(bufferFormat, antialiasingSampleCount - samples, depthStencilFormat, isCaveat, i,
+            config));
         }
       }
 
@@ -246,6 +274,8 @@ public class EGLConfigChooser implements GLSurfaceView.EGLConfigChooser {
     }
 
     Config bestMatch = matches.get(0);
+    Logger.i(TAG, String.format(MapLibreConstants.MAPLIBRE_LOCALE, "MSAA samples: %d of %d asked",
+      antialiasingSampleCount - bestMatch.sampleShortfall, antialiasingSampleCount));
 
     if (bestMatch.isCaveat) {
       Logger.w(TAG, "Chosen config has a caveat.");
@@ -264,7 +294,7 @@ public class EGLConfigChooser implements GLSurfaceView.EGLConfigChooser {
     return attributevalue[0];
   }
 
-  private int[] getConfigAttributes() {
+  private int[] getConfigAttributes(int samples) {
     boolean emulator = inEmulator() || inGenymotion();
     Logger.i(TAG, String.format("In emulator: %s", emulator));
 
@@ -281,6 +311,8 @@ public class EGLConfigChooser implements GLSurfaceView.EGLConfigChooser {
       EGL_STENCIL_SIZE, 8,
       (emulator ? EGL_NONE : EGL_COLOR_BUFFER_TYPE), EGL_RGB_BUFFER,
       EGL_RENDERABLE_TYPE, EGL_OPENGL_ES3_BIT,
+      EGL_SAMPLE_BUFFERS, samples > 1 ? 1 : 0,
+      EGL_SAMPLES, samples,
       EGL_NONE
     };
   }

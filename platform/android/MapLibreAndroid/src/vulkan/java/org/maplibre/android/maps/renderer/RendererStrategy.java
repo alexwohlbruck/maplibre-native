@@ -25,8 +25,9 @@ final class RendererStrategy {
   static SurfaceViewMapRenderer createSurfaceViewRenderer(@NonNull Context context,
                                                           String localFontFamily,
                                                           boolean renderSurfaceOnTop,
+                                                          int antialiasingSampleCount,
                                                           Runnable initCallback) {
     return VulkanRendererStrategy.createSurfaceViewRenderer(
-        context, localFontFamily, renderSurfaceOnTop, initCallback);
+        context, localFontFamily, renderSurfaceOnTop, antialiasingSampleCount, initCallback);
   }
 }

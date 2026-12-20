@@ -72,13 +72,14 @@ public abstract class MapRenderer implements MapRendererScheduler {
       TextureView textureView = new TextureView(context);
       boolean translucentSurface = options.getTranslucentTextureSurface();
       renderer = MapRendererFactory.newTextureViewMapRenderer(context, textureView, localFontFamily,
-              translucentSurface, initCallback);
+              translucentSurface, options.getAntialiasingSampleCount(), initCallback);
     } else {
       boolean renderSurfaceOnTop = options.getRenderSurfaceOnTop();
       renderer = MapRendererFactory.newSurfaceViewMapRenderer(context, localFontFamily,
-              renderSurfaceOnTop, initCallback);
+              renderSurfaceOnTop, options.getAntialiasingSampleCount(), initCallback);
     }
 
+    renderer.nativeSetAntialiasingSampleCount(options.getAntialiasingSampleCount());
     return renderer;
   }
 
@@ -195,6 +196,8 @@ public abstract class MapRenderer implements MapRendererScheduler {
   private native void nativeRender();
 
   private native void nativeSetSwapBehaviorFlush(boolean flush);
+
+  private native void nativeSetAntialiasingSampleCount(int samples);
 
   private long timeElapsed;
 

@@ -28,10 +28,11 @@ final class OpenGLRendererStrategy {
   static SurfaceViewMapRenderer createSurfaceViewRenderer(@NonNull Context context,
                                                           String localFontFamily,
                                                           boolean renderSurfaceOnTop,
+                                                          int antialiasingSampleCount,
                                                           Runnable initCallback) {
     MapLibreGLSurfaceView surfaceView = new MapLibreGLSurfaceView(context);
     surfaceView.setZOrderMediaOverlay(renderSurfaceOnTop);
-    return new GLSurfaceViewMapRenderer(context, surfaceView, localFontFamily) {
+    return new GLSurfaceViewMapRenderer(context, surfaceView, localFontFamily, antialiasingSampleCount) {
       @Override
       public void onSurfaceCreated(Surface surface) {
         initCallback.run();

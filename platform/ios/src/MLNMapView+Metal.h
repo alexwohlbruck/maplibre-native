@@ -38,6 +38,8 @@ public:
   void deleteView() override;
   UIImage* snapshot() override;
   void layoutChanged() override;
+  bool setSampleCount(NSUInteger) override;
+  NSUInteger getSampleCount() const override;
   MLNBackendResource* getObject() override;
   // End implementation of MLNMapViewImpl
 };

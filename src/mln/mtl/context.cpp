@@ -563,13 +563,15 @@ const auto clipMaskDepthMode = gfx::DepthMode{
     .func = gfx::DepthFunctionType::Always, .mask = gfx::DepthMaskType::ReadOnly, .range = {0.0f, 1.0f}};
 } // namespace
 
-const MTLDepthStencilStatePtr& Context::clipMaskDepthStencilStateFor(const gfx::Renderable& renderable) {
-    if (stencilStateRenderable != &renderable) {
+const MTLDepthStencilStatePtr& Context::clipMaskDepthStencilStateFor(const gfx::Renderable& renderable,
+                                                                    const NS::UInteger sampleCount) {
+    if (stencilStateRenderable != &renderable || stencilStateSampleCount != sampleCount) {
         // We're on a new renderable, invalidate objects constructed for the previous one.
         clipMaskPipelineState.reset();
         globeClipMaskPipelineState.reset();
         clipMaskDepthStencilState.reset();
         stencilStateRenderable = &renderable;
+        stencilStateSampleCount = sampleCount;
     }
     if (!clipMaskDepthStencilState) {
         if (auto depthStencilState = makeDepthStencilState(clipMaskDepthMode, clipMaskStencilMode, renderable)) {
@@ -659,7 +661,7 @@ bool Context::renderTileClippingMasks(gfx::RenderPass& renderPass,
     }
 
     const auto& renderable = mtlRenderPass.getDescriptor().renderable;
-    mtlRenderPass.setDepthStencilState(clipMaskDepthStencilStateFor(renderable));
+    mtlRenderPass.setDepthStencilState(clipMaskDepthStencilStateFor(renderable, mtlRenderPass.getSampleCount()));
 
     if (!clipMaskPipelineState) {
         clipMaskPipelineState = makeClipMaskPipelineState(mtlShader, renderable);
@@ -743,7 +745,7 @@ bool Context::renderGlobeTileClippingMasks(gfx::RenderPass& renderPass,
     const auto& encoder = mtlRenderPass.getMetalEncoder();
 
     const auto& renderable = mtlRenderPass.getDescriptor().renderable;
-    mtlRenderPass.setDepthStencilState(clipMaskDepthStencilStateFor(renderable));
+    mtlRenderPass.setDepthStencilState(clipMaskDepthStencilStateFor(renderable, mtlRenderPass.getSampleCount()));
 
     if (!globeClipMaskPipelineState) {
         globeClipMaskPipelineState = makeClipMaskPipelineState(mtlShader, renderable);

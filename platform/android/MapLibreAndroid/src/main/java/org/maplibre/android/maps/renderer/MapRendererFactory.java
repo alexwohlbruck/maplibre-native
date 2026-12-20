@@ -25,9 +25,10 @@ public final class MapRendererFactory {
                                                                  TextureView textureView,
                                                                  String localFontFamily,
                                                                  boolean translucentSurface,
+                                                                 int antialiasingSampleCount,
                                                                  Runnable initCallback) {
     TextureViewMapRenderer mapRenderer = new TextureViewMapRenderer(context, textureView,
-            localFontFamily, translucentSurface) {
+            localFontFamily, translucentSurface, antialiasingSampleCount) {
       @Override
       protected void onSurfaceCreated(Surface surface) {
         initCallback.run();
@@ -41,8 +42,9 @@ public final class MapRendererFactory {
   public static SurfaceViewMapRenderer newSurfaceViewMapRenderer(@NonNull Context context,
                                                                  String localFontFamily,
                                                                  boolean renderSurfaceOnTop,
+                                                                 int antialiasingSampleCount,
                                                                  Runnable initCallback) {
     return RendererStrategy.createSurfaceViewRenderer(
-        context, localFontFamily, renderSurfaceOnTop, initCallback);
+        context, localFontFamily, renderSurfaceOnTop, antialiasingSampleCount, initCallback);
   }
 }

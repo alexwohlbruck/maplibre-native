@@ -171,7 +171,7 @@ public:
     void clearStencilBuffer(int32_t) override;
 
     /// The depth-stencil state clip masks are drawn with, rebuilt when the renderable changes.
-    const MTLDepthStencilStatePtr& clipMaskDepthStencilStateFor(const gfx::Renderable&);
+    const MTLDepthStencilStatePtr& clipMaskDepthStencilStateFor(const gfx::Renderable&, NS::UInteger sampleCount);
     /// A pipeline state for a clip-mask shader over the position-only tile vertex layout.
     MTLRenderPipelineStatePtr makeClipMaskPipelineState(const ShaderProgram&, const gfx::Renderable&);
     /// The uniform buffer for one clip-mask pass: `persistent` on the first use in a frame, `temp` after that.
@@ -248,6 +248,7 @@ private:
     bool globeClipMaskUniformsBufferUsed = false;
     std::map<std::tuple<uint8_t, bool, bool, bool>, GlobeClipMesh> globeClipMeshes;
     const gfx::Renderable* stencilStateRenderable = nullptr;
+    NS::UInteger stencilStateSampleCount = 0;
 
     UniformBufferArray globalUniformBuffers;
 

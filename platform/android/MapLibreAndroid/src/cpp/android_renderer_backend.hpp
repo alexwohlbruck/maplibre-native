@@ -36,6 +36,8 @@ public:
 
     gfx::Renderable::SwapBehaviour getSwapBehavior() const { return swapBehaviour; }
     virtual void setSwapBehavior(gfx::Renderable::SwapBehaviour swapBehaviour);
+    /// MSAA samples asked for; a backend whose window has none may multisample offscreen instead.
+    virtual void setAntialiasingSampleCount(int) {}
 
 protected:
     gfx::Renderable::SwapBehaviour swapBehaviour = gfx::Renderable::SwapBehaviour::NoFlush;
