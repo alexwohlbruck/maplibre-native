@@ -135,6 +135,8 @@ private:
 
     void setSwapBehaviorFlush(JNIEnv&, jboolean flush);
 
+    void setAntialiasingSampleCount(JNIEnv&, jint samples);
+
 private:
     jni::WeakReference<jni::Object<MapRenderer>, jni::EnvAttachingDeleter> javaPeer;
 
@@ -164,6 +166,7 @@ private:
     bool framebufferSizeChanged = false;
     bool swapBehaviorFlush = false;
     bool asyncRendererCleanup = false;
+    int antialiasingSampleCount = 0;
 
     mapbox::base::WeakPtrFactory<Scheduler> weakFactory{this};
     // Do not add members here, see `WeakPtrFactory`

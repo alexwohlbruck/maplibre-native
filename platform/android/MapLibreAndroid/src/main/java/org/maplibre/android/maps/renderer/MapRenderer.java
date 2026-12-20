@@ -79,6 +79,7 @@ public abstract class MapRenderer implements MapRendererScheduler {
               renderSurfaceOnTop, options.getAntialiasingSampleCount(), initCallback);
     }
 
+    renderer.nativeSetAntialiasingSampleCount(options.getAntialiasingSampleCount());
     return renderer;
   }
 
@@ -195,6 +196,8 @@ public abstract class MapRenderer implements MapRendererScheduler {
   private native void nativeRender();
 
   private native void nativeSetSwapBehaviorFlush(boolean flush);
+
+  private native void nativeSetAntialiasingSampleCount(int samples);
 
   private long timeElapsed;
 
