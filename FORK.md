@@ -1798,8 +1798,8 @@ build budget an ageing rule so the last layer in style order still gets its tile
 
 - **Android releases are built without LTO.** With `-flto`, and only then, every line drawn with an elevation
   profile or as hidden parts (`line-occlusion-opacity`) had a sawtooth along one edge: one triangle per subdivided
-  piece, in guidance on the guided route and its casing, on a device and the emulator alike. The same commit built
-  without LTO draws them clean, and so does the debug build. Until the cause is found (an ODR clash or undefined
+  piece, on the guided route and its casing in guidance (seen on the Android emulator, phone and Android Auto). The same
+  commit built without LTO draws them clean; the two builds' code differs in nothing else. Until the cause is found (an ODR clash or undefined
   behaviour the whole-program pass exposes; the ext-buffer layout and `PolylineGenerator::vertexSource` are the first
   suspects), `build-android.sh --release` leaves LTO off. The Android library grows by a few MB; nothing else changes.
 - **On the Android emulator the guided route still came and went.** The emulator mitigation
