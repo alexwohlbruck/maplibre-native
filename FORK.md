@@ -64,7 +64,7 @@ scripts/parchment/build-ios.sh             # arm64 device + arm64 simulator, Met
 scripts/parchment/build-ios.sh --release   # all slices, thin LTO, stripped, dSYMs
 scripts/parchment/build-ios.sh --maccatalyst   # adds the arm64 Mac Catalyst slice (with or without --release)
 scripts/parchment/build-android.sh             # OpenGL ES, Release, arm64-v8a, no LTO, local Maven repo
-scripts/parchment/build-android.sh --release   # all ABIs, LTO
+scripts/parchment/build-android.sh --release   # all ABIs, no LTO (terrain.57)
 ```
 
 Requirements: Xcode and `bazelisk` (`brew install bazelisk`) for iOS; for Android, the SDK (Gradle fetches NDK
@@ -1796,6 +1796,12 @@ build budget an ageing rule so the last layer in style order still gets its tile
 
 ### Fixes in `terrain.57`
 
+- **Android releases are built without LTO.** With `-flto`, and only then, every line drawn with an elevation
+  profile or as hidden parts (`line-occlusion-opacity`) had a sawtooth along one edge: one triangle per subdivided
+  piece, in guidance on the guided route and its casing, on a device and the emulator alike. The same commit built
+  without LTO draws them clean, and so does the debug build. Until the cause is found (an ODR clash or undefined
+  behaviour the whole-program pass exposes; the ext-buffer layout and `PolylineGenerator::vertexSource` are the first
+  suspects), `build-android.sh --release` leaves LTO off. The Android library grows by a few MB; nothing else changes.
 - **On the Android emulator the guided route still came and went.** The emulator mitigation
   (`RenderOrchestrator::enableAndroidEmulatorGoldfishMitigation`, on whenever `inEmulator()`) drops every layer's
   drawables at the start of each frame, so every tile is new every frame and the new-tile budget, sized for real devices,

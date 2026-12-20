@@ -1,7 +1,7 @@
 #!/usr/bin/env bash
 # Builds the MapLibre Android AAR and publishes it to a local Maven repo in dist-parchment/android.
 #   build-android.sh                    OpenGL ES, Release, arm64-v8a only, no LTO (fast iteration)
-#   build-android.sh --release          every ABI, LTO (what a release ships)
+#   build-android.sh --release          every ABI, no LTO (what a release ships; see FORK.md, terrain.57)
 #   build-android.sh --abis "arm64-v8a x86_64"
 #   build-android.sh --renderer vulkan  vulkan | opengl | multiBackend
 #   build-android.sh --debug            Debug build type (unoptimized native code)
@@ -22,7 +22,7 @@ lto=false
 while [[ $# -gt 0 ]]; do
   case "$1" in
     --renderer) renderer="$2"; shift 2 ;;
-    --release) abis=all; lto=true; shift ;;
+    --release) abis=all; shift ;;
     --abis) abis="$2"; shift 2 ;;
     --out) mkdir -p "$2" && out="$(cd "$2" && pwd)"; shift 2 ;;
     --debug) buildtype=Debug; shift ;;
